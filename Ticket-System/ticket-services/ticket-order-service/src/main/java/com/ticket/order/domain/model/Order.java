@@ -34,6 +34,9 @@ public class Order {
     private List<OrderItem> items = new ArrayList<>();
     private List<OrderTicketUser> tickets = new ArrayList<>();
 
+    /** 异步落单标记：事件已投递、消费方尚未落库时为 true（不持久化，仅用于响应） */
+    private boolean pending;
+
     /** 取消（用户主动取消或超时关单）：只允许 待支付 → 已取消 */
     public void cancel(LocalDateTime now) {
         OrderStateMachine.requireTransition(status, OrderStatus.CANCEL);

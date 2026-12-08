@@ -25,6 +25,7 @@
 | MyBatis-Plus | 3.5.19（spring-boot4-starter） | 分页、乐观锁、逻辑删除 |
 | MySQL | 8.4 | 每个服务独立 schema（database-per-service） |
 | Redis | 7.4 | 缓存、库存、分布式锁、限流、延迟任务 |
+| Kafka | 4.x（KRaft，容器内 3.9.1 兼容） | 下单事件异步落单 `order-create` + 死信 `order-create.DLT` |
 | Elasticsearch | 9.4.9 | 节目中文检索（Java Client 版本由 Boot BOM 管理） |
 | Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
 | springdoc-openapi | 3.2.1 | 在线接口文档 `/swagger-ui.html` |
@@ -57,6 +58,8 @@ flowchart LR
     MCP -->|Actuator / DB| US & PS & OS & PAY
     US & BD & PS & OS & PAY & AG & MCP --> MYSQL[(MySQL 8.4)]
     US & PS & OS & PAY & AG --> REDIS[(Redis 7.4)]
+    OS -->|order-create 事件| KAFKA[(Kafka)]
+    KAFKA -->|异步落单| OS
     PS --> ES[(Elasticsearch 9.4.9)]
     GW & US & BD & PS & OS & PAY & AG & MCP --> EUR[Eureka]
 ```
@@ -64,7 +67,8 @@ flowchart LR
 设计原则：
 
 1. **database-per-service**：服务只能访问自己的库，跨服务数据通过 API 获取，禁止跨库 JOIN。
-2. **同步优先、最终一致**：下单主链路同步扣减库存，支付/关单/取消通过显式补偿与对账表保证最终一致。
+2. **同步扣库存、异步落库**：库存扣减必须同步拿到结果（决定是否成单），订单落库走 Kafka 异步，
+   请求线程只等 broker ack；支付/关单/取消通过显式补偿与对账表保证最终一致。
 3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游信任网关注入的 Header。
 4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用。
 
@@ -159,29 +163,44 @@ sequenceDiagram
 - 下游服务不校验 JWT，只信任网关 Header；`/internal/**` 只允许服务间调用（Docker 网络内），
   并校验 `X-Internal-Token`（环境变量 `TICKET_INTERNAL_TOKEN`）。
 
-### 6.2 下单（核心并发链路）
+### 6.2 下单（核心并发链路，V4 异步落单）
 
 ```mermaid
 sequenceDiagram
     participant C as 客户端
-    participant O as 订单服务
+    participant O as 订单服务（请求线程）
     participant P as 节目服务
     participant R as Redis
+    participant K as Kafka
+    participant W as 订单服务（消费线程）
     participant DB as MySQL
     C->>O: POST /api/order/orders {programId,categoryId,quantity,ticketUserIds,clientToken}
     O->>R: SETNX 幂等键 ticket:order:client:{clientToken}
     O->>P: Feign 扣减库存（Lua 原子）
     P->>R: 余票 HINCRBY -N / 校验
     P-->>O: 单价 + 总额 + 剩余库存
-    O->>DB: 写入 d_order + d_order_item + d_order_ticket_user（同一事务）
-    O->>R: ZADD 延迟关单队列（10 分钟）
-    O-->>C: 订单号
+    O->>K: 发送 order-create（key=订单号，acks=all）
+    K-->>O: broker ack（只等这一步）
+    O-->>C: 订单号 + pending 标记
+    K->>W: 投递 order-create
+    W->>DB: 事务写入 d_order + d_order_item + d_order_ticket_user
+    W->>R: ZADD 延迟关单队列（10 分钟）
+    W-->>K: 按记录提交位点
 ```
 
-- **幂等**：`clientToken` → Redis `SETNX`（30 分钟）+ `d_order.client_token` 唯一索引双保险；重复请求返回同一订单。
+- **异步落单（V4）**：请求线程只做「校验 + 扣库存 + 发消息」，落库交给消费者；`KafkaTemplate.send().get(3s)`
+  拿到 broker ack 即返回，DB 写延迟不再占用请求线程。
+- **读己之写**：返回前最多等 `ticket.order.async.confirm-timeout-ms`（默认 200ms）轮询一次订单；
+  查不到就返回 `pending=true`，客户端轮询 `GET /order/orders/{orderNumber}`，避免"下单成功却查不到"的长期误解。
+- **降级**：Kafka 不可达 / 发送超时 → 自动同步落库（行为退化为改造前），下单功能不被消息队列拖垮。
+- **幂等**：`clientToken` → Redis `SETNX`（30 分钟）+ `d_order.client_token` 唯一索引双保险；消费者按订单号查重，
+  Kafka 至少一次投递不会写出重复订单。
+- **延迟判废**：事件里带 `createdAt`，消费时若已滞后超过 `stale-threshold-ms`（默认 5s），说明积压期间库存极可能被抢走，
+  直接落「已取消」并释放库存，避免"付了钱没有票"。
+- **死信补偿**：消费异常重试 2 次（间隔 500ms）仍失败 → 投递 `<topic>.DLT`，死信监听器释放库存 + 释放幂等键并告警；
+  释放失败由节目服务的库存对账任务兜底。
 - **防超卖**：库存扣减只在节目服务内、由 Lua 原子完成；订单服务不直接改库存。
-- **失败补偿**：DB 写单失败时同步调用释放库存；释放接口按 `orderNumber` 幂等。
-- **超时关单**：Redis ZSet 延迟队列 + 定时扫描（每 10 秒），只扫描到期订单，取消时 CAS 更新状态并释放库存。
+- **超时关单**：消费落库成功后写 Redis ZSet 延迟队列 + 定时扫描（每 10 秒），取消时 CAS 更新状态并释放库存。
 - **对账**：`d_stock_log` 记录每次扣减/释放；节目服务提供对账任务，把 Redis 余票与 DB 余票差异落库告警。
 
 ### 6.3 支付

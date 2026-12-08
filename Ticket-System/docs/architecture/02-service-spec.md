@@ -321,12 +321,20 @@ Redis：
 
 1. 校验 `clientToken` 非空；Redis `SETNX ticket:order:client:{clientToken}`（30min），失败则按 `user_id + client_token` 查 `d_order` 返回已有订单（幂等；带 `user_id` 是为了命中分片，否则会广播到 8 张表）。
 2. 校验购票人：`UserClient.listTicketUsers(userId)`，要求 `ticketUserIds` 全部属于当前用户且数量 = quantity。
-3. 调用 `ProgramClient.deductStock(programId, categoryId, quantity, orderNumber)`；失败抛业务异常。
-4. 生成订单号 `SnowflakeIdGenerator.nextOrderNumber(userId)`（末 4 位是 `user_id % 10000`，即分片基因）。
-5. DB 事务：插入 `d_order`（status=NO_PAY、快照节目信息、totalAmount）、`d_order_item`、`d_order_ticket_user`（seat_info 形如 `A区-12排-08座`，可由票档名+序号生成）。三张表由同一个订单号基因决定分片 ⇒ 单分片本地事务。
-6. 事务失败 → 调用 `ProgramClient.releaseStock` 补偿；仍失败记录 error 日志（由对账任务兜底）。
-7. `ZADD ticket:order:delay {到期时间戳} {orderNumber}`（默认 10 分钟，配置 `ticket.order.timeout-minutes`）。
-8. 返回 OrderDTO。
+3. 生成订单号 `SnowflakeIdGenerator.nextOrderNumber(userId)`（末 4 位是 `user_id % 10000`，即分片基因）。
+4. 调用 `ProgramClient.deductStock(programId, categoryId, quantity, orderNumber)`；失败抛业务异常。
+5. **发 Kafka 事件** `OrderCreateEvent`（key = 订单号，`acks=all` + 幂等生产者），只等 broker ack；
+   发送失败 / Kafka 不可用 → 自动降级为「同步落库」分支（步骤 6b），下单不受消息队列影响。
+6. 落库由消费者（`OrderCreateConsumer`，同服务）完成：
+   - 6a. 按订单号查重 → 已存在直接忽略（至少一次投递的幂等兜底）；
+   - 6b. DB 事务写入 `d_order` / `d_order_item` / `d_order_ticket_user`（同一分片本地事务）；
+   - 6c. 成功后 `ZADD ticket:order:delay`（默认 10 分钟）；
+   - 6d. 事件 `createdAt` 滞后超过 `stale-threshold-ms`（默认 5s）→ 落「已取消」并释放库存，避免积压导致超卖；
+   - 6e. 落库异常重试 2 次（500ms 间隔）→ 投递 `order-create.DLT`，死信监听器释放库存 + 幂等键。
+7. 请求线程最多等 `confirm-timeout-ms`（默认 200ms）确认落库：
+   - 查到了 → 返回持久化后的 OrderDTO（`pending=false`）；
+   - 没查到 → 立即返回 `pending=true`，客户端轮询 `GET /order/orders/{orderNumber}`。
+8. 同步降级分支（Kafka 不可用）与改造前一致：落库失败调用 `ProgramClient.releaseStock` 补偿，成功后 `ZADD` 延迟队列。
 
 ### 超时关单
 

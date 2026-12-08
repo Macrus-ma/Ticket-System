@@ -44,7 +44,8 @@ public final class OrderAssembler {
                 order.getCancelTime(),
                 order.getCreateTime(),
                 items,
-                tickets);
+                tickets,
+                order.isPending());
     }
 
     public static PageResult<OrderDTO> toPageResult(OrderPage page, int pageNo, int size) {

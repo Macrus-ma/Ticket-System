@@ -19,6 +19,8 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
+import com.ticket.order.application.event.OrderCreateEvent;
+import com.ticket.order.application.port.OrderEventPublisher;
 import com.ticket.order.application.support.OrderStockReleaser;
 import com.ticket.order.application.support.RemoteResults;
 import com.ticket.order.domain.model.Order;
@@ -29,6 +31,7 @@ import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -56,7 +59,10 @@ public class OrderApplicationService {
     private final UserClient userClient;
     private final ProgramClient programClient;
     private final PayClient payClient;
+    private final ObjectProvider<OrderEventPublisher> eventPublisherProvider;
     private final long timeoutMinutes;
+    private final boolean asyncEnabled;
+    private final long asyncConfirmTimeoutMs;
 
     public OrderApplicationService(OrderRepository orderRepository,
                                    OrderPersistenceService orderPersistenceService,
@@ -66,7 +72,10 @@ public class OrderApplicationService {
                                    UserClient userClient,
                                    ProgramClient programClient,
                                    PayClient payClient,
-                                   @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
+                                   ObjectProvider<OrderEventPublisher> eventPublisherProvider,
+                                   @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes,
+                                   @Value("${ticket.order.async.enabled:true}") boolean asyncEnabled,
+                                   @Value("${ticket.order.async.confirm-timeout-ms:200}") long asyncConfirmTimeoutMs) {
         this.orderRepository = orderRepository;
         this.orderPersistenceService = orderPersistenceService;
         this.idempotencyRepository = idempotencyRepository;
@@ -75,7 +84,10 @@ public class OrderApplicationService {
         this.userClient = userClient;
         this.programClient = programClient;
         this.payClient = payClient;
+        this.eventPublisherProvider = eventPublisherProvider;
         this.timeoutMinutes = timeoutMinutes;
+        this.asyncEnabled = asyncEnabled;
+        this.asyncConfirmTimeoutMs = asyncConfirmTimeoutMs;
     }
 
     /**
@@ -118,23 +130,7 @@ public class OrderApplicationService {
                             orderNumber, command.seatNos(), seatMode)));
 
             Order order = buildOrder(command, userId, orderNumber, program, categoryName, stock, ticketUsers);
-            try {
-                orderPersistenceService.save(order);
-            } catch (DuplicateKeyException e) {
-                // 并发相同 clientToken 的另一个请求已落库，释放本次多扣的库存后返回已有订单
-                stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "重复下单补偿");
-                Order duplicated = orderRepository.findByClientToken(userId, clientToken);
-                if (duplicated != null) {
-                    return duplicated;
-                }
-                throw new BusinessException(ResultCode.REPEAT_SUBMIT, "订单已存在，请勿重复提交");
-            } catch (RuntimeException e) {
-                stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "落库失败补偿");
-                throw e;
-            }
-
-            delayQueueRepository.schedule(orderNumber, timeoutMinutes * 60L);
-            return order;
+            return persist(order, command, userId, clientToken);
         } catch (BusinessException e) {
             // 业务失败允许前端用同一个 clientToken 重试
             idempotencyRepository.release(clientToken);
@@ -143,6 +139,80 @@ public class OrderApplicationService {
             idempotencyRepository.release(clientToken);
             throw e;
         }
+    }
+
+    /**
+     * V4：优先走 Kafka 异步落单；Kafka 不可用时降级为同步落库，保证下单功能不被消息队列拖垮。
+     */
+    private Order persist(Order order, OrderCreateCommand command, Long userId, String clientToken) {
+        String orderNumber = order.getOrderNumber();
+        if (!asyncEnabled) {
+            return persistSynchronously(order, command, userId, clientToken);
+        }
+        OrderEventPublisher publisher = eventPublisherProvider.getIfAvailable();
+        if (publisher == null) {
+            log.warn("未装配下单事件发布器，降级同步落库 orderNumber={}", orderNumber);
+            return persistSynchronously(order, command, userId, clientToken);
+        }
+        try {
+            publisher.publish(OrderCreateEvent.from(order, command));
+        } catch (RuntimeException e) {
+            // 消息没发出去：本地还持有库存与幂等键，直接同步落库，行为退化为改造前
+            log.warn("下单事件发送失败，降级同步落库 orderNumber={}", orderNumber, e);
+            return persistSynchronously(order, command, userId, clientToken);
+        }
+
+        // 只等 broker ack，不等落库；这里最多等 confirmTimeoutMs 做一次「读己之写」的尽力确认
+        Order confirmed = awaitPersisted(orderNumber, asyncConfirmTimeoutMs);
+        if (confirmed != null) {
+            log.info("异步落单已被消费方确认 orderNumber={}", orderNumber);
+            return confirmed;
+        }
+        order.setPending(true);
+        log.info("下单事件已投递，落库由消费方异步完成 orderNumber={} userId={}", orderNumber, userId);
+        return order;
+    }
+
+    /** 同步落库：唯一索引冲突 / 落库异常都要回滚库存，成功后写超时关单队列 */
+    private Order persistSynchronously(Order order, OrderCreateCommand command, Long userId, String clientToken) {
+        String orderNumber = order.getOrderNumber();
+        try {
+            orderPersistenceService.save(order);
+        } catch (DuplicateKeyException e) {
+            // 并发相同 clientToken 的另一个请求已落库，释放本次多扣的库存后返回已有订单
+            stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "重复下单补偿");
+            Order duplicated = orderRepository.findByClientToken(userId, clientToken);
+            if (duplicated != null) {
+                return duplicated;
+            }
+            throw new BusinessException(ResultCode.REPEAT_SUBMIT, "订单已存在，请勿重复提交");
+        } catch (RuntimeException e) {
+            stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "落库失败补偿");
+            throw e;
+        }
+        delayQueueRepository.schedule(orderNumber, timeoutMinutes * 60L);
+        return order;
+    }
+
+    /** 轮询等待消费方落库；不等待时宁可返回 pending，也不阻塞请求线程 */
+    private Order awaitPersisted(String orderNumber, long timeoutMs) {
+        if (timeoutMs <= 0) {
+            return null;
+        }
+        long deadline = System.currentTimeMillis() + timeoutMs;
+        do {
+            Order persisted = orderRepository.findByOrderNumber(orderNumber);
+            if (persisted != null) {
+                return persisted;
+            }
+            try {
+                Thread.sleep(25L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        } while (System.currentTimeMillis() < deadline);
+        return null;
     }
 
     /** 用户取消订单：只能取消自己的待支付订单 */

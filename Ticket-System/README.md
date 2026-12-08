@@ -15,6 +15,7 @@
 | MySQL / Redis | 8.4 / 7.4 |
 | Elasticsearch | 9.4.9（Java Client 由 Boot BOM 管理） |
 | 注册中心 | Eureka（Spring Cloud Netflix） |
+| 消息队列 | Kafka（下单事件 `order-create`，异步落单 + 死信补偿） |
 | 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表） |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
@@ -90,6 +91,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
 - 支付：支付单幂等、Mock 渠道（本地演示）、支付宝渠道扩展点、回调验签、退款回写订单与库存
 - 分库分表：订单库 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；`single-db` profile 可回退单库对比排查
+- 异步落单（V4）：扣库存后发 Kafka 事件即返回订单号（只等 broker ack），落库由消费者完成；`pending=true` 时客户端轮询详情；Kafka 不可用自动降级同步落库，积压超 5s 判废并释放库存，重试耗尽进 DLT 补偿
 
 ### AI Agent（Spring AI 2.1）
 

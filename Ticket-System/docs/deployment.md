@@ -7,7 +7,7 @@
 | JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
 | Maven | 3.9+ | 多模块构建 |
 | Docker Desktop | 24+ | 含 Docker Compose v2 |
-| 内存 | ≥ 8GB | 11 个容器（MySQL/Redis/Eureka/网关/8 服务） |
+| 内存 | ≥ 8GB | 13 个容器（MySQL/Redis/Kafka/Elasticsearch/Eureka/网关/7 业务服务） |
 
 ## 2. 目录与端口
 
@@ -23,6 +23,7 @@
 | ticket-mcp-server | 8087 | ticket_agent |
 | ticket-eureka-server | 8761 | — |
 | MySQL | 3306 | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
+| Kafka | 9092 | `order-create` / `order-create.DLT`（KRaft 单节点，无 ZooKeeper） |
 | Redis | 6379 | — |
 
 ## 3. Docker 一键部署（推荐）
@@ -115,6 +116,10 @@ UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1;
 | MYSQL_USER / MYSQL_PASSWORD | 是 | 业务账号（默认 `ticket`） |
 | MYSQL_HOST / MYSQL_PORT | 否 | 默认 localhost:3306（容器内为 mysql:3306） |
 | SHARDING_SQL_SHOW | 否 | 默认 false；设为 true 打印 ShardingSphere 实际路由 SQL |
+| KAFKA_BOOTSTRAP_SERVERS | 否 | 默认 localhost:9092（容器内为 kafka:9092）；不可达时下单自动降级为同步落库 |
+| ORDER_ASYNC_ENABLED | 否 | 默认 true；设为 false 关闭 Kafka 异步落单，全部走同步落库 |
+| ORDER_STALE_THRESHOLD_MS | 否 | 默认 5000；事件滞后超过该值判废并释放库存 |
+| ORDER_CONFIRM_TIMEOUT_MS | 否 | 默认 200；请求线程等待落库的时长，超时返回 `pending=true` |
 | REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 是 | Redis 连接 |
 | ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
 | PROGRAM_ES_ENABLED | 否 | 默认 true；设为 false 时节目搜索全部走 MySQL |
@@ -298,6 +303,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - [x] 座位图选座：懒生成 1000 座布局 → 指定选座锁定 → 重复锁定拒绝 → 取消回退 → 自动配座 → 支付转已售 → 退款回退（见 9.3）
 - [x] Elasticsearch 搜索：中文关键词/城市/分类/价格排序/分页/实时索引/上下架过滤/ES 故障降级 MySQL（见 9.4）
 - [x] 分库分表：订单 2 库 × 4 表、支付 2 库 × 2 表，基因路由、物理分布、服务级读写全部验证通过（见 9.5）
+- [x] Kafka 异步落单（V4）：正常链路 / pending 返回 / 重复投递幂等 / 延迟判废 / 死信补偿 / 降级同步全部验证通过（见 9.6）
 - [x] AI 三种助手接口可用（DeepSeek 实际返回；SSE 逐字增量正常）
 - [x] `/internal/mcp/tools` 返回 8 个工具，传输 streamable-http
 - [x] Docker 镜像构建成功（9 个服务镜像），`docker compose up` 12 个容器（含 Elasticsearch）全部启动并通过接口验证（见 9.2）
@@ -366,6 +372,21 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
   实际落点 `ticket_pay_0.d_pay_bill_1`，与基因 `0001 → 表 1 / 库 0` 吻合
 - 回退：`--spring.profiles.active=single-db` 启动成功，日志中不再出现 ShardingSphere，走单库 Hikari
 
+### 9.6 Kafka 异步落单（V4）实测
+
+- 环境：本机嵌入式 Kafka（KRaft，单分区 topic `order-create`），order-service 与 user/program 服务联调
+- 正常链路：`POST /order/orders`（programId=1001 / categoryId=2001）→ 扣库存（Feign）→ 发 `order-create`
+  → 消费者日志 `异步落单完成 orderNumber=... lag=283ms` → 请求线程日志 `异步落单已被消费方确认` → HTTP 200，
+  响应 `pending=false`，`GET /internal/orders/{orderNumber}` 返回订单与明细，`d_ticket_category` 余量 999 → 998
+- pending 分支：`--ticket.order.async.confirm-timeout-ms=0` 重启后再下单 → 响应 `pending=true`（只等 broker ack），
+  2 秒后 `GET /internal/orders/{orderNumber}` 已能查到订单
+- 幂等：同一订单事件重复投递 → 消费者日志 `订单事件重复投递，已落库忽略`，`d_order` 仍只有一条
+- 延迟判废：投递一条 `createdAt` 滞后 167s 的事件 → `订单事件延迟 167337ms 超过阈值 5000ms，已判废并释放库存`，
+  订单落「已取消」并触发库存释放补偿
+- 死信：投递 `program_title` 超长（480 字符 > varchar(200)）的事件 → 容器重试 2 次 → 投递 `order-create.DLT`
+  → 死信监听器日志 `异步落单进入死信，已释放库存与幂等键`
+- 降级：Kafka 不可达时下单自动走同步落库（日志 `下单事件发送失败，降级同步落库`），接口仍返回 200
+
 ## 10. 已知限制
 
 1. **版本矩阵**：Spring Cloud 2026.0.0 / Spring AI 2.1.0 官方基线是 Boot 4.2.0；本项目按要求使用 Boot 4.1.3，并在所有服务关闭
@@ -375,7 +396,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
    正常网络环境直接 compose build 即可。
 3. **自动化测试**：为保证离线可构建，未引入 `spring-boot-starter-test`，测试以 `docs/smoke-test.ps1` 端到端脚本 + AES-GCM/验证码
    自测 main 方法代替；接入 CI 时可补充 JUnit 5 单元测试。
-4. **功能取舍**：参考实现的 Kafka 异步落单、支付宝真实支付未 1:1 复刻；ES 搜索与 ShardingSphere 分库分表已实现
-   （见 9.4 / 9.5）。场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 +
+4. **功能取舍**：参考实现的支付宝真实支付未 1:1 复刻；ES 搜索、ShardingSphere 分库分表、Kafka 异步落单（V4）已实现
+   （见 9.4 / 9.5 / 9.6）。场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 +
    Mock/支付宝扩展点，并在架构文档第 9 节给出差异与升级路径。
 

@@ -19,6 +19,10 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 3000ms
+  # Kafka 只给下单事件用；broker 不可达时下单自动降级为同步落库，不会阻塞业务
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    client-id: ticket-order-service
 
 ticket:
   internal-token: ${INTERNAL_TOKEN:}
@@ -29,6 +33,17 @@ ticket:
     client-token-ttl-minutes: ${ORDER_CLIENT_TOKEN_TTL_MINUTES:30}
     # 每轮扫描的到期订单数，避免一次扫太多拖长任务
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
+    # ---------- V4 异步落单 ----------
+    # 开启后：扣库存 → 发 Kafka 事件 → 立即返回（只等 broker ack），落库由消费方完成；
+    # 发送失败自动降级为同步落库；消费者重试耗尽进 DLT 并释放库存。
+    async:
+      enabled: ${ORDER_ASYNC_ENABLED:true}
+      topic: ${ORDER_CREATE_TOPIC:order-create}
+      consumer-group: ${ORDER_CREATE_CONSUMER_GROUP:ticket-order-create}
+      # 事件延迟超过该阈值视为积压，落「已取消」并释放库存，避免超卖
+      stale-threshold-ms: ${ORDER_STALE_THRESHOLD_MS:5000}
+      # 请求线程最多等消费方落库多久（读己之写），超时返回 pending=true 由前端轮询
+      confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
   # ---------- 分库分表（默认开启）----------
   # 订单主表 + 明细 + 购票人快照：2 库 × 4 表 = 8 个物理分片。
   # 分片基因 = user_id；订单号末 4 位同样是 user_id % 10000，因此「按订单号」与「按用户」落同一分片。
