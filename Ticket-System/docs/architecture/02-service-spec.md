@@ -142,6 +142,10 @@ springdoc:
 - 主键 `IdType.INPUT` + `SnowflakeIdGenerator.getInstance().nextId()` 生成。
 - 审计字段由 `BasePO` + `AuditMetaObjectHandler` 自动填充，业务代码不要手写。
 - 状态更新必须使用 CAS（`UPDATE ... SET status = #{target}, version = version + 1 WHERE order_number = ? AND status = #{expected}`），通过 Mapper 自定义 SQL 实现。
+- 订单/支付服务是分库分表实现的（订单 2 库 × 4 表、支付 2 库 × 2 表，见架构文档 §7.1），
+  写 SQL 时必须让 `WHERE` 带上分片列：`d_order` 用 `user_id` 或 `order_number`，
+  `d_order_item` / `d_order_ticket_user` 用 `order_number`，`d_pay_bill` / `d_refund_bill` 用 `order_number` 或 `out_order_no`；
+  只按 `client_token` 这类非分片列查询会广播到全部分片，禁止出现在在线链路里。
 
 ### 0.8 敏感数据处理
 
@@ -315,11 +319,11 @@ Redis：
 
 ### 创建订单流程
 
-1. 校验 `clientToken` 非空；Redis `SETNX ticket:order:client:{clientToken}`（30min），失败则查 `d_order.client_token` 返回已有订单（幂等）。
+1. 校验 `clientToken` 非空；Redis `SETNX ticket:order:client:{clientToken}`（30min），失败则按 `user_id + client_token` 查 `d_order` 返回已有订单（幂等；带 `user_id` 是为了命中分片，否则会广播到 8 张表）。
 2. 校验购票人：`UserClient.listTicketUsers(userId)`，要求 `ticketUserIds` 全部属于当前用户且数量 = quantity。
 3. 调用 `ProgramClient.deductStock(programId, categoryId, quantity, orderNumber)`；失败抛业务异常。
-4. 生成订单号 `SnowflakeIdGenerator.nextOrderNumber(userId)`。
-5. DB 事务：插入 `d_order`（status=NO_PAY、快照节目信息、totalAmount）、`d_order_item`、`d_order_ticket_user`（seat_info 形如 `A区-12排-08座`，可由票档名+序号生成）。
+4. 生成订单号 `SnowflakeIdGenerator.nextOrderNumber(userId)`（末 4 位是 `user_id % 10000`，即分片基因）。
+5. DB 事务：插入 `d_order`（status=NO_PAY、快照节目信息、totalAmount）、`d_order_item`、`d_order_ticket_user`（seat_info 形如 `A区-12排-08座`，可由票档名+序号生成）。三张表由同一个订单号基因决定分片 ⇒ 单分片本地事务。
 6. 事务失败 → 调用 `ProgramClient.releaseStock` 补偿；仍失败记录 error 日志（由对账任务兜底）。
 7. `ZADD ticket:order:delay {到期时间戳} {orderNumber}`（默认 10 分钟，配置 `ticket.order.timeout-minutes`）。
 8. 返回 OrderDTO。
@@ -342,6 +346,10 @@ Redis：
 ---
 
 ## 5. ticket-pay-service（8085 / ticket_pay）
+
+数据库为 2 库 × 2 表（`ticket_pay_0/1` × `d_pay_bill_0/1`，退款单同拓扑）。分片列 `order_number,out_order_no`，
+基因同样取订单号末 4 位：支付单号是 `P+订单号`、退款单号是 `R+订单号`，前缀被算法忽略，
+所以「回调按 out_order_no 查」「按订单号查」都只命中一个分片。
 
 ### 公共接口
 

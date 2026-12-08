@@ -17,12 +17,12 @@
 | ticket-user-service | 8091 | ticket_user |
 | ticket-base-data-service | 8082 | ticket_base_data |
 | ticket-program-service | 8083 | ticket_program |
-| ticket-order-service | 8084 | ticket_order |
-| ticket-pay-service | 8085 | ticket_pay |
+| ticket-order-service | 8084 | ticket_order_0 / ticket_order_1（分片） |
+| ticket-pay-service | 8085 | ticket_pay_0 / ticket_pay_1（分片） |
 | ticket-agent-service | 8086 | ticket_agent |
 | ticket-mcp-server | 8087 | ticket_agent |
 | ticket-eureka-server | 8761 | — |
-| MySQL | 3306 | 6 个库 |
+| MySQL | 3306 | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
 | Redis | 6379 | — |
 
 ## 3. Docker 一键部署（推荐）
@@ -59,6 +59,8 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
 ## 4. 本地开发部署（不使用 Docker）
 
 1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例），执行 `sql/` 下全部脚本；
+   `04_ticket_order.sql` / `05_ticket_pay.sql` 会创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`，
+   共 8 + 4 张物理表），单库版建表脚本放在 `sql/single-db/` 下、不会被 Docker 初始化执行；
 2. 按顺序启动（每个服务一个终端）：
 
 ```powershell
@@ -83,6 +85,27 @@ mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
 
 3. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
 
+### 4.1 分库分表（默认开启）
+
+订单与支付服务默认就是分片模式：启动日志里会出现
+
+```text
+ShardingSphere 分库分表已启用：2 个物理库 × 每逻辑表 4 张分表，绑定组 -
+逻辑表 d_order → d_order_0..3 ，分片列 user_id,order_number
+```
+
+- 打开 SQL 日志：`$env:SHARDING_SQL_SHOW='true'`，可在控制台看到 `Actual SQL: ds_1 ::: INSERT INTO d_order_1 ...` 这样的路由结果；
+- 回退单库对比排查：`--spring.profiles.active=single-db`（使用 `ticket_order` / `ticket_pay` 单库，脚本见 `sql/single-db/`）；
+- 自检分片分布：
+
+```sql
+SELECT 'ds_0.d_order_1' AS shard, COUNT(*) FROM ticket_order_0.d_order_1
+UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1;
+```
+
+- 分布规则：`user_id % 4` 决定表号，`(user_id / 4) % 2` 决定库号；订单号末 4 位是 `user_id % 10000`，
+  所以按订单号查询与按用户查询命中同一个分片。
+
 ## 5. 环境变量
 
 | 变量 | 必填 | 说明 |
@@ -91,6 +114,7 @@ mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
 | MYSQL_DATABASE | Docker 部署 | 默认 `ticket_user`（用于创建账号与授权） |
 | MYSQL_USER / MYSQL_PASSWORD | 是 | 业务账号（默认 `ticket`） |
 | MYSQL_HOST / MYSQL_PORT | 否 | 默认 localhost:3306（容器内为 mysql:3306） |
+| SHARDING_SQL_SHOW | 否 | 默认 false；设为 true 打印 ShardingSphere 实际路由 SQL |
 | REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 是 | Redis 连接 |
 | ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
 | PROGRAM_ES_ENABLED | 否 | 默认 true；设为 false 时节目搜索全部走 MySQL |
@@ -273,6 +297,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - [x] 取消/超时后票档余量恢复（Redis 与 DB 一致：1000 → 999）
 - [x] 座位图选座：懒生成 1000 座布局 → 指定选座锁定 → 重复锁定拒绝 → 取消回退 → 自动配座 → 支付转已售 → 退款回退（见 9.3）
 - [x] Elasticsearch 搜索：中文关键词/城市/分类/价格排序/分页/实时索引/上下架过滤/ES 故障降级 MySQL（见 9.4）
+- [x] 分库分表：订单 2 库 × 4 表、支付 2 库 × 2 表，基因路由、物理分布、服务级读写全部验证通过（见 9.5）
 - [x] AI 三种助手接口可用（DeepSeek 实际返回；SSE 逐字增量正常）
 - [x] `/internal/mcp/tools` 返回 8 个工具，传输 streamable-http
 - [x] Docker 镜像构建成功（9 个服务镜像），`docker compose up` 12 个容器（含 Elasticsearch）全部启动并通过接口验证（见 9.2）
@@ -326,6 +351,21 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - 本机已有 MySQL/Redis 或本地服务占用默认端口时，可叠加 `docker/docker-compose.verify.yml` 使用错开的宿主机端口
   （13306/26379/18761/28080/1808x）；正常一键部署不需要该文件。
 
+### 9.5 分库分表实测（ShardingSphere-JDBC 5.5.3）
+
+- 实现：公共模块 `ticket-common-sharding`（`ticket.sharding.*` 属性 → YAML 规则 → `DataSource` 自动装配），
+  算法 `CompositeModShardingAlgorithm`（复合取模，基因取分片值末 4 位）
+- 建表：`sql/04_ticket_order.sql` 建 `ticket_order_0/1` × 3 张逻辑表 × 4 分片 = 24 张物理表；
+  `sql/05_ticket_pay.sql` 建 `ticket_pay_0/1` × 2 张逻辑表 × 2 分片 = 8 张物理表
+- 分布：`user_id ∈ {1,2,3,4,5,8,9,12}` 下单 8 笔，8 个分片的行数与 `表号 = user_id % 4`、`库号 = (user_id / 4) % 2` 完全一致
+- 路由：按 `user_id` 点查、按 `order_number` 点查（末位基因反推）、`client_token + user_id` 幂等查询、
+  明细表按 `order_number` 点查、CAS 更新、无分片键统计（广播合并）全部通过
+- 服务级：order-service 启动日志出现 `ShardingSphere 分库分表已启用：2 个物理库 × 每逻辑表 4 张分表`；
+  `GET /internal/orders/{orderNumber}` → 200，返回真实订单与明细
+- 支付：`POST /internal/payments` → 200（`outOrderNo=P+订单号`）；`GET /internal/payments/orders/{orderNumber}` → 200；
+  实际落点 `ticket_pay_0.d_pay_bill_1`，与基因 `0001 → 表 1 / 库 0` 吻合
+- 回退：`--spring.profiles.active=single-db` 启动成功，日志中不再出现 ShardingSphere，走单库 Hikari
+
 ## 10. 已知限制
 
 1. **版本矩阵**：Spring Cloud 2026.0.0 / Spring AI 2.1.0 官方基线是 Boot 4.2.0；本项目按要求使用 Boot 4.1.3，并在所有服务关闭
@@ -335,7 +375,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
    正常网络环境直接 compose build 即可。
 3. **自动化测试**：为保证离线可构建，未引入 `spring-boot-starter-test`，测试以 `docs/smoke-test.ps1` 端到端脚本 + AES-GCM/验证码
    自测 main 方法代替；接入 CI 时可补充 JUnit 5 单元测试。
-4. **功能取舍**：参考实现的 ES 搜索、ShardingSphere 分库分表、Kafka 异步落单、支付宝真实支付未 1:1 复刻；
-   场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 + Mock/支付宝扩展点，
-   并在架构文档第 9 节给出差异与升级路径。
+4. **功能取舍**：参考实现的 Kafka 异步落单、支付宝真实支付未 1:1 复刻；ES 搜索与 ShardingSphere 分库分表已实现
+   （见 9.4 / 9.5）。场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 +
+   Mock/支付宝扩展点，并在架构文档第 9 节给出差异与升级路径。
 

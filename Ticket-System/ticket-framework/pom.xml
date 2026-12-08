@@ -16,6 +16,7 @@
         <module>ticket-common-core</module>
         <module>ticket-common-web</module>
         <module>ticket-common-mybatis</module>
+        <module>ticket-common-sharding</module>
         <module>ticket-common-redis</module>
         <module>ticket-common-security</module>
     </modules>

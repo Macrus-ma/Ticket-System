@@ -6,7 +6,13 @@
 GRANT ALL PRIVILEGES ON `ticket_user`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_base_data`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_program`.* TO 'ticket'@'%';
+-- 单库模式（--spring.profiles.active=single-db）使用
 GRANT ALL PRIVILEGES ON `ticket_order`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_pay`.* TO 'ticket'@'%';
+-- 分片模式使用：订单 2 库、支付 2 库
+GRANT ALL PRIVILEGES ON `ticket_order_0`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_order_1`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_pay_0`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_pay_1`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_agent`.* TO 'ticket'@'%';
 FLUSH PRIVILEGES;

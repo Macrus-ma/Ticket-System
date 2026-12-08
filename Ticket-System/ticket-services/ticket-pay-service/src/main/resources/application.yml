@@ -9,12 +9,10 @@ spring:
     compatibility-verifier:
       enabled: false
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_pay?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # 分片模式下物理库由 ticket.sharding.data-sources 描述，这里只保留公共账号；
+    # 需要单库启动时加 --spring.profiles.active=single-db（见文件末尾的 profile 段）
     username: ${MYSQL_USER:ticket}
     password: ${MYSQL_PASSWORD:}
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      maximum-pool-size: 10
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -32,6 +30,33 @@ ticket:
       enabled: ${PAY_ALIPAY_ENABLED:false}
       app-id: ${ALIPAY_APP_ID:}
       notify-url: ${ALIPAY_NOTIFY_URL:}
+  # ---------- 分库分表（默认开启）----------
+  # 支付单 + 退款单：2 库 × 2 表 = 4 个物理分片，基因同样取自订单号末 4 位，
+  # 支付单号（P+订单号）/退款单号（R+订单号）的前缀会被算法忽略。
+  sharding:
+    enabled: true
+    database-name: ticket_pay
+    database-count: 2
+    table-count: 2
+    order-number-suffix-length: 4
+    data-sources:
+      ds_0:
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_pay_0?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        username: ${MYSQL_USER:ticket}
+        password: ${MYSQL_PASSWORD:}
+      ds_1:
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_pay_1?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        username: ${MYSQL_USER:ticket}
+        password: ${MYSQL_PASSWORD:}
+    tables:
+      d_pay_bill:
+        table-prefix: d_pay_bill_
+        sharding-columns: order_number,out_order_no
+      d_refund_bill:
+        table-prefix: d_refund_bill_
+        sharding-columns: order_number,out_order_no
+    props:
+      sql-show: ${SHARDING_SQL_SHOW:false}
 
 eureka:
   client:
@@ -68,3 +93,21 @@ springdoc:
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%thread] %logger{40} - %msg%n"
+
+---
+# 单库回退：--spring.profiles.active=single-db
+spring:
+  config:
+    activate:
+      on-profile: single-db
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_pay?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+
+ticket:
+  sharding:
+    enabled: false

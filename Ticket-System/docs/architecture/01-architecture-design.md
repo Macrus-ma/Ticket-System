@@ -257,11 +257,11 @@ flowchart LR
 | | `d_ticket_category` | 票档（价格、总库存、DB 余量、version 乐观锁） |
 | | `d_seat` | 座位（program_id+seat_no 唯一，sell_status 0未售/1锁定/2已售，order_number 归属） |
 | | `d_stock_log` | 库存扣减/释放流水（order_number+type 唯一，记录 seat_mode/seat_info） |
-| `ticket_order` | `d_order` | 订单（order_number 唯一、client_token 唯一、状态、version） |
-| | `d_order_item` | 票档明细快照 |
-| | `d_order_ticket_user` | 购票人快照 |
-| `ticket_pay` | `d_pay_bill` | 支付单（out_order_no 唯一、渠道、状态） |
-| | `d_refund_bill` | 退款单（out_order_no 唯一） |
+| `ticket_order` | `d_order` | 订单（order_number 唯一、client_token 唯一、状态、version；**分片，见 7.1**） |
+| | `d_order_item` | 票档明细快照（分片） |
+| | `d_order_ticket_user` | 购票人快照（分片） |
+| `ticket_pay` | `d_pay_bill` | 支付单（out_order_no 唯一、渠道、状态；**分片，见 7.1**） |
+| | `d_refund_bill` | 退款单（out_order_no 唯一；分片） |
 | `ticket_agent` | `d_chat_session` | 会话（chat_id 唯一） |
 | | `d_chat_history` | 消息（chat_id + 时间索引） |
 | | `d_ai_trace` | AI 调用链路（trace_id、tokens、耗时） |
@@ -269,6 +269,36 @@ flowchart LR
 
 索引原则：唯一业务键建唯一索引；列表查询按 `(user_id, create_time)`、`(status, create_time)` 建组合索引；
 禁止在 SQL 中使用 `SELECT *` 与无分页的全表查询。
+
+### 7.1 订单与支付的分库分表（ShardingSphere-JDBC 5.5.3）
+
+**为什么只分订单与支付**：订单主表是唯一随交易量线性增长、且写多读多的表，支付单/退款单与订单 1:1。
+用户表的访问是「按 mobile 登录 + 按 id 查资料」两个点查，分片后每次请求会被放大成 2~4 次跨库查询，
+而且 `uk_mobile` 无法跨分片保证唯一（注册并发会写出重复账号）；节目表以 ES/缓存读为主、数据量小，分片收益为负。
+所以用户库与节目库保持单库，订单库、支付库做分库分表。
+
+| 逻辑表 | 物理拓扑 | 分片键 | 路由算法 |
+|---|---|---|---|
+| `d_order` | 2 库 × 4 表（`ticket_order_0/1` × `d_order_0..3`） | `user_id`、`order_number` | 基因 = 末 4 位；表 = 基因 % 4，库 = (基因 / 4) % 2 |
+| `d_order_item` | 2 库 × 4 表 | `order_number` | 同上（基因相同 ⇒ 与主表物理同位） |
+| `d_order_ticket_user` | 2 库 × 4 表 | `order_number` | 同上 |
+| `d_pay_bill` | 2 库 × 2 表（`ticket_pay_0/1` × `d_pay_bill_0..1`） | `order_number`、`out_order_no` | 表 = 基因 % 2，库 = (基因 / 2) % 2 |
+| `d_refund_bill` | 2 库 × 2 表 | `order_number`、`out_order_no` | 同上 |
+
+关键点：
+
+1. **订单号自带基因**：`SnowflakeIdGenerator.nextOrderNumber(userId)` 把 `userId % 10000` 拼在订单号末 4 位，
+   「按订单号点查」无需额外索引表即可反推分片；支付单号 `P+订单号`、退款单号 `R+订单号` 沿用同一基因，
+   支付回调（order_number → pay_bill）不会退化成广播扫描。
+2. **唯一索引仍然成立**：`uk_order_number`、`uk_client_token`（查询时带 `user_id`）、`uk_out_order_no`
+   的分片基因一致 ⇒ 同一业务键必落同一物理表，单表唯一索引即全局唯一。
+3. **无分片键的 SQL 会广播**：只保留统计/运维类查询，且都带 `LIMIT`；在线写路径全部命中分片键。
+4. **单库回退**：`--spring.profiles.active=single-db` 关闭分片（`ticket.sharding.enabled=false`），
+   走 Spring Boot 默认 Hikari 数据源，便于对比排查；单库建表脚本在 `sql/single-db/`。
+5. **事务边界**：ShardingSphere 默认本地事务；一次下单只写一个分片（主表+明细+快照同库同表组），
+   不需要分布式事务；跨分片写只出现在运维脚本里，不在在线链路中。
+6. **实现位置**：公共模块 `ticket-common-sharding`（属性 → YAML 规则 → `DataSource`），
+   算法 `CompositeModShardingAlgorithm`；服务侧只改 `application.yml` 与一处 `client_token` 查询条件。
 
 ## 8. 缓存与并发设计
 

@@ -31,6 +31,8 @@
 
         <!-- 与上述框架兼容的配套版本 -->
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
+        <!-- 分库分表：ShardingSphere-JDBC 5.5.3（Java 17+，以纯 JDBC 驱动方式接入，不依赖 Spring Boot starter） -->
+        <shardingsphere.version>5.5.3</shardingsphere.version>
         <springdoc.version>3.2.1</springdoc.version>
         <lombok.version>1.18.48</lombok.version>
         <java-jwt.version>4.6.2</java-jwt.version>
@@ -90,6 +92,38 @@
                 <version>${java-jwt.version}</version>
             </dependency>
 
+            <!-- 分库分表（ShardingSphere-JDBC）：只引 JDBC 驱动 + 分片内核 + MySQL 方言 + 单机模式 + 最小 SPI 集合 -->
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-jdbc</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-sharding-core</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-jdbc-dialect-mysql</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-standalone-mode-repository-memory</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-authority-simple</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>org.apache.shardingsphere</groupId>
+                <artifactId>shardingsphere-infra-data-source-pool-hikari</artifactId>
+                <version>${shardingsphere.version}</version>
+            </dependency>
+
             <!-- 本项目自研模块 -->
             <dependency>
                 <groupId>com.ticket</groupId>
@@ -104,6 +138,11 @@
             <dependency>
                 <groupId>com.ticket</groupId>
                 <artifactId>ticket-common-mybatis</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ticket</groupId>
+                <artifactId>ticket-common-sharding</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

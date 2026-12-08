@@ -1,15 +1,34 @@
 -- ============================================================
--- Ticket-System 订单库：订单主表 + 明细 + 购票人快照
+-- Ticket-System 订单库（ShardingSphere 分库分表）：2 库 × 4 表 = 8 个物理分片
+--
+-- 路由算法（com.ticket.common.sharding.algorithm.CompositeModShardingAlgorithm）：
+--   基因   = 分片值末 4 位（user_id 本身，或订单号末尾的 user_id % 10000）
+--   表序号 = 基因 % 4
+--   库序号 = (基因 / 4) % 2
+--
+--   例：user_id = 5  → 5 % 4 = 1，5 / 4 % 2 = 1 → ds_1.d_order_1
+--       user_id = 8  → 8 % 4 = 0，8 / 4 % 2 = 0 → ds_0.d_order_0
+--
+-- 订单号 d_order.order_number 由 SnowflakeIdGenerator.nextOrderNumber(userId) 生成，
+-- 形如「雪花ID + userId % 10000 左补零四位」，所以「按订单号查」与「按用户查」落在同一个分片；
+-- 明细表 / 购票人快照表只带 order_number，基因相同 ⇒ 与主表物理同位（不依赖 ShardingSphere 绑定表，
+-- 因为三张表的分片列不同，声明绑定会因规则不一致被拒绝）。
+--
+-- 物理表只在 ds_0 里写一份 DDL，其余用 CREATE TABLE ... LIKE 复制，
+-- 保证 8 个分片的结构、索引、注释完全一致；重复执行安全（IF NOT EXISTS，不删数据）。
 -- ============================================================
-CREATE DATABASE IF NOT EXISTS `ticket_order` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `ticket_order`;
 
-DROP TABLE IF EXISTS `d_order`;
-CREATE TABLE `d_order` (
+CREATE DATABASE IF NOT EXISTS `ticket_order_0` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE IF NOT EXISTS `ticket_order_1` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+USE `ticket_order_0`;
+
+-- ---------- 订单主表模板（ds_0.d_order_0）----------
+CREATE TABLE IF NOT EXISTS `d_order_0` (
   `id`            BIGINT        NOT NULL COMMENT '雪花ID',
-  `order_number`  VARCHAR(64)   NOT NULL COMMENT '业务订单号（唯一）',
+  `order_number`  VARCHAR(64)   NOT NULL COMMENT '业务订单号（末 4 位 = user_id % 10000，分片基因）',
   `client_token`  VARCHAR(64)   NULL DEFAULT NULL COMMENT '客户端幂等键（唯一，可空）',
-  `user_id`       BIGINT        NOT NULL COMMENT '下单用户',
+  `user_id`       BIGINT        NOT NULL COMMENT '下单用户（分片键）',
   `program_id`    BIGINT        NOT NULL COMMENT '节目ID',
   `program_title` VARCHAR(200)  NOT NULL DEFAULT '' COMMENT '节目名称快照',
   `venue_name`    VARCHAR(100)  NOT NULL DEFAULT '' COMMENT '场馆快照',
@@ -28,10 +47,10 @@ CREATE TABLE `d_order` (
   KEY `idx_user_create` (`user_id`, `create_time`),
   KEY `idx_status_create` (`status`, `create_time`),
   KEY `idx_program` (`program_id`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单主表';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单主表（分片 0-0）';
 
-DROP TABLE IF EXISTS `d_order_item`;
-CREATE TABLE `d_order_item` (
+-- ---------- 订单票档明细模板（ds_0.d_order_item_0）----------
+CREATE TABLE IF NOT EXISTS `d_order_item_0` (
   `id`            BIGINT        NOT NULL,
   `order_id`      BIGINT        NOT NULL,
   `order_number`  VARCHAR(64)   NOT NULL,
@@ -44,10 +63,10 @@ CREATE TABLE `d_order_item` (
   `deleted`       TINYINT       NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   KEY `idx_order_number` (`order_number`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单票档明细';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单票档明细（分片 0-0）';
 
-DROP TABLE IF EXISTS `d_order_ticket_user`;
-CREATE TABLE `d_order_ticket_user` (
+-- ---------- 订单购票人快照模板（ds_0.d_order_ticket_user_0）----------
+CREATE TABLE IF NOT EXISTS `d_order_ticket_user_0` (
   `id`             BIGINT       NOT NULL,
   `order_id`       BIGINT       NOT NULL,
   `order_number`   VARCHAR(64)  NOT NULL,
@@ -60,4 +79,43 @@ CREATE TABLE `d_order_ticket_user` (
   `deleted`        TINYINT      NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   KEY `idx_order_number` (`order_number`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单购票人快照';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单购票人快照（分片 0-0）';
+
+-- ---------- ds_0 的分片 1..3：结构与 d_*_0 完全一致 ----------
+CREATE TABLE IF NOT EXISTS `d_order_1` LIKE `d_order_0`;
+CREATE TABLE IF NOT EXISTS `d_order_2` LIKE `d_order_0`;
+CREATE TABLE IF NOT EXISTS `d_order_3` LIKE `d_order_0`;
+
+CREATE TABLE IF NOT EXISTS `d_order_item_1` LIKE `d_order_item_0`;
+CREATE TABLE IF NOT EXISTS `d_order_item_2` LIKE `d_order_item_0`;
+CREATE TABLE IF NOT EXISTS `d_order_item_3` LIKE `d_order_item_0`;
+
+CREATE TABLE IF NOT EXISTS `d_order_ticket_user_1` LIKE `d_order_ticket_user_0`;
+CREATE TABLE IF NOT EXISTS `d_order_ticket_user_2` LIKE `d_order_ticket_user_0`;
+CREATE TABLE IF NOT EXISTS `d_order_ticket_user_3` LIKE `d_order_ticket_user_0`;
+
+-- ---------- ds_1：从 ds_0 复制全部 12 张分表 ----------
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_0` LIKE `ticket_order_0`.`d_order_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_1` LIKE `ticket_order_0`.`d_order_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_2` LIKE `ticket_order_0`.`d_order_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_3` LIKE `ticket_order_0`.`d_order_0`;
+
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_item_0` LIKE `ticket_order_0`.`d_order_item_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_item_1` LIKE `ticket_order_0`.`d_order_item_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_item_2` LIKE `ticket_order_0`.`d_order_item_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_item_3` LIKE `ticket_order_0`.`d_order_item_0`;
+
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_ticket_user_0` LIKE `ticket_order_0`.`d_order_ticket_user_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_ticket_user_1` LIKE `ticket_order_0`.`d_order_ticket_user_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_ticket_user_2` LIKE `ticket_order_0`.`d_order_ticket_user_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_ticket_user_3` LIKE `ticket_order_0`.`d_order_ticket_user_0`;
+
+-- ---------- 自检：8 个分片的行数分布（按需手工执行）----------
+-- SELECT 'ds_0.d_order_0' AS shard, COUNT(*) FROM ticket_order_0.d_order_0
+-- UNION ALL SELECT 'ds_0.d_order_1', COUNT(*) FROM ticket_order_0.d_order_1
+-- UNION ALL SELECT 'ds_0.d_order_2', COUNT(*) FROM ticket_order_0.d_order_2
+-- UNION ALL SELECT 'ds_0.d_order_3', COUNT(*) FROM ticket_order_0.d_order_3
+-- UNION ALL SELECT 'ds_1.d_order_0', COUNT(*) FROM ticket_order_1.d_order_0
+-- UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1
+-- UNION ALL SELECT 'ds_1.d_order_2', COUNT(*) FROM ticket_order_1.d_order_2
+-- UNION ALL SELECT 'ds_1.d_order_3', COUNT(*) FROM ticket_order_1.d_order_3;

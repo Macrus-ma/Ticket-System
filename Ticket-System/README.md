@@ -15,6 +15,7 @@
 | MySQL / Redis | 8.4 / 7.4 |
 | Elasticsearch | 9.4.9（Java Client 由 Boot BOM 管理） |
 | 注册中心 | Eureka（Spring Cloud Netflix） |
+| 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表） |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
 
@@ -88,6 +89,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - 库存：Redis Hash + Lua 原子扣减/释放、`d_stock_log` 幂等流水、DB 乐观锁同步、每日对账
 - 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
 - 支付：支付单幂等、Mock 渠道（本地演示）、支付宝渠道扩展点、回调验签、退款回写订单与库存
+- 分库分表：订单库 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；`single-db` profile 可回退单库对比排查
 
 ### AI Agent（Spring AI 2.1）
 

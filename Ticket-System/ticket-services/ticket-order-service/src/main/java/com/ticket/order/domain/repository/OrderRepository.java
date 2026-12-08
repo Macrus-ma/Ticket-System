@@ -16,7 +16,12 @@ public interface OrderRepository {
 
     Order findByOrderNumber(String orderNumber);
 
-    Order findByClientToken(String clientToken);
+    /**
+     * 按幂等键查订单。
+     * <p>必须带 userId：client_token 不是分片键，只按它查会广播到全部 8 个物理分片；
+     * 带上 user_id 后可以直接路由到唯一分片。</p>
+     */
+    Order findByClientToken(Long userId, String clientToken);
 
     Order findLatestByUserId(Long userId);
 

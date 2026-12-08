@@ -93,11 +93,12 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
-    public Order findByClientToken(String clientToken) {
-        if (clientToken == null || clientToken.isBlank()) {
+    public Order findByClientToken(Long userId, String clientToken) {
+        if (clientToken == null || clientToken.isBlank() || userId == null) {
             return null;
         }
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
+                .eq(OrderPO::getUserId, userId)
                 .eq(OrderPO::getClientToken, clientToken));
         return po == null ? null : toDomain(po, true);
     }

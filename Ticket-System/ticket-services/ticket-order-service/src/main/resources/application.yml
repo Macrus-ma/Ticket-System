@@ -9,12 +9,10 @@ spring:
     compatibility-verifier:
       enabled: false
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    # 分片模式下物理库由 ticket.sharding.data-sources 描述，这里只保留公共账号；
+    # 需要单库启动时加 --spring.profiles.active=single-db（见文件末尾的 profile 段）
     username: ${MYSQL_USER:ticket}
     password: ${MYSQL_PASSWORD:}
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    hikari:
-      maximum-pool-size: 10
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -31,6 +29,36 @@ ticket:
     client-token-ttl-minutes: ${ORDER_CLIENT_TOKEN_TTL_MINUTES:30}
     # 每轮扫描的到期订单数，避免一次扫太多拖长任务
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
+  # ---------- 分库分表（默认开启）----------
+  # 订单主表 + 明细 + 购票人快照：2 库 × 4 表 = 8 个物理分片。
+  # 分片基因 = user_id；订单号末 4 位同样是 user_id % 10000，因此「按订单号」与「按用户」落同一分片。
+  sharding:
+    enabled: true
+    database-name: ticket_order
+    database-count: 2
+    table-count: 4
+    order-number-suffix-length: 4
+    data-sources:
+      ds_0:
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_0?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        username: ${MYSQL_USER:ticket}
+        password: ${MYSQL_PASSWORD:}
+      ds_1:
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_1?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        username: ${MYSQL_USER:ticket}
+        password: ${MYSQL_PASSWORD:}
+    tables:
+      d_order:
+        table-prefix: d_order_
+        sharding-columns: user_id,order_number
+      d_order_item:
+        table-prefix: d_order_item_
+        sharding-columns: order_number
+      d_order_ticket_user:
+        table-prefix: d_order_ticket_user_
+        sharding-columns: order_number
+    props:
+      sql-show: ${SHARDING_SQL_SHOW:false}
 
 eureka:
   client:
@@ -67,3 +95,23 @@ springdoc:
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%thread] %logger{40} - %msg%n"
+
+---
+# 单库回退：--spring.profiles.active=single-db
+# 该 profile 下不创建 ShardingSphere 数据源，走 Spring Boot 默认 Hikari（ticket_order 单库），
+# 适合排查「是不是分片引起的问题」或本地已有单库数据时临时切回。
+spring:
+  config:
+    activate:
+      on-profile: single-db
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+
+ticket:
+  sharding:
+    enabled: false

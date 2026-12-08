@@ -22,6 +22,10 @@
         </dependency>
         <dependency>
             <groupId>com.ticket</groupId>
+            <artifactId>ticket-common-sharding</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticket</groupId>
             <artifactId>ticket-common-redis</artifactId>
         </dependency>
         <dependency>

@@ -90,7 +90,7 @@ public class OrderApplicationService {
         String clientToken = command.clientToken().trim();
 
         if (!idempotencyRepository.tryAcquire(clientToken)) {
-            Order existing = orderRepository.findByClientToken(clientToken);
+            Order existing = orderRepository.findByClientToken(userId, clientToken);
             if (existing != null) {
                 return existing;
             }
@@ -99,7 +99,7 @@ public class OrderApplicationService {
 
         try {
             // Redis 键可能已过期但订单已存在，仍要返回原订单，否则前端重试会重复下单
-            Order existing = orderRepository.findByClientToken(clientToken);
+            Order existing = orderRepository.findByClientToken(userId, clientToken);
             if (existing != null) {
                 return existing;
             }
@@ -123,7 +123,7 @@ public class OrderApplicationService {
             } catch (DuplicateKeyException e) {
                 // 并发相同 clientToken 的另一个请求已落库，释放本次多扣的库存后返回已有订单
                 stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "重复下单补偿");
-                Order duplicated = orderRepository.findByClientToken(clientToken);
+                Order duplicated = orderRepository.findByClientToken(userId, clientToken);
                 if (duplicated != null) {
                     return duplicated;
                 }

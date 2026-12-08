@@ -1,14 +1,30 @@
 -- ============================================================
--- Ticket-System 支付库：支付单 + 退款单
+-- Ticket-System 支付库（ShardingSphere 分库分表）：2 库 × 2 表 = 4 个物理分片
+--
+-- 路由算法（com.ticket.common.sharding.algorithm.CompositeModShardingAlgorithm）：
+--   基因   = 订单号末 4 位（= user_id % 10000）
+--   表序号 = 基因 % 2
+--   库序号 = (基因 / 2) % 2
+--
+-- 为什么用订单号做基因而不是支付单号：
+--   支付单号 out_order_no = "P" + 订单号，退款单号 = "R" + 订单号，前缀会被算法忽略；
+--   而「按订单号查支付单」「按订单号查退款单」是回调与对账的主路径，
+--   以订单号为基因可以保证支付单 / 退款单 / 订单三者在语义上始终互相对得上（同基因 = 同分片）。
+--
+-- uk_out_order_no、uk_order_number 的唯一约束仍然成立：同一订单号必然落在同一物理表，
+-- 唯一索引在单表内即可保证全局唯一。
 -- ============================================================
-CREATE DATABASE IF NOT EXISTS `ticket_pay` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
-USE `ticket_pay`;
 
-DROP TABLE IF EXISTS `d_pay_bill`;
-CREATE TABLE `d_pay_bill` (
+CREATE DATABASE IF NOT EXISTS `ticket_pay_0` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+CREATE DATABASE IF NOT EXISTS `ticket_pay_1` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+
+USE `ticket_pay_0`;
+
+-- ---------- 支付单模板（ds_0.d_pay_bill_0）----------
+CREATE TABLE IF NOT EXISTS `d_pay_bill_0` (
   `id`            BIGINT        NOT NULL,
-  `out_order_no`  VARCHAR(64)   NOT NULL COMMENT '支付单业务号（唯一，幂等键）',
-  `order_number`  VARCHAR(64)   NOT NULL COMMENT '订单号',
+  `out_order_no`  VARCHAR(64)   NOT NULL COMMENT '支付单业务号 = P + 订单号（唯一，幂等键）',
+  `order_number`  VARCHAR(64)   NOT NULL COMMENT '订单号（分片键，末 4 位为基因）',
   `user_id`       BIGINT        NOT NULL,
   `amount`        DECIMAL(10,2) NOT NULL,
   `channel`       VARCHAR(20)   NOT NULL DEFAULT 'MOCK' COMMENT 'MOCK/ALIPAY',
@@ -23,14 +39,14 @@ CREATE TABLE `d_pay_bill` (
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   KEY `idx_order_number` (`order_number`),
   KEY `idx_status_create` (`status`, `create_time`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付单';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付单（分片 0-0）';
 
-DROP TABLE IF EXISTS `d_refund_bill`;
-CREATE TABLE `d_refund_bill` (
+-- ---------- 退款单模板（ds_0.d_refund_bill_0）----------
+CREATE TABLE IF NOT EXISTS `d_refund_bill_0` (
   `id`           BIGINT        NOT NULL,
-  `out_order_no` VARCHAR(64)   NOT NULL COMMENT '退款单业务号（唯一）',
+  `out_order_no` VARCHAR(64)   NOT NULL COMMENT '退款单业务号 = R + 订单号（唯一）',
   `pay_bill_id`  BIGINT        NOT NULL,
-  `order_number` VARCHAR(64)   NOT NULL,
+  `order_number` VARCHAR(64)   NOT NULL COMMENT '订单号（分片键）',
   `amount`       DECIMAL(10,2) NOT NULL,
   `status`       TINYINT       NOT NULL DEFAULT 1 COMMENT '1处理中 2成功 3失败',
   `reason`       VARCHAR(255)  NOT NULL DEFAULT '',
@@ -42,4 +58,14 @@ CREATE TABLE `d_refund_bill` (
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   UNIQUE KEY `uk_order_number` (`order_number`) COMMENT '单订单只允许退款一次',
   KEY `idx_pay_bill` (`pay_bill_id`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '退款单';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '退款单（分片 0-0）';
+
+-- ---------- ds_0 的分片 1 ----------
+CREATE TABLE IF NOT EXISTS `d_pay_bill_1` LIKE `d_pay_bill_0`;
+CREATE TABLE IF NOT EXISTS `d_refund_bill_1` LIKE `d_refund_bill_0`;
+
+-- ---------- ds_1：从 ds_0 复制全部分表 ----------
+CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_pay_bill_0` LIKE `ticket_pay_0`.`d_pay_bill_0`;
+CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_pay_bill_1` LIKE `ticket_pay_0`.`d_pay_bill_0`;
+CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_refund_bill_0` LIKE `ticket_pay_0`.`d_refund_bill_0`;
+CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_refund_bill_1` LIKE `ticket_pay_0`.`d_refund_bill_0`;
