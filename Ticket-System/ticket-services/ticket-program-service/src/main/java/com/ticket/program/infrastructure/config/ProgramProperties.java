@@ -26,4 +26,33 @@ public class ProgramProperties {
 
     /** 详情 Caffeine 本地缓存最大条数 */
     private long localCacheMaxSize = 1000L;
+
+    /** 票档列表 Caffeine 本地缓存 TTL（分钟） */
+    private int categoriesLocalCacheMinutes = 1;
+
+    /** 空值缓存 TTL（秒）：布隆放行但库里不存在的 ID，用短 TTL 空值挡住重复回源 */
+    private int nullCacheSeconds = 60;
+
+    /** 跨实例缓存失效广播频道 */
+    private String cacheEvictChannel = "ticket:cache:evict";
+
+    /** 布隆过滤器配置（防缓存穿透） */
+    private BloomSpec bloom = new BloomSpec();
+
+    @Getter
+    @Setter
+    public static class BloomSpec {
+
+        /** 是否启用；关闭后读路径退化为直查缓存 + 数据库 */
+        private boolean enabled = true;
+
+        /** 预计节目总数，决定位数组大小 */
+        private long expectedInsertions = 100_000L;
+
+        /** 可接受的误判率 */
+        private double falsePositiveRate = 0.01d;
+
+        /** Redis bitmap key */
+        private String key = "ticket:bloom:program";
+    }
 }

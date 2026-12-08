@@ -38,11 +38,30 @@ spring:
         options:
           model: ${AI_MODEL:deepseek-chat}
           temperature: 0.7
+    # ---------- MCP 客户端：运维助手通过 MCP 调用 ticket-mcp-server 的工具 ----------
+    mcp:
+      client:
+        enabled: ${MCP_CLIENT_ENABLED:true}
+        # 启动时不强连：MCP Server 没起来时 agent 仍可正常启动，首次调用工具时再连接
+        initialized: ${MCP_CLIENT_INITIALIZED:false}
+        # 单次 MCP 请求超时：太长会拖慢运维助手首包，太短会误判不可用
+        request-timeout: ${MCP_CLIENT_REQUEST_TIMEOUT:3s}
+        toolcallback:
+          enabled: true
+        streamable-http:
+          connections:
+            ticket-mcp:
+              url: ${MCP_SERVER_URL:http://localhost:8087}
+              endpoint: ${MCP_SERVER_ENDPOINT:/mcp}
 
 ticket:
   ai:
     enabled: ${AI_ENABLED:true}
     max-history-messages: ${AI_MAX_HISTORY_MESSAGES:10}
+    # ---------- MCP 工具目录 ----------
+    # MCP Server 不可用时的重试冷却时间：期间运维助手只使用本地 OpsTools，避免每个请求都等超时
+    mcp:
+      retry-cooldown-ms: ${AI_MCP_RETRY_COOLDOWN_MS:30000}
     # ---------- 多模型切换 ----------
     # 每个条目是一个 OpenAI 兼容端点；请求体里的 model 字段传 id 即可切换，缺省用 default-model。
     # 没有配 Key 的模型会标记为不可用，选中时自动回退默认模型，不会影响启动。

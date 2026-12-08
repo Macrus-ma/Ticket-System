@@ -11,6 +11,7 @@ import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import com.ticket.agent.infrastructure.mcp.McpToolCatalog;
 import com.ticket.agent.infrastructure.ops.OpsTools;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
@@ -31,6 +32,7 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -83,6 +85,8 @@ public class ChatApplicationService {
 
     private final OpsTools opsTools;
 
+    private final McpToolCatalog mcpToolCatalog;
+
     private final ExecutorService agentChatExecutor;
 
     public ChatApplicationService(ChatSessionRepository chatSessionRepository,
@@ -97,6 +101,7 @@ public class ChatApplicationService {
                                   OrderClient orderClient,
                                   UserClient userClient,
                                   OpsTools opsTools,
+                                  McpToolCatalog mcpToolCatalog,
                                   @Qualifier("agentChatExecutor") ExecutorService agentChatExecutor) {
         this.chatSessionRepository = chatSessionRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -110,6 +115,7 @@ public class ChatApplicationService {
         this.orderClient = orderClient;
         this.userClient = userClient;
         this.opsTools = opsTools;
+        this.mcpToolCatalog = mcpToolCatalog;
         this.agentChatExecutor = agentChatExecutor;
     }
 
@@ -303,7 +309,12 @@ public class ChatApplicationService {
             // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
             spec = spec.tools(new TicketTools(programClient, orderClient, userClient, userId, chatId));
         } else if (type == AssistantType.OPS) {
+            // 运维助手同时挂本地工具与 MCP 工具：MCP Server 不可用时目录返回空数组，自动降级为本地工具
             spec = spec.tools(opsTools);
+            ToolCallback[] mcpTools = mcpToolCatalog.toolCallbacks();
+            if (mcpTools.length > 0) {
+                spec = spec.tools((Object[]) mcpTools);
+            }
         }
         return spec;
     }

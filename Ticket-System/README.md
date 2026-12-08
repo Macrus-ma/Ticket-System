@@ -87,6 +87,9 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - 用户：注册（图形验证码）、登录（JWT + 失败锁定）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
 - 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架
 - 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
+- 缓存治理：节目 ID 布隆过滤器 + 空值缓存防穿透，本地单飞回源防击穿，详情 TTL 随机抖动防雪崩；节目详情/票档 Caffeine L1 + Redis L2，管理端写库后 Redis Pub/Sub 广播让各实例清本机 L1
+- 分布式锁：自研 `@DistributedLock` 两级锁（本地锁 + Redis SET NX PX + Lua 校验持有者），已接入下单、取消订单、节目编辑/上下架、座位布局懒生成、支付回调 5 条真实链路
+- 网关限流：滑动窗口（Redis ZSET + Lua）替代固定窗口，规则化配置（路径 → 维度/限额/窗口），支持用户/IP/AUTO 维度、`Retry-After` 响应头与命中指标
 - 选座：座位图懒生成、未售/锁定/已售三 Hash + Lua 原子选座（指定座位/自动配座）、支付确认与取消/退款回退
 - 库存：Redis Hash + Lua 原子扣减/释放、`d_stock_log` 幂等流水、DB 乐观锁同步、每日对账
 - 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
@@ -99,7 +102,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
 - **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；无 Key 时返回命中原文
-- **运维助手**：服务列表、健康状态、JVM/GC/线程/CPU 指标、日志检索
+- **运维助手**：服务列表、健康状态、JVM/GC/线程/CPU 指标、日志检索；通过 MCP 客户端调用 `ticket-mcp-server` 暴露的工具（Streamable HTTP），MCP 不可用时自动降级为本地 OpsTools，`/agent/observability/mcp` 可查连接状态
 - **多模型切换**：`/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动，聊天接口返回明确提示；规则助手降级为关键词检索原文

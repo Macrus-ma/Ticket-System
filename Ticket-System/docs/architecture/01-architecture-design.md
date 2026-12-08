@@ -335,13 +335,21 @@ flowchart LR
 | 关单延迟队列 | `ticket:order:delay` | ZSet | — | score=到期时间戳 |
 | 登录会话 | `ticket:user:login:{id}` | String | 2h | 网关可据此强制下线 |
 | 登录失败次数 | `ticket:user:login:fail:{mobile}` | String | 15min | ≥5 次锁定 15 分钟 |
-| 接口限流 | `ticket:limit:{dimension}` | String | 窗口 | Lua INCR+PEXPIRE |
+| 空值缓存 | `ticket:program:detail:missing:{id}` | String | 60s | 布隆放行但 DB 不存在的 ID，防重复回源 |
+| 布隆过滤器 | `ticket:bloom:program` | Bitmap | 不设 | 节目 ID 穿透防护，启动预热，新增节目时写入 |
+| 缓存失效广播 | `ticket:cache:evict` | Pub/Sub | — | 消息体 `program:{id}`，各实例收到后清本机 L1 |
+| 接口限流 | `ticket:gateway:limit:{rule}:{user\|ip}` | ZSet | 窗口 | 滑动窗口 Lua：清理过期 → 计数 → 写入成员 |
+| 两级锁 | `ticket:lock:{业务key}` | String | 租约 | 本地锁先排队，再抢 Redis SET NX PX |
 
 并发控制：
 
 - 库存扣减与释放全部通过 Lua 保证原子性；Redis 是扣减权威，DB 余量用于对账与展示兜底。
-- 订单状态更新使用数据库 CAS（`WHERE status = 期望值`），不依赖分布式锁；分布式锁只用于“创建订单”同用户并发保护。
+- 订单状态更新使用数据库 CAS（`WHERE status = 期望值`）；分布式锁用于下单/取消/节目编辑/座位布局/支付回调等“同一业务键必须串行”的场景。
 - 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；库存缓存不设置“读时回填”，防止旧值复活。
+- 缓存三件套：布隆过滤器 + 空值缓存防穿透，本地锁单飞回源防击穿，TTL 抖动 + 开演时间相关 TTL 防雪崩；
+  多级缓存（Caffeine L1 + Redis L2）通过 Pub/Sub 广播失效，把跨实例脏读收敛到一个消息往返。
+- 分布式锁为两级：本地 `ReentrantLock` 先排队，减少同机无效 Redis 竞争；Redis 锁带租约，释放用 Lua 校验持有者 token，避免误删。
+- 网关限流为滑动窗口（ZSET + Lua），规则从配置读取并按路径匹配，超出限额返回 429 + `Retry-After`，并记录命中指标。
 
 ## 9. 相对参考实现的修复清单
 

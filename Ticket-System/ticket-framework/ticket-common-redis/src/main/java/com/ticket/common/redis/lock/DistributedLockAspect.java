@@ -18,10 +18,16 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
- * {@link DistributedLock} 切面。锁 key 支持 SpEL，例如：
- * <pre>{@code @DistributedLock(key = "'order:cancel:' + #orderNumber")}</pre>
+ * {@link DistributedLock} 切面：本地锁（L1）→ Redis 分布式锁（L2）两级加锁。
+ * <p>
+ * 锁 key 支持 SpEL，例如：
+ * <pre>{@code @DistributedLock(key = "'order:create:' + #command.userId() + ':' + #command.programId()")}</pre>
+ * 本地锁只在本 JVM 内互斥，先拿到本地锁再去抢 Redis，减少 Redis 的无效竞争；
+ * 释放顺序与加锁相反，且 Redis 解锁必须校验持有者 token（在 {@link RedisLock#unlock} 内用 Lua 完成）。
  */
 @Aspect
 @Component
@@ -29,11 +35,13 @@ import java.time.Duration;
 public class DistributedLockAspect {
 
     private final RedisLock redisLock;
+    private final LocalLockRegistry localLockRegistry;
     private final ExpressionParser parser = new SpelExpressionParser();
     private final DefaultParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
 
-    public DistributedLockAspect(RedisLock redisLock) {
+    public DistributedLockAspect(RedisLock redisLock, LocalLockRegistry localLockRegistry) {
         this.redisLock = redisLock;
+        this.localLockRegistry = localLockRegistry;
     }
 
     @Around("@annotation(lock)")
@@ -45,14 +53,31 @@ public class DistributedLockAspect {
         String expressionValue = parser.parseExpression(lock.key()).getValue(context, String.class);
         String key = CommonConstants.REDIS_KEY_PREFIX + "lock:" + expressionValue;
 
-        String token = redisLock.tryLock(key, Duration.ofMillis(lock.leaseMillis()), Duration.ofMillis(lock.waitMillis()));
-        if (token == null) {
+        ReentrantLock localLock = localLockRegistry.of(key);
+        boolean localAcquired;
+        try {
+            // 本地锁只等一半时间，把剩余时间留给 Redis 锁，避免同一请求两段都等满
+            localAcquired = localLock.tryLock(Math.max(lock.waitMillis() / 2, 1), TimeUnit.MILLISECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             throw new BusinessException(ResultCode.REPEAT_SUBMIT, "操作正在处理中，请勿重复提交");
         }
+        if (!localAcquired) {
+            throw new BusinessException(ResultCode.REPEAT_SUBMIT, "操作正在处理中，请勿重复提交");
+        }
+        String token = null;
         try {
+            token = redisLock.tryLock(key, Duration.ofMillis(lock.leaseMillis()),
+                    Duration.ofMillis(Math.max(lock.waitMillis() / 2, 1)));
+            if (token == null) {
+                throw new BusinessException(ResultCode.REPEAT_SUBMIT, "操作正在处理中，请勿重复提交");
+            }
             return joinPoint.proceed();
         } finally {
-            redisLock.unlock(key, token);
+            if (token != null) {
+                redisLock.unlock(key, token);
+            }
+            localLock.unlock();
         }
     }
 }

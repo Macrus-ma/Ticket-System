@@ -5,7 +5,6 @@ import com.ticket.api.program.dto.SeatMapDTO;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.Seat;
 import com.ticket.program.domain.model.StockLog;
@@ -17,7 +16,6 @@ import com.ticket.program.domain.repository.StockLogRepository;
 import com.ticket.program.domain.service.StockDomainService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -53,19 +51,22 @@ public class SeatApplicationService {
     private final StockLogRepository stockLogRepository;
     private final com.ticket.program.domain.repository.ProgramRepository programRepository;
     private final com.ticket.program.domain.repository.TicketCategoryRepository ticketCategoryRepository;
+    private final SeatLayoutInitializer seatLayoutInitializer;
 
     public SeatApplicationService(SeatRepository seatRepository,
                                   SeatCacheRepository seatCacheRepository,
                                   StockCacheRepository stockCacheRepository,
                                   StockLogRepository stockLogRepository,
                                   com.ticket.program.domain.repository.ProgramRepository programRepository,
-                                  com.ticket.program.domain.repository.TicketCategoryRepository ticketCategoryRepository) {
+                                  com.ticket.program.domain.repository.TicketCategoryRepository ticketCategoryRepository,
+                                  SeatLayoutInitializer seatLayoutInitializer) {
         this.seatRepository = seatRepository;
         this.seatCacheRepository = seatCacheRepository;
         this.stockCacheRepository = stockCacheRepository;
         this.stockLogRepository = stockLogRepository;
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
+        this.seatLayoutInitializer = seatLayoutInitializer;
     }
 
     /**
@@ -102,18 +103,12 @@ public class SeatApplicationService {
                 rows, SEATS_PER_ROW, layout.size(), remain >= 0 ? remain : category.remainStock(), seats);
     }
 
-    /** 座位布局懒生成 + 缓存初始化（幂等） */
+    /** 座位布局懒生成 + 缓存初始化（幂等）；生成过程由 {@link SeatLayoutInitializer} 加两级锁 */
     public List<Seat> ensureLayout(Program program, TicketCategory category) {
         Duration ttl = STOCK_DOMAIN_SERVICE.stockTtl(program.showTime());
         List<Seat> layout = seatRepository.findByProgramAndCategory(program.id(), category.id());
         if (layout.isEmpty()) {
-            layout = generateLayout(program, category);
-            try {
-                seatRepository.batchInsert(layout);
-            } catch (DuplicateKeyException e) {
-                // 并发首次访问：另一个请求已经生成，直接读取已落库布局
-                layout = seatRepository.findByProgramAndCategory(program.id(), category.id());
-            }
+            layout = seatLayoutInitializer.ensure(program, category);
         }
         if (!seatCacheRepository.isInitialized(program.id(), category.id())) {
             seatCacheRepository.initialize(program.id(), category.id(), layout, ttl);
@@ -243,34 +238,6 @@ public class SeatApplicationService {
 
     public static boolean isSeatModeNone(SeatMode seatMode) {
         return seatMode == null || seatMode == SeatMode.NONE;
-    }
-
-    private List<Seat> generateLayout(Program program, TicketCategory category) {
-        int total = category.totalStock() == null ? 0 : category.totalStock();
-        int rows = (total + SEATS_PER_ROW - 1) / SEATS_PER_ROW;
-        List<Seat> seats = new ArrayList<>(total);
-        int generated = 0;
-        for (int row = 1; row <= rows && generated < total; row++) {
-            int cols = Math.min(SEATS_PER_ROW, total - generated);
-            for (int col = 1; col <= cols; col++) {
-                String seatNo = String.format("%d-%03d-%03d", category.id(), row, col);
-                seats.add(new Seat(
-                        SnowflakeIdGenerator.getInstance().nextId(),
-                        program.id(),
-                        category.id(),
-                        seatNo,
-                        row,
-                        col,
-                        category.name(),
-                        category.price(),
-                        Seat.UNSOLD,
-                        null));
-                generated++;
-            }
-        }
-        log.info("生成座位布局 programId={} categoryId={} total={} rows={}",
-                program.id(), category.id(), total, rows);
-        return seats;
     }
 
     private SeatDTO toDTO(Seat seat) {

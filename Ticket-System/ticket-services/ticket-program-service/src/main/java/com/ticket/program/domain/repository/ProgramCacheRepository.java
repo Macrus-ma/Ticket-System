@@ -18,11 +18,22 @@ public interface ProgramCacheRepository {
 
     void putDetail(ProgramDTO detail);
 
+    /** 删除详情缓存：本机 L1 + Redis L2，并广播其他实例清理 L1 */
     void evictDetail(Long programId);
 
     Optional<List<TicketCategoryDTO>> getCategories(Long programId);
 
     void putCategories(Long programId, List<TicketCategoryDTO> categories);
 
+    /** 删除票档缓存：本机 L1 + Redis L2，并广播其他实例清理 L1 */
     void evictCategories(Long programId);
+
+    /** 是否命中了空值缓存（布隆放行但数据库确实不存在） */
+    boolean isMissing(Long programId);
+
+    /** 标记空值缓存，短 TTL 内不再重复回源数据库 */
+    void markMissing(Long programId);
+
+    /** 只清理本机 L1：供跨实例失效广播的监听器调用，L2 由写实例负责删除 */
+    void evictLocal(Long programId);
 }

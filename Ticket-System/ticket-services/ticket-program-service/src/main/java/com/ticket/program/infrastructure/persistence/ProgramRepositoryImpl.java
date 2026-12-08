@@ -1,6 +1,7 @@
 package com.ticket.program.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
@@ -30,6 +31,13 @@ public class ProgramRepositoryImpl implements ProgramRepository {
     @Override
     public Optional<Program> findById(Long id) {
         return Optional.ofNullable(programMapper.selectById(id)).map(this::toDomain);
+    }
+
+    @Override
+    public List<Long> findAllIds() {
+        return programMapper.selectList(new QueryWrapper<ProgramPO>().select("id")).stream()
+                .map(ProgramPO::getId)
+                .toList();
     }
 
     @Override

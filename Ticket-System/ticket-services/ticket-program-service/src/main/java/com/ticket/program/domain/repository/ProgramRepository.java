@@ -27,6 +27,9 @@ public interface ProgramRepository {
     /** 全量节目（搜索索引重建用） */
     List<Program> findAll();
 
+    /** 全量节目 ID（布隆过滤器预热用，只查 id 列，避免把整行数据加载进内存） */
+    List<Long> findAllIds();
+
     void insert(Program program);
 
     void update(Program program);

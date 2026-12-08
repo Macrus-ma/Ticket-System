@@ -6,6 +6,7 @@ import com.ticket.api.pay.enums.PayStatus;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.pay.application.support.PaymentChannelRegistry;
 import com.ticket.pay.domain.channel.PayCallbackRequest;
 import com.ticket.pay.domain.channel.PaymentChannel;
@@ -42,6 +43,9 @@ public class PaymentCallbackApplicationService {
         this.refundApplicationService = refundApplicationService;
     }
 
+    /** 同一支付单的回调可能被渠道重复投递，按支付单号加锁串行处理，幂等判断不再有并发窗口 */
+    @DistributedLock(key = "'pay:callback:' + (#request == null ? 'unknown' : #request.outOrderNo())",
+            leaseMillis = 10_000, waitMillis = 3_000)
     public void handleMockCallback(MockCallbackCommand request) {
         if (request == null || request.outOrderNo() == null || request.outOrderNo().isBlank()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "回调缺少支付单号 outOrderNo");

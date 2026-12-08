@@ -19,6 +19,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
+import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.application.support.OrderStockReleaser;
 import com.ticket.order.application.support.RemoteResults;
@@ -91,7 +92,10 @@ public class OrderApplicationService {
     /**
      * 创建订单。
      * 幂等三层：Redis SETNX → d_order.client_token 唯一索引 → 重复请求返回已有订单。
+     * 同一用户对同一节目的并发下单在本地锁 + Redis 分布式锁内串行，避免重复扣库存与超卖补偿。
      */
+    @DistributedLock(key = "'order:create:' + #command.userId() + ':' + #command.programId()",
+            leaseMillis = 10_000, waitMillis = 5_000)
     public Order create(OrderCreateCommand command) {
         validate(command);
         SeatMode seatMode = parseSeatMode(command.seatMode());
@@ -218,7 +222,8 @@ public class OrderApplicationService {
         return null;
     }
 
-    /** 用户取消订单：只能取消自己的待支付订单 */
+    /** 用户取消订单：只能取消自己的待支付订单；按订单号加锁，避免与支付回调/超时关单交叉写 */
+    @DistributedLock(key = "'order:op:' + #orderNumber", leaseMillis = 5_000, waitMillis = 2_000)
     public void cancel(String orderNumber) {
         Long userId = UserContext.requireUserId();
         Order order = orderRepository.findByOrderNumber(orderNumber);

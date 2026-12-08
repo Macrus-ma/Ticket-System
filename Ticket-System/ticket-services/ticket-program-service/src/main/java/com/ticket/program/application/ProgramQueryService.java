@@ -14,12 +14,15 @@ import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.StockCacheRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
+import com.ticket.program.infrastructure.cache.LocalKeyLocks;
+import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 /**
@@ -38,19 +41,25 @@ public class ProgramQueryService {
     private final ProgramCacheRepository programCacheRepository;
     private final StockCacheRepository stockCacheRepository;
     private final ProgramSearchApplicationService programSearchApplicationService;
+    private final ProgramBloomFilter programBloomFilter;
+    private final LocalKeyLocks localKeyLocks;
 
     public ProgramQueryService(ProgramRepository programRepository,
                                TicketCategoryRepository ticketCategoryRepository,
                                ProgramCategoryRepository programCategoryRepository,
                                ProgramCacheRepository programCacheRepository,
                                StockCacheRepository stockCacheRepository,
-                               ProgramSearchApplicationService programSearchApplicationService) {
+                               ProgramSearchApplicationService programSearchApplicationService,
+                               ProgramBloomFilter programBloomFilter,
+                               LocalKeyLocks localKeyLocks) {
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
         this.programCacheRepository = programCacheRepository;
         this.stockCacheRepository = stockCacheRepository;
         this.programSearchApplicationService = programSearchApplicationService;
+        this.programBloomFilter = programBloomFilter;
+        this.localKeyLocks = localKeyLocks;
     }
 
     public PageResult<ProgramDTO> pagePrograms(Long cityId, Long categoryId, String keyword,
@@ -81,15 +90,41 @@ public class ProgramQueryService {
 
     public ProgramDTO getProgramDetail(Long programId) {
         requireId(programId, "节目ID不能为空");
+        // 穿透防护第一层：布隆过滤器判定“一定不存在”的 ID 直接返回 404，不打缓存也不打数据库
+        if (!programBloomFilter.mightContain(programId)) {
+            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+        }
+        // 穿透防护第二层：短 TTL 空值缓存，挡住布隆误判或节目被删除后的重复回源
+        if (programCacheRepository.isMissing(programId)) {
+            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+        }
         Optional<ProgramDTO> cached = programCacheRepository.getDetail(programId);
         if (cached.isPresent()) {
             return cached.get();
         }
-        Program program = programRepository.findById(programId)
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
-        ProgramDTO detail = toDTO(program, loadCategoryName(program.categoryId()));
-        programCacheRepository.putDetail(detail);
-        return detail;
+        // 击穿防护：同一节目并发未命中时只放一个线程回源，其余线程等锁后直接读缓存
+        ReentrantLock lock = localKeyLocks.of("program:detail:" + programId);
+        lock.lock();
+        try {
+            cached = programCacheRepository.getDetail(programId);
+            if (cached.isPresent()) {
+                return cached.get();
+            }
+            if (programCacheRepository.isMissing(programId)) {
+                throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+            }
+            Optional<Program> found = programRepository.findById(programId);
+            if (found.isEmpty()) {
+                programCacheRepository.markMissing(programId);
+                throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+            }
+            Program program = found.get();
+            ProgramDTO detail = toDTO(program, loadCategoryName(program.categoryId()));
+            programCacheRepository.putDetail(detail);
+            return detail;
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -98,13 +133,26 @@ public class ProgramQueryService {
      */
     public List<TicketCategoryDTO> listTicketCategories(Long programId) {
         requireId(programId, "节目ID不能为空");
-        List<TicketCategoryDTO> categories = programCacheRepository.getCategories(programId)
-                .orElseGet(() -> {
-                    List<TicketCategoryDTO> loaded = loadCategories(programId);
-                    programCacheRepository.putCategories(programId, loaded);
-                    return loaded;
-                });
-        return overlayLiveStock(programId, categories);
+        if (!programBloomFilter.mightContain(programId)) {
+            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+        }
+        Optional<List<TicketCategoryDTO>> cached = programCacheRepository.getCategories(programId);
+        if (cached.isPresent()) {
+            return overlayLiveStock(programId, cached.get());
+        }
+        ReentrantLock lock = localKeyLocks.of("program:categories:" + programId);
+        lock.lock();
+        try {
+            cached = programCacheRepository.getCategories(programId);
+            if (cached.isPresent()) {
+                return overlayLiveStock(programId, cached.get());
+            }
+            List<TicketCategoryDTO> loaded = loadCategories(programId);
+            programCacheRepository.putCategories(programId, loaded);
+            return overlayLiveStock(programId, loaded);
+        } finally {
+            lock.unlock();
+        }
     }
 
     public List<ProgramCategory> listProgramCategories() {
@@ -133,9 +181,11 @@ public class ProgramQueryService {
     }
 
     private List<TicketCategoryDTO> loadCategories(Long programId) {
-        // 节目不存在时直接 404，避免返回空列表让调用方误判为“没有票档”
-        programRepository.findById(programId)
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
+        // 节目不存在时直接 404，避免返回空列表让调用方误判为“没有票档”；同时写空值缓存挡住后续回源
+        if (programRepository.findById(programId).isEmpty()) {
+            programCacheRepository.markMissing(programId);
+            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+        }
         return ticketCategoryRepository.findByProgramId(programId).stream()
                 .map(this::toDTO)
                 .toList();

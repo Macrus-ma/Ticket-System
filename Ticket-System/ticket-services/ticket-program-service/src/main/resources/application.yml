@@ -35,6 +35,19 @@ ticket:
     categories-cache-minutes: ${PROGRAM_CATEGORIES_CACHE_MINUTES:10}
     local-cache-minutes: ${PROGRAM_LOCAL_CACHE_MINUTES:1}
     local-cache-max-size: ${PROGRAM_LOCAL_CACHE_MAX_SIZE:1000}
+    # ---------- 缓存治理 ----------
+    # 票档 Caffeine L1 TTL（分钟）
+    categories-local-cache-minutes: ${PROGRAM_CATEGORIES_LOCAL_CACHE_MINUTES:1}
+    # 布隆放行但数据库不存在的 ID：空值缓存 TTL（秒），防重复回源
+    null-cache-seconds: ${PROGRAM_NULL_CACHE_SECONDS:60}
+    # 跨实例缓存失效广播频道（写实例发，各实例清本机 L1）
+    cache-evict-channel: ${PROGRAM_CACHE_EVICT_CHANNEL:ticket:cache:evict}
+    # 布隆过滤器：节目 ID 的穿透防护，位数组大小与哈希个数由期望元素数和误判率推导
+    bloom:
+      enabled: ${PROGRAM_BLOOM_ENABLED:true}
+      expected-insertions: ${PROGRAM_BLOOM_EXPECTED_INSERTIONS:100000}
+      false-positive-rate: ${PROGRAM_BLOOM_FALSE_POSITIVE_RATE:0.01}
+      key: ${PROGRAM_BLOOM_KEY:ticket:bloom:program}
     es:
       # 关闭后节目列表/搜索全部走 MySQL，便于无 ES 环境运行
       enabled: ${PROGRAM_ES_ENABLED:true}

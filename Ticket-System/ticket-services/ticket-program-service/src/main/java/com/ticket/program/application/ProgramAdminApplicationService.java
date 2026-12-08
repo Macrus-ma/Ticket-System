@@ -3,6 +3,7 @@ package com.ticket.program.application;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
+import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.program.application.command.ProgramSaveCommand;
 import com.ticket.program.application.command.TicketCategoryCommand;
 import com.ticket.program.domain.model.Program;
@@ -11,6 +12,7 @@ import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
+import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -39,17 +41,20 @@ public class ProgramAdminApplicationService {
     private final ProgramCategoryRepository programCategoryRepository;
     private final ProgramCacheRepository programCacheRepository;
     private final ProgramSearchApplicationService programSearchApplicationService;
+    private final ProgramBloomFilter programBloomFilter;
 
     public ProgramAdminApplicationService(ProgramRepository programRepository,
                                           TicketCategoryRepository ticketCategoryRepository,
                                           ProgramCategoryRepository programCategoryRepository,
                                           ProgramCacheRepository programCacheRepository,
-                                          ProgramSearchApplicationService programSearchApplicationService) {
+                                          ProgramSearchApplicationService programSearchApplicationService,
+                                          ProgramBloomFilter programBloomFilter) {
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
         this.programCacheRepository = programCacheRepository;
         this.programSearchApplicationService = programSearchApplicationService;
+        this.programBloomFilter = programBloomFilter;
     }
 
     @Transactional
@@ -94,11 +99,15 @@ public class ProgramAdminApplicationService {
             }
         }
         evictCache(programId);
+        // 新节目写入布隆过滤器，避免上线后前几个请求被误判为不存在
+        programBloomFilter.add(programId);
         // 写库后同步搜索索引；索引失败只记录日志，不影响节目创建
         programSearchApplicationService.indexProgram(program);
         return programId;
     }
 
+    /** 编辑节目：同一节目的并发编辑/上下架在锁内串行，避免后写覆盖与缓存失效顺序错乱 */
+    @DistributedLock(key = "'program:admin:' + #programId", leaseMillis = 10_000, waitMillis = 3_000)
     @Transactional
     public void update(Long programId, ProgramSaveCommand command) {
         validateBase(command);
@@ -134,6 +143,7 @@ public class ProgramAdminApplicationService {
         programSearchApplicationService.indexProgram(updated);
     }
 
+    @DistributedLock(key = "'program:admin:' + #programId", leaseMillis = 10_000, waitMillis = 3_000)
     @Transactional
     public void changeStatus(Long programId, Integer status) {
         if (programId == null) {
