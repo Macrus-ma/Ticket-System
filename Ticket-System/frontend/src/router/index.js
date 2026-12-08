@@ -1,0 +1,93 @@
+import { createRouter, createWebHistory } from 'vue-router'
+import { useAuth } from '../composables/useAuth'
+
+const routes = [
+  {
+    path: '/',
+    redirect: '/programs'
+  },
+  {
+    path: '/login',
+    name: 'login',
+    component: () => import('../views/Login.vue'),
+    meta: { guestOnly: true, title: '登录' }
+  },
+  {
+    path: '/programs',
+    name: 'programs',
+    component: () => import('../views/ProgramList.vue'),
+    meta: { title: '演出列表' }
+  },
+  {
+    path: '/programs/:id',
+    name: 'program-detail',
+    component: () => import('../views/ProgramDetail.vue'),
+    meta: { requiresAuth: true, title: '演出详情' }
+  },
+  {
+    path: '/orders',
+    name: 'orders',
+    component: () => import('../views/Orders.vue'),
+    meta: { requiresAuth: true, title: '我的订单' }
+  },
+  {
+    path: '/ai-chat',
+    name: 'ai-chat',
+    component: () => import('../views/AiChat.vue'),
+    meta: { requiresAuth: true, title: 'AI 助手' }
+  },
+  {
+    path: '/admin',
+    name: 'admin',
+    component: () => import('../views/Admin.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '管理后台' }
+  },
+  {
+    path: '/monitor',
+    name: 'monitor',
+    component: () => import('../views/Monitor.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '监控中心' }
+  },
+  {
+    path: '/:pathMatch(.*)*',
+    redirect: '/programs'
+  }
+]
+
+const router = createRouter({
+  history: createWebHistory(),
+  routes,
+  scrollBehavior() {
+    return { top: 0 }
+  }
+})
+
+router.beforeEach((to) => {
+  const { isLoggedIn, isAdmin } = useAuth()
+
+  if (to.meta.requiresAuth && !isLoggedIn.value) {
+    return {
+      name: 'login',
+      query: { redirect: to.fullPath }
+    }
+  }
+
+  if (to.meta.requiresAdmin && !isAdmin.value) {
+    return {
+      name: 'programs',
+      query: { notice: 'forbidden' }
+    }
+  }
+
+  if (to.meta.guestOnly && isLoggedIn.value) {
+    return { name: 'programs' }
+  }
+
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${to.meta.title} · 票务中心` : '票务中心'
+})
+
+export default router
