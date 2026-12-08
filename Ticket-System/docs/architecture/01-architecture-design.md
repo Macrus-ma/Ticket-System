@@ -93,11 +93,14 @@ Ticket-System
 │   ├── ticket-gateway                # 8080 网关（WebFlux）
 │   ├── ticket-user-service           # 8091 用户/登录/购票人（8081 常被占用）
 │   ├── ticket-base-data-service      # 8082 地区/渠道
-│   ├── ticket-program-service        # 8083 节目/票档/库存
+│   ├── ticket-program-service        # 8083 节目/分组/场次/票档/库存
 │   ├── ticket-order-service          # 8084 订单/关单
 │   ├── ticket-pay-service            # 8085 支付/退款
 │   ├── ticket-agent-service          # 8086 AI 助手（Spring AI）
-│   └── ticket-mcp-server             # 8087 MCP 工具服务
+│   ├── ticket-customize-service      # 8090 限流规则（写库 → Redis → 网关热加载）
+│   ├── ticket-mcp-server             # 8087 MCP 工具服务
+│   └── ticket-admin-service          # 10082 监控中心（Eureka + actuator 聚合，自研）
+├── frontend/                         # Vue 3 + Vite 前端
 ├── sql/                              # 初始化脚本
 ├── docker/                           # Dockerfile 与 docker-compose.yml
 └── docs/                             # 规格、架构、部署文档

@@ -41,6 +41,33 @@ CREATE TABLE `d_program` (
   KEY `idx_category` (`category_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '节目表';
 
+-- 节目分组：运营按“系列”归集节目，前台按 sort 升序展示启用分组
+CREATE TABLE IF NOT EXISTS `d_program_group` (
+  `id`          BIGINT      NOT NULL COMMENT '雪花ID',
+  `name`        VARCHAR(50) NOT NULL COMMENT '分组名称：演唱会/话剧/亲子',
+  `sort`        INT         NOT NULL DEFAULT 0 COMMENT '展示顺序，升序',
+  `status`      TINYINT     NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  `create_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`     TINYINT     NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '节目分组';
+
+-- 演出场次：一个节目可有多场。主表 d_program.show_time 仍是列表展示与下单快照使用的那一场，
+-- 场次表只做增量展示与后续扩展（每场独立库存/座位），不改动现有下单链路
+CREATE TABLE IF NOT EXISTS `d_program_show_time` (
+  `id`          BIGINT   NOT NULL COMMENT '雪花ID',
+  `program_id`  BIGINT   NOT NULL COMMENT '节目ID',
+  `show_time`   DATETIME NOT NULL COMMENT '开演时间',
+  `status`      TINYINT  NOT NULL DEFAULT 1 COMMENT '1启用 0停用',
+  `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`     TINYINT  NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_program` (`program_id`, `show_time`),
+  UNIQUE KEY `uk_program_show` (`program_id`, `show_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '演出场次';
+
 DROP TABLE IF EXISTS `d_ticket_category`;
 CREATE TABLE `d_ticket_category` (
   `id`           BIGINT        NOT NULL COMMENT '雪花ID',
@@ -118,3 +145,20 @@ INSERT INTO `d_ticket_category`
 (2005, 1002, '前排票 480', 480.00, 200, 200, 0, 1),
 (2006, 1003, '亲子票 180', 180.00, 400, 400, 0, 1),
 (2007, 1003, '贵宾亲子票 380', 380.00, 100, 100, 0, 1);
+
+-- 节目分组种子数据。新增表用 CREATE TABLE IF NOT EXISTS、种子数据用 INSERT IGNORE，
+-- 保证脚本可重复执行时不会因为主键冲突失败，也不会清掉已有运营配置
+INSERT IGNORE INTO `d_program_group` (`id`, `name`, `sort`, `status`) VALUES
+(1, '演唱会', 1, 1),
+(2, '话剧', 2, 1),
+(3, '亲子', 3, 1);
+
+-- 给现有种子节目各补 1~2 场演出，其中第一条与 d_program.show_time 保持一致，
+-- 便于对照“主表那一场”与“场次列表”的展示关系
+INSERT IGNORE INTO `d_program_show_time` (`id`, `program_id`, `show_time`, `status`) VALUES
+(3001, 1001, '2026-12-31 19:30:00', 1),
+(3002, 1001, '2027-01-01 19:30:00', 1),
+(3003, 1002, '2026-12-20 19:30:00', 1),
+(3004, 1002, '2027-01-10 19:30:00', 1),
+(3005, 1003, '2026-12-25 14:00:00', 1),
+(3006, 1003, '2027-01-02 10:30:00', 1);

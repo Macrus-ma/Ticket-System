@@ -1,21 +1,28 @@
 package com.ticket.program.interfaces.rest;
 
 import com.ticket.api.program.dto.ProgramDTO;
+import com.ticket.api.program.dto.ProgramGroupDTO;
 import com.ticket.api.program.dto.SeatMapDTO;
+import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.ForbiddenException;
 import com.ticket.program.application.ProgramAdminApplicationService;
+import com.ticket.program.application.ProgramGroupApplicationService;
 import com.ticket.program.application.ProgramQueryService;
 import com.ticket.program.application.ProgramSearchApplicationService;
+import com.ticket.program.application.ProgramShowTimeApplicationService;
 import com.ticket.program.application.SeatApplicationService;
 import com.ticket.program.interfaces.assembler.ProgramAssembler;
 import com.ticket.program.interfaces.dto.ProgramCardDTO;
 import com.ticket.program.interfaces.dto.ProgramCategoryDTO;
+import com.ticket.program.interfaces.dto.ProgramGroupSaveRequest;
 import com.ticket.program.interfaces.dto.ProgramSaveRequest;
+import com.ticket.program.interfaces.dto.ProgramShowTimeSaveRequest;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -29,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 节目公共接口：列表/详情/票档/分类 + 管理端增改与上下架。
+ * 节目公共接口：列表/详情/票档/分类/分组/场次 + 管理端增改与上下架。
  * 只做参数接收、权限判断与响应组装，业务逻辑全部在 application 层。
  */
 @RestController
@@ -40,17 +47,23 @@ public class ProgramController {
     private final ProgramAdminApplicationService programAdminApplicationService;
     private final SeatApplicationService seatApplicationService;
     private final ProgramSearchApplicationService programSearchApplicationService;
+    private final ProgramGroupApplicationService programGroupApplicationService;
+    private final ProgramShowTimeApplicationService programShowTimeApplicationService;
     private final ProgramAssembler programAssembler;
 
     public ProgramController(ProgramQueryService programQueryService,
                              ProgramAdminApplicationService programAdminApplicationService,
                              SeatApplicationService seatApplicationService,
                              ProgramSearchApplicationService programSearchApplicationService,
+                             ProgramGroupApplicationService programGroupApplicationService,
+                             ProgramShowTimeApplicationService programShowTimeApplicationService,
                              ProgramAssembler programAssembler) {
         this.programQueryService = programQueryService;
         this.programAdminApplicationService = programAdminApplicationService;
         this.seatApplicationService = seatApplicationService;
         this.programSearchApplicationService = programSearchApplicationService;
+        this.programGroupApplicationService = programGroupApplicationService;
+        this.programShowTimeApplicationService = programShowTimeApplicationService;
         this.programAssembler = programAssembler;
     }
 
@@ -97,6 +110,23 @@ public class ProgramController {
         return Result.ok(categories);
     }
 
+    /**
+     * 启用中的节目分组，按 sort 升序。分组是运营配置，直接读库不走缓存。
+     */
+    @GetMapping("/groups")
+    public Result<List<ProgramGroupDTO>> listProgramGroups() {
+        return Result.ok(programGroupApplicationService.listEnabledGroups());
+    }
+
+    /**
+     * 节目启用中的演出场次，按开演时间升序。场次是增量能力，不在节目详情里返回，
+     * 避免改动已有详情接口的响应结构。
+     */
+    @GetMapping("/programs/{id}/show-times")
+    public Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id) {
+        return Result.ok(programShowTimeApplicationService.listEnabledShowTimes(id));
+    }
+
     @PostMapping("/admin/programs")
     public Result<Long> createProgram(@Valid @RequestBody ProgramSaveRequest request) {
         requireAdmin();
@@ -116,6 +146,57 @@ public class ProgramController {
                                      @RequestParam("status") Integer status) {
         requireAdmin();
         programAdminApplicationService.changeStatus(id, status);
+        return Result.ok();
+    }
+
+    @PostMapping("/admin/groups")
+    public Result<Long> createGroup(@Valid @RequestBody ProgramGroupSaveRequest request) {
+        requireAdmin();
+        return Result.ok(programGroupApplicationService.create(programAssembler.toCommand(request)));
+    }
+
+    @PutMapping("/admin/groups/{id}")
+    public Result<Void> updateGroup(@PathVariable("id") Long id,
+                                    @Valid @RequestBody ProgramGroupSaveRequest request) {
+        requireAdmin();
+        programGroupApplicationService.update(id, programAssembler.toCommand(request));
+        return Result.ok();
+    }
+
+    @PostMapping("/admin/groups/{id}/status")
+    public Result<Void> changeGroupStatus(@PathVariable("id") Long id,
+                                          @RequestParam("status") Integer status) {
+        requireAdmin();
+        programGroupApplicationService.changeStatus(id, status);
+        return Result.ok();
+    }
+
+    @DeleteMapping("/admin/groups/{id}")
+    public Result<Void> deleteGroup(@PathVariable("id") Long id) {
+        requireAdmin();
+        programGroupApplicationService.delete(id);
+        return Result.ok();
+    }
+
+    @PostMapping("/admin/programs/{id}/show-times")
+    public Result<Long> createShowTime(@PathVariable("id") Long id,
+                                       @Valid @RequestBody ProgramShowTimeSaveRequest request) {
+        requireAdmin();
+        return Result.ok(programShowTimeApplicationService.create(id, programAssembler.toCommand(request)));
+    }
+
+    @PutMapping("/admin/show-times/{id}")
+    public Result<Void> updateShowTime(@PathVariable("id") Long id,
+                                       @Valid @RequestBody ProgramShowTimeSaveRequest request) {
+        requireAdmin();
+        programShowTimeApplicationService.update(id, programAssembler.toCommand(request));
+        return Result.ok();
+    }
+
+    @DeleteMapping("/admin/show-times/{id}")
+    public Result<Void> deleteShowTime(@PathVariable("id") Long id) {
+        requireAdmin();
+        programShowTimeApplicationService.delete(id);
         return Result.ok();
     }
 

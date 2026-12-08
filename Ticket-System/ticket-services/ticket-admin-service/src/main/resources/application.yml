@@ -1,0 +1,45 @@
+server:
+  port: 10082
+
+spring:
+  application:
+    name: ticket-admin-service
+  cloud:
+    compatibility-verifier:
+      enabled: false
+
+# ---------- 监控中心 ----------
+ticket:
+  admin:
+    # 巡检周期：页面缓存取该值的一半，保证刷新后不会立刻又触发一轮全量拉取
+    check-interval-ms: ${ADMIN_CHECK_INTERVAL_MS:60000}
+    # 拉取单个实例 actuator 的超时，避免一个挂起的服务拖住整页
+    request-timeout-ms: ${ADMIN_REQUEST_TIMEOUT_MS:3000}
+    alert-enabled: ${ADMIN_ALERT_ENABLED:true}
+    # 钉钉/企业微信机器人 webhook；留空则只打日志
+    webhook-url: ${ADMIN_ALERT_WEBHOOK:}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n"
+  level:
+    com.ticket.admin: INFO

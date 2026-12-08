@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Ticket-System 监控中心</title>
+    <!-- 无第三方依赖：内网监控页面不引 CDN，减少故障面 -->
+    <style>
+        :root {
+            --bg: #0f172a; --panel: #1e293b; --line: #334155;
+            --text: #e2e8f0; --muted: #94a3b8;
+            --up: #22c55e; --down: #ef4444; --unknown: #f59e0b;
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; background: var(--bg); color: var(--text);
+               font-family: "Microsoft YaHei", system-ui, sans-serif; }
+        header { display: flex; align-items: center; justify-content: space-between;
+                 padding: 16px 24px; border-bottom: 1px solid var(--line); }
+        h1 { font-size: 18px; margin: 0; }
+        .links a { color: #60a5fa; text-decoration: none; margin-left: 16px; font-size: 13px; }
+        .toolbar { display: flex; gap: 12px; align-items: center; padding: 16px 24px 0; }
+        button { background: #2563eb; color: #fff; border: 0; border-radius: 6px;
+                 padding: 8px 14px; cursor: pointer; font-size: 13px; }
+        button.secondary { background: #334155; }
+        .stat-row { display: flex; gap: 16px; padding: 16px 24px; flex-wrap: wrap; }
+        .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                padding: 14px 20px; min-width: 140px; }
+        .stat .label { color: var(--muted); font-size: 12px; }
+        .stat .value { font-size: 26px; font-weight: 600; margin-top: 6px; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
+                gap: 16px; padding: 0 24px 32px; }
+        .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+        .card-head { display: flex; justify-content: space-between; align-items: center;
+                     padding: 12px 16px; border-bottom: 1px solid var(--line); }
+        .card-head .name { font-weight: 600; font-size: 14px; }
+        .card-head .count { color: var(--muted); font-size: 12px; }
+        .instances { padding: 8px 16px 12px; }
+        .instance { display: flex; justify-content: space-between; gap: 12px;
+                    padding: 6px 0; font-size: 12px; border-bottom: 1px dashed rgba(148,163,184,.18); }
+        .instance:last-child { border-bottom: 0; }
+        .badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; color: #0b1220;
+                 font-weight: 700; min-width: 46px; text-align: center; }
+        .UP { background: var(--up); } .DOWN { background: var(--down); color: #fff; }
+        .UNKNOWN { background: var(--unknown); }
+        .muted { color: var(--muted); }
+        .error { margin: 16px 24px; padding: 12px 16px; border: 1px solid var(--down);
+                 border-radius: 8px; color: #fecaca; background: rgba(239,68,68,.08); display: none; }
+        footer { color: var(--muted); font-size: 12px; padding: 0 24px 24px; }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Ticket-System 监控中心</h1>
+    <div class="links">
+        <a href="http://localhost:8761" target="_blank">Eureka 控制台</a>
+        <a href="http://localhost:8080/swagger-ui.html" target="_blank">网关 Swagger</a>
+        <a href="http://localhost:8086/agent/observability/mcp" target="_blank">MCP 状态</a>
+    </div>
+</header>
+
+<div class="toolbar">
+    <button onclick="refresh(true)">立即刷新</button>
+    <button class="secondary" onclick="toggleAuto()" id="autoBtn">自动刷新：开</button>
+    <span class="muted" id="updatedAt"></span>
+</div>
+
+<div class="error" id="errorBar"></div>
+
+<div class="stat-row">
+    <div class="stat"><div class="label">服务数</div><div class="value" id="serviceCount">-</div></div>
+    <div class="stat"><div class="label">实例数</div><div class="value" id="instanceCount">-</div></div>
+    <div class="stat"><div class="label">健康实例</div><div class="value" id="upCount" style="color:var(--up)">-</div></div>
+    <div class="stat"><div class="label">异常实例</div><div class="value" id="downCount" style="color:var(--down)">-</div></div>
+</div>
+
+<div class="grid" id="grid"></div>
+<footer>数据来源：Eureka 服务发现 + 各实例 /actuator/health、/actuator/metrics；异常实例会推送告警 webhook（配置后生效）。</footer>
+
+<script>
+    const REFRESH_MS = 15000;
+    let autoTimer = null;
+
+    function escapeHtml(value) {
+        return String(value == null ? '' : value)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    async function refresh(manual) {
+        if (manual) {
+            try { await fetch('/admin/monitor/refresh', { method: 'POST' }); } catch (e) { /* 刷新失败时继续读缓存 */ }
+        }
+        try {
+            const resp = await fetch('/admin/monitor/summary');
+            const body = await resp.json();
+            if (!body || body.code !== 0) {
+                throw new Error((body && body.message) || '接口返回异常');
+            }
+            render(body.data);
+            document.getElementById('errorBar').style.display = 'none';
+        } catch (e) {
+            const bar = document.getElementById('errorBar');
+            bar.style.display = 'block';
+            bar.textContent = '监控数据获取失败：' + e.message;
+        }
+    }
+
+    function render(summary) {
+        document.getElementById('serviceCount').textContent = summary.serviceCount;
+        document.getElementById('instanceCount').textContent = summary.instanceCount;
+        document.getElementById('upCount').textContent = summary.upCount;
+        document.getElementById('downCount').textContent = summary.downCount;
+        document.getElementById('updatedAt').textContent = '数据时间：' + (summary.generatedAt || '-');
+
+        const grid = document.getElementById('grid');
+        if (!summary.services || summary.services.length === 0) {
+            grid.innerHTML = '<div class="muted" style="padding:0 24px">暂无可监控服务（Eureka 可能不可达或服务尚未注册）</div>';
+            return;
+        }
+        grid.innerHTML = summary.services.map(service => {
+            const instances = service.instances.length === 0
+                ? '<div class="muted" style="padding:8px 0;font-size:12px">无实例</div>'
+                : service.instances.map(instance => `
+                    <div class="instance">
+                        <span>${escapeHtml(instance.host)}:${instance.port}
+                            <span class="muted">${escapeHtml(instance.instanceId || '')}</span></span>
+                        <span><span class="badge ${escapeHtml(instance.status)}">${escapeHtml(instance.status)}</span>
+                            <span class="muted" style="margin-left:8px">${escapeHtml(instance.detail)}</span></span>
+                    </div>`).join('');
+            return `
+                <div class="card">
+                    <div class="card-head">
+                        <span class="name">${escapeHtml(service.serviceId)}</span>
+                        <span class="count">UP ${service.upCount} / ${service.instanceCount}</span>
+                    </div>
+                    <div class="instances">${instances}</div>
+                </div>`;
+        }).join('');
+    }
+
+    function toggleAuto() {
+        const btn = document.getElementById('autoBtn');
+        if (autoTimer) {
+            clearInterval(autoTimer);
+            autoTimer = null;
+            btn.textContent = '自动刷新：关';
+        } else {
+            autoTimer = setInterval(() => refresh(false), REFRESH_MS);
+            btn.textContent = '自动刷新：开';
+        }
+    }
+
+    refresh(false);
+    autoTimer = setInterval(() => refresh(false), REFRESH_MS);
+</script>
+</body>
+</html>

@@ -3,10 +3,12 @@ package com.ticket.gateway.filter;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.gateway.config.RateLimitDimension;
 import com.ticket.gateway.config.RateLimitProperties;
+import com.ticket.gateway.config.RateLimitRuleProvider;
 import com.ticket.gateway.config.RateLimitRuleResolver;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
@@ -20,6 +22,7 @@ import reactor.core.publisher.Mono;
 
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * 网关限流（滑动窗口 + 规则化）。
@@ -44,12 +47,17 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     private final MeterRegistry meterRegistry;
 
+    /** 动态规则来源（定制化规则服务），没有该实现时使用 yml 静态规则 */
+    private final ObjectProvider<RateLimitRuleProvider> ruleProvider;
+
     public RateLimitGlobalFilter(RateLimitProperties properties,
                                  GatewayRateLimiter rateLimiter,
-                                 MeterRegistry meterRegistry) {
+                                 MeterRegistry meterRegistry,
+                                 ObjectProvider<RateLimitRuleProvider> ruleProvider) {
         this.properties = properties;
         this.rateLimiter = rateLimiter;
         this.meterRegistry = meterRegistry;
+        this.ruleProvider = ruleProvider;
     }
 
     @Override
@@ -59,7 +67,8 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
         }
         String path = exchange.getRequest().getURI().getPath();
         String userId = exchange.getRequest().getHeaders().getFirst(CommonConstants.HEADER_USER_ID);
-        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(properties, path, userId != null);
+        RateLimitProperties effective = effectiveProperties();
+        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, path, userId != null);
         String identity = decision.dimension() == RateLimitDimension.USER
                 ? "user:" + userId
                 : "ip:" + resolveIp(exchange);
@@ -87,6 +96,28 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
                     log.error("限流 Redis 异常，按 fail-closed 拒绝 path={}", path, error);
                     return tooManyRequests(exchange, decision.windowSeconds(), "redis-error");
                 });
+    }
+
+    /**
+     * 合并动态规则与静态规则：动态规则为空时回退 yml；默认限额/窗口沿用 yml，便于兜底。
+     * 这里每次请求构造一个轻量副本，避免把动态列表直接塞进 Spring 绑定的配置对象。
+     */
+    private RateLimitProperties effectiveProperties() {
+        RateLimitRuleProvider provider = ruleProvider.getIfAvailable();
+        if (provider == null) {
+            return properties;
+        }
+        List<RateLimitProperties.Rule> dynamicRules = provider.currentRules();
+        if (dynamicRules == null || dynamicRules.isEmpty()) {
+            return properties;
+        }
+        RateLimitProperties effective = new RateLimitProperties();
+        effective.setEnabled(properties.isEnabled());
+        effective.setFailOpen(properties.isFailOpen());
+        effective.setDefaultLimit(properties.getDefaultLimit());
+        effective.setDefaultWindowSeconds(properties.getDefaultWindowSeconds());
+        effective.setRules(dynamicRules);
+        return effective;
     }
 
     private String resolveIp(ServerWebExchange exchange) {

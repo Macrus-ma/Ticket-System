@@ -8,7 +8,7 @@ USE `ticket_user`;
 DROP TABLE IF EXISTS `d_user`;
 CREATE TABLE `d_user` (
   `id`          BIGINT       NOT NULL COMMENT '雪花ID',
-  `mobile`      VARCHAR(20)  NOT NULL COMMENT '手机号（登录账号）',
+  `mobile`      VARCHAR(20)  NULL DEFAULT NULL COMMENT '手机号（登录账号）；邮箱注册的用户没有手机号，为 NULL；唯一索引允许多个 NULL',
   `password`    VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希',
   `nick_name`   VARCHAR(50)  NOT NULL DEFAULT '' COMMENT '昵称',
   `avatar`      VARCHAR(255) NOT NULL DEFAULT '' COMMENT '头像地址',

@@ -1,12 +1,16 @@
 package com.ticket.program.interfaces.assembler;
 
 import com.ticket.api.program.dto.ProgramDTO;
+import com.ticket.program.application.command.ProgramGroupSaveCommand;
 import com.ticket.program.application.command.ProgramSaveCommand;
+import com.ticket.program.application.command.ProgramShowTimeSaveCommand;
 import com.ticket.program.application.command.TicketCategoryCommand;
 import com.ticket.program.domain.model.ProgramCategory;
 import com.ticket.program.interfaces.dto.ProgramCardDTO;
 import com.ticket.program.interfaces.dto.ProgramCategoryDTO;
+import com.ticket.program.interfaces.dto.ProgramGroupSaveRequest;
 import com.ticket.program.interfaces.dto.ProgramSaveRequest;
+import com.ticket.program.interfaces.dto.ProgramShowTimeSaveRequest;
 import com.ticket.program.interfaces.dto.TicketCategorySaveRequest;
 import org.springframework.stereotype.Component;
 
@@ -69,5 +73,13 @@ public class ProgramAssembler {
                 request.remainStock(),
                 request.status()
         );
+    }
+
+    public ProgramGroupSaveCommand toCommand(ProgramGroupSaveRequest request) {
+        return new ProgramGroupSaveCommand(request.name(), request.sort(), request.status());
+    }
+
+    public ProgramShowTimeSaveCommand toCommand(ProgramShowTimeSaveRequest request) {
+        return new ProgramShowTimeSaveCommand(request.showTime(), request.status());
     }
 }

@@ -34,12 +34,13 @@ public final class UserAssembler {
     }
 
     public static RegisterCommand toRegisterCommand(RegisterRequest request) {
-        return new RegisterCommand(request.mobile(), request.password(), request.nickName(),
+        return new RegisterCommand(request.mobile(), request.email(), request.password(), request.nickName(),
                 request.captchaId(), request.captchaCode());
     }
 
     public static LoginCommand toLoginCommand(LoginRequest request) {
-        return new LoginCommand(request.mobile(), request.password());
+        // account 为新的统一账号字段，mobile 仅用于兼容旧客户端；两者都由应用层统一归一化
+        return new LoginCommand(request.account(), request.mobile(), request.password(), request.channelCode());
     }
 
     public static UpdateProfileCommand toUpdateProfileCommand(UpdateProfileRequest request) {
@@ -59,7 +60,9 @@ public final class UserAssembler {
     }
 
     public static UserResponse toUserResponse(User user) {
-        return new UserResponse(user.id(), user.mobile(), user.nickName(), user.avatar(), user.role(), user.status());
+        // email 可能为 null（手机号注册未绑定邮箱），前端按“未绑定”展示即可
+        return new UserResponse(user.id(), user.mobile(), user.nickName(), user.avatar(), user.email(),
+                user.role(), user.status());
     }
 
     /** 内部接口：用户基础信息，不含密码 */

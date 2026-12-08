@@ -34,8 +34,21 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
+    public Optional<User> findByEmail(String email) {
+        LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
+                .eq(UserPO::getEmail, email);
+        return Optional.ofNullable(userMapper.selectOne(wrapper)).map(this::toDomain);
+    }
+
+    @Override
     public boolean existsByMobile(String mobile) {
         Long count = userMapper.selectCount(new LambdaQueryWrapper<UserPO>().eq(UserPO::getMobile, mobile));
+        return count != null && count > 0;
+    }
+
+    @Override
+    public boolean existsByEmail(String email) {
+        Long count = userMapper.selectCount(new LambdaQueryWrapper<UserPO>().eq(UserPO::getEmail, email));
         return count != null && count > 0;
     }
 

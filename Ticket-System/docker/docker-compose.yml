@@ -272,6 +272,40 @@ services:
     depends_on:
       <<: *service-deps
 
+  # 限流规则服务：规则 CRUD 写库后同步 Redis，网关轮询热加载
+  customize-service:
+    build:
+      context: ../ticket-services/ticket-customize-service
+      dockerfile: ../../docker/Dockerfile
+    image: ticket/customize-service:1.0.0
+    container_name: ticket-customize-service
+    restart: unless-stopped
+    environment:
+      <<: *common-env
+      TICKET_WORKER_ID: 9
+    ports:
+      - "8090:8090"
+    depends_on:
+      <<: *service-deps
+
+  # 监控中心（自研，仅依赖 Eureka + 各实例 actuator，无数据库）
+  admin-service:
+    build:
+      context: ../ticket-services/ticket-admin-service
+      dockerfile: ../../docker/Dockerfile
+    image: ticket/admin-service:1.0.0
+    container_name: ticket-admin-service
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Shanghai
+      EUREKA_URL: http://eureka:8761/eureka/
+      ADMIN_ALERT_WEBHOOK: ${ADMIN_ALERT_WEBHOOK:-}
+    ports:
+      - "10082:10082"
+    depends_on:
+      eureka:
+        condition: service_healthy
+
 volumes:
   ticket-mysql-data:
   ticket-redis-data:

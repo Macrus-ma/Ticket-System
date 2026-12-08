@@ -41,14 +41,14 @@ public class UserAuthController {
         return Result.ok(UserAssembler.toCaptchaResponse(captcha));
     }
 
-    @Operation(summary = "注册", description = "校验验证码（一次性）与密码强度，手机号全局唯一")
+    @Operation(summary = "注册", description = "手机号或邮箱至少填一个（两者都可以作为登录账号，均全局唯一）；校验密码强度")
     @PostMapping("/register")
     public Result<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
         User user = userAuthApplicationService.register(UserAssembler.toRegisterCommand(request));
         return Result.ok(UserAssembler.toUserResponse(user));
     }
 
-    @Operation(summary = "登录", description = "连续失败 5 次锁定 15 分钟，成功后返回 JWT 并写 Redis 会话")
+    @Operation(summary = "登录", description = "account 支持手机号或邮箱（兼容旧字段 mobile）；连续失败 5 次锁定 15 分钟；可带 channelCode 做渠道登录")
     @PostMapping("/login")
     public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
         LoginResult loginResult = userAuthApplicationService.login(UserAssembler.toLoginCommand(request));

@@ -47,6 +47,12 @@ spring:
                 - Path=/api/agent/**
               filters:
                 - StripPrefix=1
+            - id: ticket-customize-service
+              uri: lb://ticket-customize-service
+              predicates:
+                - Path=/api/customize/**
+              filters:
+                - StripPrefix=1
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:
@@ -77,6 +83,12 @@ ticket:
       fail-open: ${GATEWAY_RATE_LIMIT_FAIL_OPEN:true}
       default-limit: ${GATEWAY_RATE_LIMIT_DEFAULT:120}
       default-window-seconds: ${GATEWAY_RATE_LIMIT_DEFAULT_WINDOW:60}
+      # 动态规则：定制化规则服务把规则写进 Redis，网关轮询版本号后热加载；Redis 无数据时回退下面的静态规则
+      dynamic:
+        enabled: ${GATEWAY_RATE_LIMIT_DYNAMIC_ENABLED:true}
+        rule-hash-key: ${RATE_LIMIT_RULE_HASH_KEY:ticket:gateway:rate-limit:rules}
+        version-key: ${RATE_LIMIT_RULE_VERSION_KEY:ticket:gateway:rate-limit:version}
+        refresh-interval-ms: ${GATEWAY_RATE_LIMIT_REFRESH_MS:5000}
       rules:
         - name: auth
           paths:
@@ -110,6 +122,26 @@ ticket:
           dimension: IP
           limit: ${GATEWAY_RATE_LIMIT_PROGRAM:300}
           window-seconds: 60
+    # ---------- 渠道签名（开放 API 防篡改/防重放）----------
+    # 浏览器端走 JWT，不参与签名；签名只用于需要渠道密钥的开放接口 /api/open/**。
+    # 渠道公钥由 base-data 渠道管理维护并写入 Redis Hash，网关读缓存验签。
+    signature:
+      enabled: ${GATEWAY_SIGNATURE_ENABLED:true}
+      # 必须带签名的路径；未带签名的请求直接拒绝
+      required-paths:
+        - /api/open/**
+      # 渠道配置缓存 key（Hash：field=code，value=渠道 JSON）
+      channel-cache-key: ticket:basedata:channel
+      # 时间戳容忍窗口（秒），防止旧请求重放
+      timestamp-tolerance-seconds: 300
+      # 防重放 nonce 的 Redis key 前缀与 TTL（值以冒号结尾，必须加引号，否则 YAML 解析失败）
+      nonce-key-prefix: "ticket:gateway:nonce:"
+      nonce-ttl-seconds: 300
+      headers:
+        channel: X-Channel-Code
+        timestamp: X-Timestamp
+        nonce: X-Nonce
+        sign: X-Sign
 
 eureka:
   client:

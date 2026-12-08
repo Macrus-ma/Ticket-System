@@ -30,18 +30,19 @@
 ## 架构
 
 ```
-前端/调用方
+前端（frontend/ Vue 3 + Vite）
    │
    ▼
-ticket-gateway :8080   JWT 鉴权 / traceId / 限流 / 路由
-   ├── ticket-user-service        :8091  用户、登录、购票人（8081 常被本机占用，改用 8091）
-   ├── ticket-base-data-service   :8082  地区树
-   ├── ticket-program-service     :8083  节目、票档、Redis 库存、Elasticsearch 搜索
-   ├── ticket-order-service       :8084  订单、状态机、超时关单
+ticket-gateway :8080   JWT 鉴权 / 渠道签名 / 滑动窗口限流 / traceId / 路由
+   ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人
+   ├── ticket-base-data-service   :8082  地区树、渠道配置（签名公钥）
+   ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
+   ├── ticket-order-service       :8084  订单、状态机、超时关单、发件箱
    ├── ticket-pay-service         :8085  支付单、Mock/支付宝渠道、退款
-   └── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 运维）
-             │
-             └── ticket-mcp-server :8087  MCP 工具服务（指标 / 日志）
+   ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 运维 / MCP）
+   ├── ticket-customize-service   :8090  限流规则（写库 → Redis → 网关热加载）
+   └── ticket-mcp-server          :8087  MCP 工具服务（指标 / 日志）
+ticket-admin-service :10082  监控中心（自研：Eureka + actuator 聚合 + 告警）
 Eureka :8761    MySQL :3306    Redis :6379    Elasticsearch :9200
 ```
 
@@ -84,8 +85,9 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 ### 票务
 
-- 用户：注册（图形验证码）、登录（JWT + 失败锁定）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
-- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架
+- 用户：注册（手机号/邮箱，图形验证码）、登录（JWT + 失败锁定，支持手机号或邮箱）、渠道登录（`channelCode` 校验渠道可用）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
+- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架；节目分组与演出场次（一个节目多场演出，管理端可维护）
+- 渠道签名：开放 API 走 `X-Channel-Code/X-Timestamp/X-Nonce/X-Sign`（SHA256withRSA）验签 + 时间窗 + nonce 防重放，公钥由渠道管理维护并缓存到 Redis
 - 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
 - 缓存治理：节目 ID 布隆过滤器 + 空值缓存防穿透，本地单飞回源防击穿，详情 TTL 随机抖动防雪崩；节目详情/票档 Caffeine L1 + Redis L2，管理端写库后 Redis Pub/Sub 广播让各实例清本机 L1
 - 分布式锁：自研 `@DistributedLock` 两级锁（本地锁 + Redis SET NX PX + Lua 校验持有者），已接入下单、取消订单、节目编辑/上下架、座位布局懒生成、支付回调 5 条真实链路
@@ -107,6 +109,12 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动，聊天接口返回明确提示；规则助手降级为关键词检索原文
 
+### 治理与监控
+
+- **限流规则服务**：`ticket-customize-service` 管理限流规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
+- **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单、订单与 Mock 支付、AI 三助手 SSE、管理端（节目/ES/限流规则/渠道）、监控中心入口
+
 ## 安全说明
 
 - 所有密码、JWT 密钥、内部令牌、数据加密密钥均通过环境变量注入，仓库中只有 `.env.example` 占位符
@@ -117,9 +125,10 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 ```
 Ticket-System
-├── ticket-framework/   公共组件（core/web/mybatis/redis/security）
+├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/AI/管理端/监控）
+├── ticket-framework/   公共组件（core/web/mybatis/redis/security/sharding）
 ├── ticket-api/         服务间 Feign 契约与传输 DTO
-├── ticket-services/    8 个可独立部署的 Spring Boot 应用
+├── ticket-services/    10 个可独立部署的 Spring Boot 应用（含网关、规则服务、监控中心）
 ├── sql/                MySQL 初始化脚本（每服务独立库）
 ├── docker/             Dockerfile、compose、环境变量、构建脚本
 └── docs/               架构、规格、部署文档

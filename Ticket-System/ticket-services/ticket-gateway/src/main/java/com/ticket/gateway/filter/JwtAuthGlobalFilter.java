@@ -42,7 +42,11 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             "/api/program/programs",
             "/api/program/programs/**",
             "/api/program/categories",
+            "/api/program/groups",
+            "/api/program/programs/*/show-times",
             "/api/pay/callback/**",
+            // 开放 API 走渠道签名（ChannelSignatureGlobalFilter）鉴权，不再要求 JWT
+            "/api/open/**",
             "/actuator/**",
             "/swagger-ui/**",
             "/swagger-ui.html",

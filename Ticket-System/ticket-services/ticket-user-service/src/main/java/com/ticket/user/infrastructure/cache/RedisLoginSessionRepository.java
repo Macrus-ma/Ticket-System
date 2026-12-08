@@ -12,6 +12,8 @@ import java.util.concurrent.TimeUnit;
  * <p>
  * 会话保存 JWT（TTL 与 JWT 一致），登出立即删除，网关可选校验以支持强制下线。
  * 失败计数固定窗口 15 分钟：第 5 次失败后锁定，到期自动解锁，无需人工干预。
+ * 计数 key 使用“登录账号”而不是手机号：邮箱登录也复用同一套锁定逻辑，两种账号互不影响。
+ * </p>
  */
 @Repository
 public class RedisLoginSessionRepository implements LoginSessionRepository {
@@ -37,8 +39,8 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
     }
 
     @Override
-    public int incrementFailure(String mobile) {
-        String key = FAILURE_KEY_PREFIX + mobile;
+    public int incrementFailure(String account) {
+        String key = FAILURE_KEY_PREFIX + account;
         Long count = redisTemplate.opsForValue().increment(key);
         if (count != null && count == 1L) {
             // 计数键首次出现时设置窗口，后续自增不会刷新窗口，保证 15 分钟后自动解锁
@@ -48,8 +50,8 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
     }
 
     @Override
-    public int getFailureCount(String mobile) {
-        String value = redisTemplate.opsForValue().get(FAILURE_KEY_PREFIX + mobile);
+    public int getFailureCount(String account) {
+        String value = redisTemplate.opsForValue().get(FAILURE_KEY_PREFIX + account);
         if (value == null) {
             return 0;
         }
@@ -57,13 +59,13 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
             // 脏数据按 0 处理并覆盖，避免用户被永久锁定
-            redisTemplate.delete(FAILURE_KEY_PREFIX + mobile);
+            redisTemplate.delete(FAILURE_KEY_PREFIX + account);
             return 0;
         }
     }
 
     @Override
-    public void clearFailure(String mobile) {
-        redisTemplate.delete(FAILURE_KEY_PREFIX + mobile);
+    public void clearFailure(String account) {
+        redisTemplate.delete(FAILURE_KEY_PREFIX + account);
     }
 }

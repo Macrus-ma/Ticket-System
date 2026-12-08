@@ -4,11 +4,11 @@ package com.ticket.user.domain.model;
  * 用户领域模型（与数据库 PO 隔离）。密码字段只保存 BCrypt 哈希，永远不要保存明文。
  *
  * @param id       雪花 ID
- * @param mobile   登录手机号，全局唯一
+ * @param mobile   登录手机号，全局唯一；邮箱注册的用户为 null（d_user.mobile 允许 NULL）
  * @param password BCrypt 密码哈希
  * @param nickName 昵称
  * @param avatar   头像地址
- * @param email    邮箱，可为空
+ * @param email    邮箱，可为空；邮箱登录时使用，全局唯一
  * @param role     USER / ADMIN
  * @param status   1 启用、0 禁用
  */
