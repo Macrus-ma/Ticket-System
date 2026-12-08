@@ -1,0 +1,129 @@
+package com.ticket.pay.application;
+
+import com.ticket.api.order.client.OrderClient;
+import com.ticket.api.order.dto.OrderDTO;
+import com.ticket.api.order.enums.OrderStatus;
+import com.ticket.api.pay.dto.PayCreateCommand;
+import com.ticket.api.pay.enums.PayStatus;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.context.UserContext;
+import com.ticket.common.core.exception.BusinessException;
+import com.ticket.pay.application.support.PaymentChannelRegistry;
+import com.ticket.pay.application.support.RemoteResults;
+import com.ticket.pay.domain.channel.PayCreateResult;
+import com.ticket.pay.domain.channel.PaymentChannel;
+import com.ticket.pay.domain.model.PayBill;
+import com.ticket.pay.domain.repository.PayBillRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DuplicateKeyException;
+import org.springframework.stereotype.Service;
+
+import java.math.BigDecimal;
+
+/**
+ * 支付单应用服务。
+ * outOrderNo 由订单号确定性生成（P + orderNumber），配合唯一索引实现“同一订单只有一张支付单”，
+ * 因此重复发起支付是幂等的，不需要额外幂等表。
+ */
+@Service
+public class PaymentApplicationService {
+
+    private static final Logger log = LoggerFactory.getLogger(PaymentApplicationService.class);
+    private static final String OUT_ORDER_NO_PREFIX = "P";
+
+    private final PayBillRepository payBillRepository;
+    private final PaymentChannelRegistry channelRegistry;
+    private final OrderClient orderClient;
+
+    public PaymentApplicationService(PayBillRepository payBillRepository,
+                                     PaymentChannelRegistry channelRegistry,
+                                     OrderClient orderClient) {
+        this.payBillRepository = payBillRepository;
+        this.channelRegistry = channelRegistry;
+        this.orderClient = orderClient;
+    }
+
+    /** 对外接口：用户为自己的待支付订单创建支付，返回收银台地址 */
+    public PaymentCreation createForUser(String orderNumber, String channelCode) {
+        Long userId = UserContext.requireUserId();
+        OrderDTO order = RemoteResults.requireSuccess(orderClient.getOrder(orderNumber));
+        if (order == null) {
+            throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在");
+        }
+        if (!userId.equals(order.userId())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权支付他人的订单");
+        }
+        if (order.status() == null || order.status() != OrderStatus.NO_PAY.getCode()) {
+            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有待支付订单可以发起支付");
+        }
+        PayBill payBill = createPayment(orderNumber, userId, order.totalAmount(), channelCode);
+        PaymentChannel channel = channelRegistry.resolve(payBill.getChannel());
+        PayCreateResult result = channel.create(payBill);
+        return new PaymentCreation(payBill, result.payUrl());
+    }
+
+    /** 内部接口：订单服务按 orderNumber 创建支付单，幂等 */
+    public PayBill createPayment(PayCreateCommand command) {
+        if (command == null) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "支付参数不能为空");
+        }
+        return createPayment(command.orderNumber(), command.userId(), command.amount(), null);
+    }
+
+    public PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
+        if (orderNumber == null || orderNumber.isBlank()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
+        }
+        if (userId == null) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "用户ID不能为空");
+        }
+        if (amount == null || amount.signum() <= 0) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "支付金额必须大于 0");
+        }
+        String outOrderNo = OUT_ORDER_NO_PREFIX + orderNumber;
+        PayBill existing = payBillRepository.findByOutOrderNo(outOrderNo);
+        if (existing != null) {
+            return existing;
+        }
+        PaymentChannel channel = channelRegistry.resolve(channelCode);
+        PayBill payBill = new PayBill();
+        payBill.setOutOrderNo(outOrderNo);
+        payBill.setOrderNumber(orderNumber);
+        payBill.setUserId(userId);
+        payBill.setAmount(amount);
+        payBill.setChannel(channel.code());
+        payBill.setStatus(PayStatus.NO_PAY);
+        try {
+            payBillRepository.save(payBill);
+        } catch (DuplicateKeyException e) {
+            // 并发创建同一订单的支付单，返回先落库的那张
+            PayBill duplicated = payBillRepository.findByOutOrderNo(outOrderNo);
+            if (duplicated != null) {
+                return duplicated;
+            }
+            throw e;
+        }
+        log.info("支付单已创建 outOrderNo={} orderNumber={} amount={} channel={}",
+                outOrderNo, orderNumber, amount, channel.code());
+        return payBill;
+    }
+
+    public PayBill getByOrderNumber(String orderNumber) {
+        PayBill payBill = payBillRepository.findByOrderNumber(orderNumber);
+        if (payBill == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "支付单不存在");
+        }
+        return payBill;
+    }
+
+    /** 用户只能查询自己的支付单 */
+    public PayBill getOwnedByOrderNumber(String orderNumber) {
+        Long userId = UserContext.requireUserId();
+        PayBill payBill = getByOrderNumber(orderNumber);
+        if (!userId.equals(payBill.getUserId())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权查看他人的支付单");
+        }
+        return payBill;
+    }
+}

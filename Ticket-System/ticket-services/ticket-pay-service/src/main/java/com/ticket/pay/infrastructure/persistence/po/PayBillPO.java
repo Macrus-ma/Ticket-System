@@ -1,0 +1,28 @@
+package com.ticket.pay.infrastructure.persistence.po;
+
+import com.baomidou.mybatisplus.annotation.TableName;
+import com.ticket.common.mybatis.domain.BasePO;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * 支付单 PO。
+ */
+@Getter
+@Setter
+@TableName("d_pay_bill")
+public class PayBillPO extends BasePO {
+
+    private String outOrderNo;
+    private String orderNumber;
+    private Long userId;
+    private BigDecimal amount;
+    private String channel;
+    private Integer status;
+    private String tradeNumber;
+    private LocalDateTime payTime;
+    private Integer version;
+}

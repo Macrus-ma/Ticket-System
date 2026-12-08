@@ -1,0 +1,341 @@
+# 部署与冒烟测试
+
+## 1. 环境要求
+
+| 软件 | 版本 | 说明 |
+|---|---|---|
+| JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
+| Maven | 3.9+ | 多模块构建 |
+| Docker Desktop | 24+ | 含 Docker Compose v2 |
+| 内存 | ≥ 8GB | 11 个容器（MySQL/Redis/Eureka/网关/8 服务） |
+
+## 2. 目录与端口
+
+| 服务 | 端口 | 数据库 |
+|---|---|---|
+| ticket-gateway | 8080 | — |
+| ticket-user-service | 8091 | ticket_user |
+| ticket-base-data-service | 8082 | ticket_base_data |
+| ticket-program-service | 8083 | ticket_program |
+| ticket-order-service | 8084 | ticket_order |
+| ticket-pay-service | 8085 | ticket_pay |
+| ticket-agent-service | 8086 | ticket_agent |
+| ticket-mcp-server | 8087 | ticket_agent |
+| ticket-eureka-server | 8761 | — |
+| MySQL | 3306 | 6 个库 |
+| Redis | 6379 | — |
+
+## 3. Docker 一键部署（推荐）
+
+```powershell
+cd E:\code\Ticket-System
+
+# 首次：准备环境变量
+copy docker\.env.example docker\.env
+notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASSWORD / JWT_SECRET / DATA_KEY / AI_API_KEY
+
+# 打包 + 构建镜像 + 启动
+.\docker\build-and-run.ps1
+```
+
+说明：
+
+- `sql/` 目录挂载到 MySQL 的 `/docker-entrypoint-initdb.d`，**第一次创建数据卷时自动执行**；
+  修改 SQL 后如需重新初始化：`docker compose -f docker/docker-compose.yml down -v`（会删除数据）。
+- 业务账号 `ticket` 由 MySQL 官方镜像根据 `.env` 创建，`sql/07_grants.sql` 负责授权。
+- 服务通过容器名 + Eureka 发现互相调用，只有网关与各服务调试端口暴露到宿主机。
+
+常用命令：
+
+```powershell
+docker compose -f docker/docker-compose.yml ps
+docker compose -f docker/docker-compose.yml logs -f gateway
+docker compose -f docker/docker-compose.yml logs -f order-service
+docker compose -f docker/docker-compose.yml restart order-service
+docker compose -f docker/docker-compose.yml down          # 停止，保留数据
+docker compose -f docker/docker-compose.yml down -v       # 停止并清空数据
+```
+
+## 4. 本地开发部署（不使用 Docker）
+
+1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例），执行 `sql/` 下全部脚本；
+2. 按顺序启动（每个服务一个终端）：
+
+```powershell
+$env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
+$env:MYSQL_USER='ticket'; $env:MYSQL_PASSWORD='<你的密码>'
+$env:REDIS_HOST='localhost'; $env:REDIS_PORT='6379'; $env:REDIS_PASSWORD='<你的密码>'
+$env:JWT_SECRET='<32位以上随机串>'; $env:INTERNAL_TOKEN='<随机串>'; $env:DATA_KEY='<Base64 32字节>'
+$env:EUREKA_URL='http://localhost:8761/eureka/'
+
+# 1) 注册中心
+mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
+# 2) 网关与业务服务（分别开终端）
+mvn -q -pl ticket-services/ticket-gateway spring-boot:run
+mvn -q -pl ticket-services/ticket-user-service spring-boot:run
+mvn -q -pl ticket-services/ticket-base-data-service spring-boot:run
+mvn -q -pl ticket-services/ticket-program-service spring-boot:run
+mvn -q -pl ticket-services/ticket-order-service spring-boot:run
+mvn -q -pl ticket-services/ticket-pay-service spring-boot:run
+mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
+mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
+```
+
+3. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
+
+## 5. 环境变量
+
+| 变量 | 必填 | 说明 |
+|---|---|---|
+| MYSQL_ROOT_PASSWORD | Docker 部署 | MySQL root 密码 |
+| MYSQL_DATABASE | Docker 部署 | 默认 `ticket_user`（用于创建账号与授权） |
+| MYSQL_USER / MYSQL_PASSWORD | 是 | 业务账号（默认 `ticket`） |
+| MYSQL_HOST / MYSQL_PORT | 否 | 默认 localhost:3306（容器内为 mysql:3306） |
+| REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 是 | Redis 连接 |
+| ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
+| PROGRAM_ES_ENABLED | 否 | 默认 true；设为 false 时节目搜索全部走 MySQL |
+| PROGRAM_ES_INDEX / PROGRAM_ES_REINDEX_ON_STARTUP | 否 | 索引名（默认 ticket_program）/ 启动是否全量重建（默认 true） |
+| JWT_SECRET | 是 | ≥32 位随机串 |
+| JWT_EXPIRE_MINUTES | 否 | 默认 120 |
+| INTERNAL_TOKEN | 是 | 服务间调用令牌 |
+| DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节 |
+| AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | OpenAI 兼容接口；不配置时 AI 降级 |
+| EUREKA_URL | 是 | 默认 http://localhost:8761/eureka/ |
+| TICKET_WORKER_ID | Docker 部署 | 每个实例唯一，compose 已分配 |
+
+生成密钥示例（PowerShell）：
+
+```powershell
+$chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
+-join (1..48 | ForEach-Object { $chars[(Get-Random -Maximum $chars.Length)] })
+```
+
+## 6. 冒烟测试（PowerShell）
+
+> 以下命令假定网关地址 `http://localhost:8080`。返回体统一为 `{code,message,data,traceId}`，`code=0` 表示成功。
+
+### 6.1 登录
+
+```powershell
+$body = @{ mobile='13900000000'; password='123456' } | ConvertTo-Json
+$login = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/user/auth/login' -ContentType 'application/json' -Body $body
+$token = $login.data.token
+$headers = @{ Authorization = "Bearer $token" }
+$login
+```
+
+种子账号：
+- 管理员：`13800000000 / Admin@123456`
+- 普通用户：`13900000000 / 123456`
+
+### 6.2 节目列表 / 详情 / 票档
+
+```powershell
+Invoke-RestMethod 'http://localhost:8080/api/program/programs?page=1&size=10'
+Invoke-RestMethod 'http://localhost:8080/api/program/programs/1001'
+Invoke-RestMethod 'http://localhost:8080/api/program/programs/1001/categories'
+Invoke-RestMethod 'http://localhost:8080/api/base-data/areas/hot'
+```
+
+### 6.3 添加购票人并下单
+
+```powershell
+$tu = @{ name='张三'; idType=1; idNumber='110101199001011234'; mobile='13900000000' } | ConvertTo-Json
+$created = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/user/ticket-users' -Headers $headers -ContentType 'application/json' -Body $tu
+$ticketUserId = $created.data.id
+
+$order = @{ programId=1001; categoryId=2002; quantity=1; ticketUserIds=@($ticketUserId); clientToken=[guid]::NewGuid().ToString() } | ConvertTo-Json
+$orderResp = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/order/orders' -Headers $headers -ContentType 'application/json' -Body $order
+$orderNumber = $orderResp.data.orderNumber
+$orderResp
+```
+
+**幂等验证**：用同一个 `clientToken` 再请求一次，应返回同一个 `orderNumber`。
+
+### 6.4 支付（Mock 渠道）
+
+```powershell
+$pay = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$orderNumber/pay" -Headers $headers -ContentType 'application/json' -Body '{}'
+$pay.data
+
+# 模拟支付成功回调（本地默认 MOCK 渠道）
+$cb = @{ outOrderNo=$pay.data.outOrderNo; tradeNumber='MOCK20261208001'; amount=$pay.data.amount } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/pay/callback/mock' -ContentType 'application/json' -Body $cb
+
+# 查询订单状态，应为 3（已支付）
+Invoke-RestMethod -Uri "http://localhost:8080/api/order/orders/$orderNumber" -Headers $headers
+```
+
+### 6.5 取消订单 / 超时关单
+
+```powershell
+# 新建一单后取消，库存应回补
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$orderNumber2/cancel" -Headers $headers
+```
+
+超时关单验证：把 order 服务配置 `ticket.order.timeout-minutes` 设为 1，下单后等待约 2 分钟，
+订单自动取消且票档余量恢复。
+
+### 6.6 AI 助手
+
+```powershell
+# 贴心助手（Function Calling）
+$chat = @{ type='assistant'; message='我在北京，推荐几场演唱会' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' -Headers $headers -ContentType 'application/json' -Body $chat
+
+# 规则助手（RAG）
+$rag = @{ type='rule'; message='退票政策是什么' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' -Headers $headers -ContentType 'application/json' -Body $rag
+
+# 运维助手（指标/日志工具）
+$ops = @{ type='ops'; message='现在有哪些微服务，订单服务健康吗' } | ConvertTo-Json
+Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' -Headers $headers -ContentType 'application/json' -Body $ops
+
+# 流式（SSE）：事件 data 为增量文本，最后发送 done 事件
+curl.exe -N -X POST 'http://localhost:8080/api/agent/chat' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"type":"assistant","message":"推荐北京的演唱会"}'
+```
+
+未配置 `AI_API_KEY` 时，上述接口返回中文提示「AI 模型未配置，请设置 AI_API_KEY 后重试」，
+服务不会崩溃；规则助手仍会返回命中的知识库原文。
+
+### 6.7 MCP 工具服务
+
+```powershell
+# 查看已注册工具名（调试接口）
+Invoke-RestMethod 'http://localhost:8087/internal/mcp/tools'
+```
+
+MCP 协议端点：`http://localhost:8087/mcp`（Streamable HTTP），可被支持 MCP 的客户端加载。
+
+### 6.8 座位图选座
+
+```powershell
+# 1) 查询座位图（首次访问自动生成 1000 个座位布局）
+Invoke-RestMethod 'http://localhost:8080/api/program/programs/1001/seat-map?categoryId=2001'
+
+# 2) 指定座位下单：seatMode=SPECIFIC + seatNos
+$body = @{
+  programId = 1001; categoryId = 2001; quantity = 2
+  ticketUserIds = @($ticketUserId, $ticketUserId2)
+  clientToken = [guid]::NewGuid().ToString()
+  seatMode = 'SPECIFIC'; seatNos = @('2001-001-001','2001-001-002')
+} | ConvertTo-Json
+Invoke-RestMethod -Method Post 'http://localhost:8080/api/order/orders' -Headers $headers -ContentType 'application/json' -Body $body
+
+# 3) 自动配座：seatMode=AUTO（不传 seatNos）
+# 4) 支付成功后座位自动 锁定→已售；取消/退款自动 回退未售并回补余票
+```
+
+完整自动化脚本：`docs/seat-smoke-test.ps1`（覆盖指定选座、重复锁定拒绝、取消回退、自动配座、支付转已售、退款回退）。
+
+### 6.9 Elasticsearch 搜索
+
+```powershell
+# 全量重建索引（ADMIN）
+Invoke-RestMethod -Method Post 'http://localhost:8080/api/program/admin/es/reindex' -Headers $adminHeaders
+
+# ES 状态
+Invoke-RestMethod 'http://localhost:8080/api/program/admin/es/status' -Headers $adminHeaders
+
+# 中文关键词 / 城市 / 分类 / 排序
+Invoke-RestMethod 'http://localhost:8080/api/program/programs?keyword=周杰伦'
+Invoke-RestMethod 'http://localhost:8080/api/program/programs?cityId=2'
+Invoke-RestMethod 'http://localhost:8080/api/program/programs?categoryId=3'
+Invoke-RestMethod 'http://localhost:8080/api/program/programs?sort=priceAsc'
+
+# 直接查看索引文档数
+Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
+```
+
+完整脚本：`docs/es-smoke-test.ps1`（索引重建、中文搜索、过滤/排序/分页、新增节目实时索引、上下架过滤、ES 文档数校验）。
+若 ES 容器停止，列表查询会自动降级 MySQL 并返回 200（日志有 warn），恢复 ES 后无需重启 program-service。
+
+## 7. 常见问题
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 启动报 `Spring Boot [4.1.3] is not compatible with this Spring Cloud release train` | Cloud 2026.0.0 官方要求 Boot 4.2.x | 本项目已在 yml 关闭 `spring.cloud.compatibility-verifier`；如仍出现请确认 yml 已生效 |
+| 服务注册不上 Eureka | 启动顺序/网络 | 先起 eureka，再起业务服务；容器内使用 `EUREKA_URL=http://eureka:8761/eureka/` |
+| MySQL 初始化脚本没执行 | 数据卷已存在 | `docker compose down -v` 后重新 up |
+| 访问接口 401 | 除白名单外都需要登录 | 登录后带 `Authorization: Bearer <token>` |
+| 库存对不上 | 手动改过 Redis/DB | 重启 program-service 会按 DB 重建 Redis Hash；或等待每日对账日志 |
+| AI 返回未配置 | 未设置 AI_API_KEY | 在 `docker/.env` 填写后重启 agent-service |
+| 搜索没有结果 / 返回 MySQL 结果 | ES 未启动或客户端不可用 | 查看 program-service 日志 `Elasticsearch 查询失败，降级 MySQL`；确认 ES 9200 健康、`ELASTICSEARCH_URIS` 正确 |
+| ES 镜像拉取失败 | Docker Hub 不可达 | 使用 `docker.elastic.co/elasticsearch/elasticsearch:9.4.9`（compose 已配置），或提前 pull 后 tag |
+
+## 8. 验收清单
+
+- [x] `mvn -B -DskipTests package` 全量成功（23 个模块，9 个可执行 fat jar）
+- [x] 本机 MySQL 8.0.46 执行 `sql/01~06` 全部成功，种子数据正确（3 节目 / 7 票档 / 10 城市 / 2 账号）
+- [x] Eureka 控制台全部服务 UP（gateway + eureka + 7 业务服务）
+- [x] 登录、节目列表、下单、支付回调、订单状态、取消订单全链路通过
+- [x] 同一 clientToken 重复下单返回同一订单号
+- [x] 取消/超时后票档余量恢复（Redis 与 DB 一致：1000 → 999）
+- [x] 座位图选座：懒生成 1000 座布局 → 指定选座锁定 → 重复锁定拒绝 → 取消回退 → 自动配座 → 支付转已售 → 退款回退（见 9.3）
+- [x] Elasticsearch 搜索：中文关键词/城市/分类/价格排序/分页/实时索引/上下架过滤/ES 故障降级 MySQL（见 9.4）
+- [x] AI 三种助手接口可用（DeepSeek 实际返回；SSE 逐字增量正常）
+- [x] `/internal/mcp/tools` 返回 8 个工具，传输 streamable-http
+- [x] Docker 镜像构建成功（9 个服务镜像），`docker compose up` 12 个容器（含 Elasticsearch）全部启动并通过接口验证（见 9.2）
+
+## 9. 本机实测记录（2026-12-08）
+
+### 9.1 本地进程方式
+
+- 编译：`mvn -B -DskipTests package` → BUILD SUCCESS（JDK 25 编译，`--release 21`）
+- 启动：`java -jar` 启动 eureka/gateway/7 个业务服务，端口全部健康检查 200
+- 冒烟：`docs/smoke-test.ps1` → 13 个用例全部通过（登录/节目/购票人/下单幂等/支付回调/取消/AI 三助手）
+- AI：DeepSeek `deepseek-flash` 返回正常；SSE 流式逐字输出；`/agent/observability/today` 记录 8 次调用、成功率 100%、tokens 统计正常
+- MCP：8 个工具注册成功：`getServiceList`、`getServiceHealthOverview`、`getJvmMetrics`、`getGcMetrics`、`getThreadMetrics`、`getCpuMetrics`、`searchLogs`、`searchLogsByTraceId`
+- 数据一致性：`d_stock_log` 扣减/释放流水与 Redis Hash、DB `remain_stock` 三者一致
+- 本机实际环境：MySQL root 密码为 `269962ma`（非 `269962`），本地 Redis（Memurai）未设置密码；`docker/.env` 已按此修正
+
+### 9.2 Docker Compose 方式
+
+- 镜像：`docker compose build` 成功构建 9 个服务镜像（`ticket/*:1.0.0`，基础镜像 `eclipse-temurin:21-jre`）
+- 编排：`docker compose up -d` 启动 12 个容器（MySQL/Redis/Elasticsearch/Eureka/网关/7 业务服务），MySQL 健康检查通过、初始化脚本自动建库建表；program-service 依赖 ES 健康后启动，启动时自动建索引并全量重建
+- 接口验证（宿主机验证端口映射见 `docker/docker-compose.verify.yml`）：
+  - `POST /api/user/auth/login` → `code=0`（容器内网关 → 用户服务 → 容器内 MySQL）
+  - `GET /api/program/programs` → `code=0, total=3`
+  - `POST /api/agent/chat/sync`（rule）→ `code=0`，DeepSeek 返回 1052 字符回答，`d_ai_trace` 记录成功
+  - `GET /internal/mcp/tools`（8087）→ `code=0, count=8`
+- 说明：若 Docker Hub 无法访问，可先 `docker pull docker.m.daocloud.io/library/eclipse-temurin:21-jre` 并
+  `docker tag docker.m.daocloud.io/library/eclipse-temurin:21-jre eclipse-temurin:21-jre`，再执行 compose build。
+  ES 镜像走 Elastic 官方仓库（`docker.elastic.co`，当前网络可访问）；若该仓库也不可达，请自备 9.4.9 镜像并改成对应 tag。
+
+### 9.4 Elasticsearch 搜索实测
+
+- 环境：本机 Docker 启动 `elasticsearch:9.4.9`（单节点、512m 堆），program-service 配置 `ELASTICSEARCH_URIS=http://localhost:9200`
+- 启动：program-service 启动后自动创建索引 `ticket_program` 并全量索引 3 条种子节目（`_count=3`）
+- 关键词：`keyword=周杰伦` → total=1；`keyword=测试ES`（新增节目）→ total=1
+- 过滤：`cityId=2`（上海）→ 小王子；`categoryId=3`（儿童亲子）→ 小王子
+- 排序/分页：`sort=priceAsc` → 180 / 280 / 680；`page=1&size=2` → total=3、返回 2 条
+- 实时同步：管理端新增节目后立即搜索到；停售（status=2）后搜索 total=0，重新上架后恢复 1
+- 运维接口：`POST /admin/es/reindex` 返回 3/4；`GET /admin/es/status` 返回 enabled/available/indexName/documentCount
+- 降级：`docker stop` ES 后同一关键词查询仍返回正确结果（MySQL LIKE），ES 重启后索引文档 4 条不变
+
+### 9.3 座位图选座实测
+
+- 脚本：`docs/seat-smoke-test.ps1` → 全部用例通过
+- 座位图：节目 1001 / 票档 2001 懒生成 1000 个座位（50 排 × 20 座），初始全部未售
+- 指定选座：`2001-001-001`、`2001-001-002` 下单 → Redis 锁定 Hash +2、`d_seat.sell_status=1`、余票 1000→998
+- 重复锁定：同一座位再次下单返回 `40900`（座位已被占用）
+- 取消：座位回到未售 Hash、`d_seat.sell_status=0`、余票回补到 1000
+- 自动配座：AUTO 下单自动选出同排连续 2 座；Mock 支付成功后锁定 Hash→已售 Hash、`sell_status=2`
+- 退款：已售座位回退未售、余票恢复 1000
+- 一致性：`d_stock_log` 明细含 `seat_mode=SPECIFIC/AUTO` 与 `seat_info`；Redis `unsold=1000 / locked=0 / sold=0`
+- 本机已有 MySQL/Redis 或本地服务占用默认端口时，可叠加 `docker/docker-compose.verify.yml` 使用错开的宿主机端口
+  （13306/26379/18761/28080/1808x）；正常一键部署不需要该文件。
+
+## 10. 已知限制
+
+1. **版本矩阵**：Spring Cloud 2026.0.0 / Spring AI 2.1.0 官方基线是 Boot 4.2.0；本项目按要求使用 Boot 4.1.3，并在所有服务关闭
+   `spring.cloud.compatibility-verifier`。已实测运行正常；若后续想与官方完全对齐，把根 POM `spring-boot.version` 改为 `4.2.0`
+   并删除 yml 中的校验开关即可。
+2. **Docker 镜像来源**：Docker Hub 在当前网络下无法直接访问，验证时使用了国内镜像站拉取 `eclipse-temurin:21-jre`；
+   正常网络环境直接 compose build 即可。
+3. **自动化测试**：为保证离线可构建，未引入 `spring-boot-starter-test`，测试以 `docs/smoke-test.ps1` 端到端脚本 + AES-GCM/验证码
+   自测 main 方法代替；接入 CI 时可补充 JUnit 5 单元测试。
+4. **功能取舍**：参考实现的 ES 搜索、ShardingSphere 分库分表、Kafka 异步落单、支付宝真实支付未 1:1 复刻；
+   场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 + Mock/支付宝扩展点，
+   并在架构文档第 9 节给出差异与升级路径。
+

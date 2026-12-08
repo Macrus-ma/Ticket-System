@@ -1,0 +1,93 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ticket-gateway
+  cloud:
+    compatibility-verifier:
+      enabled: false
+    gateway:
+      server:
+        webflux:
+          routes:
+            - id: ticket-user-service
+              uri: lb://ticket-user-service
+              predicates:
+                - Path=/api/user/**
+              filters:
+                - StripPrefix=1
+            - id: ticket-base-data-service
+              uri: lb://ticket-base-data-service
+              predicates:
+                - Path=/api/base-data/**
+              filters:
+                - StripPrefix=1
+            - id: ticket-program-service
+              uri: lb://ticket-program-service
+              predicates:
+                - Path=/api/program/**
+              filters:
+                - StripPrefix=1
+            - id: ticket-order-service
+              uri: lb://ticket-order-service
+              predicates:
+                - Path=/api/order/**
+              filters:
+                - StripPrefix=1
+            - id: ticket-pay-service
+              uri: lb://ticket-pay-service
+              predicates:
+                - Path=/api/pay/**
+              filters:
+                - StripPrefix=1
+            - id: ticket-agent-service
+              uri: lb://ticket-agent-service
+              predicates:
+                - Path=/api/agent/**
+              filters:
+                - StripPrefix=1
+          globalcors:
+            add-to-simple-url-handler-mapping: true
+            cors-configurations:
+              '[/**]':
+                allowedOriginPatterns: "*"
+                allowedMethods: "*"
+                allowedHeaders: "*"
+                allowCredentials: true
+                maxAge: 3600
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
+
+ticket:
+  jwt:
+    secret: ${JWT_SECRET:}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:120}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,gateway
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.ticket.gateway: INFO
+    org.springframework.cloud.gateway: INFO

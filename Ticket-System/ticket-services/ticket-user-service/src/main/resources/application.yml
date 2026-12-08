@@ -1,0 +1,72 @@
+server:
+  # 8081 常被本机其他进程占用，本项目用户服务固定使用 8091（网关按服务名负载均衡，无需改路由）
+  port: 8091
+
+spring:
+  application:
+    name: ticket-user-service
+  cloud:
+    # Boot 4.1.x 与 Cloud 2026.0.0 的官方版本矩阵不同，关闭兼容性校验（详见架构文档）
+    compatibility-verifier:
+      enabled: false
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+  jackson:
+    time-zone: Asia/Shanghai
+
+ticket:
+  jwt:
+    # 不设默认值：未注入时 JwtTokenProvider 会抛异常并给出可操作中文提示，避免弱默认密钥上线
+    secret: ${JWT_SECRET:}
+    expire-minutes: ${JWT_EXPIRE_MINUTES:120}
+  internal-token: ${INTERNAL_TOKEN:}
+  security:
+    # AES-GCM 密钥，Base64 编码的 32 字节；未配置时启动日志报错并使用随机临时密钥（仅本地调试）
+    data-key: ${DATA_KEY:}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level [%X{traceId:-}] %logger{40} - %msg%n"
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html

@@ -1,0 +1,63 @@
+-- ============================================================
+-- Ticket-System 订单库：订单主表 + 明细 + 购票人快照
+-- ============================================================
+CREATE DATABASE IF NOT EXISTS `ticket_order` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+USE `ticket_order`;
+
+DROP TABLE IF EXISTS `d_order`;
+CREATE TABLE `d_order` (
+  `id`            BIGINT        NOT NULL COMMENT '雪花ID',
+  `order_number`  VARCHAR(64)   NOT NULL COMMENT '业务订单号（唯一）',
+  `client_token`  VARCHAR(64)   NULL DEFAULT NULL COMMENT '客户端幂等键（唯一，可空）',
+  `user_id`       BIGINT        NOT NULL COMMENT '下单用户',
+  `program_id`    BIGINT        NOT NULL COMMENT '节目ID',
+  `program_title` VARCHAR(200)  NOT NULL DEFAULT '' COMMENT '节目名称快照',
+  `venue_name`    VARCHAR(100)  NOT NULL DEFAULT '' COMMENT '场馆快照',
+  `show_time`     DATETIME      NULL COMMENT '开演时间快照',
+  `total_amount`  DECIMAL(10,2) NOT NULL COMMENT '订单总额',
+  `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款',
+  `pay_time`      DATETIME      NULL COMMENT '支付时间',
+  `cancel_time`   DATETIME      NULL COMMENT '取消时间',
+  `version`       INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
+  `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`       TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_number` (`order_number`),
+  UNIQUE KEY `uk_client_token` (`client_token`),
+  KEY `idx_user_create` (`user_id`, `create_time`),
+  KEY `idx_status_create` (`status`, `create_time`),
+  KEY `idx_program` (`program_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单主表';
+
+DROP TABLE IF EXISTS `d_order_item`;
+CREATE TABLE `d_order_item` (
+  `id`            BIGINT        NOT NULL,
+  `order_id`      BIGINT        NOT NULL,
+  `order_number`  VARCHAR(64)   NOT NULL,
+  `category_id`   BIGINT        NOT NULL,
+  `category_name` VARCHAR(50)   NOT NULL DEFAULT '',
+  `price`         DECIMAL(10,2) NOT NULL,
+  `quantity`      INT           NOT NULL,
+  `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`       TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单票档明细';
+
+DROP TABLE IF EXISTS `d_order_ticket_user`;
+CREATE TABLE `d_order_ticket_user` (
+  `id`             BIGINT       NOT NULL,
+  `order_id`       BIGINT       NOT NULL,
+  `order_number`   VARCHAR(64)  NOT NULL,
+  `ticket_user_id` BIGINT       NOT NULL,
+  `name`           VARCHAR(50)  NOT NULL DEFAULT '',
+  `id_number`      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '脱敏证件号快照',
+  `seat_info`      VARCHAR(100) NOT NULL DEFAULT '' COMMENT '座位信息快照',
+  `create_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`        TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单购票人快照';

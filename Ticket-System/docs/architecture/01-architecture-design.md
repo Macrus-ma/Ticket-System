@@ -1,0 +1,315 @@
+# Ticket-System 架构设计
+
+> 本文是融合项目 `Ticket-System` 的架构基线。实现代码必须遵守本文的模块边界、分层规范与接口契约。
+> 数据模型与交易链路规格见 `docs/spec/`，部署方式见 `docs/deployment.md`。
+
+## 1. 设计目标
+
+将票务交易能力与 AI 助手能力整合为一个「票务后端 + AI Agent」项目：
+
+| 能力来源 | 提供的能力 | 在 Ticket-System 中的位置 |
+|---|---|---|
+| 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/order/pay/base-data-service` + `ticket-gateway` |
+| AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service` + `ticket-mcp-server` |
+
+同时修复参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
+
+## 2. 技术栈
+
+| 组件 | 版本 | 说明 |
+|---|---|---|
+| JDK | 21 (LTS) | Maven `release=21`，容器运行镜像 `eclipse-temurin:21-jre` |
+| Spring Boot | 4.1.3 | 用户指定 4.1.x |
+| Spring Cloud | 2026.0.0 | 用户指定；网关 / OpenFeign / LoadBalancer / Eureka / Resilience4j |
+| Spring AI | 2.1.0 | 用户指定；ChatClient、Tool Calling、RAG、MCP Server |
+| MyBatis-Plus | 3.5.19（spring-boot4-starter） | 分页、乐观锁、逻辑删除 |
+| MySQL | 8.4 | 每个服务独立 schema（database-per-service） |
+| Redis | 7.4 | 缓存、库存、分布式锁、限流、延迟任务 |
+| Elasticsearch | 9.4.9 | 节目中文检索（Java Client 版本由 Boot BOM 管理） |
+| Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
+| springdoc-openapi | 3.2.1 | 在线接口文档 `/swagger-ui.html` |
+| Lombok | 1.18.48 | 只用于 POJO |
+
+> ⚠️ 版本说明：Spring Cloud 2026.0.0 与 Spring AI 2.1.0 官方构建基线是 Spring Boot 4.2.0，
+> 不存在与 Boot 4.1.x 一一对应的 Cloud/AI 发布版。本项目按用户要求锁定 Boot 4.1.3，
+> 通过 Maven `dependencyManagement` 将传递依赖统一收敛到 Boot 4.1.3，并以启动/接口回归验证兼容性。
+> 若升级 Boot 到 4.2.x，则与 Cloud 2026.0.0、AI 2.1.0 完全对齐。
+
+## 3. 总体架构
+
+```mermaid
+flowchart LR
+    FE[前端 / 调用方] --> GW[ticket-gateway :8080]
+    GW --> US[ticket-user-service :8091]
+    GW --> BD[ticket-base-data-service :8082]
+    GW --> PS[ticket-program-service :8083]
+    GW --> OS[ticket-order-service :8084]
+    GW --> PAY[ticket-pay-service :8085]
+    GW --> AG[ticket-agent-service :8086]
+    AG --> MCP[ticket-mcp-server :8087]
+    AG -->|Function Calling| US
+    AG -->|Function Calling| PS
+    AG -->|Function Calling| OS
+    OS -->|Feign| PS
+    OS -->|Feign| US
+    OS -->|Feign| PAY
+    PAY -->|Feign| OS
+    MCP -->|Actuator / DB| US & PS & OS & PAY
+    US & BD & PS & OS & PAY & AG & MCP --> MYSQL[(MySQL 8.4)]
+    US & PS & OS & PAY & AG --> REDIS[(Redis 7.4)]
+    PS --> ES[(Elasticsearch 9.4.9)]
+    GW & US & BD & PS & OS & PAY & AG & MCP --> EUR[Eureka]
+```
+
+设计原则：
+
+1. **database-per-service**：服务只能访问自己的库，跨服务数据通过 API 获取，禁止跨库 JOIN。
+2. **同步优先、最终一致**：下单主链路同步扣减库存，支付/关单/取消通过显式补偿与对账表保证最终一致。
+3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游信任网关注入的 Header。
+4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用。
+
+## 4. 模块划分
+
+```
+Ticket-System
+├── ticket-framework/                 # 可复用基础组件（自动被业务服务扫描 com.ticket.common）
+│   ├── ticket-common-core            # Result/错误码/异常/雪花 ID/用户上下文/常量
+│   ├── ticket-common-web             # 全局异常、traceId 过滤器、响应 traceId、Feign 透传
+│   ├── ticket-common-mybatis         # MyBatis-Plus 插件、BasePO、审计字段自动填充
+│   ├── ticket-common-redis           # 分布式锁、Lua 执行器、固定窗口限流
+│   └── ticket-common-security        # JWT 签发/校验、BCrypt 密码编码器
+├── ticket-api/                       # 服务间契约：Feign 客户端 + 传输 DTO/枚举
+│   ├── ticket-user-api
+│   ├── ticket-base-data-api
+│   ├── ticket-program-api
+│   ├── ticket-order-api
+│   └── ticket-pay-api
+├── ticket-services/                  # 可独立部署的 Spring Boot 应用
+│   ├── ticket-gateway                # 8080 网关（WebFlux）
+│   ├── ticket-user-service           # 8091 用户/登录/购票人（8081 常被占用）
+│   ├── ticket-base-data-service      # 8082 地区/渠道
+│   ├── ticket-program-service        # 8083 节目/票档/库存
+│   ├── ticket-order-service          # 8084 订单/关单
+│   ├── ticket-pay-service            # 8085 支付/退款
+│   ├── ticket-agent-service          # 8086 AI 助手（Spring AI）
+│   └── ticket-mcp-server             # 8087 MCP 工具服务
+├── sql/                              # 初始化脚本
+├── docker/                           # Dockerfile 与 docker-compose.yml
+└── docs/                             # 规格、架构、部署文档
+```
+
+## 5. 分层规范（每个业务服务内部）
+
+以 `ticket-program-service` 为例：
+
+```
+com.ticket.program
+├── ProgramApplication.java           # 启动类：扫描 com.ticket.program + com.ticket.common + Feign API
+├── interfaces/                       # 接口层（入参校验、协议转换，禁止写业务逻辑）
+│   ├── rest/ProgramController.java
+│   ├── dto/ProgramDetailResponse.java
+│   └── assembler/ProgramAssembler.java
+├── application/                      # 应用层（用例编排、事务边界）
+│   ├── ProgramQueryService.java
+│   ├── StockApplicationService.java
+│   └── command/...
+├── domain/                           # 领域层（领域模型与规则，不依赖 Spring / MyBatis）
+│   ├── model/Program.java
+│   ├── model/TicketCategory.java
+│   ├── repository/ProgramRepository.java
+│   └── service/StockDomainService.java
+└── infrastructure/                   # 基础设施层（实现领域仓储/缓存/远程调用）
+    ├── persistence/po/ProgramPO.java
+    ├── persistence/mapper/ProgramMapper.java
+    ├── persistence/ProgramRepositoryImpl.java
+    ├── cache/ProgramCacheRepository.java
+    └── config/ProgramConfig.java
+```
+
+硬性约束：
+
+- `interfaces` 只能依赖 `application` 与 `domain` 的只读模型；Controller 禁止注入 Mapper。
+- `application` 负责 `@Transactional`；领域层不出现 Spring 注解（`@Service` 只在应用层）。
+- `infrastructure` 实现 `domain.repository` 接口；PO 与领域模型分离，转换放在仓储实现内。
+- 跨服务调用只能通过 `ticket-api` 中的 Feign 客户端，禁止手写 RestTemplate 拼 URL。
+- 每个服务统一使用 `Result<T>` 返回；业务失败抛 `BusinessException`，禁止返回 null 当错误。
+
+## 6. 核心链路
+
+### 6.1 登录与鉴权
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant G as 网关
+    participant U as 用户服务
+    participant R as Redis
+    C->>G: POST /api/user/auth/login
+    G->>U: 转发（白名单）
+    U->>U: BCrypt 校验密码 + 登录失败次数限制
+    U->>R: 写入登录会话 ticket:user:login:{id}
+    U-->>C: Result{token}
+    C->>G: 业务请求 Authorization: Bearer token
+    G->>G: 校验 JWT（签名/过期）
+    G->>G: 注入 X-User-Id / X-User-Role / X-Trace-Id
+    G->>U: 转发
+```
+
+- 网关白名单：`/api/user/auth/**`、`/api/base-data/areas/**`、`/api/program/**`（GET）等。
+- 下游服务不校验 JWT，只信任网关 Header；`/internal/**` 只允许服务间调用（Docker 网络内），
+  并校验 `X-Internal-Token`（环境变量 `TICKET_INTERNAL_TOKEN`）。
+
+### 6.2 下单（核心并发链路）
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant O as 订单服务
+    participant P as 节目服务
+    participant R as Redis
+    participant DB as MySQL
+    C->>O: POST /api/order/orders {programId,categoryId,quantity,ticketUserIds,clientToken}
+    O->>R: SETNX 幂等键 ticket:order:client:{clientToken}
+    O->>P: Feign 扣减库存（Lua 原子）
+    P->>R: 余票 HINCRBY -N / 校验
+    P-->>O: 单价 + 总额 + 剩余库存
+    O->>DB: 写入 d_order + d_order_item + d_order_ticket_user（同一事务）
+    O->>R: ZADD 延迟关单队列（10 分钟）
+    O-->>C: 订单号
+```
+
+- **幂等**：`clientToken` → Redis `SETNX`（30 分钟）+ `d_order.client_token` 唯一索引双保险；重复请求返回同一订单。
+- **防超卖**：库存扣减只在节目服务内、由 Lua 原子完成；订单服务不直接改库存。
+- **失败补偿**：DB 写单失败时同步调用释放库存；释放接口按 `orderNumber` 幂等。
+- **超时关单**：Redis ZSet 延迟队列 + 定时扫描（每 10 秒），只扫描到期订单，取消时 CAS 更新状态并释放库存。
+- **对账**：`d_stock_log` 记录每次扣减/释放；节目服务提供对账任务，把 Redis 余票与 DB 余票差异落库告警。
+
+### 6.3 支付
+
+1. 订单服务 `POST /api/order/orders/{orderNumber}/pay` → Feign 调用支付服务创建支付单（按 `orderNumber` 幂等）。
+2. 支付渠道抽象为 `PaymentChannel` 接口：`MOCK`（默认，本地演示）与 `ALIPAY`（配置开启，RSA2 验签）。
+3. 回调：支付服务 `POST /api/pay/callback/{channel}` → 校验签名/金额 → 更新支付单（CAS）→ Feign 通知订单服务 `markPaid` → 订单状态 1→3。
+4. 退款：`POST /api/pay/refunds` → 更新支付单 3→4 → Feign 通知订单服务 `markRefunded`（订单 3→4）并在订单服务内部释放库存。
+5. 所有状态更新使用 `UPDATE ... WHERE status = #{expected}` 的 CAS，保证重复回调不产生副作用。
+
+### 6.4 选座下单
+
+```mermaid
+sequenceDiagram
+    participant C as 客户端
+    participant O as 订单服务
+    participant P as 节目服务
+    participant R as Redis
+    C->>O: POST /api/order/orders {seatMode:SPECIFIC, seatNos:[...]}
+    O->>P: Feign 扣减库存（带座位移交）
+    P->>P: 懒生成座位布局（d_seat）并回填三 Hash
+    P->>R: seat_deduct.lua：校验余票/座位 → 扣余票 → 未售Hash→锁定Hash
+    P->>P: DB 事务：票档余量 CAS + d_seat 锁定 + d_stock_log
+    P-->>O: 座位快照 + 余票
+    O->>O: 订单落库（tickets 带真实座位）
+    Note over O: 支付成功 → confirmSeats：锁定Hash→已售Hash<br/>取消/超时/退款 → seat_release.lua：回退未售+余票
+```
+
+- 座位图：`GET /api/program/programs/{id}/seat-map?categoryId=`
+- 详细设计（三 Hash、Lua、状态机、一致性）见 `03-seat-selection.md`。
+
+### 6.5 节目搜索（Elasticsearch）
+
+- 节目列表与 AI 内部搜索优先走 ES：`multi_match(title^4, subtitle^2, venueName^2, cityName, description)`
+  + `categoryId/areaId/status` 过滤 + `showTime/minPrice/maxPrice` 排序，cjk 分词支持中文。
+- 索引同步：启动时自动建索引并全量重建；管理端新增/编辑/上下架实时更新；`POST /api/program/admin/es/reindex` 手动重建。
+- 降级：ES 未启用或查询异常时自动回退 MySQL `LIKE`，接口结构不变；ES 故障不影响服务启动。
+- 详细设计见 `04-elasticsearch-search.md`。
+
+### 6.6 AI Agent
+
+```mermaid
+flowchart LR
+    U[用户] -->|POST /api/agent/chat 流式| AG
+    AG --> A{助手类型}
+    A -->|assistant| T1[Function Calling 工具: 节目搜索/详情/票档/下单]
+    A -->|rule| RAG[RAG: Markdown 规则库 → 向量检索 → 拼 context]
+    A -->|ops| T2[运维工具: 日志查询 / JVM 指标]
+    AG --> HIST[(d_chat_history)]
+    AG --> TRACE[(d_ai_trace)]
+```
+
+- 模型通过 OpenAI 兼容协议接入（DeepSeek/百炼/OpenAI 任一），配置项：`AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL`。
+- 未配置 API Key 时服务可正常启动，聊天接口返回明确中文提示；RAG 降级为关键词检索。
+- 工具调用使用 Spring AI 2.1 的 `@Tool` + `ChatClient.prompt().tools(...)`。
+- 规则知识库：启动时加载 `resources/knowledge/*.md`，分块后写入内存 `SimpleVectorStore`；
+  向量化依赖 Embedding 模型，未配置时走关键词匹配，保证离线可用。
+- 会话历史自研表 `d_chat_history`（不依赖 Spring AI 的 Session/ChatMemory，避免 2.1 迁移期的表结构问题），
+  每轮取最近 N 条消息拼入 Prompt。
+- 可观测：每次调用记录模型、tokens、耗时、成功/失败到 `d_ai_trace`，提供统计接口。
+
+## 7. 数据设计
+
+每个服务独立数据库，统一使用雪花 ID（应用层生成），审计字段 `create_time/update_time/deleted`。
+
+| 数据库 | 表 | 说明 |
+|---|---|---|
+| `ticket_user` | `d_user` | 用户（mobile/email 唯一，BCrypt 密码） |
+| | `d_ticket_user` | 购票人（按 user_id 索引） |
+| `ticket_base_data` | `d_area` | 地区树（parent_id + type） |
+| | `d_channel` | 渠道配置（code 唯一；密钥加密/环境变量注入） |
+| `ticket_program` | `d_program` | 节目（状态、开演时间、城市/场馆） |
+| | `d_ticket_category` | 票档（价格、总库存、DB 余量、version 乐观锁） |
+| | `d_seat` | 座位（program_id+seat_no 唯一，sell_status 0未售/1锁定/2已售，order_number 归属） |
+| | `d_stock_log` | 库存扣减/释放流水（order_number+type 唯一，记录 seat_mode/seat_info） |
+| `ticket_order` | `d_order` | 订单（order_number 唯一、client_token 唯一、状态、version） |
+| | `d_order_item` | 票档明细快照 |
+| | `d_order_ticket_user` | 购票人快照 |
+| `ticket_pay` | `d_pay_bill` | 支付单（out_order_no 唯一、渠道、状态） |
+| | `d_refund_bill` | 退款单（out_order_no 唯一） |
+| `ticket_agent` | `d_chat_session` | 会话（chat_id 唯一） |
+| | `d_chat_history` | 消息（chat_id + 时间索引） |
+| | `d_ai_trace` | AI 调用链路（trace_id、tokens、耗时） |
+| | `d_operation_log` | 业务操作日志（供运维助手查询，service/level/trace_id 索引） |
+
+索引原则：唯一业务键建唯一索引；列表查询按 `(user_id, create_time)`、`(status, create_time)` 建组合索引；
+禁止在 SQL 中使用 `SELECT *` 与无分页的全表查询。
+
+## 8. 缓存与并发设计
+
+| 场景 | Key | 结构 | TTL | 说明 |
+|---|---|---|---|---|
+| 节目详情 | `ticket:program:detail:{id}` | String(JSON) | 30min ± 随机 | 更新节目时删除 |
+| 票档列表 | `ticket:program:categories:{id}` | String(JSON) | 10min | 更新票档时删除 |
+| 余票 | `ticket:stock:{programId}:{categoryId}` | Hash | 到开演 | field=categoryId，value=余票 |
+| 未售座位 | `ticket:seat:{programId}:{categoryId}:unsold` | Hash | 到开演 | field=seatNo，value=座位信息 |
+| 锁定座位 | `ticket:seat:{programId}:{categoryId}:locked` | Hash | 到开演 | value=`orderNumber|座位信息` |
+| 已售座位 | `ticket:seat:{programId}:{categoryId}:sold` | Hash | 到开演 | value=`orderNumber|座位信息` |
+| 库存预扣流水 | `ticket:stock:deduct:{orderNumber}` | String | 24h | 释放时校验存在，保证幂等 |
+| 下单幂等 | `ticket:order:client:{clientToken}` | String | 30min | SETNX |
+| 关单延迟队列 | `ticket:order:delay` | ZSet | — | score=到期时间戳 |
+| 登录会话 | `ticket:user:login:{id}` | String | 2h | 网关可据此强制下线 |
+| 登录失败次数 | `ticket:user:login:fail:{mobile}` | String | 15min | ≥5 次锁定 15 分钟 |
+| 接口限流 | `ticket:limit:{dimension}` | String | 窗口 | Lua INCR+PEXPIRE |
+
+并发控制：
+
+- 库存扣减与释放全部通过 Lua 保证原子性；Redis 是扣减权威，DB 余量用于对账与展示兜底。
+- 订单状态更新使用数据库 CAS（`WHERE status = 期望值`），不依赖分布式锁；分布式锁只用于“创建订单”同用户并发保护。
+- 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；库存缓存不设置“读时回填”，防止旧值复活。
+
+## 9. 相对参考实现的修复清单
+
+| # | 参考实现的问题 | Ticket-System 处理 |
+|---|---|---|
+| 1 | 网关 `skipToken` 语义反向，漏配即匿名 | 显式 `permitAll` 白名单，默认拒绝 |
+| 2 | 请求体验签可被 `no_verify` 绕过 | 只保留 JWT 鉴权 + 内部令牌，删除可绕过开关 |
+| 3 | 密码明文、密钥硬编码 | BCrypt 密码；JWT/DB/Redis/内部令牌全部环境变量注入 |
+| 4 | 重复下单（幂等是假象） | `clientToken` + Redis SETNX + DB 唯一索引 |
+| 5 | 退款不回写订单、不释放库存 | 支付服务 → 订单服务 `markRefunded` → 释放库存，状态机显式校验 |
+| 6 | DB 余票异步追平可能永久不一致、缓存回填复活旧值 | 扣减流水 + 对账任务；缓存只删不读回填 |
+| 7 | 延迟关单无 ACK/重试 | Redis ZSet + 定时扫描 + CAS 取消，失败可重试 |
+| 8 | 交易接口 userId 从请求体取，可伪造 | userId 只来自网关 Header |
+| 9 | 秒杀/演示接口无鉴权 | 所有管理端接口要求 ADMIN 角色 |
+| 10 | 分层混乱、Controller 直接操作 Mapper | 四层架构 + 依赖方向约束 |
+
+## 10. 部署拓扑
+
+`docker compose` 一键启动：`mysql`、`redis`、`eureka`、`gateway` 与 7 个业务服务。
+服务间通过容器名 + Eureka 发现通信；对外只暴露网关 8080 与各服务 Swagger（可选）。
+详见 `docs/deployment.md`。

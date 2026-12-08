@@ -1,0 +1,12 @@
+-- ============================================================
+-- 统一给业务账号授权（账号由 MySQL 官方镜像根据 MYSQL_USER/MYSQL_PASSWORD 创建）
+-- 默认业务账号：ticket
+-- 若修改了 docker/.env 中的 MYSQL_USER，请同步修改本文件
+-- ============================================================
+GRANT ALL PRIVILEGES ON `ticket_user`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_base_data`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_program`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_order`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_pay`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_agent`.* TO 'ticket'@'%';
+FLUSH PRIVILEGES;

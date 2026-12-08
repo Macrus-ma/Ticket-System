@@ -1,0 +1,79 @@
+server:
+  port: 8083
+
+spring:
+  application:
+    name: ticket-program-service
+  cloud:
+    # Boot 4.1.x 与 Cloud 2026.0.0 的官方版本矩阵不同，关闭兼容性校验（详见架构文档）
+    compatibility-verifier:
+      enabled: false
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_program?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+  elasticsearch:
+    uris: ${ELASTICSEARCH_URIS:http://localhost:9200}
+    connection-timeout: 2s
+    socket-timeout: 3s
+
+ticket:
+  internal-token: ${INTERNAL_TOKEN:}
+  program:
+    detail-cache-minutes: ${PROGRAM_DETAIL_CACHE_MINUTES:30}
+    detail-cache-jitter-seconds: ${PROGRAM_DETAIL_CACHE_JITTER_SECONDS:300}
+    categories-cache-minutes: ${PROGRAM_CATEGORIES_CACHE_MINUTES:10}
+    local-cache-minutes: ${PROGRAM_LOCAL_CACHE_MINUTES:1}
+    local-cache-max-size: ${PROGRAM_LOCAL_CACHE_MAX_SIZE:1000}
+    es:
+      # 关闭后节目列表/搜索全部走 MySQL，便于无 ES 环境运行
+      enabled: ${PROGRAM_ES_ENABLED:true}
+      index-name: ${PROGRAM_ES_INDEX:ticket_program}
+      # 启动时全量重建索引，保证已有 DB 数据可直接被搜索
+      reindex-on-startup: ${PROGRAM_ES_REINDEX_ON_STARTUP:true}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{50} [%X{traceId:-}] - %msg%n"

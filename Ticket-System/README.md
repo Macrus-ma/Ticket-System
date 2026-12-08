@@ -1,0 +1,116 @@
+# Ticket-System
+
+企业级微服务分层架构的「票务后端 + AI Agent」项目：
+一套代码覆盖用户、节目、库存、订单、支付与智能购票助手。
+
+## 技术栈
+
+| 组件 | 版本 |
+|---|---|
+| JDK | 21 (LTS) |
+| Spring Boot | 4.1.3 |
+| Spring Cloud | 2026.0.0 |
+| Spring AI | 2.1.0 |
+| MyBatis-Plus | 3.5.19（Spring Boot 4 starter） |
+| MySQL / Redis | 8.4 / 7.4 |
+| Elasticsearch | 9.4.9（Java Client 由 Boot BOM 管理） |
+| 注册中心 | Eureka（Spring Cloud Netflix） |
+| 网关 | Spring Cloud Gateway (WebFlux) |
+| 文档 | springdoc-openapi 3.2.1 |
+
+> 版本说明：Spring Cloud 2026.0.0 与 Spring AI 2.1.0 的官方构建基线是 Spring Boot 4.2.0，
+> 不存在与 Boot 4.1.x 对应的 Cloud 发布版。本项目按需求锁定 Boot 4.1.3，并在各服务关闭
+> `spring.cloud.compatibility-verifier`；已实测网关路由、Eureka、Feign、MyBatis-Plus、Spring AI ChatClient
+> 在该组合下可正常启动运行。若希望与官方矩阵完全对齐，只需把根 POM 的 `spring-boot.version` 改为
+> `4.2.0` 并删除各 yml 中的兼容性校验开关。
+
+## 架构
+
+```
+前端/调用方
+   │
+   ▼
+ticket-gateway :8080   JWT 鉴权 / traceId / 限流 / 路由
+   ├── ticket-user-service        :8091  用户、登录、购票人（8081 常被本机占用，改用 8091）
+   ├── ticket-base-data-service   :8082  地区树
+   ├── ticket-program-service     :8083  节目、票档、Redis 库存、Elasticsearch 搜索
+   ├── ticket-order-service       :8084  订单、状态机、超时关单
+   ├── ticket-pay-service         :8085  支付单、Mock/支付宝渠道、退款
+   └── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 运维）
+             │
+             └── ticket-mcp-server :8087  MCP 工具服务（指标 / 日志）
+Eureka :8761    MySQL :3306    Redis :6379    Elasticsearch :9200
+```
+
+每个业务服务内部采用四层架构：
+`interfaces（接口）→ application（用例）→ domain（领域）← infrastructure（基础设施）`，
+依赖方向单向，Controller 不碰 Mapper，领域层不依赖 Spring。
+
+详细设计见：
+- [架构设计](docs/architecture/01-architecture-design.md)
+- [服务实现规格](docs/architecture/02-service-spec.md)
+- [座位图选座设计](docs/architecture/03-seat-selection.md)
+- [Elasticsearch 搜索设计](docs/architecture/04-elasticsearch-search.md)
+- [部署与冒烟测试](docs/deployment.md)
+- [数据模型与交易链路规格](docs/spec/)（服务边界、表结构、交易链路、AI 能力）
+
+## 快速开始
+
+前置：JDK 21+、Maven 3.9+、Docker Desktop。
+
+```powershell
+# 1. 准备环境变量（首次）
+copy docker\.env.example docker\.env
+notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
+
+# 2. 一键打包 + 构建镜像 + 启动
+.\docker\build-and-run.ps1
+```
+
+启动后：
+
+| 地址 | 说明 |
+|---|---|
+| http://localhost:8080 | 统一网关 |
+| http://localhost:8761 | Eureka 控制台 |
+| http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |
+
+本地开发（不用 Docker）的启动顺序、环境变量与接口冒烟命令见 [docs/deployment.md](docs/deployment.md)。
+
+## 功能
+
+### 票务
+
+- 用户：注册（图形验证码）、登录（JWT + 失败锁定）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
+- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架
+- 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
+- 选座：座位图懒生成、未售/锁定/已售三 Hash + Lua 原子选座（指定座位/自动配座）、支付确认与取消/退款回退
+- 库存：Redis Hash + Lua 原子扣减/释放、`d_stock_log` 幂等流水、DB 乐观锁同步、每日对账
+- 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
+- 支付：支付单幂等、Mock 渠道（本地演示）、支付宝渠道扩展点、回调验签、退款回写订单与库存
+
+### AI Agent（Spring AI 2.1）
+
+- **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
+- **规则助手**：Markdown 知识库检索增强（RAG），回答订票/退票规则
+- **运维助手**：服务列表、健康状态、JVM/GC/线程/CPU 指标、日志检索
+- 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
+- 未配置 AI Key 时服务可正常启动，聊天接口返回明确提示；规则助手降级为关键词检索原文
+
+## 安全说明
+
+- 所有密码、JWT 密钥、内部令牌、数据加密密钥均通过环境变量注入，仓库中只有 `.env.example` 占位符
+- `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**
+- 生产环境请替换为密钥管理服务（Vault/KMS），并关闭 MySQL root 直连，使用最小权限账号
+
+## 目录
+
+```
+Ticket-System
+├── ticket-framework/   公共组件（core/web/mybatis/redis/security）
+├── ticket-api/         服务间 Feign 契约与传输 DTO
+├── ticket-services/    8 个可独立部署的 Spring Boot 应用
+├── sql/                MySQL 初始化脚本（每服务独立库）
+├── docker/             Dockerfile、compose、环境变量、构建脚本
+└── docs/               架构、规格、部署文档
+```

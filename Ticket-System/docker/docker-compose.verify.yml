@@ -1,0 +1,40 @@
+# 仅用于本机已有 MySQL/Redis 与本地服务进程时做容器化验证：
+# 所有宿主机端口错开（compose 的 ports 是追加语义，这里用 !override 整体替换），
+# 容器内服务仍通过容器名互相访问。
+services:
+  mysql:
+    ports: !override
+      - "13306:3306"
+  redis:
+    ports: !override
+      - "26379:6379"
+  elasticsearch:
+    ports: !override
+      - "19200:9200"
+  eureka:
+    ports: !override
+      - "18761:8761"
+  gateway:
+    ports: !override
+      - "28080:8080"
+  user-service:
+    ports: !override
+      - "18091:8091"
+  base-data-service:
+    ports: !override
+      - "18082:8082"
+  program-service:
+    ports: !override
+      - "18083:8083"
+  order-service:
+    ports: !override
+      - "18084:8084"
+  pay-service:
+    ports: !override
+      - "18085:8085"
+  agent-service:
+    ports: !override
+      - "18086:8086"
+  mcp-server:
+    ports: !override
+      - "18087:8087"
