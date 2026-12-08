@@ -1,0 +1,161 @@
+package com.ticket.agent.infrastructure.ai;
+
+import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.openai.OpenAiChatOptions;
+import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * 多模型注册表。
+ * <p>
+ * 每个 {@code ticket.ai.models} 条目都会按需构建一个独立的 ChatClient（OpenAI 兼容协议），
+ * 聊天请求用 {@code model} 字段指定 id 即可切换；没有配置 Key 或构建失败的模型不参与选择，
+ * 调用方拿不到可用模型时走原有的「未配置」降级路径。
+ * </p>
+ */
+@Component
+public class AiModelRegistry {
+
+    private static final Logger log = LoggerFactory.getLogger(AiModelRegistry.class);
+
+    private static final String PLACEHOLDER_KEY = "dummy";
+
+    private final AgentAiProperties properties;
+
+    private final Map<String, ChatClient> clients = new ConcurrentHashMap<>();
+
+    public AiModelRegistry(AgentAiProperties properties) {
+        this.properties = properties;
+    }
+
+    /** 可切换的模型清单（含不可用项，便于前端提示） */
+    public List<ModelInfo> list() {
+        List<ModelInfo> result = new ArrayList<>();
+        for (AgentAiProperties.ModelSpec spec : properties.getModels()) {
+            String id = spec.idOrModel();
+            result.add(new ModelInfo(id, spec.getModel(), id.equals(defaultModelId()), isConfigured(spec)));
+        }
+        return result;
+    }
+
+    public String defaultModelId() {
+        String configured = properties.getDefaultModel();
+        if (StringUtils.hasText(configured)) {
+            return configured.trim();
+        }
+        return properties.getModels().stream()
+                .map(AgentAiProperties.ModelSpec::idOrModel)
+                .filter(StringUtils::hasText)
+                .findFirst()
+                .orElse("unknown");
+    }
+
+    public boolean hasAvailableModel() {
+        return properties.isEnabled() && properties.getModels().stream().anyMatch(this::isConfigured);
+    }
+
+    /**
+     * 解析本次请求使用的模型 id：请求指定的可用模型优先，其次默认模型，最后任意可用模型。
+     *
+     * @return 模型 id；没有任何可用模型时返回 null
+     */
+    public String resolve(String requestedModel) {
+        Map<String, AgentAiProperties.ModelSpec> configured = configuredModels();
+        if (configured.isEmpty()) {
+            return null;
+        }
+        if (StringUtils.hasText(requestedModel)) {
+            String requested = requestedModel.trim();
+            if (configured.containsKey(requested)) {
+                return requested;
+            }
+            log.warn("请求的模型不可用，回退默认模型 requested={} default={}", requested, defaultModelId());
+        }
+        String defaultId = defaultModelId();
+        if (configured.containsKey(defaultId)) {
+            return defaultId;
+        }
+        return configured.keySet().iterator().next();
+    }
+
+    /** 获取指定模型的 ChatClient；不可用或构建失败返回 null */
+    public ChatClient clientOrNull(String modelId) {
+        if (!StringUtils.hasText(modelId)) {
+            return null;
+        }
+        ChatClient cached = clients.get(modelId);
+        if (cached != null) {
+            return cached;
+        }
+        AgentAiProperties.ModelSpec spec = configuredModels().get(modelId);
+        if (spec == null) {
+            return null;
+        }
+        try {
+            ChatClient built = build(spec);
+            clients.put(modelId, built);
+            return built;
+        } catch (RuntimeException e) {
+            log.warn("构建 ChatClient 失败 model={}", modelId, e);
+            return null;
+        }
+    }
+
+    public Optional<ChatClient> defaultClient() {
+        return Optional.ofNullable(clientOrNull(resolve(null)));
+    }
+
+    private ChatClient build(AgentAiProperties.ModelSpec spec) {
+        // Spring AI 2.x：端点与 Key 放在 ChatOptions 上，模型 Builder 会据此创建独立的客户端
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
+                .model(spec.getModel())
+                .baseUrl(spec.getBaseUrl())
+                .apiKey(spec.getApiKey().trim());
+        if (spec.getTemperature() != null) {
+            options.temperature(spec.getTemperature());
+        }
+        if (spec.getMaxTokens() != null) {
+            options.maxTokens(spec.getMaxTokens());
+        }
+        OpenAiChatModel chatModel = OpenAiChatModel.builder()
+                .options(options.build())
+                .toolCallingManager(ToolCallingManager.builder().build())
+                .build();
+        return ChatClient.builder(chatModel).build();
+    }
+
+    private Map<String, AgentAiProperties.ModelSpec> configuredModels() {
+        Map<String, AgentAiProperties.ModelSpec> result = new LinkedHashMap<>();
+        for (AgentAiProperties.ModelSpec spec : properties.getModels()) {
+            String id = spec.idOrModel();
+            if (StringUtils.hasText(id) && isConfigured(spec)) {
+                result.put(id, spec);
+            }
+        }
+        return result;
+    }
+
+    private boolean isConfigured(AgentAiProperties.ModelSpec spec) {
+        String key = spec.getApiKey();
+        return StringUtils.hasText(key)
+                && !PLACEHOLDER_KEY.equalsIgnoreCase(key.trim())
+                && StringUtils.hasText(spec.getBaseUrl())
+                && StringUtils.hasText(spec.getModel());
+    }
+
+    /** 模型清单项 */
+    public record ModelInfo(String id, String model, boolean defaultModel, boolean available) {
+    }
+}

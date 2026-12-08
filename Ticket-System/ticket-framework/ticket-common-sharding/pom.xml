@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.ticket</groupId>
+        <artifactId>ticket-framework</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>ticket-common-sharding</artifactId>
+    <name>ticket-common-sharding</name>
+    <description>ShardingSphere-JDBC 分库分表公共组件：属性驱动、复合取模算法、DataSource 自动装配</description>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-common-core</artifactId>
+        </dependency>
+
+        <!-- ShardingSphere-JDBC 5.5：只用客户端驱动，不引入 Spring Boot starter，避免与 Boot 4 的自动装配版本耦合 -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-jdbc</artifactId>
+        </dependency>
+        <!-- 分片规则（ShardingRuleConfiguration 等） -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-sharding-core</artifactId>
+        </dependency>
+        <!-- MySQL 方言：SQL 解析、路由改写依赖它 -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-jdbc-dialect-mysql</artifactId>
+        </dependency>
+        <!-- 单机内存模式：规则只存在于进程内，不依赖 ZooKeeper / 数据库持久化 -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-standalone-mode-repository-memory</artifactId>
+        </dependency>
+        <!-- 权限 SPI：没有它启动时会报 PrivilegeProvider 'ALL_PERMITTED' 不存在 -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-authority-simple</artifactId>
+        </dependency>
+        <!-- 数据源池 SPI：把 Hikari 属性映射成 ShardingSphere 的标准属性（url/username/password） -->
+        <dependency>
+            <groupId>org.apache.shardingsphere</groupId>
+            <artifactId>shardingsphere-infra-data-source-pool-hikari</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+        </dependency>
+    </dependencies>
+</project>
