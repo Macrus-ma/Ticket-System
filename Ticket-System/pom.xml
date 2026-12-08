@@ -37,7 +37,7 @@
         <lombok.version>1.18.48</lombok.version>
         <java-jwt.version>4.6.2</java-jwt.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
-        <maven-surefire-plugin.version>3.5.4</maven-surefire-plugin.version>
+        <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
     </properties>
 
     <dependencyManagement>
@@ -90,6 +90,38 @@
                 <groupId>com.auth0</groupId>
                 <artifactId>java-jwt</artifactId>
                 <version>${java-jwt.version}</version>
+            </dependency>
+            <!-- 单测运行器版本：Boot 4.1.3 BOM 管理的 junit 6.0.3 在离线仓库中不完整（缺 launcher），
+                 这里把 jupiter / platform 全链路统一到 5.12.2 + 1.12.2，保证引擎、launcher 版本对齐 -->
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-api</artifactId>
+                <version>5.12.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-engine</artifactId>
+                <version>5.12.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.jupiter</groupId>
+                <artifactId>junit-jupiter-params</artifactId>
+                <version>5.12.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.platform</groupId>
+                <artifactId>junit-platform-commons</artifactId>
+                <version>1.12.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.platform</groupId>
+                <artifactId>junit-platform-engine</artifactId>
+                <version>1.12.2</version>
+            </dependency>
+            <dependency>
+                <groupId>org.junit.platform</groupId>
+                <artifactId>junit-platform-launcher</artifactId>
+                <version>1.12.2</version>
             </dependency>
 
             <!-- 分库分表（ShardingSphere-JDBC）：只引 JDBC 驱动 + 分片内核 + MySQL 方言 + 单机模式 + 最小 SPI 集合 -->
@@ -231,6 +263,15 @@
                     <configuration>
                         <skipTests>${skipTests}</skipTests>
                     </configuration>
+                    <dependencies>
+                        <!-- 显式给插件补 launcher：Boot 4.1.3 BOM 推导出的 6.0.3 在离线仓库中不存在，
+                             这里固定为与 junit-jupiter 5.12.2 匹配的 1.12.2 -->
+                        <dependency>
+                            <groupId>org.junit.platform</groupId>
+                            <artifactId>junit-platform-launcher</artifactId>
+                            <version>1.12.2</version>
+                        </dependency>
+                    </dependencies>
                 </plugin>
             </plugins>
         </pluginManagement>

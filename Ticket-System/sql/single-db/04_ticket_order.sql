@@ -61,3 +61,21 @@ CREATE TABLE `d_order_ticket_user` (
   PRIMARY KEY (`id`),
   KEY `idx_order_number` (`order_number`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单购票人快照';
+
+DROP TABLE IF EXISTS `d_order_event`;
+CREATE TABLE `d_order_event` (
+  `id`              BIGINT       NOT NULL,
+  `order_number`    VARCHAR(64)  NOT NULL COMMENT '业务订单号（同一订单只允许一行）',
+  `event_id`        VARCHAR(64)  NOT NULL COMMENT '事件ID（日志追踪用）',
+  `payload`         MEDIUMTEXT   NOT NULL COMMENT '下单事件 JSON（含落库与判死补偿所需字段）',
+  `status`          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递 2已消费 3已判死',
+  `retry_count`     INT          NOT NULL DEFAULT 0 COMMENT '投递失败次数',
+  `next_retry_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下一次巡检/重投时间',
+  `last_error`      VARCHAR(500) NULL DEFAULT NULL COMMENT '最近一次失败原因',
+  `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`         TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_number` (`order_number`),
+  KEY `idx_status_retry` (`status`, `next_retry_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '下单事件发件箱';

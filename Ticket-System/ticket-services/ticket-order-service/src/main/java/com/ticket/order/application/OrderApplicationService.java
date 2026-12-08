@@ -20,7 +20,6 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.application.event.OrderCreateEvent;
-import com.ticket.order.application.port.OrderEventPublisher;
 import com.ticket.order.application.support.OrderStockReleaser;
 import com.ticket.order.application.support.RemoteResults;
 import com.ticket.order.domain.model.Order;
@@ -31,7 +30,6 @@ import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -59,7 +57,7 @@ public class OrderApplicationService {
     private final UserClient userClient;
     private final ProgramClient programClient;
     private final PayClient payClient;
-    private final ObjectProvider<OrderEventPublisher> eventPublisherProvider;
+    private final OrderOutboxService outboxService;
     private final long timeoutMinutes;
     private final boolean asyncEnabled;
     private final long asyncConfirmTimeoutMs;
@@ -72,7 +70,7 @@ public class OrderApplicationService {
                                    UserClient userClient,
                                    ProgramClient programClient,
                                    PayClient payClient,
-                                   ObjectProvider<OrderEventPublisher> eventPublisherProvider,
+                                   OrderOutboxService outboxService,
                                    @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes,
                                    @Value("${ticket.order.async.enabled:true}") boolean asyncEnabled,
                                    @Value("${ticket.order.async.confirm-timeout-ms:200}") long asyncConfirmTimeoutMs) {
@@ -84,7 +82,7 @@ public class OrderApplicationService {
         this.userClient = userClient;
         this.programClient = programClient;
         this.payClient = payClient;
-        this.eventPublisherProvider = eventPublisherProvider;
+        this.outboxService = outboxService;
         this.timeoutMinutes = timeoutMinutes;
         this.asyncEnabled = asyncEnabled;
         this.asyncConfirmTimeoutMs = asyncConfirmTimeoutMs;
@@ -142,24 +140,29 @@ public class OrderApplicationService {
     }
 
     /**
-     * V4：优先走 Kafka 异步落单；Kafka 不可用时降级为同步落库，保证下单功能不被消息队列拖垮。
+     * V4：优先走 Kafka 异步落单；事件先写入发件箱再投递，投递失败降级同步落库。
+     * <p>
+     * 发件箱保证「扣库存成功」之后一定有一条持久化记录可以重投或判死补偿，
+     * 不会出现「消息丢了、库存一直占着、用户永远查不到订单」的空窗。
      */
     private Order persist(Order order, OrderCreateCommand command, Long userId, String clientToken) {
         String orderNumber = order.getOrderNumber();
         if (!asyncEnabled) {
             return persistSynchronously(order, command, userId, clientToken);
         }
-        OrderEventPublisher publisher = eventPublisherProvider.getIfAvailable();
-        if (publisher == null) {
-            log.warn("未装配下单事件发布器，降级同步落库 orderNumber={}", orderNumber);
-            return persistSynchronously(order, command, userId, clientToken);
-        }
-        try {
-            publisher.publish(OrderCreateEvent.from(order, command));
-        } catch (RuntimeException e) {
-            // 消息没发出去：本地还持有库存与幂等键，直接同步落库，行为退化为改造前
-            log.warn("下单事件发送失败，降级同步落库 orderNumber={}", orderNumber, e);
-            return persistSynchronously(order, command, userId, clientToken);
+        boolean published = outboxService.recordAndPublish(OrderCreateEvent.from(order, command));
+        if (!published) {
+            // 事件已落发件箱但投递失败：先按同步落库保住订单，再把发件箱事件收口为已消费，避免后续重复重投
+            log.warn("下单事件投递失败，降级同步落库 orderNumber={}", orderNumber);
+            try {
+                Order persisted = persistSynchronously(order, command, userId, clientToken);
+                outboxService.markConsumed(orderNumber);
+                return persisted;
+            } catch (RuntimeException e) {
+                // 同步落库也失败：库存已由 persistSynchronously 回滚，这里关掉重投防止事件复活
+                outboxService.markDeadWithoutCompensation(orderNumber, "异步投递与同步降级均失败");
+                throw e;
+            }
         }
 
         // 只等 broker ack，不等落库；这里最多等 confirmTimeoutMs 做一次「读己之写」的尽力确认

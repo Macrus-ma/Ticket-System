@@ -1,22 +1,20 @@
 package com.ticket.order.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.order.application.OrderOutboxService;
 import com.ticket.order.application.event.OrderCreateEvent;
-import com.ticket.order.application.support.OrderStockReleaser;
-import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Component;
 
 /**
- * 死信监听器：异步落单在重试耗尽后仍失败时，必须把已经扣掉的库存放回去，
- * 并释放幂等键，让前端用同一个 clientToken 重试。
+ * 死信监听器：异步落单在重试耗尽后仍失败时，把发件箱事件判死并释放库存与幂等键。
  * <p>
+ * 判死与补偿都收敛到 {@link OrderOutboxService#markDeadAndCompensate}：
+ * 与定时巡检共用同一套 CAS 状态流转，不会出现「死信释放一次、巡检又释放一次」。
  * 这里不抛异常：死信消息本身已经是最后一道兜底，再抛只会无限重投。
- * 释放失败由节目服务的库存对账任务兜底（d_stock_log 与 Redis/DB 双向核对）。
  * </p>
  */
 @Component
@@ -26,15 +24,11 @@ public class OrderCreateDeadLetterListener {
     private static final Logger log = LoggerFactory.getLogger(OrderCreateDeadLetterListener.class);
 
     private final ObjectMapper objectMapper;
-    private final OrderStockReleaser stockReleaser;
-    private final OrderIdempotencyRepository idempotencyRepository;
+    private final OrderOutboxService outboxService;
 
-    public OrderCreateDeadLetterListener(ObjectMapper objectMapper,
-                                         OrderStockReleaser stockReleaser,
-                                         OrderIdempotencyRepository idempotencyRepository) {
+    public OrderCreateDeadLetterListener(ObjectMapper objectMapper, OrderOutboxService outboxService) {
         this.objectMapper = objectMapper;
-        this.stockReleaser = stockReleaser;
-        this.idempotencyRepository = idempotencyRepository;
+        this.outboxService = outboxService;
     }
 
     @KafkaListener(
@@ -43,13 +37,12 @@ public class OrderCreateDeadLetterListener {
     public void onDeadLetter(String payload) {
         try {
             OrderCreateEvent event = objectMapper.readValue(payload, OrderCreateEvent.class);
-            stockReleaser.release(event.programId(), event.categoryId(), event.quantity(),
-                    event.orderNumber(), "异步落单死信补偿");
-            idempotencyRepository.release(event.clientToken());
-            log.error("异步落单进入死信，已释放库存与幂等键 orderNumber={} userId={}",
+            outboxService.markDeadAndCompensate(event, "异步落单死信补偿");
+            log.error("异步落单进入死信，已判死并释放库存 orderNumber={} userId={}",
                     event.orderNumber(), event.userId());
         } catch (Exception e) {
-            log.error("死信处理失败，等待库存对账兜底 payload={}", payload, e);
+            // 兜底：发件箱的超时判死任务还会再尝试一次，释放失败由库存对账任务兜底
+            log.error("死信处理失败，等待发件箱超时补偿或库存对账兜底 payload={}", payload, e);
         }
     }
 }

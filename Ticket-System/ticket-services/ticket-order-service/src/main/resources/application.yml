@@ -44,6 +44,22 @@ ticket:
       stale-threshold-ms: ${ORDER_STALE_THRESHOLD_MS:5000}
       # 请求线程最多等消费方落库多久（读己之写），超时返回 pending=true 由前端轮询
       confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
+    # ---------- 下单事件发件箱（Outbox）----------
+    # 先落库再投递：投递失败、进程崩溃、消费者长时间不可用时，由巡检任务重投或判死补偿，
+    # 避免「库存已扣但订单永远查不到」；判死时会释放库存与幂等键，用户可用同一 clientToken 重试。
+    outbox:
+      # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
+      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
+      # 单次巡检最多处理的事件数
+      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:100}
+      # 已投递但迟迟没有消费确认，超过该时长重新投递
+      stale-after-seconds: ${ORDER_OUTBOX_STALE_SECONDS:10}
+      # 事件最大存活时间，超过则判死并释放库存
+      dead-after-seconds: ${ORDER_OUTBOX_DEAD_SECONDS:180}
+      # 投递失败次数上限
+      max-retries: ${ORDER_OUTBOX_MAX_RETRIES:8}
+      # 失败重试的退避基数（2s、4s、8s…，封顶 30s）
+      base-backoff-ms: ${ORDER_OUTBOX_BASE_BACKOFF_MS:2000}
   # ---------- 分库分表（默认开启）----------
   # 订单主表 + 明细 + 购票人快照：2 库 × 4 表 = 8 个物理分片。
   # 分片基因 = user_id；订单号末 4 位同样是 user_id % 10000，因此「按订单号」与「按用户」落同一分片。
@@ -71,6 +87,10 @@ ticket:
         sharding-columns: order_number
       d_order_ticket_user:
         table-prefix: d_order_ticket_user_
+        sharding-columns: order_number
+      # 发件箱：与订单同分片（按 order_number 基因），保证「事件行」和「订单行」物理同位
+      d_order_event:
+        table-prefix: d_order_event_
         sharding-columns: order_number
     props:
       sql-show: ${SHARDING_SQL_SHOW:false}

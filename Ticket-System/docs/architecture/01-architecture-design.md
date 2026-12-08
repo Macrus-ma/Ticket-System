@@ -68,7 +68,8 @@ flowchart LR
 
 1. **database-per-service**：服务只能访问自己的库，跨服务数据通过 API 获取，禁止跨库 JOIN。
 2. **同步扣库存、异步落库**：库存扣减必须同步拿到结果（决定是否成单），订单落库走 Kafka 异步，
-   请求线程只等 broker ack；支付/关单/取消通过显式补偿与对账表保证最终一致。
+   请求线程只等 broker ack；事件先写 `d_order_event` 发件箱再投递，由巡检任务重投、超时判死并补偿，
+   支付/关单/取消通过显式补偿与对账表保证最终一致。
 3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游信任网关注入的 Header。
 4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用。
 

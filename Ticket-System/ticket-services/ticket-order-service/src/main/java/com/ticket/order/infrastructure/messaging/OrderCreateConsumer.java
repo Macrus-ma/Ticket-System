@@ -2,6 +2,7 @@ package com.ticket.order.infrastructure.messaging;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.order.enums.OrderStatus;
+import com.ticket.order.application.OrderOutboxService;
 import com.ticket.order.application.OrderPersistenceService;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.application.support.OrderStockReleaser;
@@ -44,6 +45,7 @@ public class OrderCreateConsumer {
     private final OrderPersistenceService orderPersistenceService;
     private final OrderDelayQueueRepository delayQueueRepository;
     private final OrderStockReleaser stockReleaser;
+    private final OrderOutboxService outboxService;
     private final long timeoutMinutes;
     private final long staleThresholdMs;
 
@@ -52,6 +54,7 @@ public class OrderCreateConsumer {
                                OrderPersistenceService orderPersistenceService,
                                OrderDelayQueueRepository delayQueueRepository,
                                OrderStockReleaser stockReleaser,
+                               OrderOutboxService outboxService,
                                @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes,
                                @Value("${ticket.order.async.stale-threshold-ms:5000}") long staleThresholdMs) {
         this.objectMapper = objectMapper;
@@ -59,6 +62,7 @@ public class OrderCreateConsumer {
         this.orderPersistenceService = orderPersistenceService;
         this.delayQueueRepository = delayQueueRepository;
         this.stockReleaser = stockReleaser;
+        this.outboxService = outboxService;
         this.timeoutMinutes = timeoutMinutes;
         this.staleThresholdMs = staleThresholdMs;
     }
@@ -75,6 +79,12 @@ public class OrderCreateConsumer {
         Order existing = orderRepository.findByOrderNumber(event.orderNumber());
         if (existing != null) {
             log.info("订单事件重复投递，已落库忽略 orderNumber={}", event.orderNumber());
+            outboxService.markConsumed(event.orderNumber());
+            return;
+        }
+        if (outboxService.isDead(event.orderNumber())) {
+            // 发件箱已判死并释放过库存，迟到的重复消息不能再落单，否则会出现「库存已退、订单还在」
+            log.warn("发件箱事件已判死，丢弃迟到的重复消息 orderNumber={}", event.orderNumber());
             return;
         }
 
@@ -88,8 +98,10 @@ public class OrderCreateConsumer {
             orderPersistenceService.save(order);
         } catch (DuplicateKeyException e) {
             log.info("并发重复落库，忽略本次事件 orderNumber={}", event.orderNumber());
+            outboxService.markConsumed(event.orderNumber());
             return;
         }
+        outboxService.markConsumed(order.getOrderNumber());
         delayQueueRepository.schedule(order.getOrderNumber(), timeoutMinutes * 60L);
         log.info("异步落单完成 orderNumber={} userId={} lag={}ms", order.getOrderNumber(), order.getUserId(), lagMs);
     }
@@ -102,8 +114,10 @@ public class OrderCreateConsumer {
             orderPersistenceService.save(order);
         } catch (DuplicateKeyException e) {
             log.info("判废时发现订单已存在，忽略 orderNumber={}", event.orderNumber());
+            outboxService.markConsumed(event.orderNumber());
             return;
         }
+        outboxService.markConsumed(event.orderNumber());
         stockReleaser.release(order.getProgramId(), event.categoryId(), event.quantity(),
                 order.getOrderNumber(), "事件延迟判废");
         log.warn("订单事件延迟 {}ms 超过阈值 {}ms，已判废并释放库存 orderNumber={}",
