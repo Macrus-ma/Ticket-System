@@ -4,9 +4,17 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * AI 助手自有配置。enabled 用于完全关闭模型调用（只保留 RAG 关键词降级），
- * maxHistoryMessages 控制每轮拼进 Prompt 的历史消息条数。
+ * AI 助手自有配置。
+ * <ul>
+ *     <li>{@code enabled} 关闭后不发起任何模型调用，规则助手退化为关键词检索；</li>
+ *     <li>{@code models} 多模型清单，按 id 切换（同一个服务可同时接 DeepSeek / 千问等 OpenAI 兼容端点）；</li>
+ *     <li>{@code rag} 检索配置：version=1 纯关键词，version=2 向量 + 关键词混合检索 + 重排；</li>
+ *     <li>{@code embedding} 向量化配置：默认本地哈希 embedding，零依赖可离线跑；也可切到远程 embedding 接口。</li>
+ * </ul>
  */
 @Getter
 @Setter
@@ -16,4 +24,82 @@ public class AgentAiProperties {
     private boolean enabled = true;
 
     private int maxHistoryMessages = 10;
+
+    /** 默认模型 id，请求未指定 model 时使用 */
+    private String defaultModel = "deepseek-chat";
+
+    private List<ModelSpec> models = new ArrayList<>();
+
+    private RagSpec rag = new RagSpec();
+
+    private EmbeddingSpec embedding = new EmbeddingSpec();
+
+    @Getter
+    @Setter
+    public static class ModelSpec {
+
+        /** 对外暴露的模型标识，聊天请求用它切换模型 */
+        private String id;
+
+        private String baseUrl;
+
+        private String apiKey;
+
+        /** 厂商侧的模型名，如 deepseek-chat / qwen-max */
+        private String model;
+
+        private Double temperature = 0.7d;
+
+        private Integer maxTokens;
+
+        public String idOrModel() {
+            return id == null || id.isBlank() ? model : id;
+        }
+    }
+
+    @Getter
+    @Setter
+    public static class RagSpec {
+
+        /** 1：仅关键词 BM25；2：向量 + 关键词混合检索 + 重排 */
+        private int version = 2;
+
+        /** 最终送给模型的片段数 */
+        private int topK = 3;
+
+        /** 每路召回的候选数 = topK × candidateMultiplier */
+        private int candidateMultiplier = 3;
+
+        /** RRF 融合常数，经验值 60 */
+        private int rrfK = 60;
+
+        /** 是否对融合结果重排 */
+        private boolean rerank = true;
+
+        /** 向量召回的余弦相似度下限 */
+        private double similarityThreshold = 0.1d;
+
+        /** 重排权重：查询词覆盖率 / 标题命中 / 向量相似度 */
+        private double coverageWeight = 0.55d;
+
+        private double titleWeight = 0.25d;
+
+        private double vectorWeight = 0.20d;
+    }
+
+    @Getter
+    @Setter
+    public static class EmbeddingSpec {
+
+        /** local：本地哈希向量（离线可用）；openai：任意 OpenAI 兼容 /embeddings 接口 */
+        private String provider = "local";
+
+        private int dimensions = 512;
+
+        private String baseUrl;
+
+        private String apiKey;
+
+        private String model = "text-embedding-v3";
+    }
 }

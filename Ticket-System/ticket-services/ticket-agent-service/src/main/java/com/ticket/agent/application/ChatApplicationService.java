@@ -7,12 +7,14 @@ import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.domain.repository.ChatMessageRepository;
 import com.ticket.agent.domain.repository.ChatSessionRepository;
 import com.ticket.agent.domain.tool.TicketTools;
-import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
+import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.ops.OpsTools;
+import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
+import com.ticket.agent.infrastructure.rag.RagResult;
 import com.ticket.agent.interfaces.dto.ChatRequest;
 import com.ticket.agent.interfaces.dto.ChatSyncResponse;
 import com.ticket.api.order.client.OrderClient;
@@ -63,9 +65,11 @@ public class ChatApplicationService {
 
     private final KnowledgeBase knowledgeBase;
 
+    private final HybridRetriever hybridRetriever;
+
     private final AiModelStatus aiModelStatus;
 
-    private final AiChatClientProvider aiChatClientProvider;
+    private final AiModelRegistry aiModelRegistry;
 
     private final AgentAiProperties agentAiProperties;
 
@@ -84,8 +88,9 @@ public class ChatApplicationService {
     public ChatApplicationService(ChatSessionRepository chatSessionRepository,
                                   ChatMessageRepository chatMessageRepository,
                                   KnowledgeBase knowledgeBase,
+                                  HybridRetriever hybridRetriever,
                                   AiModelStatus aiModelStatus,
-                                  AiChatClientProvider aiChatClientProvider,
+                                  AiModelRegistry aiModelRegistry,
                                   AgentAiProperties agentAiProperties,
                                   AiTraceRecorder aiTraceRecorder,
                                   ProgramClient programClient,
@@ -96,8 +101,9 @@ public class ChatApplicationService {
         this.chatSessionRepository = chatSessionRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.knowledgeBase = knowledgeBase;
+        this.hybridRetriever = hybridRetriever;
         this.aiModelStatus = aiModelStatus;
-        this.aiChatClientProvider = aiChatClientProvider;
+        this.aiModelRegistry = aiModelRegistry;
         this.agentAiProperties = agentAiProperties;
         this.aiTraceRecorder = aiTraceRecorder;
         this.programClient = programClient;
@@ -127,27 +133,31 @@ public class ChatApplicationService {
         List<ChatMessage> history = chatMessageRepository.listRecent(chatId, maxHistoryMessages());
         chatMessageRepository.save(newMessage(chatId, "user", request.message(), 0));
 
+        ResolvedModel resolved = resolveModel(request.model());
+        ChatClient chatClient = resolved.chatClient();
+
         String ruleContext = null;
         if (type == AssistantType.RULE) {
-            List<KnowledgeChunk> chunks = knowledgeBase.retrieve(request.message(), RULE_TOP_K);
-            if (!aiModelStatus.isAvailable()) {
+            RagResult ragResult = hybridRetriever.retrieve(request.message());
+            List<KnowledgeChunk> chunks = ragResult.knowledgeChunks();
+            if (chatClient == null) {
                 String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
                 chatMessageRepository.save(newMessage(chatId, "assistant", offlineAnswer, 0));
-                aiTraceRecorder.record(traceId, chatId, userId, "keyword-rag", type, TokenUsage.EMPTY,
-                        System.currentTimeMillis() - start, true, "");
+                aiTraceRecorder.record(traceId, chatId, userId, "rag-" + ragResult.mode().name().toLowerCase(),
+                        type, TokenUsage.EMPTY, System.currentTimeMillis() - start, true, "");
                 return new ChatSyncResponse(chatId, offlineAnswer);
             }
             ruleContext = knowledgeBase.formatContext(chunks);
         }
 
-        if (!aiModelStatus.isAvailable()) {
+        if (chatClient == null) {
             aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, TokenUsage.EMPTY,
                     System.currentTimeMillis() - start, false, "AI_MODEL_NOT_CONFIGURED");
             throw new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED, aiModelStatus.getNotConfiguredMessage());
         }
 
         try {
-            ChatResponse response = buildRequestSpec(type, ruleContext, history, request.message(), userId, chatId)
+            ChatResponse response = buildRequestSpec(chatClient, type, ruleContext, history, request.message(), userId, chatId)
                     .call()
                     .chatResponse();
             String answer = extractText(response);
@@ -156,15 +166,30 @@ public class ChatApplicationService {
             }
             TokenUsage usage = extractUsage(response);
             chatMessageRepository.save(newMessage(chatId, "assistant", answer, usage.totalTokens()));
-            aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, usage,
+            aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, usage,
                     System.currentTimeMillis() - start, true, "");
             return new ChatSyncResponse(chatId, answer);
         } catch (Exception e) {
-            log.warn("同步调用模型失败 conversationId={}", chatId, e);
-            aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, TokenUsage.EMPTY,
+            log.warn("同步调用模型失败 conversationId={} model={}", chatId, resolved.modelId(), e);
+            aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, TokenUsage.EMPTY,
                     System.currentTimeMillis() - start, false, e.getMessage());
             throw new BusinessException(ResultCode.AI_SERVICE_UNAVAILABLE, "AI 服务调用失败，请稍后重试。");
         }
+    }
+
+    /**
+     * 解析本次请求使用的模型：请求里显式指定的可用模型优先，否则用默认模型。
+     * 没有任何可用模型时 chatClient 为 null，由调用方走「未配置」降级。
+     */
+    private ResolvedModel resolveModel(String requestedModel) {
+        String modelId = aiModelRegistry.resolve(requestedModel);
+        if (modelId == null) {
+            return new ResolvedModel(aiModelStatus.getModelName(), null);
+        }
+        return new ResolvedModel(modelId, aiModelRegistry.clientOrNull(modelId));
+    }
+
+    private record ResolvedModel(String modelId, ChatClient chatClient) {
     }
 
     private void doStreamChat(SseEmitter emitter, ChatRequest request, AssistantType type, Long userId,
@@ -175,14 +200,18 @@ public class ChatApplicationService {
             final List<ChatMessage> history = chatMessageRepository.listRecent(chatId, maxHistoryMessages());
             chatMessageRepository.save(newMessage(chatId, "user", request.message(), 0));
 
+            final ResolvedModel resolved = resolveModel(request.model());
+            ChatClient chatClient = resolved.chatClient();
+
             String ruleContext = null;
             if (type == AssistantType.RULE) {
-                List<KnowledgeChunk> chunks = knowledgeBase.retrieve(request.message(), RULE_TOP_K);
-                if (!aiModelStatus.isAvailable()) {
+                RagResult ragResult = hybridRetriever.retrieve(request.message());
+                List<KnowledgeChunk> chunks = ragResult.knowledgeChunks();
+                if (chatClient == null) {
                     String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
                     chatMessageRepository.save(newMessage(chatId, "assistant", offlineAnswer, 0));
-                    aiTraceRecorder.record(traceId, chatId, userId, "keyword-rag", type, TokenUsage.EMPTY,
-                            System.currentTimeMillis() - start, true, "");
+                    aiTraceRecorder.record(traceId, chatId, userId, "rag-" + ragResult.mode().name().toLowerCase(),
+                            type, TokenUsage.EMPTY, System.currentTimeMillis() - start, true, "");
                     sendMessage(emitter, offlineAnswer);
                     sendDone(emitter, chatId);
                     return;
@@ -190,7 +219,7 @@ public class ChatApplicationService {
                 ruleContext = knowledgeBase.formatContext(chunks);
             }
 
-            if (!aiModelStatus.isAvailable()) {
+            if (chatClient == null) {
                 String message = aiModelStatus.getNotConfiguredMessage();
                 chatMessageRepository.save(newMessage(chatId, "assistant", message, 0));
                 aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type,
@@ -202,7 +231,7 @@ public class ChatApplicationService {
 
             final StringBuilder answer = new StringBuilder();
             final AtomicReference<ChatResponse> lastResponse = new AtomicReference<>();
-            buildRequestSpec(type, ruleContext, history, request.message(), userId, chatId)
+            buildRequestSpec(chatClient, type, ruleContext, history, request.message(), userId, chatId)
                     .stream()
                     .chatResponse()
                     .subscribe(
@@ -216,9 +245,10 @@ public class ChatApplicationService {
                                     lastResponse.set(chunk);
                                 }
                             },
-                            error -> handleStreamError(emitter, chatId, userId, traceId, type, start, error),
-                            () -> handleStreamComplete(emitter, chatId, userId, traceId, type, start,
-                                    answer.toString(), lastResponse.get()));
+                            error -> handleStreamError(emitter, chatId, userId, traceId, type, resolved.modelId(),
+                                    start, error),
+                            () -> handleStreamComplete(emitter, chatId, userId, traceId, type, resolved.modelId(),
+                                    start, answer.toString(), lastResponse.get()));
         } catch (Exception e) {
             log.error("流式聊天处理失败 userId={} traceId={}", userId, traceId, e);
             sendMessage(emitter, "AI 助手处理失败，请稍后重试。");
@@ -227,13 +257,13 @@ public class ChatApplicationService {
     }
 
     private void handleStreamComplete(SseEmitter emitter, String chatId, Long userId, String traceId,
-                                      AssistantType type, long start, String answerText,
+                                      AssistantType type, String modelId, long start, String answerText,
                                       ChatResponse lastResponse) {
         try {
             TokenUsage usage = extractUsage(lastResponse);
             String answer = answerText.isBlank() ? "（模型没有返回内容，请换个问法再试）" : answerText;
             chatMessageRepository.save(newMessage(chatId, "assistant", answer, usage.totalTokens()));
-            aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, usage,
+            aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage,
                     System.currentTimeMillis() - start, true, "");
         } catch (Exception e) {
             log.warn("流式回答落库失败 conversationId={}", chatId, e);
@@ -242,15 +272,15 @@ public class ChatApplicationService {
     }
 
     private void handleStreamError(SseEmitter emitter, String chatId, Long userId, String traceId,
-                                   AssistantType type, long start, Throwable error) {
-        log.warn("流式调用模型失败 conversationId={}", chatId, error);
+                                   AssistantType type, String modelId, long start, Throwable error) {
+        log.warn("流式调用模型失败 conversationId={} model={}", chatId, modelId, error);
         String friendly = "AI 服务调用失败，请稍后重试。";
         try {
             chatMessageRepository.save(newMessage(chatId, "assistant", friendly, 0));
         } catch (Exception e) {
             log.warn("失败消息落库失败 conversationId={}", chatId, e);
         }
-        aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, TokenUsage.EMPTY,
+        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, TokenUsage.EMPTY,
                 System.currentTimeMillis() - start, false, error == null ? "unknown" : error.getMessage());
         sendMessage(emitter, friendly);
         sendDone(emitter, chatId);
@@ -259,10 +289,9 @@ public class ChatApplicationService {
     /**
      * 三类助手共用的请求构建：system 提示词不同，assistant 挂业务工具、ops 挂运维工具、rule 不挂工具。
      */
-    private ChatClient.ChatClientRequestSpec buildRequestSpec(AssistantType type, String ruleContext,
-                                                              List<ChatMessage> history, String message,
-                                                              Long userId, String chatId) {
-        ChatClient chatClient = aiChatClientProvider.getOrNull();
+    private ChatClient.ChatClientRequestSpec buildRequestSpec(ChatClient chatClient, AssistantType type,
+                                                              String ruleContext, List<ChatMessage> history,
+                                                              String message, Long userId, String chatId) {
         if (chatClient == null) {
             throw new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED, aiModelStatus.getNotConfiguredMessage());
         }

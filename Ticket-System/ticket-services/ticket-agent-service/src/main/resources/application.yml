@@ -43,6 +43,41 @@ ticket:
   ai:
     enabled: ${AI_ENABLED:true}
     max-history-messages: ${AI_MAX_HISTORY_MESSAGES:10}
+    # ---------- 多模型切换 ----------
+    # 每个条目是一个 OpenAI 兼容端点；请求体里的 model 字段传 id 即可切换，缺省用 default-model。
+    # 没有配 Key 的模型会标记为不可用，选中时自动回退默认模型，不会影响启动。
+    default-model: ${AI_DEFAULT_MODEL:deepseek-chat}
+    models:
+      - id: deepseek-chat
+        base-url: ${AI_BASE_URL:https://api.deepseek.com}
+        api-key: ${AI_API_KEY:}
+        model: ${AI_MODEL:deepseek-chat}
+        temperature: 0.7
+      - id: qwen-max
+        base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+        api-key: ${QWEN_API_KEY:}
+        model: ${QWEN_MODEL:qwen-max}
+        temperature: 0.5
+    # ---------- RAG（向量 + 关键词混合检索 + 重排）----------
+    rag:
+      # 1=纯关键词 BM25；2=向量+关键词混合检索+RRF+重排
+      version: ${RAG_VERSION:2}
+      top-k: ${RAG_TOP_K:3}
+      candidate-multiplier: ${RAG_CANDIDATE_MULTIPLIER:3}
+      rrf-k: ${RAG_RRF_K:60}
+      rerank: ${RAG_RERANK:true}
+      similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
+      coverage-weight: 0.55
+      title-weight: 0.25
+      vector-weight: 0.20
+    # ---------- Embedding（向量化）----------
+    embedding:
+      # local：本地哈希向量，零依赖可离线跑；openai：任意 OpenAI 兼容 /embeddings 接口
+      provider: ${EMBEDDING_PROVIDER:local}
+      dimensions: ${EMBEDDING_DIMENSIONS:512}
+      base-url: ${EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
+      api-key: ${EMBEDDING_API_KEY:}
+      model: ${EMBEDDING_MODEL:text-embedding-v3}
   jwt:
     secret: ${JWT_SECRET:}
     expire-minutes: ${JWT_EXPIRE_MINUTES:120}

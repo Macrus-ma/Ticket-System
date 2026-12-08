@@ -130,6 +130,16 @@ public class KnowledgeBase {
     }
 
     /**
+     * 全量规则片段，供向量索引在启动时灌库使用。
+     */
+    public List<KnowledgeChunk> allChunks() {
+        return documents.stream()
+                .map(document -> new KnowledgeChunk(document.title, document.content,
+                        document.keywords, document.source))
+                .toList();
+    }
+
+    /**
      * 拼成模型可用的规则上下文。
      */
     public String formatContext(List<KnowledgeChunk> chunks) {

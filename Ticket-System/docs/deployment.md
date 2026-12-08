@@ -128,7 +128,13 @@ UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1;
 | JWT_EXPIRE_MINUTES | 否 | 默认 120 |
 | INTERNAL_TOKEN | 是 | 服务间调用令牌 |
 | DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节 |
-| AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | OpenAI 兼容接口；不配置时 AI 降级 |
+| AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时 AI 降级 |
+| AI_DEFAULT_MODEL | 否 | 默认模型 id，默认 `deepseek-chat` |
+| QWEN_BASE_URL / QWEN_API_KEY / QWEN_MODEL | 否 | 第二个可切换模型（千问），不配 Key 时该模型标记为不可用 |
+| RAG_VERSION | 否 | `2`（默认）向量+关键词混合检索；`1` 纯关键词 |
+| RAG_TOP_K / RAG_RRF_K / RAG_RERANK | 否 | 送模型的片段数 / RRF 常数 / 是否重排，默认 3 / 60 / true |
+| EMBEDDING_PROVIDER | 否 | `local`（默认，本地哈希向量，离线可用）/ `openai`（远程 embedding 接口） |
+| EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL | 否 | 远程 embedding 配置，默认百炼 `text-embedding-v3` |
 | EUREKA_URL | 是 | 默认 http://localhost:8761/eureka/ |
 | TICKET_WORKER_ID | Docker 部署 | 每个实例唯一，compose 已分配 |
 
@@ -304,6 +310,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - [x] Elasticsearch 搜索：中文关键词/城市/分类/价格排序/分页/实时索引/上下架过滤/ES 故障降级 MySQL（见 9.4）
 - [x] 分库分表：订单 2 库 × 4 表、支付 2 库 × 2 表，基因路由、物理分布、服务级读写全部验证通过（见 9.5）
 - [x] Kafka 异步落单（V4）：正常链路 / pending 返回 / 重复投递幂等 / 延迟判废 / 死信补偿 / 降级同步全部验证通过（见 9.6）
+- [x] RAG v2：SimpleVectorStore + embedding、向量/关键词混合召回 + RRF + 重排、多模型切换与回退全部验证通过（见 9.7）
 - [x] AI 三种助手接口可用（DeepSeek 实际返回；SSE 逐字增量正常）
 - [x] `/internal/mcp/tools` 返回 8 个工具，传输 streamable-http
 - [x] Docker 镜像构建成功（9 个服务镜像），`docker compose up` 12 个容器（含 Elasticsearch）全部启动并通过接口验证（见 9.2）
@@ -386,6 +393,18 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - 死信：投递 `program_title` 超长（480 字符 > varchar(200)）的事件 → 容器重试 2 次 → 投递 `order-create.DLT`
   → 死信监听器日志 `异步落单进入死信，已释放库存与幂等键`
 - 降级：Kafka 不可达时下单自动走同步落库（日志 `下单事件发送失败，降级同步落库`），接口仍返回 200
+
+### 9.7 RAG v2（向量 + 混合检索 + 多模型）实测
+
+- 启动：agent-service 日志 `规则知识库加载完成，共 11 个片段` → `本地哈希 embedding，维度 512` → `向量索引构建完成，片段数 11`
+- 混合检索：`GET /agent/rag/search?q=退票手续费` 返回 `mode=HYBRID`，Top1 为「退票时间与手续费」，
+  `score=0.6762 / coverage=0.6 / vectorSimilarity=0.4811 / rrfScore=0.0328`
+- 多模型清单：`GET /agent/models` 返回 `deepseek-chat(默认, 可用)`、`qwen-max(不可用)`（未配 QWEN_API_KEY）
+- 模型回退：请求体 `{"type":"rule","model":"qwen-max","message":"退票手续费怎么收"}` → 日志
+  `请求的模型不可用，回退默认模型 requested=qwen-max default=deepseek-chat` → 用 deepseek-chat 正常返回
+  （答案引用的是混合检索召回的【片段1：退票时间与手续费】）
+- 无 Key 离线：清空 `AI_API_KEY` 后同一请求返回「当前未配置 AI 模型」+ 混合检索命中的规则原文，
+  调用链路 `d_ai_trace.model` 记为 `rag-hybrid`
 
 ## 10. 已知限制
 

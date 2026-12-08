@@ -459,13 +459,31 @@ public interface PaymentChannel {
 
 > 工具内不能抛异常给模型：捕获后返回中文错误说明字符串。
 
-### RAG（rule 类型）
+### RAG（rule 类型，v2：向量 + 关键词混合检索 + 重排）
 
-1. 启动时读取 `src/main/resources/knowledge/*.md`（至少放两份：订票规则、退票规则，内容基于技术规格文档整理）。
-2. 按标题/分隔线切块，内存保存 `List<KnowledgeChunk>{title, content, keywords}`。
-3. 检索：对用户问题分词（中文按 2-gram + 关键词表），按命中关键词数量 + BM25 简化打分，取 Top 3。
-4. 拼 Prompt：`以下是官方规则片段：... 用户问题：... 只依据片段回答，无法确定时明确说明`。
-5. 无模型时返回命中的规则原文（保证离线可用）。
+1. 启动时读取 `src/main/resources/knowledge/*.md`（至少放两份：订票规则、退票规则，内容基于技术规格文档整理），
+   按标题/分隔线切块，内存保存 `List<KnowledgeChunk>{title, content, keywords}`。
+2. **向量化**：`EmbeddingModel` 可插拔——默认 `LocalHashEmbeddingModel`（中文 2-gram/英文词哈希到 512 维 + L2 归一化，
+   零网络依赖、结果确定）；`ticket.ai.embedding.provider=openai` 时改用任意 OpenAI 兼容 `/embeddings`
+   （如百炼 `text-embedding-v3`）。
+3. **向量库**：启动时把全部片段写入 Spring AI `SimpleVectorStore`（进程内内存，重启重建）；
+   索引构建失败时自动降级，不影响服务启动。
+4. **混合召回**：向量路（余弦相似度，阈值 `similarity-threshold`）+ 关键词路（BM25）各取
+   `topK × candidate-multiplier` 个候选。
+5. **RRF 融合**：`score = Σ 1/(rrf-k + rank)`，只依赖名次，不用手工调两路权重。
+6. **重排**：`coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度`，
+   压制「只命中一个泛词」的片段；`rerank=false` 时直接用 RRF 分。
+7. 拼 Prompt：`以下是官方规则片段：... 用户问题：... 只依据片段回答，无法确定时明确说明`。
+8. 无模型时返回命中片段原文（离线可用）；检索模式与分数可通过 `GET /agent/rag/search?q=` 查看。
+9. `ticket.ai.rag.version=1` 可回退到纯关键词检索（向量索引不可用时也会自动回退）。
+
+### 多模型切换
+
+- 配置 `ticket.ai.models[]`：每个条目是独立的 OpenAI 兼容端点（id / base-url / api-key / model / temperature），
+  启动时按需懒构建 `ChatClient`，构建失败或没有 Key 的模型标记为不可用，不影响服务启动。
+- 请求体 `{"model":"qwen-max", ...}` 指定模型；未指定或指定了不可用模型时回退 `ticket.ai.default-model`。
+- `GET /agent/models` 返回可切换清单（含 `available` 标记）。
+- 调用链路 `d_ai_trace.model` 记录实际使用的模型 id，便于按模型统计成功率与耗时。
 
 ### 运维（ops 类型）
 

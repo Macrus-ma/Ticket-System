@@ -17,6 +17,7 @@
 | 注册中心 | Eureka（Spring Cloud Netflix） |
 | 消息队列 | Kafka（下单事件 `order-create`，异步落单 + 死信补偿） |
 | 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表） |
+| 向量检索 | Spring AI `SimpleVectorStore` + 可插拔 Embedding（本地哈希 / OpenAI 兼容 `text-embedding-v3`） |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
 
@@ -96,8 +97,9 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 ### AI Agent（Spring AI 2.1）
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
-- **规则助手**：Markdown 知识库检索增强（RAG），回答订票/退票规则
+- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；无 Key 时返回命中原文
 - **运维助手**：服务列表、健康状态、JVM/GC/线程/CPU 指标、日志检索
+- **多模型切换**：`/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动，聊天接口返回明确提示；规则助手降级为关键词检索原文
 

@@ -2,9 +2,12 @@ package com.ticket.agent.interfaces.rest;
 
 import com.ticket.agent.application.ChatApplicationService;
 import com.ticket.agent.application.ConversationApplicationService;
+import com.ticket.agent.application.RagApplicationService;
 import com.ticket.agent.interfaces.dto.ChatRequest;
 import com.ticket.agent.interfaces.dto.ChatSyncResponse;
 import com.ticket.agent.interfaces.dto.MessageResponse;
+import com.ticket.agent.interfaces.dto.ModelInfoResponse;
+import com.ticket.agent.interfaces.dto.RagSearchResponse;
 import com.ticket.agent.interfaces.dto.SessionResponse;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
@@ -17,6 +20,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -33,10 +37,26 @@ public class AgentChatController {
 
     private final ConversationApplicationService conversationApplicationService;
 
+    private final RagApplicationService ragApplicationService;
+
     public AgentChatController(ChatApplicationService chatApplicationService,
-                               ConversationApplicationService conversationApplicationService) {
+                               ConversationApplicationService conversationApplicationService,
+                               RagApplicationService ragApplicationService) {
         this.chatApplicationService = chatApplicationService;
         this.conversationApplicationService = conversationApplicationService;
+        this.ragApplicationService = ragApplicationService;
+    }
+
+    /** 可切换的模型清单（多模型能力） */
+    @GetMapping("/models")
+    public Result<List<ModelInfoResponse>> models() {
+        return Result.ok(ragApplicationService.models());
+    }
+
+    /** 混合检索调试接口（RAG v2）：返回检索模式与每个片段的分数明细 */
+    @GetMapping("/rag/search")
+    public Result<RagSearchResponse> ragSearch(@RequestParam("q") String query) {
+        return Result.ok(ragApplicationService.search(query));
     }
 
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
