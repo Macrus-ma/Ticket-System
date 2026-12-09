@@ -15,6 +15,7 @@ import com.ticket.program.domain.repository.StockCacheRepository;
 import com.ticket.program.domain.repository.StockLogRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.domain.service.StockDomainService;
+import com.ticket.program.infrastructure.metrics.StockMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -51,6 +52,7 @@ public class StockApplicationService {
     private final StockCacheRepository stockCacheRepository;
     private final StockDbService stockDbService;
     private final SeatApplicationService seatApplicationService;
+    private final StockMetrics stockMetrics;
     private final StockDomainService stockDomainService = new StockDomainService();
 
     public StockApplicationService(ProgramRepository programRepository,
@@ -58,16 +60,57 @@ public class StockApplicationService {
                                    StockLogRepository stockLogRepository,
                                    StockCacheRepository stockCacheRepository,
                                    StockDbService stockDbService,
-                                   SeatApplicationService seatApplicationService) {
+                                   SeatApplicationService seatApplicationService,
+                                   StockMetrics stockMetrics) {
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.stockLogRepository = stockLogRepository;
         this.stockCacheRepository = stockCacheRepository;
         this.stockDbService = stockDbService;
         this.seatApplicationService = seatApplicationService;
+        this.stockMetrics = stockMetrics;
     }
 
+    /**
+     * 库存扣减入口。
+     * <p>
+     * 只在这里包一层指标计数：业务逻辑原样保存在 {@link #doDeduct} 里，
+     * 异常仍按原类型抛出，调用方行为与加指标前完全一致。
+     * </p>
+     */
     public StockDeductResult deduct(StockDeductRequest request) {
+        try {
+            StockDeductResult result = doDeduct(request);
+            stockMetrics.countDeduct(StockMetrics.RESULT_SUCCESS);
+            return result;
+        } catch (BusinessException e) {
+            // 只有余票不足是可预期的业务失败，其余业务异常（节目下架、参数冲突等）都归入 error 便于告警
+            boolean notEnough = e.getCode() == ResultCode.STOCK_NOT_ENOUGH.getCode();
+            stockMetrics.countDeduct(notEnough ? StockMetrics.RESULT_NOT_ENOUGH : StockMetrics.RESULT_ERROR);
+            throw e;
+        } catch (RuntimeException e) {
+            stockMetrics.countDeduct(StockMetrics.RESULT_ERROR);
+            throw e;
+        }
+    }
+
+    /**
+     * 库存释放入口。同样只在最外层计数，保证原有的幂等与补偿逻辑不变。
+     */
+    public void release(StockReleaseRequest request) {
+        try {
+            doRelease(request);
+            stockMetrics.countRelease(StockMetrics.RESULT_SUCCESS);
+        } catch (BusinessException e) {
+            stockMetrics.countRelease(StockMetrics.RESULT_ERROR);
+            throw e;
+        } catch (RuntimeException e) {
+            stockMetrics.countRelease(StockMetrics.RESULT_ERROR);
+            throw e;
+        }
+    }
+
+    private StockDeductResult doDeduct(StockDeductRequest request) {
         SeatMode seatMode = request.seatMode() == null ? SeatMode.NONE : request.seatMode();
         validateSeatRequest(request, seatMode);
         stockDomainService.validateDeduct(request.programId(), request.categoryId(),
@@ -143,7 +186,7 @@ public class StockApplicationService {
         }
     }
 
-    public void release(StockReleaseRequest request) {
+    private void doRelease(StockReleaseRequest request) {
         String orderNumber = request.orderNumber();
         stockDomainService.validateRelease(request.programId(), request.categoryId(),
                 request.quantity(), orderNumber);

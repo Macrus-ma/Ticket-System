@@ -4,9 +4,6 @@ server:
 spring:
   application:
     name: ticket-eureka-server
-  cloud:
-    compatibility-verifier:
-      enabled: false
 
 eureka:
   client:

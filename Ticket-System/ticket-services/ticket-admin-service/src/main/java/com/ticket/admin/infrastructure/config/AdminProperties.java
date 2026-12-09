@@ -4,8 +4,11 @@ import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
- * 监控中心配置：检查周期、请求超时、告警 webhook。
+ * 监控中心配置：检查周期、请求超时、业务指标、告警 webhook。
  */
 @Getter
 @Setter
@@ -28,6 +31,22 @@ public class AdminProperties {
     private String memoryMetric = "jvm.memory.used";
 
     private String cpuMetric = "system.cpu.usage";
+
+    /**
+     * 业务指标名列表：巡检时逐个实例抓取 /actuator/metrics/{name}，把 measure 值写入历史。
+     * <p>缺失（端点未暴露/指标尚未产生）的指标自动跳过，不影响实例健康判定。</p>
+     */
+    private List<String> businessMetrics = new ArrayList<>(List.of(
+            "ticket.order.create",
+            "ticket.stock.deduct",
+            "ticket.order.reconcile.findings",
+            "ticket.ai.chat"));
+
+    /**
+     * 实例连续多少轮巡检未出现在注册中心后，清理它的告警状态。
+     * <p>太小会把 Eureka 短暂抖动当成实例下线，太大会让已下线实例长期占内存；默认 3 轮。</p>
+     */
+    private int alertAbsenceTolerance = 3;
 
     /** 告警总开关；关闭时只记录日志不发送 webhook */
     private boolean alertEnabled = true;

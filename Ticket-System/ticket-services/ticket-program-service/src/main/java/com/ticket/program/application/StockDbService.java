@@ -62,7 +62,8 @@ public class StockDbService {
                 StockLog.TYPE_DEDUCT,
                 remainAfter,
                 seatMode == null ? SeatMode.NONE.name() : seatMode.name(),
-                seatNos == null ? "" : String.join(",", seatNos)
+                seatNos == null ? "" : String.join(",", seatNos),
+                null
         ));
         BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity));
         return new StockDeductResult(orderNumber, categoryId, unitPrice, totalAmount, remainAfter,
@@ -94,7 +95,8 @@ public class StockDbService {
                 StockLog.TYPE_RELEASE,
                 remainAfter,
                 seatMode == null ? SeatMode.NONE.name() : seatMode,
-                seatInfo == null ? "" : seatInfo
+                seatInfo == null ? "" : seatInfo,
+                null
         ));
     }
 }

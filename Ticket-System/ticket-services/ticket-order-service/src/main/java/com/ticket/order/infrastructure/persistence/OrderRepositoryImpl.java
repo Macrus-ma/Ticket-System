@@ -130,6 +130,38 @@ public class OrderRepositoryImpl implements OrderRepository {
         return new OrderPage(orders, pageResult.getTotal());
     }
 
+    /**
+     * 对账扫描：时间窗口 + keyset 游标 + LIMIT。
+     * <p>
+     * 游标条件写成 (create_time &gt; ? OR (create_time = ? AND order_number &gt; ?))，
+     * 保证窗口内严格递增且不会重复；按 create_time、order_number 排序后广播查询由
+     * ShardingSphere 归并再截断，因此每页条数在应用侧仍然可控。
+     * </p>
+     */
+    @Override
+    public List<Order> findCreatedBetween(LocalDateTime from, LocalDateTime to,
+                                          LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit) {
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
+                .ge(OrderPO::getCreateTime, from)
+                .lt(OrderPO::getCreateTime, to);
+        if (cursorCreateTime != null) {
+            wrapper.and(condition -> condition
+                    .gt(OrderPO::getCreateTime, cursorCreateTime)
+                    .or(sameTime -> sameTime
+                            .eq(OrderPO::getCreateTime, cursorCreateTime)
+                            .gt(OrderPO::getOrderNumber, cursorOrderNumber)));
+        }
+        wrapper.orderByAsc(OrderPO::getCreateTime)
+                .orderByAsc(OrderPO::getOrderNumber)
+                .last("LIMIT " + Math.max(1, limit));
+
+        List<Order> orders = new ArrayList<>();
+        for (OrderPO po : orderMapper.selectList(wrapper)) {
+            orders.add(toDomain(po, false));
+        }
+        return orders;
+    }
+
     @Override
     public boolean cancel(String orderNumber, LocalDateTime cancelTime) {
         return orderMapper.cancelByOrderNumber(orderNumber, cancelTime) > 0;

@@ -4,12 +4,13 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Ticket-System 监控中心</title>
-    <!-- 无第三方依赖：内网监控页面不引 CDN，减少故障面 -->
+    <!-- 无第三方依赖：内网监控页面不引 CDN，折线图用 canvas 手写 sparkline -->
     <style>
         :root {
             --bg: #0f172a; --panel: #1e293b; --line: #334155;
             --text: #e2e8f0; --muted: #94a3b8;
             --up: #22c55e; --down: #ef4444; --unknown: #f59e0b;
+            --memory: #60a5fa; --cpu: #fbbf24; --biz: #38bdf8;
         }
         * { box-sizing: border-box; }
         body { margin: 0; background: var(--bg); color: var(--text);
@@ -18,34 +19,77 @@
                  padding: 16px 24px; border-bottom: 1px solid var(--line); }
         h1 { font-size: 18px; margin: 0; }
         .links a { color: #60a5fa; text-decoration: none; margin-left: 16px; font-size: 13px; }
-        .toolbar { display: flex; gap: 12px; align-items: center; padding: 16px 24px 0; }
+        .toolbar { display: flex; gap: 12px; align-items: center; padding: 16px 24px 0; flex-wrap: wrap; }
         button { background: #2563eb; color: #fff; border: 0; border-radius: 6px;
                  padding: 8px 14px; cursor: pointer; font-size: 13px; }
         button.secondary { background: #334155; }
+        select { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+                 border-radius: 6px; padding: 7px 9px; font-size: 13px; }
         .stat-row { display: flex; gap: 16px; padding: 16px 24px; flex-wrap: wrap; }
         .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
                 padding: 14px 20px; min-width: 140px; }
         .stat .label { color: var(--muted); font-size: 12px; }
         .stat .value { font-size: 26px; font-weight: 600; margin-top: 6px; }
-        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr));
-                gap: 16px; padding: 0 24px 32px; }
+
+        .panel-head { display: flex; align-items: baseline; justify-content: space-between;
+                      gap: 12px; padding: 8px 24px 12px; flex-wrap: wrap; }
+        .panel-head h2 { font-size: 15px; margin: 0; }
+        .panel-head .hint { color: var(--muted); font-size: 12px; }
+
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+                gap: 16px; padding: 0 24px 24px; }
         .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
         .card-head { display: flex; justify-content: space-between; align-items: center;
                      padding: 12px 16px; border-bottom: 1px solid var(--line); }
         .card-head .name { font-weight: 600; font-size: 14px; }
         .card-head .count { color: var(--muted); font-size: 12px; }
-        .instances { padding: 8px 16px 12px; }
-        .instance { display: flex; justify-content: space-between; gap: 12px;
-                    padding: 6px 0; font-size: 12px; border-bottom: 1px dashed rgba(148,163,184,.18); }
-        .instance:last-child { border-bottom: 0; }
+        .instances { padding: 4px 16px 10px; }
+        .instance-block { padding: 8px 0; border-bottom: 1px dashed rgba(148,163,184,.18); }
+        .instance-block:last-child { border-bottom: 0; }
+        .instance { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+        .instance .addr { word-break: break-all; }
+        .instance-state { text-align: right; white-space: nowrap; }
+        .instance-state .detail { margin-left: 8px; font-size: 11px; }
+
+        .sparklines { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 6px; }
+        .spark { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .spark-label { color: var(--muted); font-size: 11px; }
+        .spark-label b { color: var(--text); font-weight: 600; }
+        .spark canvas { width: 100%; height: 30px; display: block; }
+
         .badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; color: #0b1220;
-                 font-weight: 700; min-width: 46px; text-align: center; }
+                 font-weight: 700; min-width: 46px; text-align: center; display: inline-block; }
         .UP { background: var(--up); } .DOWN { background: var(--down); color: #fff; }
         .UNKNOWN { background: var(--unknown); }
+        .RECOVERY { background: var(--up); color: #0b1220; }
+
         .muted { color: var(--muted); }
         .error { margin: 16px 24px; padding: 12px 16px; border: 1px solid var(--down);
                  border-radius: 8px; color: #fecaca; background: rgba(239,68,68,.08); display: none; }
-        footer { color: var(--muted); font-size: 12px; padding: 0 24px 24px; }
+
+        .table-wrap { overflow-x: auto; padding: 0 24px 24px; }
+        .alert-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+        .alert-table th { text-align: left; color: var(--muted); font-weight: 500;
+                          padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+        .alert-table td { padding: 8px 10px; border-bottom: 1px dashed rgba(148,163,184,.15); vertical-align: top; }
+        .alert-table tr:last-child td { border-bottom: 0; }
+        .alert-table .message { color: var(--muted); }
+
+        .business-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+                         gap: 16px; padding: 0 24px 24px; }
+        .business-card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+                         padding: 12px 14px; }
+        .business-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between;
+                         font-size: 12px; margin-bottom: 8px; }
+        .business-head .name { font-weight: 600; }
+        .business-head .latest { color: var(--muted); white-space: nowrap; }
+        .business-head .latest b { color: var(--text); }
+        .biz-canvas { width: 100%; height: 70px; display: block; }
+
+        footer { color: var(--muted); font-size: 12px; padding: 0 24px 24px; line-height: 1.8; }
+        @media (max-width: 520px) {
+            .grid, .business-grid { grid-template-columns: 1fr; }
+        }
     </style>
 </head>
 <body>
@@ -59,8 +103,15 @@
 </header>
 
 <div class="toolbar">
-    <button onclick="refresh(true)">立即刷新</button>
+    <button onclick="refreshAll(true)">立即刷新</button>
     <button class="secondary" onclick="toggleAuto()" id="autoBtn">自动刷新：开</button>
+    <label class="muted" for="windowSelect">时间窗口
+        <select id="windowSelect" onchange="refreshAll(false)">
+            <option value="30" selected>近 30 分钟</option>
+            <option value="60">近 1 小时</option>
+            <option value="180">近 3 小时</option>
+        </select>
+    </label>
     <span class="muted" id="updatedAt"></span>
 </div>
 
@@ -73,12 +124,55 @@
     <div class="stat"><div class="label">异常实例</div><div class="value" id="downCount" style="color:var(--down)">-</div></div>
 </div>
 
+<div class="panel-head">
+    <h2>服务与实例</h2>
+    <span class="hint">内存 / CPU 走势来自内存环形缓冲（每实例最近 720 个点，重启即失）</span>
+</div>
 <div class="grid" id="grid"></div>
-<footer>数据来源：Eureka 服务发现 + 各实例 /actuator/health、/actuator/metrics；异常实例会推送告警 webhook（配置后生效）。</footer>
+
+<div class="panel-head">
+    <h2>最近告警</h2>
+    <span class="hint">只在状态变化时记录：UP→异常发 DOWN，异常→UP 发 RECOVERY；内存保留最近 200 条</span>
+</div>
+<div class="table-wrap">
+    <table class="alert-table">
+        <thead>
+        <tr><th>时间</th><th>类型</th><th>服务</th><th>实例</th><th>详情</th></tr>
+        </thead>
+        <tbody id="alertBody">
+        <tr><td colspan="5" class="muted">加载中…</td></tr>
+        </tbody>
+    </table>
+</div>
+
+<div class="panel-head">
+    <h2>业务指标</h2>
+    <label class="muted" for="metricSelect">指标
+        <select id="metricSelect" onchange="renderBusinessChart()">
+            <option value="">加载中…</option>
+        </select>
+    </label>
+</div>
+<div class="business-grid" id="businessGrid">
+    <div class="muted">加载中…</div>
+</div>
+
+<footer>
+    数据来源：Eureka 服务发现 + 各实例 /actuator/health、/actuator/metrics；每 15 秒自动刷新，页面隐藏时暂停。<br/>
+    历史指标与告警都保存在监控中心进程内存中（环形缓冲，容量有上限），<strong>重启即清空</strong>，不落库、不引入 Prometheus。<br/>
+    告警 webhook 仅在实例状态发生变化时推送，持续异常不会重复刷屏。
+</footer>
 
 <script>
     const REFRESH_MS = 15000;
+
+    // canvas 的 strokeStyle 不解析 CSS 变量，必须用实际色值（与 :root 中的变量保持一致）
+    const COLORS = { memory: '#60a5fa', cpu: '#fbbf24', biz: '#38bdf8' };
+
     let autoTimer = null;
+    let inFlight = false;
+    let lastBusiness = { metrics: [] };
+    let selectedMetric = '';
 
     function escapeHtml(value) {
         return String(value == null ? '' : value)
@@ -86,72 +180,331 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
 
-    async function refresh(manual) {
-        if (manual) {
-            try { await fetch('/admin/monitor/refresh', { method: 'POST' }); } catch (e) { /* 刷新失败时继续读缓存 */ }
+    function instanceKey(serviceId, instanceId) {
+        return String(serviceId) + '||' + String(instanceId);
+    }
+
+    async function getJson(url) {
+        const resp = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        if (!resp.ok) {
+            throw new Error(url + ' 返回 HTTP ' + resp.status);
         }
+        const body = await resp.json();
+        if (!body || body.code !== 0) {
+            throw new Error((body && body.message) || (url + ' 返回异常'));
+        }
+        return body.data;
+    }
+
+    async function refreshAll(manual) {
+        // 上一轮还没结束就跳过，避免定时器叠加造成重复请求
+        if (inFlight) {
+            return;
+        }
+        inFlight = true;
         try {
-            const resp = await fetch('/admin/monitor/summary');
-            const body = await resp.json();
-            if (!body || body.code !== 0) {
-                throw new Error((body && body.message) || '接口返回异常');
+            if (manual) {
+                try {
+                    await fetch('/admin/monitor/refresh', { method: 'POST' });
+                } catch (e) {
+                    // 刷新失败时继续读缓存，下面的 summary 会给出错误提示
+                }
             }
-            render(body.data);
+            const minutes = document.getElementById('windowSelect').value;
+            const results = await Promise.all([
+                getJson('/admin/monitor/summary'),
+                getJson('/admin/monitor/history?minutes=' + encodeURIComponent(minutes)),
+                getJson('/admin/monitor/alerts?limit=20'),
+                getJson('/admin/monitor/business?minutes=' + encodeURIComponent(minutes))
+            ]);
+            const summary = results[0];
+            renderStats(summary);
+            renderServices(summary, results[1]);
+            renderAlerts(results[2]);
+            renderBusiness(results[3]);
             document.getElementById('errorBar').style.display = 'none';
         } catch (e) {
             const bar = document.getElementById('errorBar');
             bar.style.display = 'block';
-            bar.textContent = '监控数据获取失败：' + e.message;
+            bar.textContent = '监控数据获取失败：' + (e && e.message ? e.message : e);
+        } finally {
+            inFlight = false;
         }
     }
 
-    function render(summary) {
+    function renderStats(summary) {
+        if (!summary) {
+            return;
+        }
         document.getElementById('serviceCount').textContent = summary.serviceCount;
         document.getElementById('instanceCount').textContent = summary.instanceCount;
         document.getElementById('upCount').textContent = summary.upCount;
         document.getElementById('downCount').textContent = summary.downCount;
         document.getElementById('updatedAt').textContent = '数据时间：' + (summary.generatedAt || '-');
+    }
 
+    function renderServices(summary, history) {
         const grid = document.getElementById('grid');
-        if (!summary.services || summary.services.length === 0) {
+        const services = (summary && summary.services) || [];
+        if (services.length === 0) {
             grid.innerHTML = '<div class="muted" style="padding:0 24px">暂无可监控服务（Eureka 可能不可达或服务尚未注册）</div>';
             return;
         }
-        grid.innerHTML = summary.services.map(service => {
-            const instances = service.instances.length === 0
-                ? '<div class="muted" style="padding:8px 0;font-size:12px">无实例</div>'
-                : service.instances.map(instance => `
+        const historyMap = new Map();
+        ((history && history.instances) || []).forEach(item => {
+            historyMap.set(instanceKey(item.serviceId, item.instanceId), item.points || []);
+        });
+
+        grid.innerHTML = services.map((service, serviceIndex) => {
+            const rows = (service.instances || []).map((instance, instanceIndex) => {
+                const points = historyMap.get(instanceKey(service.serviceId, instance.instanceId)) || [];
+                const memory = latestOf(points, point => point.memoryUsedBytes == null ? null : point.memoryUsedBytes / 1024 / 1024);
+                const cpu = latestOf(points, point => point.cpuUsage == null ? null : point.cpuUsage * 100);
+                return `<div class="instance-block">
                     <div class="instance">
-                        <span>${escapeHtml(instance.host)}:${instance.port}
+                        <span class="addr">${escapeHtml(instance.host)}:${instance.port}
                             <span class="muted">${escapeHtml(instance.instanceId || '')}</span></span>
-                        <span><span class="badge ${escapeHtml(instance.status)}">${escapeHtml(instance.status)}</span>
-                            <span class="muted" style="margin-left:8px">${escapeHtml(instance.detail)}</span></span>
-                    </div>`).join('');
-            return `
-                <div class="card">
-                    <div class="card-head">
-                        <span class="name">${escapeHtml(service.serviceId)}</span>
-                        <span class="count">UP ${service.upCount} / ${service.instanceCount}</span>
+                        <span class="instance-state">
+                            <span class="badge ${escapeHtml(instance.status)}">${escapeHtml(instance.status)}</span>
+                            <span class="muted detail">${escapeHtml(instance.detail)}</span>
+                        </span>
                     </div>
-                    <div class="instances">${instances}</div>
+                    <div class="sparklines">
+                        <div class="spark">
+                            <span class="spark-label">内存 <b>${memory == null ? '-' : memory.toFixed(1) + ' MB'}</b></span>
+                            <canvas id="mem-${serviceIndex}-${instanceIndex}" width="150" height="30"></canvas>
+                        </div>
+                        <div class="spark">
+                            <span class="spark-label">CPU <b>${cpu == null ? '-' : cpu.toFixed(1) + ' %'}</b></span>
+                            <canvas id="cpu-${serviceIndex}-${instanceIndex}" width="150" height="30"></canvas>
+                        </div>
+                    </div>
                 </div>`;
+            }).join('');
+            return `<div class="card">
+                <div class="card-head">
+                    <span class="name">${escapeHtml(service.serviceId)}</span>
+                    <span class="count">UP ${service.upCount} / ${service.instanceCount}</span>
+                </div>
+                <div class="instances">${rows || '<div class="muted" style="font-size:12px;padding:8px 0">无实例</div>'}</div>
+            </div>`;
+        }).join('');
+
+        // canvas 必须先进入 DOM 才能量到宽度，所以第二遍再绘制
+        services.forEach((service, serviceIndex) => {
+            (service.instances || []).forEach((instance, instanceIndex) => {
+                const points = historyMap.get(instanceKey(service.serviceId, instance.instanceId)) || [];
+                drawSparkline(document.getElementById('mem-' + serviceIndex + '-' + instanceIndex),
+                    points.map(point => point.memoryUsedBytes == null ? null : point.memoryUsedBytes / 1024 / 1024),
+                    COLORS.memory);
+                drawSparkline(document.getElementById('cpu-' + serviceIndex + '-' + instanceIndex),
+                    points.map(point => point.cpuUsage == null ? null : point.cpuUsage * 100),
+                    COLORS.cpu);
+            });
+        });
+    }
+
+    function renderAlerts(alerts) {
+        const body = document.getElementById('alertBody');
+        const list = alerts || [];
+        if (list.length === 0) {
+            body.innerHTML = '<tr><td colspan="5" class="muted">暂无告警事件（仅在实例状态变化时记录，重启后清空）</td></tr>';
+            return;
+        }
+        body.innerHTML = list.map(item => {
+            const type = item.type === 'RECOVERY' ? 'RECOVERY' : 'DOWN';
+            return `<tr>
+                <td class="muted">${escapeHtml(item.time || formatTime(item.timestamp))}</td>
+                <td><span class="badge ${type}">${escapeHtml(type)}</span></td>
+                <td>${escapeHtml(item.serviceId)}</td>
+                <td class="muted">${escapeHtml(item.instanceId || '')}</td>
+                <td class="message">${escapeHtml(item.message)}</td>
+            </tr>`;
         }).join('');
     }
 
+    function renderBusiness(business) {
+        lastBusiness = business || { metrics: [] };
+        const metrics = lastBusiness.metrics || [];
+        const select = document.getElementById('metricSelect');
+        const previous = select.value || selectedMetric;
+        const names = metrics.map(metric => metric.metricName);
+        if (names.length === 0) {
+            select.innerHTML = '<option value="">暂无业务指标</option>';
+            selectedMetric = '';
+        } else {
+            select.innerHTML = names
+                .map(name => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`)
+                .join('');
+            if (names.indexOf(previous) >= 0) {
+                select.value = previous;
+            }
+            selectedMetric = select.value;
+        }
+        renderBusinessChart();
+    }
+
+    function renderBusinessChart() {
+        const select = document.getElementById('metricSelect');
+        selectedMetric = select.value;
+        const grid = document.getElementById('businessGrid');
+        const metric = (lastBusiness.metrics || []).find(item => item.metricName === selectedMetric);
+        if (!metric || !metric.instances || metric.instances.length === 0) {
+            grid.innerHTML = '<div class="muted">该指标暂无采集数据（实例未暴露 /actuator/metrics，或指标尚未产生）</div>';
+            return;
+        }
+        grid.innerHTML = metric.instances.map((series, index) => {
+            const values = (series.points || []).map(point => point.value);
+            const latest = latestOf(series.points || [], point => point.value);
+            return `<div class="business-card">
+                <div class="business-head">
+                    <span class="name">${escapeHtml(series.serviceId)}</span>
+                    <span class="muted">${escapeHtml(series.instanceId || '')}</span>
+                    <span class="latest">最新 <b>${latest == null ? '-' : formatNumber(latest)}</b></span>
+                </div>
+                <canvas id="biz-${index}" class="biz-canvas" width="360" height="70"></canvas>
+            </div>`;
+        }).join('');
+        metric.instances.forEach((series, index) => {
+            drawSparkline(document.getElementById('biz-' + index),
+                (series.points || []).map(point => point.value), COLORS.biz, { height: 70 });
+        });
+    }
+
+    /** 取最后一个有效数值（null 的指标点跳过），没有数据时返回 null */
+    function latestOf(points, extractor) {
+        for (let i = points.length - 1; i >= 0; i--) {
+            const value = extractor(points[i]);
+            if (typeof value === 'number' && isFinite(value)) {
+                return value;
+            }
+        }
+        return null;
+    }
+
+    function formatNumber(value) {
+        const abs = Math.abs(value);
+        if (abs >= 1000) {
+            return value.toFixed(0);
+        }
+        if (abs >= 10) {
+            return value.toFixed(1);
+        }
+        return value.toFixed(2);
+    }
+
+    function formatTime(timestamp) {
+        if (!timestamp) {
+            return '-';
+        }
+        const date = new Date(timestamp);
+        return date.toLocaleString('zh-CN', { hour12: false });
+    }
+
+    /**
+     * 手写 sparkline：不引第三方图表库。
+     * values 中允许 null（指标缺失的点），绘制时过滤，保证断点不会画成 0。
+     */
+    function drawSparkline(canvas, rawValues, color, options) {
+        if (!canvas) {
+            return;
+        }
+        const opts = options || {};
+        const values = (rawValues || []).filter(value => typeof value === 'number' && isFinite(value));
+        const cssWidth = canvas.clientWidth || Number(canvas.getAttribute('width')) || 150;
+        const cssHeight = (opts.height || canvas.clientHeight || Number(canvas.getAttribute('height')) || 30);
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(cssWidth * dpr));
+        canvas.height = Math.max(1, Math.round(cssHeight * dpr));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+            return;
+        }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssWidth, cssHeight);
+
+        // 基线：没有数据时也能看出图表区域
+        ctx.strokeStyle = 'rgba(148, 163, 184, .25)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, cssHeight - 0.5);
+        ctx.lineTo(cssWidth, cssHeight - 0.5);
+        ctx.stroke();
+        if (values.length === 0) {
+            return;
+        }
+
+        const pad = 3;
+        const innerHeight = Math.max(1, cssHeight - pad * 2);
+        let min = Math.min.apply(null, values);
+        let max = Math.max.apply(null, values);
+        if (min === max) {
+            // 所有点相同值：上下各撑 1，避免除零画到边界
+            min -= 1;
+            max += 1;
+        }
+        const stepX = values.length === 1 ? 0 : (cssWidth - pad * 2) / (values.length - 1);
+        const xOf = index => pad + stepX * index;
+        const yOf = value => pad + innerHeight - ((value - min) / (max - min)) * innerHeight;
+
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = 1.5;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        if (values.length === 1) {
+            ctx.beginPath();
+            ctx.arc(xOf(0), yOf(values[0]), 1.8, 0, Math.PI * 2);
+            ctx.fill();
+            return;
+        }
+        ctx.beginPath();
+        values.forEach((value, index) => {
+            if (index === 0) {
+                ctx.moveTo(xOf(index), yOf(value));
+            } else {
+                ctx.lineTo(xOf(index), yOf(value));
+            }
+        });
+        ctx.stroke();
+
+        // 最新点加个小圆点，方便一眼看到当前值位置
+        const lastX = xOf(values.length - 1);
+        const lastY = yOf(values[values.length - 1]);
+        ctx.beginPath();
+        ctx.arc(lastX, lastY, 2, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
     function toggleAuto() {
-        const btn = document.getElementById('autoBtn');
+        const button = document.getElementById('autoBtn');
         if (autoTimer) {
             clearInterval(autoTimer);
             autoTimer = null;
-            btn.textContent = '自动刷新：关';
+            button.textContent = '自动刷新：关';
         } else {
-            autoTimer = setInterval(() => refresh(false), REFRESH_MS);
-            btn.textContent = '自动刷新：开';
+            autoTimer = setInterval(() => {
+                if (!document.hidden) {
+                    refreshAll(false);
+                }
+            }, REFRESH_MS);
+            button.textContent = '自动刷新：开';
         }
     }
 
-    refresh(false);
-    autoTimer = setInterval(() => refresh(false), REFRESH_MS);
+    // 页面从后台切回时立刻补一次数据，避免展示过期快照
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+            refreshAll(false);
+        }
+    });
+
+    refreshAll(false);
+    autoTimer = setInterval(() => {
+        if (!document.hidden) {
+            refreshAll(false);
+        }
+    }, REFRESH_MS);
 </script>
 </body>
 </html>

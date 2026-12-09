@@ -10,4 +10,9 @@ import java.util.List;
 public interface OperationLogRepository {
 
     List<OperationLog> search(String keyword, String level, String traceId, int limit);
+
+    /**
+     * 追加一条操作日志。目前只有 AI 工具调用审计会写，复用运维助手已经在查的表。
+     */
+    void save(OperationLog operationLog);
 }

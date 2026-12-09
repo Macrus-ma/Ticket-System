@@ -8,6 +8,7 @@ import com.ticket.program.infrastructure.persistence.mapper.StockLogMapper;
 import com.ticket.program.infrastructure.persistence.po.StockLogPO;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -28,6 +29,16 @@ public class StockLogRepositoryImpl implements StockLogRepository {
         wrapper.eq(StockLogPO::getOrderNumber, orderNumber)
                 .eq(StockLogPO::getType, type);
         return Optional.ofNullable(stockLogMapper.selectOne(wrapper)).map(this::toDomain);
+    }
+
+    @Override
+    public List<StockLog> findByOrderNumber(String orderNumber) {
+        return stockLogMapper.selectList(Wrappers.<StockLogPO>lambdaQuery()
+                        .eq(StockLogPO::getOrderNumber, orderNumber)
+                        .orderByAsc(StockLogPO::getCreateTime))
+                .stream()
+                .map(this::toDomain)
+                .toList();
     }
 
     @Override
@@ -55,7 +66,8 @@ public class StockLogRepositoryImpl implements StockLogRepository {
                 po.getType(),
                 po.getRemainAfter(),
                 po.getSeatMode(),
-                po.getSeatInfo()
+                po.getSeatInfo(),
+                po.getCreateTime()
         );
     }
 }

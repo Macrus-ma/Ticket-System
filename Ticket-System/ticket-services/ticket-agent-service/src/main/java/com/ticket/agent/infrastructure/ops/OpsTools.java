@@ -4,6 +4,7 @@ import com.ticket.agent.domain.model.AiTrace;
 import com.ticket.agent.domain.model.OperationLog;
 import com.ticket.agent.domain.repository.AiTraceRepository;
 import com.ticket.agent.domain.repository.OperationLogRepository;
+import com.ticket.agent.domain.tool.ToolAuditRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
@@ -19,10 +20,15 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * 运维助手工具。这里刻意不经过 MCP 客户端，直接注入 Eureka 发现与本地库查询，
  * 降低部署复杂度（agent 不依赖 mcp-server 也能提供运维问答）。
+ * <p>
+ * 运维工具同样要审计：它能看到全平台服务状态与日志，是最需要“谁在什么时候查了什么”的一类工具。
+ * 但运维助手不绑定具体购票用户，因此审计里 userId/chatId 为空，由 ToolAuditRecorder 用 traceId 或 "system" 兜底标识调用方。
+ * </p>
  */
 @Component
 public class OpsTools {
@@ -37,17 +43,64 @@ public class OpsTools {
 
     private final AiTraceRepository aiTraceRepository;
 
+    private final ToolAuditRecorder toolAuditRecorder;
+
     private final RestClient restClient = RestClient.create();
 
     public OpsTools(DiscoveryClient discoveryClient, OperationLogRepository operationLogRepository,
-                    AiTraceRepository aiTraceRepository) {
+                    AiTraceRepository aiTraceRepository, ToolAuditRecorder toolAuditRecorder) {
         this.discoveryClient = discoveryClient;
         this.operationLogRepository = operationLogRepository;
         this.aiTraceRepository = aiTraceRepository;
+        this.toolAuditRecorder = toolAuditRecorder;
     }
 
     @Tool(name = "getServiceList", description = "列出 Eureka 中注册的全部服务及其实例数量、IP 与端口")
     public String getServiceList() {
+        return recordAudit("getServiceList", this::doGetServiceList);
+    }
+
+    @Tool(name = "getServiceHealth", description = "查询指定服务所有实例的 actuator 健康状态")
+    public String getServiceHealth(
+            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
+        return recordAudit("getServiceHealth", () -> doGetServiceHealth(serviceName));
+    }
+
+    @Tool(name = "getJvmMetrics", description = "查询指定服务的 JVM 内存使用指标（jvm.memory.used）")
+    public String getJvmMetrics(
+            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
+        return recordAudit("getJvmMetrics", () -> fetchMetric(serviceName, "jvm.memory.used", true));
+    }
+
+    @Tool(name = "queryOperationLogs", description = "查询业务操作日志，可按关键字、级别、traceId 过滤，最多返回 20 条")
+    public String queryOperationLogs(
+            @ToolParam(required = false, description = "消息关键字，模糊匹配") String keyword,
+            @ToolParam(required = false, description = "日志级别，例如 ERROR、WARN、INFO") String level,
+            @ToolParam(required = false, description = "链路 ID") String traceId,
+            @ToolParam(required = false, description = "返回条数，默认 20，最大 50") Integer limit) {
+        return recordAudit("queryOperationLogs", () -> doQueryOperationLogs(keyword, level, traceId, limit));
+    }
+
+    @Tool(name = "queryAiTraces", description = "查询最近的 AI 调用链路（模型、tokens、耗时、成功/失败），默认 10 条")
+    public String queryAiTraces(
+            @ToolParam(required = false, description = "返回条数，默认 10，最大 50") Integer limit) {
+        return recordAudit("queryAiTraces", () -> doQueryAiTraces(limit));
+    }
+
+    /** 运维工具统一审计入口；这里不传 userId/chatId，由审计器用 traceId 标识调用方 */
+    private String recordAudit(String toolName, Supplier<String> action) {
+        long start = System.currentTimeMillis();
+        try {
+            String result = action.get();
+            toolAuditRecorder.record(toolName, null, null, System.currentTimeMillis() - start, result, null);
+            return result;
+        } catch (RuntimeException e) {
+            toolAuditRecorder.record(toolName, null, null, System.currentTimeMillis() - start, null, e);
+            throw e;
+        }
+    }
+
+    private String doGetServiceList() {
         try {
             List<String> services = discoveryClient.getServices();
             if (services == null || services.isEmpty()) {
@@ -76,9 +129,7 @@ public class OpsTools {
         }
     }
 
-    @Tool(name = "getServiceHealth", description = "查询指定服务所有实例的 actuator 健康状态")
-    public String getServiceHealth(
-            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
+    private String doGetServiceHealth(String serviceName) {
         List<ServiceInstance> instances = findInstances(serviceName);
         if (instances.isEmpty()) {
             return "未找到服务「" + serviceName + "」的可用实例，请先用 getServiceList 确认服务名。";
@@ -98,18 +149,7 @@ public class OpsTools {
         return builder.toString().trim();
     }
 
-    @Tool(name = "getJvmMetrics", description = "查询指定服务的 JVM 内存使用指标（jvm.memory.used）")
-    public String getJvmMetrics(
-            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
-        return fetchMetric(serviceName, "jvm.memory.used", true);
-    }
-
-    @Tool(name = "queryOperationLogs", description = "查询业务操作日志，可按关键字、级别、traceId 过滤，最多返回 20 条")
-    public String queryOperationLogs(
-            @ToolParam(required = false, description = "消息关键字，模糊匹配") String keyword,
-            @ToolParam(required = false, description = "日志级别，例如 ERROR、WARN、INFO") String level,
-            @ToolParam(required = false, description = "链路 ID") String traceId,
-            @ToolParam(required = false, description = "返回条数，默认 20，最大 50") Integer limit) {
+    private String doQueryOperationLogs(String keyword, String level, String traceId, Integer limit) {
         int safeLimit = limit == null ? 20 : Math.max(1, Math.min(limit, 50));
         try {
             List<OperationLog> logs = operationLogRepository.search(keyword, level, traceId, safeLimit);
@@ -131,9 +171,7 @@ public class OpsTools {
         }
     }
 
-    @Tool(name = "queryAiTraces", description = "查询最近的 AI 调用链路（模型、tokens、耗时、成功/失败），默认 10 条")
-    public String queryAiTraces(
-            @ToolParam(required = false, description = "返回条数，默认 10，最大 50") Integer limit) {
+    private String doQueryAiTraces(Integer limit) {
         int safeLimit = limit == null ? 10 : Math.max(1, Math.min(limit, 50));
         try {
             List<AiTrace> traces = aiTraceRepository.listLatest(safeLimit);

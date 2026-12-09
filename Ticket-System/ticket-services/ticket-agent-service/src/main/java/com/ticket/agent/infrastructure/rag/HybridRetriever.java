@@ -42,8 +42,16 @@ public class HybridRetriever {
     }
 
     public RagResult retrieve(String query) {
+        return retrieve(query, properties.getRag().getTopK());
+    }
+
+    /**
+     * 指定召回条数的重载：离线评测要按 k 计算 Recall@k，而 k 与线上配置的 top-k 不是一回事，
+     * 不能为了换 k 去改全局配置。主链路仍然走 {@link #retrieve(String)}，行为不变。
+     */
+    public RagResult retrieve(String query, int topKOverride) {
         AgentAiProperties.RagSpec rag = properties.getRag();
-        int topK = Math.max(1, rag.getTopK());
+        int topK = Math.max(1, topKOverride);
         int candidates = Math.max(topK, topK * Math.max(1, rag.getCandidateMultiplier()));
         if (query == null || query.isBlank()) {
             return new RagResult(RagResult.RagMode.KEYWORD, List.of());

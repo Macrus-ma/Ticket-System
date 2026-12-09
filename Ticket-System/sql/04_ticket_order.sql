@@ -149,3 +149,41 @@ CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_event_3` LIKE `ticket_order
 -- UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1
 -- UNION ALL SELECT 'ds_1.d_order_2', COUNT(*) FROM ticket_order_1.d_order_2
 -- UNION ALL SELECT 'ds_1.d_order_3', COUNT(*) FROM ticket_order_1.d_order_3;
+
+-- ============================================================
+-- 三方对账结果表 d_reconcile_record（库存-订单-支付）
+-- 与 d_order 同分片规则：按 order_number 末 4 位基因路由到同一个物理库/表，
+-- 因此“某个订单的对账记录”和“订单行”物理同位，按订单号点查不会跨分片。
+--
+-- 一单一次扫描可以产生多条记录（每类问题一条）；checked_at 是扫描批次时间，
+-- 唯一键 (order_number, type, checked_at) 保证同一批次重复扫描幂等，
+-- 不同批次保留历史，便于判断问题是新出现还是一直没修。
+-- 只追加不更新：对账结论是对历史事实的快照，事后改写会让问题无法追溯。
+-- ============================================================
+USE `ticket_order_0`;
+
+CREATE TABLE IF NOT EXISTS `d_reconcile_record_0` (
+  `id`           BIGINT       NOT NULL COMMENT '雪花ID',
+  `order_number` VARCHAR(64)  NOT NULL COMMENT '业务订单号（分片基因，末 4 位 = user_id % 10000）',
+  `type`         VARCHAR(32)  NOT NULL COMMENT '发现项类型：MISSING_DEDUCT/MISSING_RELEASE/PAY_BILL_MISSING/PAY_STATUS_MISMATCH/AMOUNT_MISMATCH/UNKNOWN',
+  `severity`     VARCHAR(16)  NOT NULL COMMENT '级别：ERROR/WARN/INFO',
+  `detail`       VARCHAR(500) NOT NULL DEFAULT '' COMMENT '中文说明，供人工核对',
+  `checked_at`   DATETIME     NOT NULL COMMENT '对账批次时间',
+  `create_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`      TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_type_checked` (`order_number`, `type`, `checked_at`),
+  KEY `idx_checked_at` (`checked_at`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '三方对账结果（分片 0-0）';
+
+-- ds_0 的分片 1..3
+CREATE TABLE IF NOT EXISTS `d_reconcile_record_1` LIKE `d_reconcile_record_0`;
+CREATE TABLE IF NOT EXISTS `d_reconcile_record_2` LIKE `d_reconcile_record_0`;
+CREATE TABLE IF NOT EXISTS `d_reconcile_record_3` LIKE `d_reconcile_record_0`;
+
+-- ds_1：复制全部 4 张对账分表
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_0` LIKE `ticket_order_0`.`d_reconcile_record_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_1` LIKE `ticket_order_0`.`d_reconcile_record_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_2` LIKE `ticket_order_0`.`d_reconcile_record_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_3` LIKE `ticket_order_0`.`d_reconcile_record_0`;

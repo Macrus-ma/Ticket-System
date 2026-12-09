@@ -16,11 +16,18 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * 贴心助手的本地工具（Spring AI {@code @Tool}）。
  * 按规格放在 domain/tool 下；工具内部不向模型抛异常，统一返回中文可读文本，
  * 这样模型能把失败原因转述给用户，而不是让整轮对话报错。
+ * <p>
+ * 每个 {@code @Tool} 方法都包了一层 {@link ToolAuditRecorder}：工具是模型能触发的最有副作用的动作
+ * （尤其 createOrder），必须能回答“谁、在哪个会话、什么时候调了什么、花多久、成没成”。
+ * 注解必须留在这些 public 方法上，Spring AI 才能扫描到；真正的业务逻辑放 private doXxx，
+ * 方便审计逻辑统一入口而不侵入业务代码。
+ * </p>
  */
 public class TicketTools {
 
@@ -36,13 +43,16 @@ public class TicketTools {
 
     private final String chatId;
 
+    private final ToolAuditRecorder toolAuditRecorder;
+
     public TicketTools(ProgramClient programClient, OrderClient orderClient, UserClient userClient,
-                       Long userId, String chatId) {
+                       Long userId, String chatId, ToolAuditRecorder toolAuditRecorder) {
         this.programClient = programClient;
         this.orderClient = orderClient;
         this.userClient = userClient;
         this.userId = userId;
         this.chatId = chatId;
+        this.toolAuditRecorder = toolAuditRecorder;
     }
 
     @Tool(name = "searchPrograms", description = "按城市、关键字或节目类型搜索在售节目，返回最多 5 条精简信息（含 programId）")
@@ -50,6 +60,52 @@ public class TicketTools {
             @ToolParam(required = false, description = "城市名称，例如：北京") String cityName,
             @ToolParam(required = false, description = "节目关键字，例如：周杰伦、话剧") String keyword,
             @ToolParam(required = false, description = "节目类型，例如：演唱会、音乐会、话剧") String categoryName) {
+        return recordAudit("searchPrograms", () -> doSearchPrograms(cityName, keyword, categoryName));
+    }
+
+    @Tool(name = "getProgramDetail", description = "查询单个节目的详情（场馆、开演时间、价格区间、状态）")
+    public String getProgramDetail(
+            @ToolParam(description = "节目 ID，可从 searchPrograms 的返回中获取") Long programId) {
+        return recordAudit("getProgramDetail", () -> doGetProgramDetail(programId));
+    }
+
+    @Tool(name = "listTicketCategories", description = "查询某个节目的票档列表（价格、总库存、余票、categoryId）")
+    public String listTicketCategories(
+            @ToolParam(description = "节目 ID") Long programId) {
+        return recordAudit("listTicketCategories", () -> doListTicketCategories(programId));
+    }
+
+    @Tool(name = "createOrder", description = "为当前用户创建购票订单；需要节目 ID、票档 ID、数量和购票人姓名")
+    public String createOrder(
+            @ToolParam(description = "节目 ID") Long programId,
+            @ToolParam(description = "票档 ID，可从 listTicketCategories 获取") Long categoryId,
+            @ToolParam(description = "购买数量，1~6 张") Integer quantity,
+            @ToolParam(required = false, description = "购票人姓名；用户只有一个购票人时可省略") String ticketUserName) {
+        return recordAudit("createOrder", () -> doCreateOrder(programId, categoryId, quantity, ticketUserName));
+    }
+
+    @Tool(name = "getLatestOrder", description = "查询当前用户最近一笔订单的状态与金额")
+    public String getLatestOrder() {
+        return recordAudit("getLatestOrder", this::doGetLatestOrder);
+    }
+
+    /**
+     * 工具调用的统一审计入口：无论成功、业务失败还是异常都记一条，且审计异常不影响返回值。
+     * 工具约定不抛异常，所以这里只兜底框架层的 RuntimeException。
+     */
+    private String recordAudit(String toolName, Supplier<String> action) {
+        long start = System.currentTimeMillis();
+        try {
+            String result = action.get();
+            toolAuditRecorder.record(toolName, userId, chatId, System.currentTimeMillis() - start, result, null);
+            return result;
+        } catch (RuntimeException e) {
+            toolAuditRecorder.record(toolName, userId, chatId, System.currentTimeMillis() - start, null, e);
+            throw e;
+        }
+    }
+
+    private String doSearchPrograms(String cityName, String keyword, String categoryName) {
         try {
             // ticket-api 的 searchPrograms 需要 cityId，但 agent 未依赖 base-data-api，
             // 因此把城市名并入关键字交给节目服务做模糊匹配，必要时由模型再让用户补充城市。
@@ -73,9 +129,7 @@ public class TicketTools {
         }
     }
 
-    @Tool(name = "getProgramDetail", description = "查询单个节目的详情（场馆、开演时间、价格区间、状态）")
-    public String getProgramDetail(
-            @ToolParam(description = "节目 ID，可从 searchPrograms 的返回中获取") Long programId) {
+    private String doGetProgramDetail(Long programId) {
         if (programId == null) {
             return "查询节目详情失败：缺少节目 ID。";
         }
@@ -90,9 +144,7 @@ public class TicketTools {
         }
     }
 
-    @Tool(name = "listTicketCategories", description = "查询某个节目的票档列表（价格、总库存、余票、categoryId）")
-    public String listTicketCategories(
-            @ToolParam(description = "节目 ID") Long programId) {
+    private String doListTicketCategories(Long programId) {
         if (programId == null) {
             return "查询票档失败：缺少节目 ID。";
         }
@@ -118,12 +170,7 @@ public class TicketTools {
         }
     }
 
-    @Tool(name = "createOrder", description = "为当前用户创建购票订单；需要节目 ID、票档 ID、数量和购票人姓名")
-    public String createOrder(
-            @ToolParam(description = "节目 ID") Long programId,
-            @ToolParam(description = "票档 ID，可从 listTicketCategories 获取") Long categoryId,
-            @ToolParam(description = "购买数量，1~6 张") Integer quantity,
-            @ToolParam(required = false, description = "购票人姓名；用户只有一个购票人时可省略") String ticketUserName) {
+    private String doCreateOrder(Long programId, Long categoryId, Integer quantity, String ticketUserName) {
         if (programId == null || categoryId == null) {
             return "下单失败：缺少节目 ID 或票档 ID。";
         }
@@ -162,8 +209,7 @@ public class TicketTools {
         }
     }
 
-    @Tool(name = "getLatestOrder", description = "查询当前用户最近一笔订单的状态与金额")
-    public String getLatestOrder() {
+    private String doGetLatestOrder() {
         try {
             Result<OrderDTO> result = orderClient.getLatestOrder(userId);
             if (result == null || !result.isSuccess() || result.data() == null) {

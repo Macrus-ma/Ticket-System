@@ -115,6 +115,16 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
 - **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单、订单与 Mock 支付、AI 三助手 SSE、管理端（节目/ES/限流规则/渠道）、监控中心入口
 
+### 深度验证（可测量、可故障、可演进）
+
+> 不满足于“能跑”：关键链路要能给出**指标、故障证据和评测基线**。
+
+- **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；指标 `ticket.order.reconcile.findings{type,severity}`
+- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed 场景，p50/p95/p99 + 业务码分类）；`tools/chaos/` 覆盖 Redis/Kafka/消费者宕机与重复支付回调，配套一致性 SQL 断言（超卖/丢单/未释放/支付状态不一致），方案见 [性能实测方法](docs/performance.md) 与 [故障演练](docs/chaos.md)
+- **监控深化**：指标历史环形缓冲（每实例 720 点）、`/admin/monitor/history`、`/admin/monitor/business`、`/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
+- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval`，本地哈希 embedding 基线 Recall@3=1.0 / MRR≈0.986）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
+- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
+
 ## 安全说明
 
 - 所有密码、JWT 密钥、内部令牌、数据加密密钥均通过环境变量注入，仓库中只有 `.env.example` 占位符
@@ -126,10 +136,11 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 ```
 Ticket-System
 ├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/AI/管理端/监控）
+├── tools/              压测器（loadtest）与故障注入/一致性断言脚本（chaos）
 ├── ticket-framework/   公共组件（core/web/mybatis/redis/security/sharding）
 ├── ticket-api/         服务间 Feign 契约与传输 DTO
 ├── ticket-services/    10 个可独立部署的 Spring Boot 应用（含网关、规则服务、监控中心）
 ├── sql/                MySQL 初始化脚本（每服务独立库）
 ├── docker/             Dockerfile、compose、环境变量、构建脚本
-└── docs/               架构、规格、部署文档
+└── docs/               架构、规格、部署、性能与故障演练文档
 ```

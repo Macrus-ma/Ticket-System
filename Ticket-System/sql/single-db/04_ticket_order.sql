@@ -79,3 +79,21 @@ CREATE TABLE `d_order_event` (
   UNIQUE KEY `uk_order_number` (`order_number`),
   KEY `idx_status_retry` (`status`, `next_retry_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '下单事件发件箱';
+
+-- 三方对账结果表（single-db 模式）：与分片版字段一致，只是不分表。
+-- 单库 profile 下对账落库失败会被应用层捕获不影响扫描，但补表后即可正常留存报告。
+DROP TABLE IF EXISTS `d_reconcile_record`;
+CREATE TABLE `d_reconcile_record` (
+  `id`           BIGINT       NOT NULL,
+  `order_number` VARCHAR(64)  NOT NULL COMMENT '业务订单号',
+  `type`         VARCHAR(32)  NOT NULL COMMENT '发现项类型：MISSING_DEDUCT/MISSING_RELEASE/PAY_BILL_MISSING/PAY_STATUS_MISMATCH/AMOUNT_MISMATCH/UNKNOWN',
+  `severity`     VARCHAR(16)  NOT NULL COMMENT '级别：ERROR/WARN/INFO',
+  `detail`       VARCHAR(500) NOT NULL DEFAULT '' COMMENT '中文说明，供人工核对',
+  `checked_at`   DATETIME     NOT NULL COMMENT '对账批次时间',
+  `create_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`      TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_type_checked` (`order_number`, `type`, `checked_at`),
+  KEY `idx_checked_at` (`checked_at`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '三方对账结果';

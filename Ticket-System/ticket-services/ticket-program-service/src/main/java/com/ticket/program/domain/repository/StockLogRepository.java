@@ -2,6 +2,7 @@ package com.ticket.program.domain.repository;
 
 import com.ticket.program.domain.model.StockLog;
 
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -10,6 +11,12 @@ import java.util.Optional;
 public interface StockLogRepository {
 
     Optional<StockLog> findByOrderNumberAndType(String orderNumber, int type);
+
+    /**
+     * 按订单号查询全部流水（扣减 + 释放）。
+     * 对账需要同时看到两类流水，逐类查询会多一次远程调用。
+     */
+    List<StockLog> findByOrderNumber(String orderNumber);
 
     void insert(StockLog stockLog);
 }

@@ -4,9 +4,6 @@ server:
 spring:
   application:
     name: ticket-customize-service
-  cloud:
-    compatibility-verifier:
-      enabled: false
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_customize?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:ticket}

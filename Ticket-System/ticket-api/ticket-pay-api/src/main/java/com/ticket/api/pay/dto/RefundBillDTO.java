@@ -5,6 +5,7 @@ import java.time.LocalDateTime;
 
 /**
  * 退款单。
+ * status 与支付服务 RefundBill 的常量保持一致：1 处理中、2 成功、3 失败。
  */
 public record RefundBillDTO(
         Long id,
@@ -14,4 +15,10 @@ public record RefundBillDTO(
         Integer status,
         LocalDateTime refundTime
 ) {
+
+    public static final int STATUS_PROCESSING = 1;
+
+    public static final int STATUS_SUCCESS = 2;
+
+    public static final int STATUS_FAILED = 3;
 }

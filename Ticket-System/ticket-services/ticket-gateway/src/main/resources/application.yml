@@ -5,8 +5,6 @@ spring:
   application:
     name: ticket-gateway
   cloud:
-    compatibility-verifier:
-      enabled: false
     gateway:
       server:
         webflux:

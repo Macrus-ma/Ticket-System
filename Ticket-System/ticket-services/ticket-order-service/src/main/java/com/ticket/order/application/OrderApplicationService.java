@@ -29,6 +29,7 @@ import com.ticket.order.domain.model.OrderTicketUser;
 import com.ticket.order.domain.repository.OrderDelayQueueRepository;
 import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import com.ticket.order.domain.repository.OrderRepository;
+import com.ticket.order.infrastructure.metrics.OrderMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -59,6 +60,7 @@ public class OrderApplicationService {
     private final ProgramClient programClient;
     private final PayClient payClient;
     private final OrderOutboxService outboxService;
+    private final OrderMetrics orderMetrics;
     private final long timeoutMinutes;
     private final boolean asyncEnabled;
     private final long asyncConfirmTimeoutMs;
@@ -72,6 +74,7 @@ public class OrderApplicationService {
                                    ProgramClient programClient,
                                    PayClient payClient,
                                    OrderOutboxService outboxService,
+                                   OrderMetrics orderMetrics,
                                    @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes,
                                    @Value("${ticket.order.async.enabled:true}") boolean asyncEnabled,
                                    @Value("${ticket.order.async.confirm-timeout-ms:200}") long asyncConfirmTimeoutMs) {
@@ -84,6 +87,7 @@ public class OrderApplicationService {
         this.programClient = programClient;
         this.payClient = payClient;
         this.outboxService = outboxService;
+        this.orderMetrics = orderMetrics;
         this.timeoutMinutes = timeoutMinutes;
         this.asyncEnabled = asyncEnabled;
         this.asyncConfirmTimeoutMs = asyncConfirmTimeoutMs;
@@ -93,10 +97,29 @@ public class OrderApplicationService {
      * 创建订单。
      * 幂等三层：Redis SETNX → d_order.client_token 唯一索引 → 重复请求返回已有订单。
      * 同一用户对同一节目的并发下单在本地锁 + Redis 分布式锁内串行，避免重复扣库存与超卖补偿。
+     * <p>
+     * 指标计数只包在这一层：业务主体原样放在 {@link #doCreate}，异常仍按原类型抛出，
+     * 这样既能把 success / stock_short / duplicate / status_invalid / error 分类统计，
+     * 又不会把指标代码掺进幂等、补偿等核心逻辑。
+     * </p>
      */
     @DistributedLock(key = "'order:create:' + #command.userId() + ':' + #command.programId()",
             leaseMillis = 10_000, waitMillis = 5_000)
     public Order create(OrderCreateCommand command) {
+        try {
+            Order order = doCreate(command);
+            orderMetrics.countCreate(OrderMetrics.RESULT_SUCCESS);
+            return order;
+        } catch (BusinessException e) {
+            orderMetrics.countCreate(resolveCreateResult(e.getCode()));
+            throw e;
+        } catch (RuntimeException e) {
+            orderMetrics.countCreate(OrderMetrics.RESULT_ERROR);
+            throw e;
+        }
+    }
+
+    private Order doCreate(OrderCreateCommand command) {
         validate(command);
         SeatMode seatMode = parseSeatMode(command.seatMode());
         validateSeatSelection(command, seatMode);
@@ -313,6 +336,24 @@ public class OrderApplicationService {
             throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在");
         }
         return order;
+    }
+
+    /**
+     * 把业务异常码映射成固定的指标标签。
+     * 只保留 success / status_invalid / stock_short / duplicate / error 五个值，
+     * 不做“按异常码一码一标签”，否则指标基数会随错误码增长而失控。
+     */
+    private String resolveCreateResult(int code) {
+        if (code == ResultCode.STOCK_NOT_ENOUGH.getCode()) {
+            return OrderMetrics.RESULT_STOCK_SHORT;
+        }
+        if (code == ResultCode.REPEAT_SUBMIT.getCode() || code == ResultCode.CONFLICT.getCode()) {
+            return OrderMetrics.RESULT_DUPLICATE;
+        }
+        if (code == ResultCode.ORDER_STATUS_INVALID.getCode()) {
+            return OrderMetrics.RESULT_STATUS_INVALID;
+        }
+        return OrderMetrics.RESULT_ERROR;
     }
 
     private Long resolveUserId(OrderCreateCommand command) {

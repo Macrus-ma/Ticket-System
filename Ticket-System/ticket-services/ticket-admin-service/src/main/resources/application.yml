@@ -4,9 +4,6 @@ server:
 spring:
   application:
     name: ticket-admin-service
-  cloud:
-    compatibility-verifier:
-      enabled: false
 
 # ---------- 监控中心 ----------
 ticket:
@@ -18,6 +15,11 @@ ticket:
     alert-enabled: ${ADMIN_ALERT_ENABLED:true}
     # 钉钉/企业微信机器人 webhook；留空则只打日志
     webhook-url: ${ADMIN_ALERT_WEBHOOK:}
+    # 业务指标：巡检时逐个实例抓取 /actuator/metrics/{name}，缺失的指标自动跳过（不报错、不记点）
+    # 逗号分隔，便于用环境变量覆盖
+    business-metrics: ${ADMIN_BUSINESS_METRICS:ticket.order.create,ticket.stock.deduct,ticket.order.reconcile.findings,ticket.ai.chat}
+    # 实例连续 N 轮巡检未出现在注册中心后清理其告警状态，避免实例下线时误发“恢复”
+    alert-absence-tolerance: ${ADMIN_ALERT_ABSENCE_TOLERANCE:3}
 
 eureka:
   client:
@@ -33,7 +35,8 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # metrics 也需暴露：监控中心自身注册在 Eureka 上，页面会按同一套逻辑采集它的内存/CPU
+        include: health,info,metrics
   endpoint:
     health:
       show-details: always

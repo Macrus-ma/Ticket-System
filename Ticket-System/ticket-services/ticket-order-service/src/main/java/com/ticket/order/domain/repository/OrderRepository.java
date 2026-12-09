@@ -4,6 +4,7 @@ import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderPage;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 订单仓储。状态更新方法全部是 CAS 语义（返回是否命中期望状态），
@@ -26,6 +27,23 @@ public interface OrderRepository {
     Order findLatestByUserId(Long userId);
 
     OrderPage pageByUserId(Long userId, Integer status, int page, int size);
+
+    /**
+     * 分页扫描时间窗口内的订单（对账专用）。
+     * <p>
+     * 必须带时间范围与 LIMIT：d_order 按 user_id/order_number 分片，不带上分片列的查询会广播到全部物理分片，
+     * 无界扫描会把 8 个库一起拖慢。这里用 create_time + order_number 的游标（keyset）翻页，
+     * 避免 OFFSET 在广播查询下越来越慢，也不会因为扫描期间新订单插入而重复/漏单。
+     * </p>
+     *
+     * @param from               创建时间下界（包含）
+     * @param to                 创建时间上界（不包含）
+     * @param cursorCreateTime   上一页最后一条的创建时间；null 表示第一页
+     * @param cursorOrderNumber  上一页最后一条的订单号；与 cursorCreateTime 组成严格递增游标
+     * @param limit              本页最大条数
+     */
+    List<Order> findCreatedBetween(LocalDateTime from, LocalDateTime to,
+                                   LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit);
 
     /** CAS 待支付 → 已取消 */
     boolean cancel(String orderNumber, LocalDateTime cancelTime);

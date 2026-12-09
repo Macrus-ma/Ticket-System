@@ -1,10 +1,12 @@
 package com.ticket.admin.interfaces.rest;
 
+import com.ticket.admin.application.AlertEvent;
 import com.ticket.admin.application.MonitorApplicationService;
 import com.ticket.common.core.api.Result;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
@@ -38,5 +40,39 @@ public class MonitorController {
     public Result<MonitorApplicationService.Summary> refresh() {
         monitorApplicationService.refresh();
         return Result.ok(monitorApplicationService.snapshot(false));
+    }
+
+    /**
+     * 实例指标历史（内存环形缓冲，重启即失）。
+     *
+     * @param minutes   时间窗口（分钟），默认 30，上限 1440
+     * @param serviceId 可选，只查某个服务
+     */
+    @GetMapping("/history")
+    public Result<MonitorApplicationService.HistoryView> history(
+            @RequestParam(defaultValue = "30") int minutes,
+            @RequestParam(required = false) String serviceId) {
+        return Result.ok(monitorApplicationService.history(minutes, serviceId));
+    }
+
+    /**
+     * 最近告警事件（DOWN/RECOVERY），最新在前。
+     *
+     * @param limit 条数上限，默认 100，最大 200
+     */
+    @GetMapping("/alerts")
+    public Result<List<AlertEvent>> alerts(@RequestParam(defaultValue = "100") int limit) {
+        return Result.ok(monitorApplicationService.alerts(limit));
+    }
+
+    /**
+     * 业务指标最近点位：metricName → 每实例一组点位（内存保留，重启即失）。
+     *
+     * @param minutes 时间窗口（分钟），默认 30，上限 1440
+     */
+    @GetMapping("/business")
+    public Result<MonitorApplicationService.BusinessView> business(
+            @RequestParam(defaultValue = "30") int minutes) {
+        return Result.ok(monitorApplicationService.business(minutes));
     }
 }

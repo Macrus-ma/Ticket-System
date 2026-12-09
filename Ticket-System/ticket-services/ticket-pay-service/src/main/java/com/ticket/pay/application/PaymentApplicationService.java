@@ -117,6 +117,17 @@ public class PaymentApplicationService {
         return payBill;
     }
 
+    /**
+     * 对账用查询：支付单可能尚未创建（用户还没发起支付），返回 null 由调用方区分
+     * “没有支付单”和“查询失败”，不能抛异常把两者混在一起。
+     */
+    public PayBill findByOrderNumber(String orderNumber) {
+        if (orderNumber == null || orderNumber.isBlank()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
+        }
+        return payBillRepository.findByOrderNumber(orderNumber);
+    }
+
     /** 用户只能查询自己的支付单 */
     public PayBill getOwnedByOrderNumber(String orderNumber) {
         Long userId = UserContext.requireUserId();

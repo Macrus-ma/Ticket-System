@@ -7,11 +7,14 @@ import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.domain.repository.ChatMessageRepository;
 import com.ticket.agent.domain.repository.ChatSessionRepository;
 import com.ticket.agent.domain.tool.TicketTools;
+import com.ticket.agent.domain.tool.ToolAuditRecorder;
 import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
+import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.mcp.McpToolCatalog;
+import com.ticket.agent.infrastructure.metrics.AiMetrics;
 import com.ticket.agent.infrastructure.ops.OpsTools;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
@@ -47,6 +50,17 @@ import java.util.concurrent.atomic.AtomicReference;
 /**
  * 聊天用例编排：会话/历史消息落库 → 按助手类型准备提示词与工具 → 调用模型（流式或非流式）
  * → 写回消息与调用链路。未配置模型时走明确降级：rule 返回规则原文，其他类型返回中文提示。
+ * <p>
+ * AI 深度包接入点（都放在编排层，不污染领域逻辑）：
+ * <ul>
+ *     <li>输入防护：调模型前先过 {@link GuardrailService}，命中即拒绝；</li>
+ *     <li>多轮改写：规则助手检索前用 {@link QueryRewriter} 补全省略/指代问题；</li>
+ *     <li>引用溯源：规则助手答案附 {@link CitationFormatter} 来源，同步接口额外返回 sources；</li>
+ *     <li>熔断降级：{@link ModelCircuitBreaker} 打开时不再调模型，直接给规则原文或中文提示；</li>
+ *     <li>指标：{@link AiMetrics} 上报成功/失败/拦截与 token 消耗。</li>
+ * </ul>
+ * 这些附加能力全部失败可降级：防护/改写/引用都是纯逻辑，指标上报内部吞异常，不影响原有聊天主链路。
+ * </p>
  */
 @Service
 public class ChatApplicationService {
@@ -60,6 +74,11 @@ public class ChatApplicationService {
     private static final int MAX_HISTORY_LIMIT = 50;
 
     private static final int TITLE_MAX_LENGTH = 30;
+
+    private static final String EMPTY_ANSWER = "（模型没有返回内容，请换个问法再试）";
+
+    private static final String CIRCUIT_OPEN_ANSWER =
+            "AI 助手暂时不可用（连续调用失败已触发熔断保护），请稍后重试；规则类问题可先查看平台官方规则说明。";
 
     private final ChatSessionRepository chatSessionRepository;
 
@@ -87,6 +106,16 @@ public class ChatApplicationService {
 
     private final McpToolCatalog mcpToolCatalog;
 
+    private final GuardrailService guardrailService;
+
+    private final QueryRewriter queryRewriter;
+
+    private final ModelCircuitBreaker circuitBreaker;
+
+    private final AiMetrics aiMetrics;
+
+    private final ToolAuditRecorder toolAuditRecorder;
+
     private final ExecutorService agentChatExecutor;
 
     public ChatApplicationService(ChatSessionRepository chatSessionRepository,
@@ -102,6 +131,11 @@ public class ChatApplicationService {
                                   UserClient userClient,
                                   OpsTools opsTools,
                                   McpToolCatalog mcpToolCatalog,
+                                  GuardrailService guardrailService,
+                                  QueryRewriter queryRewriter,
+                                  ModelCircuitBreaker circuitBreaker,
+                                  AiMetrics aiMetrics,
+                                  ToolAuditRecorder toolAuditRecorder,
                                   @Qualifier("agentChatExecutor") ExecutorService agentChatExecutor) {
         this.chatSessionRepository = chatSessionRepository;
         this.chatMessageRepository = chatMessageRepository;
@@ -116,6 +150,11 @@ public class ChatApplicationService {
         this.userClient = userClient;
         this.opsTools = opsTools;
         this.mcpToolCatalog = mcpToolCatalog;
+        this.guardrailService = guardrailService;
+        this.queryRewriter = queryRewriter;
+        this.circuitBreaker = circuitBreaker;
+        this.aiMetrics = aiMetrics;
+        this.toolAuditRecorder = toolAuditRecorder;
         this.agentChatExecutor = agentChatExecutor;
     }
 
@@ -139,46 +178,65 @@ public class ChatApplicationService {
         List<ChatMessage> history = chatMessageRepository.listRecent(chatId, maxHistoryMessages());
         chatMessageRepository.save(newMessage(chatId, "user", request.message(), 0));
 
+        GuardrailService.Verdict verdict = guardrailService.inspect(request.message());
+        if (verdict.blocked()) {
+            return blockSyncChat(chatId, userId, traceId, type, verdict, start);
+        }
+
         ResolvedModel resolved = resolveModel(request.model());
         ChatClient chatClient = resolved.chatClient();
 
+        List<KnowledgeChunk> citationChunks = List.of();
         String ruleContext = null;
         if (type == AssistantType.RULE) {
-            RagResult ragResult = hybridRetriever.retrieve(request.message());
-            List<KnowledgeChunk> chunks = ragResult.knowledgeChunks();
+            RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
+            citationChunks = ragResult.knowledgeChunks();
             if (chatClient == null) {
-                String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
-                chatMessageRepository.save(newMessage(chatId, "assistant", offlineAnswer, 0));
+                String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), citationChunks);
+                String answer = CitationFormatter.appendSources(offlineAnswer, citationChunks);
+                chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
                 aiTraceRecorder.record(traceId, chatId, userId, "rag-" + ragResult.mode().name().toLowerCase(),
-                        type, TokenUsage.EMPTY, System.currentTimeMillis() - start, true, "");
-                return new ChatSyncResponse(chatId, offlineAnswer);
+                        type, TokenUsage.EMPTY, cost(start), true, "");
+                aiMetrics.chatResult("success");
+                return new ChatSyncResponse(chatId, answer, CitationFormatter.sources(citationChunks));
             }
-            ruleContext = knowledgeBase.formatContext(chunks);
+            ruleContext = knowledgeBase.formatContext(citationChunks);
         }
 
         if (chatClient == null) {
+            aiMetrics.chatResult("fail");
             aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, TokenUsage.EMPTY,
-                    System.currentTimeMillis() - start, false, "AI_MODEL_NOT_CONFIGURED");
+                    cost(start), false, "AI_MODEL_NOT_CONFIGURED");
             throw new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED, aiModelStatus.getNotConfiguredMessage());
+        }
+
+        if (!circuitBreaker.allowRequest()) {
+            return degradeSyncChat(chatId, userId, traceId, type, request.message(), citationChunks, start);
         }
 
         try {
             ChatResponse response = buildRequestSpec(chatClient, type, ruleContext, history, request.message(), userId, chatId)
                     .call()
                     .chatResponse();
+            circuitBreaker.recordSuccess();
             String answer = extractText(response);
             if (answer.isBlank()) {
-                answer = "（模型没有返回内容，请换个问法再试）";
+                answer = EMPTY_ANSWER;
             }
             TokenUsage usage = extractUsage(response);
-            chatMessageRepository.save(newMessage(chatId, "assistant", answer, usage.totalTokens()));
+            String answerWithSources = CitationFormatter.appendSources(answer, citationChunks);
+            chatMessageRepository.save(newMessage(chatId, "assistant", answerWithSources, usage.totalTokens()));
             aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, usage,
-                    System.currentTimeMillis() - start, true, "");
-            return new ChatSyncResponse(chatId, answer);
+                    cost(start), true, "");
+            aiMetrics.chatResult("success");
+            aiMetrics.recordTokens(usage.totalTokens());
+            return new ChatSyncResponse(chatId, answerWithSources, CitationFormatter.sources(citationChunks));
         } catch (Exception e) {
+            circuitBreaker.recordFailure();
+            aiMetrics.chatResult("fail");
             log.warn("同步调用模型失败 conversationId={} model={}", chatId, resolved.modelId(), e);
             aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, TokenUsage.EMPTY,
-                    System.currentTimeMillis() - start, false, e.getMessage());
+                    cost(start), false, e.getMessage());
             throw new BusinessException(ResultCode.AI_SERVICE_UNAVAILABLE, "AI 服务调用失败，请稍后重试。");
         }
     }
@@ -198,6 +256,40 @@ public class ChatApplicationService {
     private record ResolvedModel(String modelId, ChatClient chatClient) {
     }
 
+    /**
+     * 输入防护命中：不调模型、不把用户原文写进日志，只记录命中的规则名与链路信息。
+     */
+    private ChatSyncResponse blockSyncChat(String chatId, Long userId, String traceId, AssistantType type,
+                                           GuardrailService.Verdict verdict, long start) {
+        log.warn("命中输入防护 conversationId={} traceId={} type={} rule={}",
+                chatId, traceId, type.getCode(), verdict.rule());
+        aiMetrics.chatResult("blocked");
+        chatMessageRepository.save(newMessage(chatId, "assistant", verdict.safeReply(), 0));
+        aiTraceRecorder.record(traceId, chatId, userId, "guardrail", type, TokenUsage.EMPTY, cost(start), false,
+                "GUARDRAIL_BLOCKED:" + verdict.rule());
+        return new ChatSyncResponse(chatId, verdict.safeReply(), List.of());
+    }
+
+    /**
+     * 熔断打开：不再发起模型调用。规则助手仍能返回离线规则原文（附来源），其他助手给统一中文提示。
+     */
+    private ChatSyncResponse degradeSyncChat(String chatId, Long userId, String traceId, AssistantType type,
+                                             String originalMessage, List<KnowledgeChunk> citationChunks, long start) {
+        String answer;
+        if (type == AssistantType.RULE) {
+            answer = CitationFormatter.appendSources(
+                    knowledgeBase.formatOfflineAnswer(originalMessage, citationChunks), citationChunks);
+        } else {
+            answer = CIRCUIT_OPEN_ANSWER;
+        }
+        chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
+        aiTraceRecorder.record(traceId, chatId, userId, "circuit-open", type, TokenUsage.EMPTY, cost(start), false,
+                "CIRCUIT_OPEN");
+        aiMetrics.chatResult("fail");
+        log.warn("模型熔断打开，返回降级回答 conversationId={} type={}", chatId, type.getCode());
+        return new ChatSyncResponse(chatId, answer, CitationFormatter.sources(citationChunks));
+    }
+
     private void doStreamChat(SseEmitter emitter, ChatRequest request, AssistantType type, Long userId,
                               String traceId) {
         long start = System.currentTimeMillis();
@@ -206,32 +298,49 @@ public class ChatApplicationService {
             final List<ChatMessage> history = chatMessageRepository.listRecent(chatId, maxHistoryMessages());
             chatMessageRepository.save(newMessage(chatId, "user", request.message(), 0));
 
+            GuardrailService.Verdict verdict = guardrailService.inspect(request.message());
+            if (verdict.blocked()) {
+                blockStreamChat(emitter, chatId, userId, traceId, type, verdict, start);
+                return;
+            }
+
             final ResolvedModel resolved = resolveModel(request.model());
             ChatClient chatClient = resolved.chatClient();
 
+            List<KnowledgeChunk> chunks = List.of();
             String ruleContext = null;
             if (type == AssistantType.RULE) {
-                RagResult ragResult = hybridRetriever.retrieve(request.message());
-                List<KnowledgeChunk> chunks = ragResult.knowledgeChunks();
+                RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
+                chunks = ragResult.knowledgeChunks();
                 if (chatClient == null) {
                     String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
-                    chatMessageRepository.save(newMessage(chatId, "assistant", offlineAnswer, 0));
+                    chatMessageRepository.save(newMessage(chatId, "assistant",
+                            CitationFormatter.appendSources(offlineAnswer, chunks), 0));
                     aiTraceRecorder.record(traceId, chatId, userId, "rag-" + ragResult.mode().name().toLowerCase(),
-                            type, TokenUsage.EMPTY, System.currentTimeMillis() - start, true, "");
+                            type, TokenUsage.EMPTY, cost(start), true, "");
+                    aiMetrics.chatResult("success");
                     sendMessage(emitter, offlineAnswer);
+                    sendCitation(emitter, chunks);
                     sendDone(emitter, chatId);
                     return;
                 }
                 ruleContext = knowledgeBase.formatContext(chunks);
             }
+            final List<KnowledgeChunk> citationChunks = chunks;
 
             if (chatClient == null) {
                 String message = aiModelStatus.getNotConfiguredMessage();
                 chatMessageRepository.save(newMessage(chatId, "assistant", message, 0));
                 aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type,
-                        TokenUsage.EMPTY, System.currentTimeMillis() - start, false, "AI_MODEL_NOT_CONFIGURED");
+                        TokenUsage.EMPTY, cost(start), false, "AI_MODEL_NOT_CONFIGURED");
+                aiMetrics.chatResult("fail");
                 sendMessage(emitter, message);
                 sendDone(emitter, chatId);
+                return;
+            }
+
+            if (!circuitBreaker.allowRequest()) {
+                degradeStreamChat(emitter, chatId, userId, traceId, type, request.message(), citationChunks, start);
                 return;
             }
 
@@ -254,23 +363,67 @@ public class ChatApplicationService {
                             error -> handleStreamError(emitter, chatId, userId, traceId, type, resolved.modelId(),
                                     start, error),
                             () -> handleStreamComplete(emitter, chatId, userId, traceId, type, resolved.modelId(),
-                                    start, answer.toString(), lastResponse.get()));
+                                    start, answer.toString(), lastResponse.get(), citationChunks));
         } catch (Exception e) {
+            // 这里多是建会话/落库/检索等非模型异常：只记请求失败指标，不计入模型熔断，
+            // 否则数据库抖动会把模型熔断误打开
+            aiMetrics.chatResult("fail");
             log.error("流式聊天处理失败 userId={} traceId={}", userId, traceId, e);
             sendMessage(emitter, "AI 助手处理失败，请稍后重试。");
             sendDone(emitter, "");
         }
     }
 
+    private void blockStreamChat(SseEmitter emitter, String chatId, Long userId, String traceId,
+                                 AssistantType type, GuardrailService.Verdict verdict, long start) {
+        log.warn("命中输入防护 conversationId={} traceId={} type={} rule={}",
+                chatId, traceId, type.getCode(), verdict.rule());
+        aiMetrics.chatResult("blocked");
+        try {
+            chatMessageRepository.save(newMessage(chatId, "assistant", verdict.safeReply(), 0));
+            aiTraceRecorder.record(traceId, chatId, userId, "guardrail", type, TokenUsage.EMPTY, cost(start), false,
+                    "GUARDRAIL_BLOCKED:" + verdict.rule());
+        } catch (Exception e) {
+            log.warn("防护拦截结果落库失败 conversationId={}", chatId, e);
+        }
+        sendMessage(emitter, verdict.safeReply());
+        sendDone(emitter, chatId);
+    }
+
+    private void degradeStreamChat(SseEmitter emitter, String chatId, Long userId, String traceId,
+                                   AssistantType type, String originalMessage,
+                                   List<KnowledgeChunk> citationChunks, long start) {
+        boolean rule = type == AssistantType.RULE;
+        String offlineAnswer = rule ? knowledgeBase.formatOfflineAnswer(originalMessage, citationChunks) : CIRCUIT_OPEN_ANSWER;
+        String answer = rule ? CitationFormatter.appendSources(offlineAnswer, citationChunks) : offlineAnswer;
+        aiMetrics.chatResult("fail");
+        try {
+            chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
+            aiTraceRecorder.record(traceId, chatId, userId, "circuit-open", type, TokenUsage.EMPTY, cost(start), false,
+                    "CIRCUIT_OPEN");
+        } catch (Exception e) {
+            log.warn("熔断降级回答落库失败 conversationId={}", chatId, e);
+        }
+        log.warn("模型熔断打开，返回降级回答 conversationId={} type={}", chatId, type.getCode());
+        sendMessage(emitter, offlineAnswer);
+        sendCitation(emitter, citationChunks);
+        sendDone(emitter, chatId);
+    }
+
     private void handleStreamComplete(SseEmitter emitter, String chatId, Long userId, String traceId,
                                       AssistantType type, String modelId, long start, String answerText,
-                                      ChatResponse lastResponse) {
+                                      ChatResponse lastResponse, List<KnowledgeChunk> citationChunks) {
         try {
+            circuitBreaker.recordSuccess();
             TokenUsage usage = extractUsage(lastResponse);
-            String answer = answerText.isBlank() ? "（模型没有返回内容，请换个问法再试）" : answerText;
-            chatMessageRepository.save(newMessage(chatId, "assistant", answer, usage.totalTokens()));
-            aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage,
-                    System.currentTimeMillis() - start, true, "");
+            String answer = answerText.isBlank() ? EMPTY_ANSWER : answerText;
+            String answerWithSources = CitationFormatter.appendSources(answer, citationChunks);
+            chatMessageRepository.save(newMessage(chatId, "assistant", answerWithSources, usage.totalTokens()));
+            aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
+            aiMetrics.chatResult("success");
+            aiMetrics.recordTokens(usage.totalTokens());
+            // 流式协议不变：来源作为最后一条普通 message 事件追加，前端无需改动
+            sendCitation(emitter, citationChunks);
         } catch (Exception e) {
             log.warn("流式回答落库失败 conversationId={}", chatId, e);
         }
@@ -279,6 +432,8 @@ public class ChatApplicationService {
 
     private void handleStreamError(SseEmitter emitter, String chatId, Long userId, String traceId,
                                    AssistantType type, String modelId, long start, Throwable error) {
+        circuitBreaker.recordFailure();
+        aiMetrics.chatResult("fail");
         log.warn("流式调用模型失败 conversationId={} model={}", chatId, modelId, error);
         String friendly = "AI 服务调用失败，请稍后重试。";
         try {
@@ -287,9 +442,22 @@ public class ChatApplicationService {
             log.warn("失败消息落库失败 conversationId={}", chatId, e);
         }
         aiTraceRecorder.record(traceId, chatId, userId, modelId, type, TokenUsage.EMPTY,
-                System.currentTimeMillis() - start, false, error == null ? "unknown" : error.getMessage());
+                cost(start), false, error == null ? "unknown" : error.getMessage());
         sendMessage(emitter, friendly);
         sendDone(emitter, chatId);
+    }
+
+    /**
+     * 规则助手检索前做多轮改写。原问题与改写结果只写日志（含 PII 脱敏），
+     * 不改 d_ai_trace 表结构，避免为一条调试信息引入数据库迁移。
+     */
+    private String rewriteRuleQuery(String message, List<ChatMessage> history, String chatId, String traceId) {
+        String rewritten = queryRewriter.rewrite(message, history);
+        if (!rewritten.equals(message)) {
+            log.info("规则助手查询改写 conversationId={} traceId={} original={} rewritten={}",
+                    chatId, traceId, guardrailService.maskPii(message), guardrailService.maskPii(rewritten));
+        }
+        return rewritten;
     }
 
     /**
@@ -307,7 +475,8 @@ public class ChatApplicationService {
                 .user(message);
         if (type == AssistantType.ASSISTANT) {
             // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
-            spec = spec.tools(new TicketTools(programClient, orderClient, userClient, userId, chatId));
+            spec = spec.tools(new TicketTools(programClient, orderClient, userClient, userId, chatId,
+                    toolAuditRecorder));
         } else if (type == AssistantType.OPS) {
             // 运维助手同时挂本地工具与 MCP 工具：MCP Server 不可用时目录返回空数组，自动降级为本地工具
             spec = spec.tools(opsTools);
@@ -380,6 +549,18 @@ public class ChatApplicationService {
         int completionTokens = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
         int totalTokens = usage.getTotalTokens() == null ? promptTokens + completionTokens : usage.getTotalTokens();
         return new TokenUsage(promptTokens, completionTokens, totalTokens);
+    }
+
+    private long cost(long start) {
+        return System.currentTimeMillis() - start;
+    }
+
+    /** 引用来源作为独立 message 事件追加，保持原 SSE 事件名与顺序协议不变 */
+    private void sendCitation(SseEmitter emitter, List<KnowledgeChunk> chunks) {
+        String citationBlock = CitationFormatter.citationBlock(chunks);
+        if (!citationBlock.isEmpty()) {
+            sendMessage(emitter, citationBlock);
+        }
     }
 
     private void sendMessage(SseEmitter emitter, String text) {

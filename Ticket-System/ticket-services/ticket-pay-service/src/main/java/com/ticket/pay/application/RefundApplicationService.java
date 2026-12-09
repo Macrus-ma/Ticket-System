@@ -107,6 +107,17 @@ public class RefundApplicationService {
     }
 
     /**
+     * 对账用查询：按订单号查退款单，没有则返回 null。
+     * 已退款订单必须能拿到“退款单成功”或“支付单已退款”之一作为证据，二者都没有会被对账标记为异常。
+     */
+    public RefundBill findByOrderNumber(String orderNumber) {
+        if (orderNumber == null || orderNumber.isBlank()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
+        }
+        return refundBillRepository.findByOrderNumber(orderNumber);
+    }
+
+    /**
      * 通知订单服务退款状态（订单服务负责 3→4 并释放库存）。
      * 通知失败不回滚退款：钱已经退回用户，订单状态由重试/对账收敛；
      * 订单已被取消（状态 2）时 CAS 3→4 本来就不会成功，属于预期分支，只记录日志。

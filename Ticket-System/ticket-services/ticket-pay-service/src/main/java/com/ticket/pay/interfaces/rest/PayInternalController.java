@@ -50,4 +50,24 @@ public class PayInternalController {
         RefundBill refundBill = refundApplicationService.refund(command);
         return Result.ok(PayAssembler.toRefundBillDTO(refundBill));
     }
+
+    /**
+     * 对账专用：按订单号查支付单。没有支付单时 data 为 null（HTTP 仍 200），
+     * 订单服务据此判定 PAY_BILL_MISSING，而不是把“没有支付单”当成调用失败。
+     */
+    @GetMapping("/bills/{orderNumber}")
+    public Result<PayBillDTO> getBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
+        PayBill payBill = paymentApplicationService.findByOrderNumber(orderNumber);
+        return Result.ok(payBill == null ? null : PayAssembler.toPayBillDTO(payBill));
+    }
+
+    /**
+     * 对账专用：按订单号查退款单。没有退款单时 data 为 null，
+     * 由订单服务结合支付单状态判断退款证据是否充分。
+     */
+    @GetMapping("/refunds/orders/{orderNumber}")
+    public Result<RefundBillDTO> getRefundBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
+        RefundBill refundBill = refundApplicationService.findByOrderNumber(orderNumber);
+        return Result.ok(refundBill == null ? null : PayAssembler.toRefundBillDTO(refundBill));
+    }
 }

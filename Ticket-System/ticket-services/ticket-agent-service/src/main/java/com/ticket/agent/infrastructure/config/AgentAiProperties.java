@@ -34,6 +34,8 @@ public class AgentAiProperties {
 
     private EmbeddingSpec embedding = new EmbeddingSpec();
 
+    private CircuitBreakerSpec circuitBreaker = new CircuitBreakerSpec();
+
     @Getter
     @Setter
     public static class ModelSpec {
@@ -101,5 +103,20 @@ public class AgentAiProperties {
         private String apiKey;
 
         private String model = "text-embedding-v3";
+    }
+
+    /**
+     * 模型熔断参数。为什么可配：不同模型的故障恢复时间差异很大，
+     * 线上需要按真实成功率调整阈值与冷却期，而不是硬编码。
+     */
+    @Getter
+    @Setter
+    public static class CircuitBreakerSpec {
+
+        /** 连续失败多少次打开熔断 */
+        private int failureThreshold = 3;
+
+        /** 熔断打开后的冷却时间；冷却结束进入半开，只放一个探测请求 */
+        private long cooldownMs = 30_000L;
     }
 }

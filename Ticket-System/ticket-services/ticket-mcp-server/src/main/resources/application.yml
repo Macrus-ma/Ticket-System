@@ -4,9 +4,6 @@ server:
 spring:
   application:
     name: ticket-mcp-server
-  cloud:
-    compatibility-verifier:
-      enabled: false
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_agent?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:ticket}

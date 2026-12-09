@@ -4,6 +4,7 @@ import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.api.program.dto.SeatConfirmRequest;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
+import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.Result;
@@ -48,4 +49,11 @@ public interface ProgramClient {
                                             @RequestParam("keyword") String keyword,
                                             @RequestParam("page") Integer page,
                                             @RequestParam("size") Integer size);
+
+    /**
+     * 按订单号查询库存流水（对账专用）：返回该订单的扣减/释放摘要，没有流水时返回空列表而不是报错。
+     * 对账必须能区分“确实没有流水”和“服务不可用”，所以查不到不做异常处理。
+     */
+    @GetMapping("/internal/stock-logs/{orderNumber}")
+    Result<List<StockLogDTO>> listStockLogs(@PathVariable("orderNumber") String orderNumber);
 }

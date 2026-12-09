@@ -4,6 +4,7 @@ import com.ticket.agent.domain.model.OperationLog;
 import com.ticket.agent.domain.repository.OperationLogRepository;
 import com.ticket.agent.infrastructure.persistence.mapper.OperationLogMapper;
 import com.ticket.agent.infrastructure.persistence.po.OperationLogPO;
+import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -27,6 +28,20 @@ public class OperationLogRepositoryImpl implements OperationLogRepository {
                 .stream()
                 .map(this::toDomain)
                 .toList();
+    }
+
+    @Override
+    public void save(OperationLog operationLog) {
+        OperationLogPO po = new OperationLogPO();
+        po.setId(operationLog.id() == null ? SnowflakeIdGenerator.getInstance().nextId() : operationLog.id());
+        po.setServiceName(operationLog.serviceName());
+        po.setLevel(operationLog.level());
+        po.setLogger(operationLog.logger());
+        po.setTraceId(operationLog.traceId() == null ? "" : operationLog.traceId());
+        po.setUserId(operationLog.userId());
+        po.setMessage(operationLog.message());
+        // create_time/update_time/deleted 由 AuditMetaObjectHandler 在 insert 时统一填充
+        operationLogMapper.insert(po);
     }
 
     private OperationLog toDomain(OperationLogPO po) {

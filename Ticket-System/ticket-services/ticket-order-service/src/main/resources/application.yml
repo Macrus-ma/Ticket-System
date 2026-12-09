@@ -4,10 +4,6 @@ server:
 spring:
   application:
     name: ticket-order-service
-  cloud:
-    # Boot 4.1.x 与 Cloud 2026.0.0 的官方版本矩阵不同，关闭兼容性校验（详见架构文档）
-    compatibility-verifier:
-      enabled: false
   datasource:
     # 分片模式下物理库由 ticket.sharding.data-sources 描述，这里只保留公共账号；
     # 需要单库启动时加 --spring.profiles.active=single-db（见文件末尾的 profile 段）
@@ -91,6 +87,10 @@ ticket:
       # 发件箱：与订单同分片（按 order_number 基因），保证「事件行」和「订单行」物理同位
       d_order_event:
         table-prefix: d_order_event_
+        sharding-columns: order_number
+      # 对账结果：与订单同分片（按 order_number 基因），按订单号点查命中唯一分片
+      d_reconcile_record:
+        table-prefix: d_reconcile_record_
         sharding-columns: order_number
     props:
       sql-show: ${SHARDING_SQL_SHOW:false}
