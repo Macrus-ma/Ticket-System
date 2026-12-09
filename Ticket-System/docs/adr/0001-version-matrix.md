@@ -44,7 +44,7 @@
 ## 验证
 
 - `mvn -DskipTests compile`：26 个模块编译通过（Boot 4.2.0）。
-- `mvn test`：94 个单元测试全部通过（网关验签/限流、节目、订单/对账、AI 评测与防护、监控告警状态机）。
+- `mvn test`：95 个单元测试全部通过（网关验签/限流、节目、订单/对账、AI 评测与防护、监控告警状态机、RAG 离线基线）。
 - 启动冒烟（verifier 开启）：`ticket-eureka-server` 在 8761 启动、`ticket-gateway` 在 8080 启动，
   `/actuator/health` 均返回 200，日志无 `CompatibilityNotMet` / `not compatible`。
 - 唯一编译告警：Spring AI 2.1 的 `OpenAiChatModel.Builder.toolCallingManager` 在 Boot 4.2 下标记过时，属后续清理项，不影响功能。

@@ -23,7 +23,14 @@ logs/
 .DS_Store
 Thumbs.db
 
+# 本机工具/注册表备份（可能包含环境敏感信息，严禁提交）
+.defterm-backup.reg
+
 # Maven / 运行时数据
 .mvn/
 mvnw
 mvnw.cmd
+
+# 压测与诊断产物（体积大、含本机环境信息，不提交）
+tools/loadtest/result-*.json
+.acl-diag/

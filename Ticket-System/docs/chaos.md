@@ -1,10 +1,9 @@
 # Ticket-System 故障注入与一致性验证
 
-> 状态（2026-12-09）：脚本与 SQL 已交付并通过语法检查 / 本机 MySQL 只读验证；
-> `run-chaos.ps1` 的预检、基线、断言解析与 PASS/FAIL 汇总用本地 stub 网关跑通（不含真实组件停机）；
-> **故障注入本身尚未实测**——交付时 Docker 守护进程不可用（`permission denied ... dockerDesktopLinuxEngine`），
-> 网关 8080 也未启动，因此没有真实的"停组件→压测→恢复"结果。本页的预期行为来自代码阅读
-> （Outbox / 延迟队列 / DLT / 库存 Lua / 幂等），实测结论必须按第 4 节流程执行后回填。
+> 状态（2026-12-09 更新）：**一致性断言已在本机全量链路上实测**（无 Docker 模式，见第 6 节）；
+> **故障注入（停 Redis / 停 Kafka）仍未实测**——它依赖 Docker 停容器，需要在 Docker 可用的终端里执行
+> `.\tools\chaos\run-chaos.ps1`。下文的预期行为来自代码阅读（Outbox / 延迟队列 / DLT / 库存 Lua / 幂等），
+> 容器级故障结论必须按第 4 节流程执行后回填。
 >
 > 本机现有历史测试数据中，A3（有扣减流水但订单不存在）和 A4（取消订单缺释放流水）已经存在违规行，
 > 所以 `run-chaos.ps1` 默认先做"基线"，只把**恢复后比基线新增**的违规判为本次失败。正式演练建议在干净库上做。
@@ -139,10 +138,43 @@ SQL 输出协议：每条断言先打印 `@@ASSERT:<ID>` 标记，随后是违�
 | 断言结果 | A1/A1B/A1C/A2/A2B/A3/A4/A5 各自的 基线/恢复后/新增 |
 | 结论 | PASS/FAIL + 证据（日志行、JSON 文件、SQL 输出） |
 
+## 6. 实测记录（2026-12-09）：一致性断言（无 Docker）
+
+**跑的是什么**：全量链路（ES + Kafka 异步落单 + 订单分库分表）跑完 409 笔并发下单后，
+执行 `check-consistency.sql` 的分片布局 CORE + OUTBOX 段。**没跑的是**：停 Redis / 停 Kafka 的故障注入。
+
+| 断言 | 含义 | 结果 |
+|---|---|---|
+| A1 / A1B | 超卖（宽松 / 严格口径） | **PASS**（0 违规） |
+| A1C | 票档余量越界 | **PASS** |
+| A2 / A2B | 已支付订单缺支付单 / 支付单对不上订单 | **PASS** |
+| A3 | 有扣减流水但订单不存在且未释放 | **1 条违规，时间戳 2026-12-08 19:48**（早于本次压测，历史数据） |
+| A4 | 已取消/已退款订单缺释放流水 | **2 条违规，时间戳 2026-12-08 22:44 / 2026-12-09 11:50**（均为历史数据） |
+| A5 | 发件箱已判死但库存未释放 | **PASS** |
+
+配套核对（比断言更直接）：409 笔订单 → 409 条扣减流水、`remain_after` 从 998 连续降到 590、
+Redis 与 DB 库存都等于 590、发件箱 410 条全部 `status=2`（已确认）、无 status 0/1/3 积压。
+
+**复现**（不需要 Docker）：
+
+```powershell
+# 先把链路跑起来（全量：需要 Kafka/ES 可用）
+.\tools\loadtest\start-chain.ps1
+# 压测
+java tools\loadtest\LoadTest.java --scenario order-create --token <JWT> `
+    --program-id 1001 --category-id 2001 --ticket-user-ids <购票人ID> `
+    --concurrency 10 --duration-seconds 15
+# 断言（自动判定分片/单库布局，输出 PASS/FAIL，有违规时退出码 1）
+.\tools\chaos\assert-consistency.ps1
+```
+
+> 判定提醒：A3/A4 的违规行若为历史数据，**不能单独看绝对数量**。正确做法是压测前后各跑一次，
+> 比较「新增违规行」是否为 0；`docs/performance.md` 6.3 就是按这个口径记录的。
+
 ## 7. 已知限制
 
-1. **未实测**：交付时 Docker 守护进程不可用、网关未启动，故障注入与压测均未执行；本文的预期行为
-   来自代码阅读，需要真实环境验证并回填记录。
+1. **部分实测**：一致性断言已真实执行（第 6 节）；故障注入（停 Redis/Kafka）仍未执行，本文的预期行为
+   来自代码阅读，需要在 Docker 可用的终端里执行 `.\tools\chaos\run-chaos.ps1` 后回填。
 2. 脚本按 `docker/docker-compose.yml` 的容器名编写；本机若用 Windows 服务/Memurai/外置 Kafka，
    需要手动启停服务（脚本会给出提示，不假设一定存在容器）。
 3. `check-consistency.sql` 里的 60s/5min/10min 缓冲是经验值；若调整过

@@ -4,7 +4,6 @@ import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Component;
@@ -129,9 +128,11 @@ public class AiModelRegistry {
         if (spec.getMaxTokens() != null) {
             options.maxTokens(spec.getMaxTokens());
         }
+        // Spring AI 2.x 起，ChatModel 内置的工具执行已废弃（forRemoval），
+        // 工具统一由 ChatClient 侧的 ToolCallingAdvisor 执行；
+        // ChatClient.builder(...) 会自动注册该 Advisor，因此这里不再向 ChatModel 传 ToolCallingManager。
         OpenAiChatModel chatModel = OpenAiChatModel.builder()
                 .options(options.build())
-                .toolCallingManager(ToolCallingManager.builder().build())
                 .build();
         return ChatClient.builder(chatModel).build();
     }

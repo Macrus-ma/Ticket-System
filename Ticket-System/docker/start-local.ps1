@@ -1,20 +1,24 @@
-# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
+﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
 # 用法：.\docker\start-local.ps1
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
+#
+# 密钥来源（优先级：命令行参数 > 环境变量 > docker\.env）：
+#   MYSQL_PASSWORD / JWT_SECRET / INTERNAL_TOKEN / DATA_KEY 必填，缺失会直接报错退出。
+#   真实值请放在 docker\.env（已被 .gitignore 忽略），不要写回本文件。
 param(
-    [string]$MySqlHost = '127.0.0.1',
-    [string]$MySqlPort = '3306',
-    [string]$MySqlUser = 'ticket',
-    [string]$MySqlPassword = '269962ma',
-    [string]$RedisHost = '127.0.0.1',
-    [string]$RedisPort = '6379',
-    [string]$RedisPassword = '',
-    [string]$JwtSecret = 'ZEiwUSEL5DJFJoCYH32voxMbXjNqFP9mEe6gaBf4aqGWBPCG',
-    [string]$InternalToken = 'RUyaxPecM3cb72hCQZ5ufK5rVPkHtSo3RL4XQ3ye',
-    [string]$DataKey = 'DW8PM5UQo5itbz33sFBvQkyFL4udj6FzAVcMIz2dkx4=',
-    [string]$AiBaseUrl = 'https://api.deepseek.com',
-    [string]$AiApiKey = '',
-    [string]$AiModel = 'deepseek-flash'
+    [string]$MySqlHost,
+    [string]$MySqlPort,
+    [string]$MySqlUser,
+    [string]$MySqlPassword,
+    [string]$RedisHost,
+    [string]$RedisPort,
+    [string]$RedisPassword,
+    [string]$JwtSecret,
+    [string]$InternalToken,
+    [string]$DataKey,
+    [string]$AiBaseUrl,
+    [string]$AiApiKey,
+    [string]$AiModel
 )
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +26,62 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $logDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+
+# ---------- 配置读取：参数 > 环境变量 > docker\.env，绝不内联默认密钥 ----------
+function Read-DotEnv([string]$path) {
+    $map = @{}
+    if (-not (Test-Path -LiteralPath $path)) { return $map }
+    foreach ($line in Get-Content -LiteralPath $path -Encoding UTF8) {
+        $text = $line.Trim()
+        if (-not $text -or $text.StartsWith('#')) { continue }
+        $sep = $text.IndexOf('=')
+        if ($sep -lt 1) { continue }
+        $map[$text.Substring(0, $sep).Trim()] = $text.Substring($sep + 1).Trim()
+    }
+    return $map
+}
+
+$dotEnv = Read-DotEnv (Join-Path $PSScriptRoot '.env')
+
+function Resolve-Config([string]$paramValue, [string]$envName, [string]$defaultValue) {
+    if ($paramValue) { return $paramValue }
+    if ($envName) {
+        $fromEnv = [Environment]::GetEnvironmentVariable($envName)
+        if ($fromEnv) { return $fromEnv }
+        if ($dotEnv.ContainsKey($envName) -and $dotEnv[$envName]) { return $dotEnv[$envName] }
+    }
+    return $defaultValue
+}
+
+$MySqlHost = Resolve-Config $MySqlHost 'MYSQL_HOST' '127.0.0.1'
+$MySqlPort = Resolve-Config $MySqlPort 'MYSQL_PORT' '3306'
+$MySqlUser = Resolve-Config $MySqlUser 'MYSQL_USER' 'ticket'
+$MySqlPassword = Resolve-Config $MySqlPassword 'MYSQL_PASSWORD' ''
+$RedisHost = Resolve-Config $RedisHost 'REDIS_HOST' '127.0.0.1'
+$RedisPort = Resolve-Config $RedisPort 'REDIS_PORT' '6379'
+$RedisPassword = Resolve-Config $RedisPassword 'REDIS_PASSWORD' ''
+$JwtSecret = Resolve-Config $JwtSecret 'JWT_SECRET' ''
+$InternalToken = Resolve-Config $InternalToken 'INTERNAL_TOKEN' ''
+$DataKey = Resolve-Config $DataKey 'DATA_KEY' ''
+$AiBaseUrl = Resolve-Config $AiBaseUrl 'AI_BASE_URL' 'https://api.deepseek.com'
+$AiApiKey = Resolve-Config $AiApiKey 'AI_API_KEY' ''
+$AiModel = Resolve-Config $AiModel 'AI_MODEL' 'deepseek-chat'
+
+$missing = @()
+if (-not $MySqlPassword) { $missing += 'MYSQL_PASSWORD' }
+if (-not $JwtSecret) { $missing += 'JWT_SECRET' }
+if (-not $InternalToken) { $missing += 'INTERNAL_TOKEN' }
+if (-not $DataKey) { $missing += 'DATA_KEY' }
+if ($missing.Count -gt 0) {
+    Write-Host ("缺少必填配置：{0}" -f ($missing -join ', ')) -ForegroundColor Red
+    Write-Host '处理方法：复制 docker\.env.example 为 docker\.env 并填写真实值（该文件已被 .gitignore 忽略）。' -ForegroundColor Yellow
+    Write-Host '临时方案：$env:JWT_SECRET=''...''; .\docker\start-local.ps1' -ForegroundColor Yellow
+    exit 1
+}
+# 强度提醒只警告不阻断：泄露过的密钥必须轮换，长度只是最低要求
+if ($JwtSecret.Length -lt 32) { Write-Host 'WARN: JWT_SECRET 建议至少 32 字符' -ForegroundColor Yellow }
+if ($InternalToken.Length -lt 24) { Write-Host 'WARN: INTERNAL_TOKEN 建议至少 24 字符' -ForegroundColor Yellow }
+if ($DataKey.Length -lt 40) { Write-Host 'WARN: DATA_KEY 应为 32 字节的 Base64（约 44 字符）' -ForegroundColor Yellow }
 
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }

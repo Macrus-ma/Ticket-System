@@ -120,15 +120,17 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 > 不满足于“能跑”：关键链路要能给出**指标、故障证据和评测基线**。
 
 - **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；指标 `ticket.order.reconcile.findings{type,severity}`
-- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed 场景，p50/p95/p99 + 业务码分类）；`tools/chaos/` 覆盖 Redis/Kafka/消费者宕机与重复支付回调，配套一致性 SQL 断言（超卖/丢单/未释放/支付状态不一致），方案见 [性能实测方法](docs/performance.md) 与 [故障演练](docs/chaos.md)
+- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）与 `tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）；**已实测**：全量链路下读 651 QPS（p99 149ms）、下单 409 笔 100% 成功且**零超卖**（409 条扣减流水与 Redis/DB 库存、发件箱 410 条已确认完全对应），另有 8 条一致性断言 `tools/chaos/assert-consistency.ps1`（无 Docker 可跑）；故障注入矩阵见 [性能实测](docs/performance.md) 与 [故障演练](docs/chaos.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/admin/monitor/history`、`/admin/monitor/business`、`/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval`，本地哈希 embedding 基线 Recall@3=1.0 / MRR≈0.986）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
+- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；本地哈希 embedding 基线 Recall@3=1.0000 / MRR=0.9857，k=1 时 Recall=0.9143，含失败明细与回归下限，见 [AI 评测基线](docs/ai-eval.md)）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
 
 ## 安全说明
 
 - 所有密码、JWT 密钥、内部令牌、数据加密密钥均通过环境变量注入，仓库中只有 `.env.example` 占位符
-- `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**
+- `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
+- 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
+- 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）
 - 生产环境请替换为密钥管理服务（Vault/KMS），并关闭 MySQL root 直连，使用最小权限账号
 
 ## 目录

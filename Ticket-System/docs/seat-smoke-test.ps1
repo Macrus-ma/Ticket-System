@@ -1,4 +1,4 @@
-# Ticket-System 座位图选座端到端测试（未售/锁定/已售三 Hash + 选座 Lua）
+﻿# Ticket-System 座位图选座端到端测试（未售/锁定/已售三 Hash + 选座 Lua）
 # 前置：服务已启动；节目 1001 票档 2001 有座位布局（首次访问自动生成）
 param(
     [string]$Gateway = 'http://localhost:8080'

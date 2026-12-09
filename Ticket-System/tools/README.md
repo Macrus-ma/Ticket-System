@@ -5,22 +5,27 @@
 ```
 tools/
 ├─ loadtest/
-│  └─ LoadTest.java          零依赖压测器（单文件，java 直接运行）
-└─ chaos/
-   ├─ redis-down.ps1         Redis 容器停止/启动/状态
-   ├─ kafka-down.ps1         Kafka 容器停止/启动/状态
-   ├─ duplicate-pay-callback.ps1  重复支付回调幂等验证
-   ├─ check-consistency.sql  8 条一致性断言（A1/A1B/A1C/A2/A2B/A3/A4/A5，分片/单库）
-   └─ run-chaos.ps1          故障演练编排 + PASS/FAIL 摘要
+│  ├─ LoadTest.java          零依赖压测器（单文件，java 直接运行）
+│  └─ start-chain.ps1        启停压测链路：默认全量（ES+Kafka+分片），-Degraded 走降级
+├─ chaos/
+│  ├─ redis-down.ps1         Redis 容器停止/启动/状态
+│  ├─ kafka-down.ps1         Kafka 容器停止/启动/状态
+│  ├─ duplicate-pay-callback.ps1  重复支付回调幂等验证
+│  ├─ check-consistency.sql  8 条一致性断言（A1/A1B/A1C/A2/A2B/A3/A4/A5，分片/单库）
+│  ├─ assert-consistency.ps1 只跑断言、不需要 Docker（自动判定分片/单库）
+│  └─ run-chaos.ps1          故障演练编排 + PASS/FAIL 摘要
+└─ ci/
+   ├─ check-secrets.ps1      密钥泄露检查（已知泄露值 / sk- Key / 私钥块 / 字面密钥）
+   └─ verify-matrix.ps1      版本矩阵防漂移检查
 ```
 
 详细方法：
-- 压测方法论、指标定义、结果模板 → [`docs/performance.md`](../docs/performance.md)
-- 故障矩阵、断言说明、恢复步骤 → [`docs/chaos.md`](../docs/chaos.md)
+- 压测方法论、指标定义、**实测结果** → [`docs/performance.md`](../docs/performance.md)
+- 故障矩阵、断言说明、恢复步骤、**断言实测** → [`docs/chaos.md`](../docs/chaos.md)
 
-> 交付状态：压测器已用 `E:\JDK\bin\javac.exe --release 21` 编译通过，并用本地 stub 服务验证读数/JSON；
-> 故障注入脚本通过语法检查，SQL 已在本机 MySQL 只读执行验证。**尚未在真实网关上跑过完整压测/故障演练**，
-> 实测数据需启动全部服务后回填。
+> 交付状态（2026-12-09）：**压测已实测**——全量链路下读 651 QPS / p99 149ms，下单 409 笔 100% 成功、
+> 零超卖（三方数据完全对应）；**一致性断言已实测**（`assert-consistency.ps1`，新增违规 0 条）。
+> **仍未实测**：停 Redis/Kafka 的容器级故障注入，需要 Docker 可用的终端执行 `run-chaos.ps1`。
 
 ## 1. 压测器 `LoadTest.java`
 

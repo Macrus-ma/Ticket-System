@@ -325,7 +325,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 - AI：DeepSeek `deepseek-flash` 返回正常；SSE 流式逐字输出；`/agent/observability/today` 记录 8 次调用、成功率 100%、tokens 统计正常
 - MCP：8 个工具注册成功：`getServiceList`、`getServiceHealthOverview`、`getJvmMetrics`、`getGcMetrics`、`getThreadMetrics`、`getCpuMetrics`、`searchLogs`、`searchLogsByTraceId`
 - 数据一致性：`d_stock_log` 扣减/释放流水与 Redis Hash、DB `remain_stock` 三者一致
-- 本机实际环境：MySQL root 密码为 `269962ma`（非 `269962`），本地 Redis（Memurai）未设置密码；`docker/.env` 已按此修正
+- 本机实际环境：本地 Redis（Memurai）未设置密码；MySQL 口令与各应用密钥一律从 `docker/.env` 读取（该文件被 `.gitignore` 忽略），本文档不记录真实口令
 
 ### 9.2 Docker Compose 方式
 
