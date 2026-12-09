@@ -8,7 +8,7 @@
 | 组件 | 版本 |
 |---|---|
 | JDK | 21 (LTS) |
-| Spring Boot | 4.1.3 |
+| Spring Boot | 4.2.0 |
 | Spring Cloud | 2026.0.0 |
 | Spring AI | 2.1.0 |
 | MyBatis-Plus | 3.5.19（Spring Boot 4 starter） |
@@ -21,11 +21,10 @@
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
 
-> 版本说明：Spring Cloud 2026.0.0 与 Spring AI 2.1.0 的官方构建基线是 Spring Boot 4.2.0，
-> 不存在与 Boot 4.1.x 对应的 Cloud 发布版。本项目按需求锁定 Boot 4.1.3，并在各服务关闭
-> `spring.cloud.compatibility-verifier`；已实测网关路由、Eureka、Feign、MyBatis-Plus、Spring AI ChatClient
-> 在该组合下可正常启动运行。若希望与官方矩阵完全对齐，只需把根 POM 的 `spring-boot.version` 改为
-> `4.2.0` 并删除各 yml 中的兼容性校验开关。
+> 版本矩阵（已对齐）：Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0。
+> Cloud 2026.0.0 的 BOM 明确声明 `spring-boot.version=4.2.0`，其兼容性校验器默认只接受 Boot 4.2；
+> 因此**不需要**关闭 `spring.cloud.compatibility-verifier`。版本漂移检查见 `tools/ci/verify-matrix.ps1`，
+> 决策记录见 [版本矩阵 ADR](docs/adr/0001-version-matrix.md)。
 
 ## 架构
 
@@ -56,6 +55,7 @@ Eureka :8761    MySQL :3306    Redis :6379    Elasticsearch :9200
 - [座位图选座设计](docs/architecture/03-seat-selection.md)
 - [Elasticsearch 搜索设计](docs/architecture/04-elasticsearch-search.md)
 - [部署与冒烟测试](docs/deployment.md)
+- [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
 - [数据模型与交易链路规格](docs/spec/)（服务边界、表结构、交易链路、AI 能力）
 
 ## 快速开始

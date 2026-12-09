@@ -289,7 +289,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| 启动报 `Spring Boot [4.1.3] is not compatible with this Spring Cloud release train` | Cloud 2026.0.0 官方要求 Boot 4.2.x | 本项目已在 yml 关闭 `spring.cloud.compatibility-verifier`；如仍出现请确认 yml 已生效 |
+| 启动报 `Spring Boot [x] is not compatible with this Spring Cloud release train` | Boot 与 Cloud 2026.0.0 不在同一矩阵 | 本项目已对齐 Boot 4.2.0；先确认根 POM `spring-boot.version` 未被覆盖，再运行 `tools/ci/verify-matrix.ps1` 定位漂移 |
 | 服务注册不上 Eureka | 启动顺序/网络 | 先起 eureka，再起业务服务；容器内使用 `EUREKA_URL=http://eureka:8761/eureka/` |
 | MySQL 初始化脚本没执行 | 数据卷已存在 | `docker compose down -v` 后重新 up |
 | 访问接口 401 | 除白名单外都需要登录 | 登录后带 `Authorization: Bearer <token>` |
@@ -408,13 +408,13 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 
 ## 10. 已知限制
 
-1. **版本矩阵**：Spring Cloud 2026.0.0 / Spring AI 2.1.0 官方基线是 Boot 4.2.0；本项目按要求使用 Boot 4.1.3，并在所有服务关闭
-   `spring.cloud.compatibility-verifier`。已实测运行正常；若后续想与官方完全对齐，把根 POM `spring-boot.version` 改为 `4.2.0`
-   并删除 yml 中的校验开关即可。
+1. **版本矩阵**：已对齐 Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0，`spring.cloud.compatibility-verifier`
+   保持默认开启。Boot 4.2 会带来 Framework 7.1 / Security 7.2 / Kafka 4.2 等传递升级；升级版本后请执行
+   `tools/ci/verify-matrix.ps1` 与本文档的启动冒烟矩阵。
 2. **Docker 镜像来源**：Docker Hub 在当前网络下无法直接访问，验证时使用了国内镜像站拉取 `eclipse-temurin:21-jre`；
    正常网络环境直接 compose build 即可。
-3. **自动化测试**：为保证离线可构建，未引入 `spring-boot-starter-test`，测试以 `docs/smoke-test.ps1` 端到端脚本 + AES-GCM/验证码
-   自测 main 方法代替；接入 CI 时可补充 JUnit 5 单元测试。
+3. **自动化测试**：已加入 JUnit 5 单元测试（94 个，覆盖订单状态机/对账分类/AI 评测与防护/告警状态机/签名验签等），
+   `mvn test` 全绿；端到端链路仍以 `docs/smoke-test.ps1` 与 `tools/chaos/` 脚本验证。
 4. **功能取舍**：参考实现的支付宝真实支付未 1:1 复刻；ES 搜索、ShardingSphere 分库分表、Kafka 异步落单（V4）已实现
    （见 9.4 / 9.5 / 9.6）。场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 +
    Mock/支付宝扩展点，并在架构文档第 9 节给出差异与升级路径。

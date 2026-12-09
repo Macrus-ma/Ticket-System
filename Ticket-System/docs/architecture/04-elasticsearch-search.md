@@ -1,7 +1,7 @@
 # Elasticsearch 搜索设计
 
 > 沿用参考实现的思路：节目列表/搜索走 ES（`ticket-program` 索引），空结果回退 DB。
-> 本项目用 Spring Boot 4.1.3 管理的 **Elasticsearch Java Client 9.4.9** 实现，索引同步 + 自动降级 MySQL。
+> 本项目用 Spring Boot 4.2.0 管理的 **Elasticsearch Java Client 9.5.6** 实现，索引同步 + 自动降级 MySQL。
 
 ## 1. 技术选型
 

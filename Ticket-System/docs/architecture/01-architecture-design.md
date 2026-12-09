@@ -19,22 +19,22 @@
 | 组件 | 版本 | 说明 |
 |---|---|---|
 | JDK | 21 (LTS) | Maven `release=21`，容器运行镜像 `eclipse-temurin:21-jre` |
-| Spring Boot | 4.1.3 | 用户指定 4.1.x |
+| Spring Boot | 4.2.0 | Spring Cloud 2026.0.0 的 BOM 声明基线，官方矩阵对齐 |
 | Spring Cloud | 2026.0.0 | 用户指定；网关 / OpenFeign / LoadBalancer / Eureka / Resilience4j |
 | Spring AI | 2.1.0 | 用户指定；ChatClient、Tool Calling、RAG、MCP Server |
 | MyBatis-Plus | 3.5.19（spring-boot4-starter） | 分页、乐观锁、逻辑删除 |
 | MySQL | 8.4 | 每个服务独立 schema（database-per-service） |
 | Redis | 7.4 | 缓存、库存、分布式锁、限流、延迟任务 |
 | Kafka | 4.x（KRaft，容器内 3.9.1 兼容） | 下单事件异步落单 `order-create` + 死信 `order-create.DLT` |
-| Elasticsearch | 9.4.9 | 节目中文检索（Java Client 版本由 Boot BOM 管理） |
+| Elasticsearch | 9.4.9（服务端） | 节目中文检索；Java Client 由 Boot 4.2.0 BOM 管理（9.5.6） |
 | Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
 | springdoc-openapi | 3.2.1 | 在线接口文档 `/swagger-ui.html` |
 | Lombok | 1.18.48 | 只用于 POJO |
 
-> ⚠️ 版本说明：Spring Cloud 2026.0.0 与 Spring AI 2.1.0 官方构建基线是 Spring Boot 4.2.0，
-> 不存在与 Boot 4.1.x 一一对应的 Cloud/AI 发布版。本项目按用户要求锁定 Boot 4.1.3，
-> 通过 Maven `dependencyManagement` 将传递依赖统一收敛到 Boot 4.1.3，并以启动/接口回归验证兼容性。
-> 若升级 Boot 到 4.2.x，则与 Cloud 2026.0.0、AI 2.1.0 完全对齐。
+> ✅ 版本矩阵：Boot 4.2.0 + Cloud 2026.0.0 + AI 2.1.0 为官方对齐组合。
+> Cloud 2026.0.0 的 BOM 声明 `spring-boot.version=4.2.0`，其 `SpringBootVersionVerifier` 默认接受 Boot 4.2，
+> 因此兼容性校验保持开启，不再通过 `spring.cloud.compatibility-verifier.enabled=false` 绕过。
+> 版本漂移由 `tools/ci/verify-matrix.ps1` 检查，决策背景见 `docs/adr/0001-version-matrix.md`。
 
 ## 3. 总体架构
 

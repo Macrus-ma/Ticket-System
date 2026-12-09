@@ -69,9 +69,6 @@ server:
 spring:
   application:
     name: ticket-user-service
-  cloud:
-    compatibility-verifier:
-      enabled: false          # Boot 4.1.x 与 Cloud 2026.0.0 的官方校验差异，见架构文档
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_user?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:ticket}

@@ -44,7 +44,7 @@
 
     <dependencyManagement>
         <dependencies>
-            <!-- 顺序很重要：先导入 Boot BOM，把 Cloud / AI 传递进来的 Boot 4.2 依赖统一收敛到 4.1.x -->
+            <!-- 顺序很重要：先导入 Boot BOM，保证 Cloud / AI 传递进来的 Boot 依赖统一收敛到同一版本 -->
             <dependency>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-dependencies</artifactId>
@@ -93,7 +93,7 @@
                 <artifactId>java-jwt</artifactId>
                 <version>${java-jwt.version}</version>
             </dependency>
-            <!-- 单测运行器版本：Boot 4.1.3 BOM 管理的 junit 6.0.3 在离线仓库中不完整（缺 launcher），
+            <!-- 单测运行器版本：Boot BOM 管理的 junit 6.0.3 在离线仓库中不完整（缺 launcher），
                  这里把 jupiter / platform 全链路统一到 5.12.2 + 1.12.2，保证引擎、launcher 版本对齐 -->
             <dependency>
                 <groupId>org.junit.jupiter</groupId>
@@ -266,7 +266,7 @@
                         <skipTests>${skipTests}</skipTests>
                     </configuration>
                     <dependencies>
-                        <!-- 显式给插件补 launcher：Boot 4.1.3 BOM 推导出的 6.0.3 在离线仓库中不存在，
+                        <!-- 显式给插件补 launcher：Boot BOM 推导出的 junit platform 6.x 在离线仓库中不存在，
                              这里固定为与 junit-jupiter 5.12.2 匹配的 1.12.2 -->
                         <dependency>
                             <groupId>org.junit.platform</groupId>
