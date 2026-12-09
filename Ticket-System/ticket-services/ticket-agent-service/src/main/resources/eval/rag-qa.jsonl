@@ -1,0 +1,35 @@
+{"question":"开演前 10 天申请退票需要收手续费吗","expectedKeywords":["7 天以上","不收取手续费"],"sourceHint":"refund-rules.md"}
+{"question":"距开演还有 3 天，退票手续费要收多少钱","expectedKeywords":["10%","票面价格"],"sourceHint":"refund-rules.md"}
+{"question":"开演前 2 小时还能提交退票申请吗","expectedKeywords":["2 小时","停止受理"],"sourceHint":"refund-rules.md"}
+{"question":"特价票和套票是不是不支持退票","expectedKeywords":["特价票","套票"],"sourceHint":"refund-rules.md"}
+{"question":"演出取消算不算可退情形","expectedKeywords":["演出取消","可退情形"],"sourceHint":"refund-rules.md"}
+{"question":"同一订单里的两张票能只退其中一张吗","expectedKeywords":["整单退票","只退其中一张"],"sourceHint":"refund-rules.md"}
+{"question":"退款申请提交之后还可以撤销吗","expectedKeywords":["退款申请","不可撤销"],"sourceHint":"refund-rules.md"}
+{"question":"因个人原因无法到场可以退票吗","expectedKeywords":["个人原因","无法到场"],"sourceHint":"refund-rules.md"}
+{"question":"微信支付的退款多久能到账","expectedKeywords":["微信","1~3 个工作日"],"sourceHint":"refund-rules.md"}
+{"question":"银行卡渠道退款需要几个工作日","expectedKeywords":["银行卡","3~7 个工作日"],"sourceHint":"refund-rules.md"}
+{"question":"退款成功后订单状态会变成什么","expectedKeywords":["已退款","退款单号"],"sourceHint":"refund-rules.md"}
+{"question":"主办方原因取消演出会全额退款吗","expectedKeywords":["全额退款","不收取手续费"],"sourceHint":"refund-rules.md"}
+{"question":"演出延期后用户可以保留原票吗","expectedKeywords":["保留原票","新场次"],"sourceHint":"refund-rules.md"}
+{"question":"不可抗力导致演出取消会怎么通知用户","expectedKeywords":["短信","站内消息"],"sourceHint":"refund-rules.md"}
+{"question":"平台支持自助改签吗","expectedKeywords":["不支持自助改签","重新购买"],"sourceHint":"refund-rules.md"}
+{"question":"电子票转赠之后原购票人还能入场吗","expectedKeywords":["转赠","失去入场资格"],"sourceHint":"refund-rules.md"}
+{"question":"纸质票和已经开发票的订单可以转赠吗","expectedKeywords":["纸票","不支持转赠"],"sourceHint":"refund-rules.md"}
+{"question":"购票流程分为哪几步，需要选择票档和填写购票人吗","expectedKeywords":["选择节目与场次","提交订单并支付"],"sourceHint":"ticketing-rules.md"}
+{"question":"订单超过多久没有支付会被自动关闭","expectedKeywords":["10 分钟","自动关闭"],"sourceHint":"ticketing-rules.md"}
+{"question":"页面显示的余票为什么可能不准确","expectedKeywords":["并发下单","略有延迟"],"sourceHint":"ticketing-rules.md"}
+{"question":"一个账号最多可以添加几个购票人","expectedKeywords":["10 个购票人","实名信息"],"sourceHint":"ticketing-rules.md"}
+{"question":"入场时需要携带什么证件","expectedKeywords":["证件原件","与订单一致"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一购票人可以重复占座吗","expectedKeywords":["独立的购票人","重复占座"],"sourceHint":"ticketing-rules.md"}
+{"question":"普通演出单笔订单最多购买几张票","expectedKeywords":["6 张票","限购说明"],"sourceHint":"ticketing-rules.md"}
+{"question":"热门演出的限购规则在什么时候校验","expectedKeywords":["限购","提交订单时校验"],"sourceHint":"ticketing-rules.md"}
+{"question":"重复提交相同订单会不会重复扣款","expectedKeywords":["不会重复扣款","已存在的订单"],"sourceHint":"ticketing-rules.md"}
+{"question":"支付成功之后电子票在哪里查看","expectedKeywords":["电子票","我的订单"],"sourceHint":"ticketing-rules.md"}
+{"question":"使用纸质票的演出要去哪里换票","expectedKeywords":["换取纸质票","指定地点"],"sourceHint":"ticketing-rules.md"}
+{"question":"订单状态依次有哪几种","expectedKeywords":["待支付","已取消/已退款"],"sourceHint":"ticketing-rules.md"}
+{"question":"1.2 米以下儿童需不需要买票","expectedKeywords":["1.2 米以下","观演须知"],"sourceHint":"ticketing-rules.md"}
+{"question":"学生票需要现场核验证件吗","expectedKeywords":["学生票","现场核验证件"],"sourceHint":"ticketing-rules.md"}
+{"question":"未按要求购买优惠票会有什么后果","expectedKeywords":["补差价","拒绝入场"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子发票在支付完成后多少天内可以申请","expectedKeywords":["90 天","电子发票"],"sourceHint":"ticketing-rules.md"}
+{"question":"发票开具之后还能修改抬头和税号吗","expectedKeywords":["不支持修改","税号"],"sourceHint":"ticketing-rules.md"}
+{"question":"已经开具发票的订单还能不能退票","expectedKeywords":["冲红","退票"],"sourceHint":"ticketing-rules.md"}

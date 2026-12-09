@@ -1,0 +1,98 @@
+package com.ticket.order.interfaces.rest;
+
+import com.ticket.common.core.api.Result;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.context.UserContext;
+import com.ticket.common.core.exception.BusinessException;
+import com.ticket.common.core.exception.ForbiddenException;
+import com.ticket.order.application.reconcile.ReconcileApplicationService;
+import com.ticket.order.application.reconcile.ReconcileCommand;
+import com.ticket.order.application.reconcile.ReconcileReport;
+import com.ticket.order.domain.model.ReconcileRecord;
+import com.ticket.order.interfaces.dto.ReconcileRecordDTO;
+import com.ticket.order.interfaces.dto.ReconcileRequest;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.List;
+
+/**
+ * 对账管理端接口（ADMIN）。
+ * <p>
+ * POST /order/admin/reconcile 手动触发一次对账；GET /order/admin/reconcile/records 查看最近落库结果。
+ * 仅做参数接收、管理员校验与响应组装，判定逻辑在应用层 + 纯逻辑分类器。
+ * 网关已做 JWT + 角色注入，这里再校验一次，防止绕过网关直连服务管理接口裸奔。
+ * </p>
+ */
+@RestController
+@RequestMapping("/order/admin")
+public class ReconcileAdminController {
+
+    /** 手动扫描默认回看最近 1 小时，与定时任务窗口保持一致 */
+    private static final long DEFAULT_WINDOW_HOURS = 1L;
+
+    private final ReconcileApplicationService reconcileApplicationService;
+
+    public ReconcileAdminController(ReconcileApplicationService reconcileApplicationService) {
+        this.reconcileApplicationService = reconcileApplicationService;
+    }
+
+    @PostMapping("/reconcile")
+    public Result<ReconcileReport> reconcile(@RequestBody(required = false) ReconcileRequest request) {
+        requireAdmin();
+        LocalDateTime to = request == null ? null : parseTime(request.to(), "to");
+        LocalDateTime from = request == null ? null : parseTime(request.from(), "from");
+        LocalDateTime actualTo = to == null ? LocalDateTime.now() : to;
+        LocalDateTime actualFrom = from == null ? actualTo.minusHours(DEFAULT_WINDOW_HOURS) : from;
+        ReconcileCommand command = new ReconcileCommand(
+                actualFrom,
+                actualTo,
+                request == null ? null : request.limit(),
+                request == null ? null : request.pageSize(),
+                request != null && Boolean.TRUE.equals(request.persist()));
+        return Result.ok(reconcileApplicationService.reconcile(command));
+    }
+
+    @GetMapping("/reconcile/records")
+    public Result<List<ReconcileRecordDTO>> records(@RequestParam(value = "limit", defaultValue = "100") int limit) {
+        requireAdmin();
+        List<ReconcileRecordDTO> records = reconcileApplicationService.listRecentRecords(limit).stream()
+                .map(ReconcileRecordDTO::from)
+                .toList();
+        return Result.ok(records);
+    }
+
+    /**
+     * 支持带时区和不带时区两种 ISO 写法；解析失败给出明确示例，避免前端反复试错。
+     */
+    private LocalDateTime parseTime(String value, String fieldName) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        String text = value.trim();
+        try {
+            return OffsetDateTime.parse(text).toLocalDateTime();
+        } catch (DateTimeParseException ignored) {
+            // 继续尝试不带时区的 LocalDateTime
+        }
+        try {
+            return LocalDateTime.parse(text);
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(ResultCode.PARAM_ERROR,
+                    fieldName + " 必须是 ISO 时间，例如 2026-12-09T10:00:00 或 2026-12-09T10:00:00+08:00");
+        }
+    }
+
+    private void requireAdmin() {
+        if (!UserContext.isAdmin()) {
+            throw new ForbiddenException("管理端接口需要 ADMIN 角色");
+        }
+    }
+}
