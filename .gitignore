@@ -35,6 +35,9 @@ mvnw.cmd
 tools/loadtest/result-*.json
 .acl-diag/
 
+# 本地联调校验产物（数据库备份、登录测试账号、扫描结果，不提交）
+/.check/
+
 # 本机验证用的干净源码副本，可用于独立编译和联调
 /.verify-src/
 

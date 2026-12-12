@@ -23,9 +23,13 @@
 | ticket-mcp-server | 8087 | ticket_agent |
 | ticket-eureka-server | 8761 | — |
 | Nacos | 8848（HTTP）/ 9848（gRPC） | 配置中心，standalone + 内嵌存储 |
-| MySQL | 3306 | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
-| Kafka | 9092 | `order-create` / `order-create.DLT`（KRaft 单节点，无 ZooKeeper） |
-| Redis | 6379 | — |
+| MySQL | 3306（容器内）/ 13306（宿主机） | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
+| Kafka | 9092（容器内）/ 19092（宿主机） | `order-create` / `order-create.DLT`（KRaft 单节点，无 ZooKeeper） |
+| Redis | 6379（容器内）/ 26379（宿主机） | — |
+
+> 宿主机端口默认避开 3306/6379/9092，是因为本机经常已有其它项目的 MySQL/Redis/Kafka 占用。
+> 需要改回时设置环境变量 `TICKET_MYSQL_HOST_PORT` / `TICKET_REDIS_HOST_PORT` / `TICKET_KAFKA_HOST_PORT`
+> 再执行 `docker compose -f docker/docker-compose.yml up -d`。容器之间始终用服务名 + 容器端口互通，不受影响。
 
 ## 3. Docker 一键部署（推荐）
 
@@ -86,7 +90,10 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
    - 首次启动后发布默认配置：`powershell -File tools\nacos\seed-config.ps1`；
    - 服务端地址通过 `NACOS_SERVER_ADDR` 注入，默认值就是 `127.0.0.1:8848`。
 
-3. 准备服务身份密钥，见 [4.3 服务身份与链路追踪](#43-服务身份与链路追踪)，然后按顺序启动（每个服务一个终端）：
+3. 准备服务身份密钥，见 [4.3 服务身份与链路追踪](#43-服务身份与链路追踪)；先在根目录执行一次
+   `mvn -B -DskipTests install`（服务是按模块单独 `spring-boot:run` 的，框架和 API 模块必须先装进本地仓库，
+   否则会在依赖解析阶段失败、端口全不监听；直接用 `.\docker\start-local.ps1` 时脚本会自动做这一步），
+   然后按顺序启动（每个服务一个终端）：
 
 ```powershell
 $env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
@@ -109,7 +116,20 @@ mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
 ```
 
+> 上面这些值都在 `docker\.env` 里。不想逐个手敲就 `. .\tools\local-env.ps1`：它会把 `docker\.env`
+> 注入当前窗口，并按代码规则校验 `JWT_SECRET` 长度、`DATA_KEY` 的 32 字节（只对当前终端有效，
+> 每个新终端都要执行一次），详见 [local-start.md](local-start.md)。
+> 手动赋值时值必须用单引号，否则会报「无法将“xxx”项识别为 cmdlet」，变量根本没设上。
+
 4. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
+
+访问入口：
+
+| 地址 | 说明 |
+|---|---|
+| http://localhost:8080 | 网关（根路径 302 到 `/swagger-ui.html`，网关本身不托管页面） |
+| http://localhost:8080/swagger-ui.html | 统一接口文档（全服务聚合） |
+| http://localhost:5173 | 前端 UI（`cd frontend; npm run dev`，`/api` 代理到 8080） |
 
 ### 4.1 分库分表（默认开启）
 

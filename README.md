@@ -98,6 +98,20 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 .\docker\build-and-run.ps1
 ```
 
+不用 Docker 时（本机已有 MySQL 8.4 + Redis 7.4，不需要 Docker Desktop）：
+
+```powershell
+copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和密钥
+.\docker\start-local.ps1                # 先增量 mvn install，再启动 9 个服务并轮询健康状态
+```
+
+`docker\start-local.ps1` 会先做一次 `mvn -B -DskipTests install`：服务是按模块
+`spring-boot:run` 单独启动的，框架/API 模块（`ticket-common-*`、`ticket-*-api`）没装进本地仓库时
+会在依赖解析阶段就失败，所有端口都不会监听。确认依赖没改动、只想快速重启时可用
+`.\docker\start-local.ps1 -SkipBuild` 跳过这一步。
+
+数据库初始化、前端启动、常见问题等完整步骤见 [本地启动指南](docs/local-start.md)。
+
 启动脚本会在 Nacos 就绪后自动把 `docker/nacos/config/` 下的默认配置发布到配置中心
 （group=`ticket-system`），服务启动时会从 Nacos 拉取并支持热更新；Nacos 不可用时服务
 自动降级为本地 `application.yml` 配置（import 均为 `optional:`）。
@@ -106,8 +120,9 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 | 地址 | 说明 |
 |---|---|
-| http://localhost:8080 | 统一网关 |
+| http://localhost:8080 | 统一网关（访问 `/` 会 302 到接口文档，网关本身不托管页面） |
 | http://localhost:8080/swagger-ui.html | **统一接口文档**（全服务聚合，见 [docs/api-docs.md](docs/api-docs.md)） |
+| http://localhost:5173 | 前端 UI（`cd frontend; npm run dev`，Vite 把 `/api` 代理到 8080） |
 | http://localhost:8761 | Eureka 控制台 |
 | http://localhost:8848/nacos | Nacos 配置中心控制台（演示环境未开鉴权） |
 | http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |

@@ -60,7 +60,9 @@ services:
       - --collation-server=utf8mb4_0900_ai_ci
       - --default-time-zone=+08:00
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      # 宿主机端口单独用 TICKET_MYSQL_HOST_PORT 控制：容器内仍然是 3306，
+      # 默认 13306 是为了避开本机可能已被其它项目占用的 3306。
+      - "${TICKET_MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - ticket-mysql-data:/var/lib/mysql
       - ../sql:/docker-entrypoint-initdb.d:ro
@@ -80,7 +82,8 @@ services:
       TZ: Asia/Shanghai
     command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes" ]
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      # 同上：容器内 6379，宿主机默认 26379
+      - "${TICKET_REDIS_HOST_PORT:-26379}:6379"
     volumes:
       - ticket-redis-data:/data
     healthcheck:
@@ -110,7 +113,8 @@ services:
       KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     ports:
-      - "${KAFKA_PORT:-9092}:9092"
+      # 同上：容器内 9092，宿主机默认 19092
+      - "${TICKET_KAFKA_HOST_PORT:-19092}:9092"
     volumes:
       - ticket-kafka-data:/var/lib/kafka/data
     healthcheck:

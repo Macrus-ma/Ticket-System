@@ -1,5 +1,6 @@
 ﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
-# 用法：.\docker\start-local.ps1
+# 用法：.\docker\start-local.ps1             # 先做一次增量 mvn install，再启动全部服务
+#       .\docker\start-local.ps1 -SkipBuild  # 确认框架/API 模块没改动时跳过安装，启动更快
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
 #
 # 密钥来源（优先级：命令行参数 > 环境变量 > docker\.env）：
@@ -20,7 +21,9 @@ param(
     [string]$AiModel,
     [string]$NacosServerAddr,
     # 首次启动时把 docker\nacos\config 下的默认配置发布到 Nacos（会覆盖 Nacos 里同名 dataId）
-    [switch]$SeedConfig
+    [switch]$SeedConfig,
+    # 跳过启动前的依赖安装（仅在确认框架/API 模块没有改动、想快速重启时使用）
+    [switch]$SkipBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,6 +31,13 @@ $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 $logDir = Join-Path $root 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
+
+# 预安装依赖与各服务的 spring-boot:run 都走同一个 Maven 可执行文件
+$mavenCmd = 'E:\Maven\apache-maven-3.9.15\bin\mvn.cmd'
+if (-not (Test-Path -LiteralPath $mavenCmd)) {
+    Write-Host ("找不到 Maven：{0}；请安装 Maven 或修改本脚本里的 `$mavenCmd。" -f $mavenCmd) -ForegroundColor Red
+    exit 1
+}
 
 # ---------- 配置读取：参数 > 环境变量 > docker\.env，绝不内联默认密钥 ----------
 function Read-DotEnv([string]$path) {
@@ -109,6 +119,28 @@ $env:AI_API_KEY = $AiApiKey
 $env:AI_MODEL = $AiModel
 $env:NACOS_SERVER_ADDR = $NacosServerAddr
 
+# ---------- 依赖预检：MySQL / Redis 没起来时服务会全部启动失败，先给出明确原因 ----------
+function Test-TcpReachable([string]$targetHost, [int]$targetPort, [int]$timeoutMs = 1500) {
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $client.ConnectAsync($targetHost, $targetPort)
+        return ($task.Wait($timeoutMs) -and $client.Connected)
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
+}
+
+if (-not (Test-TcpReachable $MySqlHost ([int]$MySqlPort))) {
+    Write-Host ("MySQL 连不上：{0}:{1}，请先启动 MySQL 8.4 并执行 sql\ 下的初始化脚本。" -f $MySqlHost, $MySqlPort) -ForegroundColor Red
+    exit 1
+}
+if (-not (Test-TcpReachable $RedisHost ([int]$RedisPort))) {
+    Write-Host ("Redis 连不上：{0}:{1}，请先启动 Redis 7.4。" -f $RedisHost, $RedisPort) -ForegroundColor Red
+    exit 1
+}
+
 # ---------- Nacos 配置中心预检（不是必填依赖，没起来也能跑） ----------
 $nacosBase = $NacosServerAddr.TrimEnd('/')
 if ($nacosBase -notmatch '^https?://') { $nacosBase = "http://$nacosBase" }
@@ -129,6 +161,20 @@ if ($nacosReady) {
     Write-Host ("WARN: Nacos 不可用（{0}），服务将使用本地 application.yml 启动（optional 降级）。" -f $nacosBase) -ForegroundColor Yellow
 }
 
+# ---------- 本地仓库依赖安装 ----------
+# 每个服务都是 mvn -pl <module> spring-boot:run 单独启动的，内部模块（ticket-common-*、ticket-*-api 等）
+# 必须已经在本地 Maven 仓库里。模块新增/改名后没 install，会在 import 阶段就报
+# "Could not resolve dependencies"，结果所有服务端口都不监听、健康检查全"未就绪"。
+# 所以启动前统一做一次增量 install；源码没变时通常只要几十秒。
+if (-not $SkipBuild) {
+    Write-Host '安装内部依赖模块（mvn -B -DskipTests install）...' -ForegroundColor Cyan
+    & $mavenCmd -B -DskipTests install
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host '依赖安装失败：先修编译/依赖问题，服务无法启动。' -ForegroundColor Red
+        exit 1
+    }
+}
+
 function Start-Service-Module([string]$module, [string]$logName) {
     $identityFile = Join-Path $identityDir "private/$module.key"
     $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = if (Test-Path -LiteralPath $identityFile) { $identityFile } else { '' }
@@ -137,14 +183,35 @@ function Start-Service-Module([string]$module, [string]$logName) {
     Write-Host "启动 $module ..." -ForegroundColor Cyan
     $runArgs = @('-B', '-q', '-pl', "ticket-services/$module", 'spring-boot:run')
     if ($module -eq 'ticket-pay-service') { $runArgs += '-Dspring-boot.run.profiles=local' }
-    Start-Process -FilePath 'E:\Maven\apache-maven-3.9.15\bin\mvn.cmd' `
+    Start-Process -FilePath $mavenCmd `
         -ArgumentList $runArgs `
         -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden
 }
 
+function Test-ServiceHealthy([int]$port) {
+    try {
+        $resp = Invoke-RestMethod "http://localhost:$port/actuator/health" -TimeoutSec 3
+        return ($resp.status -eq 'UP')
+    } catch {
+        # 端口还没监听或还在初始化，交给调用方重试
+        return $false
+    }
+}
+
+function Wait-ServiceHealthy([int]$port, [int]$timeoutSeconds) {
+    $deadline = (Get-Date).AddSeconds($timeoutSeconds)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-ServiceHealthy $port) { return $true }
+        Start-Sleep -Seconds 2
+    }
+    return $false
+}
+
 Start-Service-Module 'ticket-eureka-server' 'eureka'
-Write-Host '等待 Eureka 就绪（15 秒）...' -ForegroundColor Yellow
-Start-Sleep -Seconds 15
+if (-not (Wait-ServiceHealthy 8761 90)) {
+    Write-Host 'Eureka 90 秒内未就绪，后续服务无法注册；先看 logs\eureka.log 的首条 [ERROR]。' -ForegroundColor Red
+    exit 1
+}
 
 $modules = @(
     @{ m = 'ticket-gateway'; n = 'gateway' },
@@ -162,17 +229,44 @@ foreach ($item in $modules) {
 }
 
 Write-Host ''
-Write-Host '全部服务已启动，等待 40 秒后检查健康状态...' -ForegroundColor Yellow
-Start-Sleep -Seconds 40
-$ports = @(8761, 8080, 8091, 8082, 8083, 8084, 8085, 8086, 8087)
-foreach ($port in $ports) {
-    try {
-        $resp = Invoke-RestMethod "http://localhost:$port/actuator/health" -TimeoutSec 3
-        Write-Host ("  {0} => {1}" -f $port, $resp.status) -ForegroundColor Green
-    } catch {
-        Write-Host ("  {0} => 未就绪" -f $port) -ForegroundColor Red
+Write-Host '全部服务已启动，等待健康状态（最多 180 秒）...' -ForegroundColor Yellow
+$services = @(
+    @{ p = 8761; n = 'eureka' },
+    @{ p = 8080; n = 'gateway' },
+    @{ p = 8091; n = 'user-service' },
+    @{ p = 8082; n = 'base-data-service' },
+    @{ p = 8083; n = 'program-service' },
+    @{ p = 8084; n = 'order-service' },
+    @{ p = 8085; n = 'pay-service' },
+    @{ p = 8086; n = 'agent-service' },
+    @{ p = 8087; n = 'mcp-server' }
+)
+$deadline = (Get-Date).AddSeconds(180)
+$pending = [System.Collections.ArrayList]::new()
+foreach ($item in $services) { [void]$pending.Add($item) }
+while ($pending.Count -gt 0 -and (Get-Date) -lt $deadline) {
+    foreach ($item in @($pending)) {
+        if (Test-ServiceHealthy $item.p) {
+            Write-Host ("  {0,-16} :{1} => UP" -f $item.n, $item.p) -ForegroundColor Green
+            [void]$pending.Remove($item)
+        }
+    }
+    if ($pending.Count -gt 0) { Start-Sleep -Seconds 3 }
+}
+# 未就绪时直接把该服务日志的首条错误打出来，不用再逐个翻 logs\ 目录
+foreach ($item in $pending) {
+    Write-Host ("  {0,-16} :{1} => 未就绪" -f $item.n, $item.p) -ForegroundColor Red
+    $serviceLog = Join-Path $logDir ("{0}.log" -f $item.n)
+    if (Test-Path -LiteralPath $serviceLog) {
+        $firstError = Select-String -LiteralPath $serviceLog -Pattern '^\[ERROR\]' | Select-Object -First 1
+        if ($firstError) { Write-Host ("      日志首条错误：" + $firstError.Line) -ForegroundColor DarkYellow }
     }
 }
+Write-Host ''
+Write-Host '访问入口：' -ForegroundColor Green
+Write-Host '  统一接口文档   http://localhost:8080/swagger-ui.html（网关根路径 302 到这里）'
+Write-Host '  Eureka 控制台  http://localhost:8761'
+Write-Host '  前端 UI        cd frontend; npm run dev  ->  http://localhost:5173'
 Write-Host ''
 Write-Host '日志目录：' $logDir -ForegroundColor DarkGray
 Write-Host '停止服务：Get-Process java | Stop-Process -Force' -ForegroundColor DarkGray
