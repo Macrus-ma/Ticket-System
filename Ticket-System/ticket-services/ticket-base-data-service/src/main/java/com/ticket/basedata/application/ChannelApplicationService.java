@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.util.List;
-import java.util.regex.Pattern;
+import java.util.Objects;
 
 /**
  * 渠道用例编排：管理端 CRUD + 内部只读查询 + 验签缓存维护。
@@ -33,11 +33,6 @@ public class ChannelApplicationService {
 
     /** d_channel.status：1 启用、0 禁用 */
     private static final int STATUS_ENABLED = 1;
-    private static final int STATUS_DISABLED = 0;
-
-    /** 渠道编码要拼进 Redis field 与请求头，限制为字母/数字/下划线/中划线，长度对齐 d_channel.code VARCHAR(20) */
-    private static final Pattern CODE_PATTERN = Pattern.compile("^[A-Za-z0-9_-]{1,20}$");
-    private static final int MAX_NAME_LENGTH = 50;
 
     private final ChannelRepository channelRepository;
     private final ChannelCacheRepository channelCacheRepository;
@@ -67,16 +62,8 @@ public class ChannelApplicationService {
 
     @Transactional(rollbackFor = Exception.class)
     public Long create(ChannelSaveCommand command) {
-        Channel channel = validateAndBuild(null, command);
-        if (channelRepository.existsByCode(channel.code())) {
-            throw new BusinessException(ResultCode.CONFLICT, "渠道编码已存在");
-        }
-        try {
-            channelRepository.insert(channel);
-        } catch (DuplicateKeyException e) {
-            // 并发新增同一编码时由 uk_code 兜底，翻译成可展示的中文提示
-            throw new BusinessException(ResultCode.CONFLICT, "渠道编码已存在");
-        }
+        Channel channel = buildChannel(SnowflakeIdGenerator.getInstance().nextId(), command);
+        saveChannel(() -> channelRepository.insert(channel));
         syncCache(channel, null);
         log.info("渠道新增成功 channelId={} code={} status={}", channel.id(), channel.code(), channel.status());
         return channel.id();
@@ -86,18 +73,18 @@ public class ChannelApplicationService {
     public void update(Long id, ChannelSaveCommand command) {
         Channel existing = channelRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException("渠道不存在"));
-        Channel updated = validateAndBuild(id, command);
-        // 编码可改，但必须保持全局唯一；改了编码要同时清理旧 field，否则网关还能用旧编码验签
-        if (!existing.code().equals(updated.code()) && channelRepository.existsByCode(updated.code())) {
-            throw new BusinessException(ResultCode.CONFLICT, "渠道编码已存在");
-        }
+        Channel updated = buildChannel(id, command);
+        saveChannel(() -> channelRepository.update(updated));
+        syncCache(updated, existing.code());
+        log.info("渠道更新成功 channelId={} code={} status={}", id, updated.code(), updated.status());
+    }
+
+    private void saveChannel(Runnable save) {
         try {
-            channelRepository.update(updated);
+            save.run();
         } catch (DuplicateKeyException e) {
             throw new BusinessException(ResultCode.CONFLICT, "渠道编码已存在");
         }
-        syncCache(updated, existing.code());
-        log.info("渠道更新成功 channelId={} code={} status={}", id, updated.code(), updated.status());
     }
 
     @Transactional(rollbackFor = Exception.class)
@@ -131,29 +118,7 @@ public class ChannelApplicationService {
         }
     }
 
-    private Channel validateAndBuild(Long id, ChannelSaveCommand command) {
-        if (command == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道信息不能为空");
-        }
-        String code = command.code() == null ? null : command.code().trim();
-        if (!StringUtils.hasText(code)) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道编码不能为空");
-        }
-        if (!CODE_PATTERN.matcher(code).matches()) {
-            throw new BusinessException(ResultCode.PARAM_INVALID,
-                    "渠道编码只能包含字母、数字、下划线和中划线，长度不超过 20 位");
-        }
-        String name = command.name() == null ? null : command.name().trim();
-        if (!StringUtils.hasText(name)) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道名称不能为空");
-        }
-        if (name.length() > MAX_NAME_LENGTH) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道名称最多 50 个字符");
-        }
-        int status = command.status() == null ? STATUS_ENABLED : command.status();
-        if (status != STATUS_ENABLED && status != STATUS_DISABLED) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道状态只支持 1 启用 / 0 禁用");
-        }
+    private Channel buildChannel(Long id, ChannelSaveCommand command) {
         String signPublicKey = trimToNull(command.signPublicKey());
         if (signPublicKey != null
                 && (!signPublicKey.contains("BEGIN PUBLIC KEY") || !signPublicKey.contains("END PUBLIC KEY"))) {
@@ -161,12 +126,9 @@ public class ChannelApplicationService {
             throw new BusinessException(ResultCode.PARAM_INVALID,
                     "验签公钥需为 PEM 格式（形如 -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----）");
         }
-        String tokenSecret = command.tokenSecret() == null ? "" : command.tokenSecret().trim();
-        if (tokenSecret.length() > 255) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "渠道密钥最多 255 个字符");
-        }
-        Long channelId = id == null ? SnowflakeIdGenerator.getInstance().nextId() : id;
-        return new Channel(channelId, code, name, signPublicKey, tokenSecret, status);
+        String tokenSecret = Objects.requireNonNullElse(command.tokenSecret(), "").trim();
+        int status = Objects.requireNonNullElse(command.status(), STATUS_ENABLED);
+        return new Channel(id, command.code(), command.name(), signPublicKey, tokenSecret, status);
     }
 
     private String trimToNull(String value) {

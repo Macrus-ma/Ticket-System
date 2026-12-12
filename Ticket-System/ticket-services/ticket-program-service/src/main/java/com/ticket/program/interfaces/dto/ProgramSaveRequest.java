@@ -50,7 +50,6 @@ public record ProgramSaveRequest(
 
         Integer status,
 
-        @Valid
-        List<TicketCategorySaveRequest> categories
+        List<@NotNull(message = "票档信息不能为空") @Valid TicketCategorySaveRequest> categories
 ) {
 }

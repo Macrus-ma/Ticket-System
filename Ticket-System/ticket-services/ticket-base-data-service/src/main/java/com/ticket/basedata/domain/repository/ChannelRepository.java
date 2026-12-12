@@ -20,8 +20,6 @@ public interface ChannelRepository {
     /** 启动预热与缓存刷新只加载启用渠道（status=1） */
     List<Channel> listEnabled();
 
-    boolean existsByCode(String code);
-
     void insert(Channel channel);
 
     void update(Channel channel);

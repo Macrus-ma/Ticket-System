@@ -1,10 +1,11 @@
 package com.ticket.pay.infrastructure.persistence.mapper;
 
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticket.api.pay.enums.PayStatus;
 import com.ticket.pay.infrastructure.persistence.po.PayBillPO;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 
@@ -14,14 +15,21 @@ import java.time.LocalDateTime;
 @Mapper
 public interface PayBillMapper extends BaseMapper<PayBillPO> {
 
-    @Update("UPDATE d_pay_bill SET status = 3, trade_number = #{tradeNumber}, pay_time = #{payTime}, "
-            + "version = version + 1, update_time = NOW() "
-            + "WHERE out_order_no = #{outOrderNo} AND status = 1 AND deleted = 0")
-    int payByOutOrderNo(@Param("outOrderNo") String outOrderNo,
-                        @Param("tradeNumber") String tradeNumber,
-                        @Param("payTime") LocalDateTime payTime);
+    default int payByOutOrderNo(String outOrderNo, String tradeNumber, LocalDateTime payTime) {
+        return update(transition(outOrderNo, PayStatus.NO_PAY, PayStatus.PAID)
+                .set(PayBillPO::getTradeNumber, tradeNumber)
+                .set(PayBillPO::getPayTime, payTime));
+    }
 
-    @Update("UPDATE d_pay_bill SET status = 4, version = version + 1, update_time = NOW() "
-            + "WHERE out_order_no = #{outOrderNo} AND status = 3 AND deleted = 0")
-    int refundByOutOrderNo(@Param("outOrderNo") String outOrderNo);
+    default int refundByOutOrderNo(String outOrderNo) {
+        return update(transition(outOrderNo, PayStatus.PAID, PayStatus.REFUNDED));
+    }
+
+    private LambdaUpdateWrapper<PayBillPO> transition(String outOrderNo, PayStatus expected, PayStatus target) {
+        return Wrappers.<PayBillPO>lambdaUpdate()
+                .eq(PayBillPO::getOutOrderNo, outOrderNo)
+                .eq(PayBillPO::getStatus, expected.getCode())
+                .set(PayBillPO::getStatus, target.getCode())
+                .setIncrBy(PayBillPO::getVersion, 1);
+    }
 }

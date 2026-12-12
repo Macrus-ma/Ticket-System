@@ -193,12 +193,9 @@ public class UserAuthApplicationService {
      * 含 @ 视为邮箱（统一小写，避免大小写导致查不到），否则按手机号校验。
      */
     private String resolveAccount(LoginCommand command) {
-        if (command == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "登录参数不能为空");
-        }
-        String account = command.account() == null ? null : command.account().trim();
+        String account = trimToNull(command.account());
         if (!StringUtils.hasText(account)) {
-            account = command.mobile() == null ? null : command.mobile().trim();
+            account = trimToNull(command.mobile());
         }
         if (!StringUtils.hasText(account)) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "请输入手机号或邮箱");

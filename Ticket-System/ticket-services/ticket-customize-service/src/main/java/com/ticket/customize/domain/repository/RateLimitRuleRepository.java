@@ -18,9 +18,6 @@ public interface RateLimitRuleRepository {
 
     Optional<RateLimitRule> findById(Long id);
 
-    /** 用于新增/改名前的重名校验，给管理端返回可读提示，而不是直接抛数据库唯一键异常 */
-    Optional<RateLimitRule> findByName(String name);
-
     void insert(RateLimitRule rule);
 
     void update(RateLimitRule rule);

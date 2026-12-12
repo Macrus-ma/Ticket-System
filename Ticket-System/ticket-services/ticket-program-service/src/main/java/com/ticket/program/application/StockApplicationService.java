@@ -56,20 +56,14 @@ public class StockApplicationService {
     }
 
     private void validateSeatRequest(StockDeductRequest request, SeatMode seatMode) {
-        if (seatMode == SeatMode.NONE) {
+        if (seatMode != SeatMode.SPECIFIC) {
             return;
         }
-        if (seatMode == SeatMode.SPECIFIC) {
-            if (request.seatNos() == null || request.seatNos().size() != request.quantity()) {
-                throw new BusinessException(ResultCode.PARAM_ERROR, "选座数量与购票数量不一致");
-            }
-            if (request.seatNos().stream().distinct().count() != request.seatNos().size()) {
-                throw new BusinessException(ResultCode.PARAM_ERROR, "座位号不能重复");
-            }
+        if (request.seatNos() == null || request.seatNos().size() != request.quantity()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "选座数量与购票数量不一致");
         }
-        if (seatMode == SeatMode.AUTO && (request.quantity() == null || request.quantity() < 1)) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "自动配座数量必须大于 0");
+        if (request.seatNos().stream().distinct().count() != request.quantity()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "座位号不能重复");
         }
     }
-
 }

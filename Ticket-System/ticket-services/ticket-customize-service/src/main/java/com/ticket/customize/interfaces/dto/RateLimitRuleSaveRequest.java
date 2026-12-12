@@ -38,6 +38,7 @@ public record RateLimitRuleSaveRequest(
 
         @NotNull(message = "窗口长度不能为空")
         @Min(value = 1, message = "窗口长度必须大于 0")
+        @Max(value = Integer.MAX_VALUE, message = "窗口长度不能超过 2147483647 秒")
         Long windowSeconds,
 
         @Min(value = 0, message = "优先级不能小于 0")

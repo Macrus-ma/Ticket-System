@@ -34,12 +34,16 @@ public class ProgramShowTimeApplicationService {
     private final ProgramShowTimeRepository programShowTimeRepository;
     private final ProgramRepository programRepository;
     private final TicketCategoryRepository categories;
+    private final TicketCategoryFactory ticketCategoryFactory;
 
-    public ProgramShowTimeApplicationService(ProgramShowTimeRepository programShowTimeRepository,
-                                             ProgramRepository programRepository, TicketCategoryRepository categories) {
+    ProgramShowTimeApplicationService(ProgramShowTimeRepository programShowTimeRepository,
+                                      ProgramRepository programRepository,
+                                      TicketCategoryRepository categories,
+                                      TicketCategoryFactory ticketCategoryFactory) {
         this.programShowTimeRepository = programShowTimeRepository;
         this.programRepository = programRepository;
         this.categories = categories;
+        this.ticketCategoryFactory = ticketCategoryFactory;
     }
 
     /** 前台：只返回启用场次，仓储已按开演时间升序 */
@@ -57,25 +61,14 @@ public class ProgramShowTimeApplicationService {
     public Long create(Long programId, ProgramShowTimeSaveCommand command) {
         requireId(programId, "节目ID不能为空");
         requireProgramExists(programId);
-        validateCommand(command);
         int status = command.status() == null ? STATUS_ENABLED : command.status();
         validateStatus(status);
-        ensureShowTimeNotDuplicated(programId, command.showTime(), null);
         Long showTimeId = SnowflakeIdGenerator.getInstance().nextId();
-        try {
-            programShowTimeRepository.insert(new ProgramShowTime(
-                    showTimeId,
-                    programId,
-                    command.showTime(),
-                    status
-            ));
-        } catch (DuplicateKeyException e) {
-            // uk_program_show 并发兜底：预检查与写入之间仍可能被其他请求插入同一时间
-            throw new BusinessException(ResultCode.PARAM_INVALID, "该节目同一开演时间已存在场次");
-        }
-        if (command.categories() != null && !command.categories().isEmpty()) {
+        ProgramShowTime showTime = new ProgramShowTime(showTimeId, programId, command.showTime(), status);
+        saveShowTime(() -> programShowTimeRepository.insert(showTime));
+        if (!command.categories().isEmpty()) {
             try {
-                categories.insertBatch(TicketCategoryFactory.build(programId, showTimeId, command.categories()));
+                categories.insertBatch(ticketCategoryFactory.build(programId, showTimeId, command.categories()));
             } catch (DuplicateKeyException e) {
                 throw new BusinessException(ResultCode.PARAM_INVALID, "同一场次下票档名称不能重复");
             }
@@ -86,23 +79,13 @@ public class ProgramShowTimeApplicationService {
     @Transactional
     public void update(Long showTimeId, ProgramShowTimeSaveCommand command) {
         requireId(showTimeId, "场次ID不能为空");
-        validateCommand(command);
         ProgramShowTime existing = programShowTimeRepository.findById(showTimeId)
                 .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "演出场次不存在或已被删除"));
         int status = command.status() == null ? existing.status() : command.status();
         validateStatus(status);
         // 场次所属节目不允许通过该接口变更：换节目等于新建场次，直接改会绕过节目侧校验
-        ensureShowTimeNotDuplicated(existing.programId(), command.showTime(), showTimeId);
-        try {
-            programShowTimeRepository.update(new ProgramShowTime(
-                    showTimeId,
-                    existing.programId(),
-                    command.showTime(),
-                    status
-            ));
-        } catch (DuplicateKeyException e) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "该节目同一开演时间已存在场次");
-        }
+        ProgramShowTime showTime = new ProgramShowTime(showTimeId, existing.programId(), command.showTime(), status);
+        saveShowTime(() -> programShowTimeRepository.update(showTime));
     }
 
     @Transactional
@@ -120,19 +103,11 @@ public class ProgramShowTimeApplicationService {
         }
     }
 
-    /** ignoreShowTimeId 用于编辑场景：场次自身不算重复 */
-    private void ensureShowTimeNotDuplicated(Long programId, LocalDateTime showTime, Long ignoreShowTimeId) {
-        boolean duplicated = programShowTimeRepository.findByProgramId(programId).stream()
-                .anyMatch(item -> item.showTime().equals(showTime)
-                        && !item.id().equals(ignoreShowTimeId));
-        if (duplicated) {
+    private void saveShowTime(Runnable save) {
+        try {
+            save.run();
+        } catch (DuplicateKeyException e) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "该节目同一开演时间已存在场次");
-        }
-    }
-
-    private void validateCommand(ProgramShowTimeSaveCommand command) {
-        if (command == null || command.showTime() == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "开演时间不能为空");
         }
     }
 

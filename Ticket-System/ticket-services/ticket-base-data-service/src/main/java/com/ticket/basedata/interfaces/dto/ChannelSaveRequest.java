@@ -1,19 +1,19 @@
 package com.ticket.basedata.interfaces.dto;
 
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 /**
  * 渠道新增/编辑请求。
- * <p>
- * 业务规则（编码格式、状态取值、PEM 公钥格式）放在应用层统一校验，
- * 这里只做“必填/长度”这类与 HTTP 入参强相关的约束，避免两处规则漂移。
- * </p>
  */
 public record ChannelSaveRequest(
 
         @NotBlank(message = "渠道编码不能为空")
         @Size(max = 20, message = "渠道编码最多 20 个字符")
+        @Pattern(regexp = "[A-Za-z0-9_-]*", message = "渠道编码只能包含字母、数字、下划线和中划线")
         String code,
 
         @NotBlank(message = "渠道名称不能为空")
@@ -29,6 +29,12 @@ public record ChannelSaveRequest(
         String tokenSecret,
 
         /** 1 启用、0 禁用；为空时按启用处理 */
+        @Min(value = 0, message = "渠道状态只支持 1 启用 / 0 禁用")
+        @Max(value = 1, message = "渠道状态只支持 1 启用 / 0 禁用")
         Integer status
 ) {
+    public ChannelSaveRequest {
+        code = code == null ? null : code.trim();
+        name = name == null ? null : name.trim();
+    }
 }

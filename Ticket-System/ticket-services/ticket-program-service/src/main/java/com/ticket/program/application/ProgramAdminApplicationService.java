@@ -5,23 +5,23 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.program.application.command.ProgramSaveCommand;
-import com.ticket.program.application.command.TicketCategoryCommand;
+import com.ticket.program.application.converter.ProgramWriteConverter;
 import com.ticket.program.domain.model.Program;
-import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.model.ProgramShowTime;
-import com.ticket.program.domain.repository.ProgramShowTimeRepository;
+import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
+import com.ticket.program.domain.repository.ProgramShowTimeRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 节目管理用例：新增/编辑/上下架。写操作后删除详情与票档缓存（Cache-Aside：先写库再删缓存）。
@@ -33,8 +33,6 @@ public class ProgramAdminApplicationService {
     private static final int PROGRAM_STATUS_ON_SALE = 1;
     private static final int PROGRAM_STATUS_OFF_SALE = 2;
 
-    /** 票档状态：1 在售、0 停售（见 d_ticket_category.status 注释） */
-
     private final ProgramRepository programRepository;
     private final TicketCategoryRepository ticketCategoryRepository;
     private final ProgramCategoryRepository programCategoryRepository;
@@ -42,13 +40,18 @@ public class ProgramAdminApplicationService {
     private final ProgramSearchApplicationService programSearchApplicationService;
     private final ProgramBloomFilter programBloomFilter;
     private final ProgramShowTimeRepository showTimes;
+    private final ProgramWriteConverter programWriteConverter;
+    private final TicketCategoryFactory ticketCategoryFactory;
 
-    public ProgramAdminApplicationService(ProgramRepository programRepository,
-                                          TicketCategoryRepository ticketCategoryRepository,
-                                          ProgramCategoryRepository programCategoryRepository,
-                                          ProgramCacheRepository programCacheRepository,
-                                          ProgramSearchApplicationService programSearchApplicationService,
-                                          ProgramBloomFilter programBloomFilter, ProgramShowTimeRepository showTimes) {
+    ProgramAdminApplicationService(ProgramRepository programRepository,
+                                   TicketCategoryRepository ticketCategoryRepository,
+                                   ProgramCategoryRepository programCategoryRepository,
+                                   ProgramCacheRepository programCacheRepository,
+                                   ProgramSearchApplicationService programSearchApplicationService,
+                                   ProgramBloomFilter programBloomFilter,
+                                   ProgramShowTimeRepository showTimes,
+                                   ProgramWriteConverter programWriteConverter,
+                                   TicketCategoryFactory ticketCategoryFactory) {
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
@@ -56,41 +59,27 @@ public class ProgramAdminApplicationService {
         this.programSearchApplicationService = programSearchApplicationService;
         this.programBloomFilter = programBloomFilter;
         this.showTimes = showTimes;
+        this.programWriteConverter = programWriteConverter;
+        this.ticketCategoryFactory = ticketCategoryFactory;
     }
 
     @Transactional
     public Long create(ProgramSaveCommand command) {
-        validateBase(command);
-        List<TicketCategoryCommand> categoryCommands = command.categories() == null ? List.of() : command.categories();
+        requireProgramCategory(command.categoryId());
         Long programId = SnowflakeIdGenerator.getInstance().nextId();
         Long showTimeId = SnowflakeIdGenerator.getInstance().nextId();
-        List<TicketCategory> categories = TicketCategoryFactory.build(programId, showTimeId, categoryCommands);
+        List<TicketCategory> categories = ticketCategoryFactory.build(programId, showTimeId, command.categories());
 
-        BigDecimal minPrice = command.minPrice() == null ? BigDecimal.ZERO : command.minPrice();
-        BigDecimal maxPrice = command.maxPrice() == null ? minPrice : command.maxPrice();
-        if (!categories.isEmpty()) {
-            // 列表展示的最低价/最高价由票档推导，避免管理端手填与票档不一致
-            minPrice = categories.stream().map(TicketCategory::price).min(BigDecimal::compareTo).orElse(minPrice);
-            maxPrice = categories.stream().map(TicketCategory::price).max(BigDecimal::compareTo).orElse(maxPrice);
-        }
-        int status = command.status() == null ? PROGRAM_STATUS_ON_SALE : command.status();
+        BigDecimal defaultMinPrice = Objects.requireNonNullElse(command.minPrice(), BigDecimal.ZERO);
+        // 有票档时以票档价格为准。
+        BigDecimal minPrice = categories.stream().map(TicketCategory::price)
+                .min(BigDecimal::compareTo).orElse(defaultMinPrice);
+        BigDecimal maxPrice = categories.stream().map(TicketCategory::price)
+                .max(BigDecimal::compareTo).orElse(Objects.requireNonNullElse(command.maxPrice(), defaultMinPrice));
+        int status = Objects.requireNonNullElse(command.status(), PROGRAM_STATUS_ON_SALE);
         validateProgramStatus(status);
 
-        Program program = new Program(
-                programId,
-                command.title().trim(),
-                textOrEmpty(command.subtitle()),
-                command.categoryId(),
-                command.areaId(),
-                textOrEmpty(command.cityName()),
-                textOrEmpty(command.venueName()),
-                command.showTime(),
-                textOrEmpty(command.posterUrl()),
-                textOrEmpty(command.description()),
-                minPrice,
-                maxPrice,
-                status
-        );
+        Program program = programWriteConverter.create(command, programId, minPrice, maxPrice, status);
         programRepository.insert(program);
         showTimes.insert(new ProgramShowTime(showTimeId, programId, command.showTime(), 1));
         if (!categories.isEmpty()) {
@@ -113,34 +102,13 @@ public class ProgramAdminApplicationService {
     @DistributedLock(key = "'program:admin:' + #programId", leaseMillis = 10_000, waitMillis = 3_000)
     @Transactional
     public void update(Long programId, ProgramSaveCommand command) {
-        validateBase(command);
+        requireProgramCategory(command.categoryId());
         Program existing = programRepository.findById(programId)
                 .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
 
-        // 编辑只允许改节目基础信息；票档与库存变更必须走独立流程，避免误改已售库存
-        BigDecimal minPrice = command.minPrice() == null ? existing.minPrice() : command.minPrice();
-        BigDecimal maxPrice = command.maxPrice() == null ? existing.maxPrice() : command.maxPrice();
-        if (minPrice == null || maxPrice == null || maxPrice.compareTo(minPrice) < 0) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "最高票价不能低于最低票价");
-        }
-        int status = command.status() == null ? existing.status() : command.status();
-        validateProgramStatus(status);
-
-        Program updated = new Program(
-                programId,
-                command.title().trim(),
-                command.subtitle() == null ? existing.subtitle() : command.subtitle(),
-                command.categoryId(),
-                command.areaId(),
-                command.cityName() == null ? existing.cityName() : command.cityName(),
-                command.venueName() == null ? existing.venueName() : command.venueName(),
-                command.showTime(),
-                command.posterUrl() == null ? existing.posterUrl() : command.posterUrl(),
-                command.description() == null ? existing.description() : command.description(),
-                minPrice,
-                maxPrice,
-                status
-        );
+        Program updated = programWriteConverter.edit(existing, command);
+        validatePriceRange(updated);
+        validateProgramStatus(updated.status());
         programRepository.update(updated);
         evictCache(programId);
         programSearchApplicationService.indexProgram(updated);
@@ -162,23 +130,8 @@ public class ProgramAdminApplicationService {
         programSearchApplicationService.indexProgramById(programId);
     }
 
-    private void validateBase(ProgramSaveCommand command) {
-        if (command == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "节目信息不能为空");
-        }
-        if (!StringUtils.hasText(command.title())) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "节目名称不能为空");
-        }
-        if (command.categoryId() == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "节目分类不能为空");
-        }
-        if (command.areaId() == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "城市ID不能为空");
-        }
-        if (command.showTime() == null) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "开演时间不能为空");
-        }
-        programCategoryRepository.findById(command.categoryId())
+    private void requireProgramCategory(Long categoryId) {
+        programCategoryRepository.findById(categoryId)
                 .orElseThrow(() -> new BusinessException(ResultCode.PARAM_INVALID, "节目分类不存在"));
     }
 
@@ -193,7 +146,11 @@ public class ProgramAdminApplicationService {
         programCacheRepository.evictCategories(programId);
     }
 
-    private String textOrEmpty(String text) {
-        return text == null ? "" : text;
+    private void validatePriceRange(Program program) {
+        BigDecimal minPrice = program.minPrice();
+        BigDecimal maxPrice = program.maxPrice();
+        if (minPrice == null || maxPrice == null || maxPrice.compareTo(minPrice) < 0) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "最高票价不能低于最低票价");
+        }
     }
 }

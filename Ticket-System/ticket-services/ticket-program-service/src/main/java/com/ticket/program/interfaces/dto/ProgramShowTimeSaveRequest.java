@@ -1,10 +1,10 @@
 package com.ticket.program.interfaces.dto;
 
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.Valid;
-import java.util.List;
+import jakarta.validation.constraints.NotNull;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 管理端演出场次新增/编辑入参。编辑时未传的 status 保留原值。
@@ -17,6 +17,6 @@ public record ProgramShowTimeSaveRequest(
         LocalDateTime showTime,
 
         Integer status,
-        List<@Valid TicketCategorySaveRequest> categories
+        List<@NotNull(message = "票档信息不能为空") @Valid TicketCategorySaveRequest> categories
 ) {
 }
