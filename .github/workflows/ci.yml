@@ -10,9 +10,6 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    defaults:
-      run:
-        working-directory: Ticket-System
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
-          cache-dependency-path: Ticket-System/**/pom.xml
+          cache-dependency-path: '**/pom.xml'
 
       - name: 单元测试（含 RAG 离线评测基线）
         run: mvn -B -ntp test
@@ -40,5 +37,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: 'Ticket-System/**/target/surefire-reports/**'
+          path: '**/target/surefire-reports/**'
           if-no-files-found: ignore
