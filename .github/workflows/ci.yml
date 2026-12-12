@@ -10,6 +10,9 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: Ticket-System
     steps:
       - uses: actions/checkout@v4
 
@@ -19,9 +22,8 @@ jobs:
           distribution: temurin
           java-version: '21'
           cache: maven
+          cache-dependency-path: Ticket-System/**/pom.xml
 
-      # 这套代码要求 JDK 21+（--release 21），同时用 Boot 4.2 的 BOM。
-      # 说明：本仓库开发机是离线的 E:\maven-user-home 仓库，CI 首次运行会在线下载依赖。
       - name: 单元测试（含 RAG 离线评测基线）
         run: mvn -B -ntp test
 
@@ -38,5 +40,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: '**/target/surefire-reports/**'
+          path: 'Ticket-System/**/target/surefire-reports/**'
           if-no-files-found: ignore

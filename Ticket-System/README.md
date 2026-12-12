@@ -1,7 +1,8 @@
 # Ticket-System
 
-企业级微服务分层架构的「票务后端 + AI Agent」项目：
-一套代码覆盖用户、节目、库存、订单、支付与智能购票助手。
+**演出票务后端 + AI Agent。409 笔并发下单实测零超卖，附可复现的故障演练与 35 题 RAG 评测基线。**
+
+[架构概览](../README.md#架构概览) · [快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md)
 
 ## 技术栈
 

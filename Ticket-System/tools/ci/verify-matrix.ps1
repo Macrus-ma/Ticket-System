@@ -71,7 +71,7 @@ if ($bootVersion -ne $expectedBoot) {
 
 # 对齐后不应再出现兼容性校验开关：出现即说明有人在绕过校验
 $ymlFiles = Get-ChildItem (Join-Path $root 'ticket-services') -Recurse -File -Include application.yml |
-    Where-Object { $_.FullName -notmatch '\\target\\' }
+    Where-Object { $_.FullName -notmatch '[\\/]target[\\/]' }
 $switches = $ymlFiles | Select-String -Pattern 'compatibility-verifier'
 if ($switches) {
     $switches | ForEach-Object { Write-Host ("  {0}:{1}" -f $_.Path.Replace($root, ''), $_.LineNumber) -ForegroundColor Yellow }

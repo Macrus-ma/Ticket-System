@@ -23,7 +23,11 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
+$root = & git -C $PSScriptRoot rev-parse --show-toplevel 2>$null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host '[FAIL] 当前目录不是 git 仓库，或 git 不可用' -ForegroundColor Red
+    exit 1
+}
 Push-Location $root
 try {
     $tracked = & git ls-files 2>$null
@@ -80,7 +84,7 @@ foreach ($rel in $files) {
         continue
     }
     # 本脚本自身只含哈希指纹，不含明文；仍然跳过，避免把已知指纹当成“配置型密钥”误报
-    if ($rel -eq 'tools/ci/check-secrets.ps1') { continue }
+    if ([System.IO.Path]::GetFullPath($full) -eq $PSCommandPath) { continue }
     $isExampleFile = ($rel -match '(?i)\.(example|sample|template)$') -or ($rel -match '(?i)\.env\.example$')
     $lineNo = 0
     foreach ($line in $lines) {
