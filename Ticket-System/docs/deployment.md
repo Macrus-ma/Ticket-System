@@ -7,7 +7,7 @@
 | JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
 | Maven | 3.9+ | 多模块构建 |
 | Docker Desktop | 24+ | 含 Docker Compose v2 |
-| 内存 | ≥ 8GB | 13 个容器（MySQL/Redis/Kafka/Elasticsearch/Eureka/网关/7 业务服务） |
+| 内存 | ≥ 8GB | 14 个容器（MySQL/Redis/Kafka/Elasticsearch/Nacos/Eureka/网关/7 业务服务） |
 
 ## 2. 目录与端口
 
@@ -22,6 +22,7 @@
 | ticket-agent-service | 8086 | ticket_agent |
 | ticket-mcp-server | 8087 | ticket_agent |
 | ticket-eureka-server | 8761 | — |
+| Nacos | 8848（HTTP）/ 9848（gRPC） | 配置中心，standalone + 内嵌存储 |
 | MySQL | 3306 | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
 | Kafka | 9092 | `order-create` / `order-create.DLT`（KRaft 单节点，无 ZooKeeper） |
 | Redis | 6379 | — |
@@ -45,6 +46,10 @@ notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASS
   修改 SQL 后如需重新初始化：`docker compose -f docker/docker-compose.yml down -v`（会删除数据）。
 - 业务账号 `ticket` 由 MySQL 官方镜像根据 `.env` 创建，`sql/07_grants.sql` 负责授权。
 - 服务通过容器名 + Eureka 发现互相调用，只有网关与各服务调试端口暴露到宿主机。
+- `build-and-run.ps1` 在 Nacos 就绪后会自动执行 `tools/nacos/seed-config.ps1`，
+  把 `docker/nacos/config/` 下的默认配置发布到 Nacos（group=`ticket-system`）；
+  Nacos 控制台：http://localhost:8848/nacos （演示环境未开鉴权，直接进入）。
+  服务启动日志会打印 `[Nacos Config] 加载配置成功 ...` 表示已从配置中心拉到配置。
 
 常用命令：
 
@@ -62,7 +67,13 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
 1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例），执行 `sql/` 下全部脚本；
    `04_ticket_order.sql` / `05_ticket_pay.sql` 会创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`，
    共 8 + 4 张物理表），单库版建表脚本放在 `sql/single-db/` 下、不会被 Docker 初始化执行；
-2. 按顺序启动（每个服务一个终端）：
+2. 启动 Nacos 配置中心（可选，但不启动时服务只能用本地配置运行）：
+   - Docker：`docker compose -f docker/docker-compose.yml up -d nacos`
+   - 或复用本机已有 Nacos（standalone），默认地址 `http://localhost:8848`；
+   - 首次启动后发布默认配置：`powershell -File tools\nacos\seed-config.ps1`；
+   - 服务端地址通过 `NACOS_SERVER_ADDR` 注入，默认值就是 `127.0.0.1:8848`。
+
+3. 按顺序启动（每个服务一个终端）：
 
 ```powershell
 $env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
@@ -70,6 +81,7 @@ $env:MYSQL_USER='ticket'; $env:MYSQL_PASSWORD='<你的密码>'
 $env:REDIS_HOST='localhost'; $env:REDIS_PORT='6379'; $env:REDIS_PASSWORD='<你的密码>'
 $env:JWT_SECRET='<32位以上随机串>'; $env:INTERNAL_TOKEN='<随机串>'; $env:DATA_KEY='<Base64 32字节>'
 $env:EUREKA_URL='http://localhost:8761/eureka/'
+$env:NACOS_SERVER_ADDR='127.0.0.1:8848'
 
 # 1) 注册中心
 mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
@@ -84,7 +96,7 @@ mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
 ```
 
-3. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
+4. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
 
 ### 4.1 分库分表（默认开启）
 
@@ -106,6 +118,51 @@ UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1;
 
 - 分布规则：`user_id % 4` 决定表号，`(user_id / 4) % 2` 决定库号；订单号末 4 位是 `user_id % 10000`，
   所以按订单号查询与按用户查询命中同一个分片。
+
+### 4.2 配置中心（Nacos）
+
+服务通过 Spring Boot ConfigData 扩展点接入 Nacos，写法与 Spring Cloud Alibaba 一致
+（决策背景见 [ADR-0002](adr/0002-nacos-config-center.md)）：
+
+```yaml
+spring:
+  config:
+    import:
+      - optional:nacos:ticket-common.yml?group=ticket-system
+      - optional:nacos:${spring.application.name}.yml?group=ticket-system
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        group: ticket-system
+        # remote：Nacos 覆盖本地 application.yml；local：本地优先（联调时用）
+        preference: remote
+```
+
+- **dataId / group 约定**：`dataId=<服务名>.yml`，group 固定 `ticket-system`；
+  所有服务先加载 `ticket-common.yml`，再加载自己的 `<服务名>.yml`；
+- **优先级**：`preference=remote`（默认）表示 Nacos 覆盖本地 `application.yml` 的同名键，
+  本地 yml 是“配置中心不可用时的默认值”。本地联调想临时压过远端，设 `NACOS_CONFIG_PREFERENCE=local`；
+- **默认配置版本化**：`docker/nacos/config/*.yml` 是默认配置的 source of truth；
+  改完执行 `powershell -File tools\nacos\seed-config.ps1` 发布（可反复执行，覆盖同名 dataId）；
+- **启动日志**：`[Nacos Config] 加载配置成功 NacosConfig[dataId=..., group=...]，共 N 项，热更新=true`；
+- **热更新**：在 Nacos 控制台改完发布 → 服务日志出现
+  `[Nacos Config] 配置已热更新 dataId=..., group=..., 变更键=[...]`；
+  `@ConfigurationProperties` 绑定会自动重新绑定，`@RefreshScope` bean 同步刷新；
+- **降级**：import 都带 `optional:`，Nacos 不可用时只记 WARN，服务用本地配置正常启动；
+  此时**本次启动不会注册热更新监听**（避免 Nacos 客户端空转重试刷 ERROR），Nacos 恢复后需重启服务；
+- **排查配置来源**：以 `--management.endpoint.env.show-values=always` 启动后，
+  `/actuator/env` 里能看到 `nacos-ticket-system-<dataId>` 属性源及其键值；
+- **什么不该放 Nacos**：密码/密钥/令牌（`JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`、`AI_API_KEY`、
+  渠道私钥等）继续走环境变量，配置中心只放可调参数；生产请开启 Nacos 鉴权并收紧权限。
+
+验证热更新（本机示例）：
+
+```powershell
+# 1) 在 Nacos 控制台修改某个 dataId 并发布，例如 ticket-admin-service.yml 的 check-interval-ms
+# 2) 看服务日志里的加载与热更新记录
+Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
+```
 
 ## 5. 环境变量
 
@@ -136,6 +193,11 @@ UNION ALL SELECT 'ds_1.d_order_1', COUNT(*) FROM ticket_order_1.d_order_1;
 | EMBEDDING_PROVIDER | 否 | `local`（默认，本地哈希向量，离线可用）/ `openai`（远程 embedding 接口） |
 | EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL | 否 | 远程 embedding 配置，默认百炼 `text-embedding-v3` |
 | EUREKA_URL | 是 | 默认 http://localhost:8761/eureka/ |
+| NACOS_SERVER_ADDR | 否 | 配置中心地址，默认 `127.0.0.1:8848`（容器内 `nacos:8848`）；不可用时服务降级用本地配置启动 |
+| NACOS_NAMESPACE / NACOS_USERNAME / NACOS_PASSWORD | 否 | Nacos 命名空间与鉴权账号；演示环境未开鉴权，留空即可 |
+| NACOS_CONFIG_PREFERENCE | 否 | `remote`（默认，Nacos 覆盖本地）/ `local`（本地优先，联调用） |
+| NACOS_CONFIG_REFRESH_ENABLED | 否 | 默认 true；设 false 则只在启动时拉取一次，不监听变更 |
+| NACOS_CONFIG_TIMEOUT_MS | 否 | 单次拉取配置超时（毫秒），默认 3000 |
 | TICKET_WORKER_ID | Docker 部署 | 每个实例唯一，compose 已分配 |
 
 生成密钥示例（PowerShell）：

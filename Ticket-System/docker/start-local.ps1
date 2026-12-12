@@ -18,7 +18,10 @@ param(
     [string]$DataKey,
     [string]$AiBaseUrl,
     [string]$AiApiKey,
-    [string]$AiModel
+    [string]$AiModel,
+    [string]$NacosServerAddr,
+    # 首次启动时把 docker\nacos\config 下的默认配置发布到 Nacos（会覆盖 Nacos 里同名 dataId）
+    [switch]$SeedConfig
 )
 
 $ErrorActionPreference = 'Stop'
@@ -66,6 +69,8 @@ $DataKey = Resolve-Config $DataKey 'DATA_KEY' ''
 $AiBaseUrl = Resolve-Config $AiBaseUrl 'AI_BASE_URL' 'https://api.deepseek.com'
 $AiApiKey = Resolve-Config $AiApiKey 'AI_API_KEY' ''
 $AiModel = Resolve-Config $AiModel 'AI_MODEL' 'deepseek-chat'
+# 配置中心是可选依赖：Nacos 不可用时服务会用本地 application.yml 启动（import 写了 optional:）
+$NacosServerAddr = Resolve-Config $NacosServerAddr 'NACOS_SERVER_ADDR' '127.0.0.1:8848'
 
 $missing = @()
 if (-not $MySqlPassword) { $missing += 'MYSQL_PASSWORD' }
@@ -101,6 +106,27 @@ $env:DATA_KEY = $DataKey
 $env:AI_BASE_URL = $AiBaseUrl
 $env:AI_API_KEY = $AiApiKey
 $env:AI_MODEL = $AiModel
+$env:NACOS_SERVER_ADDR = $NacosServerAddr
+
+# ---------- Nacos 配置中心预检（不是必填依赖，没起来也能跑） ----------
+$nacosBase = $NacosServerAddr.TrimEnd('/')
+if ($nacosBase -notmatch '^https?://') { $nacosBase = "http://$nacosBase" }
+$nacosReady = $false
+try {
+    $nacosHealth = Invoke-RestMethod "$nacosBase/nacos/v1/console/health/readiness" -TimeoutSec 3
+    $nacosReady = ("$nacosHealth" -match 'OK')
+} catch { $nacosReady = $false }
+if ($nacosReady) {
+    Write-Host ("Nacos 配置中心可用：{0}" -f $nacosBase) -ForegroundColor Green
+    if ($SeedConfig) {
+        Write-Host '发布 docker\nacos\config 下的默认配置 ...' -ForegroundColor Cyan
+        & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\nacos\seed-config.ps1') -ServerAddr $NacosServerAddr
+    } else {
+        Write-Host '提示：首次运行建议先发布默认配置：powershell -File tools\nacos\seed-config.ps1（或加 -SeedConfig 自动发布）' -ForegroundColor DarkGray
+    }
+} else {
+    Write-Host ("WARN: Nacos 不可用（{0}），服务将使用本地 application.yml 启动（optional 降级）。" -f $nacosBase) -ForegroundColor Yellow
+}
 
 function Start-Service-Module([string]$module, [string]$logName) {
     $out = Join-Path $logDir "$logName.log"

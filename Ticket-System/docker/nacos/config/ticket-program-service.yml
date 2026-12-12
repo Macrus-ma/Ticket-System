@@ -1,0 +1,24 @@
+# ============================================================
+# 节目服务（Nacos dataId=ticket-program-service.yml，group=ticket-system）
+# 缓存 / 布隆 / Elasticsearch 相关可调参数；发布后热更新。
+# 注意：es.enabled 这类“启动期决策”的开关改了要重启才彻底生效。
+# ============================================================
+ticket:
+  program:
+    detail-cache-minutes: ${PROGRAM_DETAIL_CACHE_MINUTES:30}
+    detail-cache-jitter-seconds: ${PROGRAM_DETAIL_CACHE_JITTER_SECONDS:300}
+    categories-cache-minutes: ${PROGRAM_CATEGORIES_CACHE_MINUTES:10}
+    local-cache-minutes: ${PROGRAM_LOCAL_CACHE_MINUTES:1}
+    local-cache-max-size: ${PROGRAM_LOCAL_CACHE_MAX_SIZE:1000}
+    categories-local-cache-minutes: ${PROGRAM_CATEGORIES_LOCAL_CACHE_MINUTES:1}
+    # 布隆放行但库里不存在的 ID：空值缓存 TTL（秒），防重复回源
+    null-cache-seconds: ${PROGRAM_NULL_CACHE_SECONDS:60}
+    bloom:
+      enabled: ${PROGRAM_BLOOM_ENABLED:true}
+      expected-insertions: ${PROGRAM_BLOOM_EXPECTED_INSERTIONS:100000}
+      false-positive-rate: ${PROGRAM_BLOOM_FALSE_POSITIVE_RATE:0.01}
+    es:
+      # 关闭后节目列表/搜索全部走 MySQL，便于无 ES 环境运行
+      enabled: ${PROGRAM_ES_ENABLED:true}
+      index-name: ${PROGRAM_ES_INDEX:ticket_program}
+      reindex-on-startup: ${PROGRAM_ES_REINDEX_ON_STARTUP:true}

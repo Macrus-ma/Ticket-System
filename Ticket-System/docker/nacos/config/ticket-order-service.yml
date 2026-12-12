@@ -1,0 +1,29 @@
+# ============================================================
+# 订单服务（Nacos dataId=ticket-order-service.yml，group=ticket-system）
+# 超时关单 / 异步落单 / 发件箱补偿参数；发布后热更新。
+# 注意：分片配置（ticket.sharding.*）涉及数据路由，不要放配置中心热改。
+# ============================================================
+ticket:
+  order:
+    # 下单后未支付自动关单时长（分钟）
+    timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
+    # 幂等键保留时长，必须大于超时关单时长
+    client-token-ttl-minutes: ${ORDER_CLIENT_TOKEN_TTL_MINUTES:30}
+    # 每轮扫描的到期订单数，避免一次扫太多拖长任务
+    delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
+    async:
+      # 关闭后下单同步落库（排查异步链路时用）
+      enabled: ${ORDER_ASYNC_ENABLED:true}
+      # 事件延迟超过该阈值视为积压，落「已取消」并释放库存，避免超卖
+      stale-threshold-ms: ${ORDER_STALE_THRESHOLD_MS:5000}
+      # 请求线程最多等消费方落库多久（读己之写）
+      confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
+    outbox:
+      # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
+      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
+      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:100}
+      stale-after-seconds: ${ORDER_OUTBOX_STALE_SECONDS:10}
+      # 事件最大存活时间，超过则判死并释放库存
+      dead-after-seconds: ${ORDER_OUTBOX_DEAD_SECONDS:180}
+      max-retries: ${ORDER_OUTBOX_MAX_RETRIES:8}
+      base-backoff-ms: ${ORDER_OUTBOX_BASE_BACKOFF_MS:2000}

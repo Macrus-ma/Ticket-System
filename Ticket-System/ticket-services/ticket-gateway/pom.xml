@@ -44,6 +44,17 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-data-redis-reactive</artifactId>
         </dependency>
+        <!--
+          统一接口文档：网关是 WebFlux，用不了 springdoc 的 webmvc-ui，
+          这里只引 Swagger UI 的静态资源（webjar），页面由 static/swagger-ui.html 手动装载，
+          各服务的 /v3/api-docs 由下面的 /api-docs/{service}/** 路由反向代理进来。
+          版本与 springdoc-openapi 3.2.1 内部使用的 swagger-ui 版本保持一致。
+        -->
+        <dependency>
+            <groupId>org.webjars</groupId>
+            <artifactId>swagger-ui</artifactId>
+            <version>5.35.1</version>
+        </dependency>
         <!-- 限流规则解析纯逻辑单测 -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

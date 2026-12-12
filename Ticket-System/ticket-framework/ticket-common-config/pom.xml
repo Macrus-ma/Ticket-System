@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.ticket</groupId>
+        <artifactId>ticket-framework</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>ticket-common-config</artifactId>
+    <description>Nacos 配置中心客户端：通过 Spring Boot ConfigData 接入 spring.config.import=nacos:</description>
+
+    <dependencies>
+        <!-- ConfigDataLocationResolver / ConfigDataLoader 等配置加载 API 都在 spring-boot 核心包里 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot</artifactId>
+        </dependency>
+        <!-- @AutoConfiguration、@ConditionalOnClass 等自动配置注解 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-autoconfigure</artifactId>
+        </dependency>
+        <!-- 配置热更新后发布 EnvironmentChangeEvent、刷新 @RefreshScope bean -->
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-context</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.alibaba.nacos</groupId>
+            <artifactId>nacos-client</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.slf4j</groupId>
+            <artifactId>slf4j-api</artifactId>
+        </dependency>
+    </dependencies>
+</project>

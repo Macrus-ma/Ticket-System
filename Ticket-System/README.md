@@ -15,6 +15,7 @@
 | MySQL / Redis | 8.4 / 7.4 |
 | Elasticsearch | 9.4.9（Java Client 由 Boot BOM 管理） |
 | 注册中心 | Eureka（Spring Cloud Netflix） |
+| 配置中心 | Nacos 2.5.2（`spring.config.import=nacos:` + 热更新，见 [ADR-0002](docs/adr/0002-nacos-config-center.md)） |
 | 消息队列 | Kafka（下单事件 `order-create`，异步落单 + 死信补偿） |
 | 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表） |
 | 向量检索 | Spring AI `SimpleVectorStore` + 可插拔 Embedding（本地哈希 / OpenAI 兼容 `text-embedding-v3`） |
@@ -42,7 +43,7 @@ ticket-gateway :8080   JWT 鉴权 / 渠道签名 / 滑动窗口限流 / traceId 
    ├── ticket-customize-service   :8090  限流规则（写库 → Redis → 网关热加载）
    └── ticket-mcp-server          :8087  MCP 工具服务（指标 / 日志）
 ticket-admin-service :10082  监控中心（自研：Eureka + actuator 聚合 + 告警）
-Eureka :8761    MySQL :3306    Redis :6379    Elasticsearch :9200
+Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :9200
 ```
 
 每个业务服务内部采用四层架构：
@@ -55,7 +56,9 @@ Eureka :8761    MySQL :3306    Redis :6379    Elasticsearch :9200
 - [座位图选座设计](docs/architecture/03-seat-selection.md)
 - [Elasticsearch 搜索设计](docs/architecture/04-elasticsearch-search.md)
 - [部署与冒烟测试](docs/deployment.md)
+- [统一接口文档](docs/api-docs.md)
 - [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
+- [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
 - [数据模型与交易链路规格](docs/spec/)（服务边界、表结构、交易链路、AI 能力）
 
 ## 快速开始
@@ -71,12 +74,18 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 .\docker\build-and-run.ps1
 ```
 
+启动脚本会在 Nacos 就绪后自动把 `docker/nacos/config/` 下的默认配置发布到配置中心
+（group=`ticket-system`），服务启动时会从 Nacos 拉取并支持热更新；Nacos 不可用时服务
+自动降级为本地 `application.yml` 配置（import 均为 `optional:`）。
+
 启动后：
 
 | 地址 | 说明 |
 |---|---|
 | http://localhost:8080 | 统一网关 |
+| http://localhost:8080/swagger-ui.html | **统一接口文档**（全服务聚合，见 [docs/api-docs.md](docs/api-docs.md)） |
 | http://localhost:8761 | Eureka 控制台 |
+| http://localhost:8848/nacos | Nacos 配置中心控制台（演示环境未开鉴权） |
 | http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |
 
 本地开发（不用 Docker）的启动顺序、环境变量与接口冒烟命令见 [docs/deployment.md](docs/deployment.md)。
@@ -111,6 +120,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 ### 治理与监控
 
+- **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则服务**：`ticket-customize-service` 管理限流规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
 - **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单、订单与 Mock 支付、AI 三助手 SSE、管理端（节目/ES/限流规则/渠道）、监控中心入口
@@ -138,11 +148,11 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 ```
 Ticket-System
 ├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/AI/管理端/监控）
-├── tools/              压测器（loadtest）与故障注入/一致性断言脚本（chaos）
-├── ticket-framework/   公共组件（core/web/mybatis/redis/security/sharding）
+├── tools/              压测器（loadtest）、故障注入/一致性断言（chaos）、Nacos 配置发布（nacos）
+├── ticket-framework/   公共组件（core/config/web/mybatis/redis/security/sharding）
 ├── ticket-api/         服务间 Feign 契约与传输 DTO
 ├── ticket-services/    10 个可独立部署的 Spring Boot 应用（含网关、规则服务、监控中心）
 ├── sql/                MySQL 初始化脚本（每服务独立库）
-├── docker/             Dockerfile、compose、环境变量、构建脚本
+├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
 └── docs/               架构、规格、部署、性能与故障演练文档
 ```

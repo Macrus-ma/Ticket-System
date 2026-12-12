@@ -1,0 +1,16 @@
+# ============================================================
+# 监控中心（Nacos dataId=ticket-admin-service.yml，group=ticket-system）
+# 巡检周期 / 超时 / 告警参数，发布后热更新。
+# 告警 webhook 含 token，属于敏感信息，走环境变量 ADMIN_ALERT_WEBHOOK。
+# ============================================================
+ticket:
+  admin:
+    # 巡检周期：页面缓存取该值的一半，保证刷新后不会立刻又触发一轮全量拉取
+    check-interval-ms: ${ADMIN_CHECK_INTERVAL_MS:60000}
+    # 拉取单个实例 actuator 的超时，避免一个挂起的服务拖住整页
+    request-timeout-ms: ${ADMIN_REQUEST_TIMEOUT_MS:3000}
+    alert-enabled: ${ADMIN_ALERT_ENABLED:true}
+    # 业务指标：巡检时逐个实例抓取 /actuator/metrics/{name}，逗号分隔
+    business-metrics: ${ADMIN_BUSINESS_METRICS:ticket.order.create,ticket.stock.deduct,ticket.order.reconcile.findings,ticket.ai.chat}
+    # 实例连续 N 轮巡检未出现在注册中心后清理告警状态，避免实例下线时误发“恢复”
+    alert-absence-tolerance: ${ADMIN_ALERT_ABSENCE_TOLERANCE:3}

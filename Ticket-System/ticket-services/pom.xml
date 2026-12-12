@@ -25,4 +25,16 @@
         <module>ticket-admin-service</module>
         <module>ticket-customize-service</module>
     </modules>
+
+    <!--
+      所有服务统一带上 Nacos 配置中心客户端：
+      具体启用与否由各服务 application.yml 里的 spring.cloud.nacos.config.* 与 spring.config.import 决定。
+      放在父 POM 里是为了避免 11 个服务各写一遍依赖，避免漏配。
+    -->
+    <dependencies>
+        <dependency>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-common-config</artifactId>
+        </dependency>
+    </dependencies>
 </project>

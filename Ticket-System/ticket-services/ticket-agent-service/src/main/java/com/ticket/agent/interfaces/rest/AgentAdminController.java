@@ -5,6 +5,8 @@ import com.ticket.agent.application.eval.RagEvaluator;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.ForbiddenException;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -18,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
  * 不引入新的鉴权组件。
  * </p>
  */
+@Tag(name = "AI 助手-管理端", description = "RAG 离线评测（需要 ADMIN 角色）")
 @RestController
 @RequestMapping("/agent/admin")
 public class AgentAdminController {
@@ -36,6 +39,8 @@ public class AgentAdminController {
      * @param k    指标截断名次（Recall@k），默认 3
      * @param topK 实际召回片段数，默认 3
      */
+    @Operation(summary = "[管理端] 跑 RAG 离线评测",
+            description = "对 35 题数据集跑一遍召回，返回 Recall@k / MRR 与失败题目明细；有计算成本，不缓存")
     @PostMapping("/rag/eval")
     public Result<EvalReport> evaluateRag(@RequestParam(value = "k", defaultValue = "3") int k,
                                           @RequestParam(value = "topK", defaultValue = "3") int topK) {

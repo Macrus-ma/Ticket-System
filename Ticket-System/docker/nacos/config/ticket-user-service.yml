@@ -1,0 +1,9 @@
+# ============================================================
+# 用户服务（Nacos dataId=ticket-user-service.yml，group=ticket-system）
+# 密钥类配置（JWT_SECRET / INTERNAL_TOKEN / DATA_KEY）禁止放 Nacos，
+# 继续走环境变量注入，避免配置中心成为新的明文泄露点。
+# ============================================================
+ticket:
+  jwt:
+    # 登录令牌有效期（分钟）；发布后已签发的旧令牌不受影响
+    expire-minutes: ${JWT_EXPIRE_MINUTES:120}

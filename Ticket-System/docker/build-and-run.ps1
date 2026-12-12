@@ -9,7 +9,7 @@ Set-Location $root
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }
 
-Write-Host '==> 1/2 全量打包（跳过测试）' -ForegroundColor Cyan
+Write-Host '==> 1/3 全量打包（跳过测试）' -ForegroundColor Cyan
 mvn -B -DskipTests package
 
 if ($LASTEXITCODE -ne 0) {
@@ -17,9 +17,24 @@ if ($LASTEXITCODE -ne 0) {
     exit 1
 }
 
-Write-Host '==> 2/2 构建镜像并启动容器' -ForegroundColor Cyan
+Write-Host '==> 2/3 构建镜像并启动容器' -ForegroundColor Cyan
 docker compose -f docker/docker-compose.yml build
 docker compose -f docker/docker-compose.yml up -d
+
+Write-Host '==> 3/3 等待 Nacos 就绪并发布默认配置' -ForegroundColor Cyan
+$nacosReady = $false
+for ($i = 0; $i -lt 60; $i++) {
+    try {
+        $health = Invoke-RestMethod 'http://localhost:8848/nacos/v1/console/health/readiness' -TimeoutSec 2
+        if ("$health" -match 'OK') { $nacosReady = $true; break }
+    } catch { }
+    Start-Sleep -Seconds 2
+}
+if ($nacosReady) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\nacos\seed-config.ps1')
+} else {
+    Write-Host 'WARN: Nacos 未在 120 秒内就绪，跳过默认配置发布；服务会用本地配置启动（optional 降级）。' -ForegroundColor Yellow
+}
 
 Write-Host ''
 Write-Host '等待健康检查（约 60~120 秒）...' -ForegroundColor Yellow

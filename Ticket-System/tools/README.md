@@ -7,6 +7,8 @@ tools/
 ├─ loadtest/
 │  ├─ LoadTest.java          零依赖压测器（单文件，java 直接运行）
 │  └─ start-chain.ps1        启停压测链路：默认全量（ES+Kafka+分片），-Degraded 走降级
+├─ nacos/
+│  └─ seed-config.ps1        把 docker/nacos/config 下的 yml 发布到 Nacos（可反复执行）
 ├─ chaos/
 │  ├─ redis-down.ps1         Redis 容器停止/启动/状态
 │  ├─ kafka-down.ps1         Kafka 容器停止/启动/状态
@@ -22,6 +24,7 @@ tools/
 详细方法：
 - 压测方法论、指标定义、**实测结果** → [`docs/performance.md`](../docs/performance.md)
 - 故障矩阵、断言说明、恢复步骤、**断言实测** → [`docs/chaos.md`](../docs/chaos.md)
+- 配置中心（Nacos）用法、热更新验证 → [`docs/deployment.md`](../docs/deployment.md) 的「配置中心」一节
 
 > 交付状态（2026-12-09）：**压测已实测**——全量链路下读 651 QPS / p99 149ms，下单 409 笔 100% 成功、
 > 零超卖（三方数据完全对应）；**一致性断言已实测**（`assert-consistency.ps1`，新增违规 0 条）。

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title>Ticket-System 接口文档</title>
+    <!--
+      统一接口文档入口：网关（WebFlux）不引 springdoc 的 webmvc starter，
+      直接托管 Swagger UI 静态资源，spec 由 /api-docs/{service}/v3/api-docs 反代各服务。
+      新增一个服务时，只要在 application.yml 里加一条 /api-docs/{service}/** 路由，
+      并把它的条目追加到下面的 urls 数组即可。
+    -->
+    <link rel="stylesheet" href="/webjars/swagger-ui/5.35.1/swagger-ui.css"/>
+    <style>
+        html { box-sizing: border-box; overflow-y: scroll; }
+        *, *::before, *::after { box-sizing: inherit; }
+        body { margin: 0; background: #fafafa; }
+    </style>
+</head>
+<body>
+<div id="swagger-ui"></div>
+
+<script src="/webjars/swagger-ui/5.35.1/swagger-ui-bundle.js" crossorigin></script>
+<script src="/webjars/swagger-ui/5.35.1/swagger-ui-standalone-preset.js" crossorigin></script>
+<script>
+    window.onload = function () {
+        window.ui = SwaggerUIBundle({
+            urls: [
+                {name: "用户服务 user", url: "/api-docs/user/v3/api-docs"},
+                {name: "基础数据 base-data", url: "/api-docs/base-data/v3/api-docs"},
+                {name: "节目服务 program", url: "/api-docs/program/v3/api-docs"},
+                {name: "订单服务 order", url: "/api-docs/order/v3/api-docs"},
+                {name: "支付服务 pay", url: "/api-docs/pay/v3/api-docs"},
+                {name: "AI 助手 agent", url: "/api-docs/agent/v3/api-docs"},
+                {name: "限流规则 customize", url: "/api-docs/customize/v3/api-docs"}
+            ],
+            "urls.primaryName": "用户服务 user",
+            dom_id: "#swagger-ui",
+            deepLinking: true,
+            persistAuthorization: true,
+            displayRequestDuration: true,
+            displayOperationId: false,
+            docExpansion: "none",
+            defaultModelsExpandDepth: 1,
+            filter: true,
+            tryItOutEnabled: true,
+            presets: [
+                SwaggerUIBundle.presets.apis,
+                SwaggerUIStandalonePreset
+            ],
+            plugins: [
+                SwaggerUIBundle.plugins.DownloadUrl
+            ],
+            layout: "StandaloneLayout"
+        });
+    };
+</script>
+</body>
+</html>

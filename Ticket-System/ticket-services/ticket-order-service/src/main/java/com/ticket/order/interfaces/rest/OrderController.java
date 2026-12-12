@@ -14,6 +14,8 @@ import com.ticket.order.interfaces.assembler.OrderAssembler;
 import com.ticket.order.interfaces.dto.CreateOrderRequest;
 import com.ticket.order.interfaces.dto.OrderStatusResponse;
 import com.ticket.order.interfaces.dto.PayInfoResponse;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,6 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 订单对外接口。只做参数接收、调用应用服务、组装响应，业务规则全部在应用/领域层。
  */
+@Tag(name = "订单服务", description = "下单、我的订单、取消、发起支付、状态轮询")
 @RestController
 @RequestMapping("/order/orders")
 public class OrderController {
@@ -38,6 +41,8 @@ public class OrderController {
         this.orderQueryService = orderQueryService;
     }
 
+    @Operation(summary = "创建订单",
+            description = "clientToken 幂等去重；扣减库存（可选指定座位/自动配座）后返回订单，异步落单时 pending=true 需轮询详情")
     @PostMapping
     public Result<OrderDTO> create(@Valid @RequestBody CreateOrderRequest request) {
         // userId 传 null，由应用服务强制从网关 Header 取，避免对外接口被请求体伪造
@@ -53,6 +58,7 @@ public class OrderController {
         return Result.ok(OrderAssembler.toDTO(orderApplicationService.create(command)));
     }
 
+    @Operation(summary = "我的订单分页", description = "按状态筛选，size 最大 100")
     @GetMapping
     public Result<PageResult<OrderDTO>> list(@RequestParam(value = "status", required = false) Integer status,
                                              @RequestParam(value = "page", defaultValue = "1") int page,
@@ -62,6 +68,7 @@ public class OrderController {
         return Result.ok(OrderAssembler.toPageResult(orderPage, Math.max(page, 1), Math.min(Math.max(size, 1), 100)));
     }
 
+    @Operation(summary = "订单详情", description = "只能查自己的订单，异步落单未完成时 pending=true")
     @GetMapping("/{orderNumber}")
     public Result<OrderDTO> detail(@PathVariable("orderNumber") String orderNumber) {
         Long userId = UserContext.requireUserId();
@@ -69,18 +76,21 @@ public class OrderController {
         return Result.ok(OrderAssembler.toDTO(order));
     }
 
+    @Operation(summary = "取消订单", description = "释放库存与锁定座位，已支付订单需走退款")
     @PostMapping("/{orderNumber}/cancel")
     public Result<Void> cancel(@PathVariable("orderNumber") String orderNumber) {
         orderApplicationService.cancel(orderNumber);
         return Result.ok();
     }
 
+    @Operation(summary = "发起支付", description = "创建（或复用）支付单，返回支付渠道与跳转参数")
     @PostMapping("/{orderNumber}/pay")
     public Result<PayInfoResponse> pay(@PathVariable("orderNumber") String orderNumber) {
         PayBillDTO payBill = orderApplicationService.createPayment(orderNumber);
         return Result.ok(OrderAssembler.toPayInfo(payBill));
     }
 
+    @Operation(summary = "订单状态轮询", description = "前端支付后轮询用；只返回状态相关字段")
     @GetMapping("/{orderNumber}/status")
     public Result<OrderStatusResponse> status(@PathVariable("orderNumber") String orderNumber) {
         Long userId = UserContext.requireUserId();

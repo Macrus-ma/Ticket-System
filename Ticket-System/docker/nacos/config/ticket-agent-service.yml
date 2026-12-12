@@ -1,0 +1,29 @@
+# ============================================================
+# AI 助手服务（Nacos dataId=ticket-agent-service.yml，group=ticket-system）
+# 只放调参项；模型 api-key 与字符串密钥走环境变量，不落配置中心。
+# ============================================================
+ticket:
+  ai:
+    enabled: ${AI_ENABLED:true}
+    max-history-messages: ${AI_MAX_HISTORY_MESSAGES:10}
+    default-model: ${AI_DEFAULT_MODEL:deepseek-chat}
+    mcp:
+      # MCP Server 不可用时的重试冷却时间，避免每个请求都等超时
+      retry-cooldown-ms: ${AI_MCP_RETRY_COOLDOWN_MS:30000}
+    rag:
+      # 1=纯关键词 BM25；2=向量+关键词混合检索+RRF+重排
+      version: ${RAG_VERSION:2}
+      top-k: ${RAG_TOP_K:3}
+      candidate-multiplier: ${RAG_CANDIDATE_MULTIPLIER:3}
+      rrf-k: ${RAG_RRF_K:60}
+      rerank: ${RAG_RERANK:true}
+      similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
+    circuit-breaker:
+      # 连续失败达到阈值就打开熔断；冷却结束进入半开，只放一个探测请求
+      failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
+      cooldown-ms: ${AI_CIRCUIT_COOLDOWN_MS:30000}
+    embedding:
+      # local：本地哈希向量，零依赖可离线跑；openai：任意 OpenAI 兼容 /embeddings 接口
+      provider: ${EMBEDDING_PROVIDER:local}
+      dimensions: ${EMBEDDING_DIMENSIONS:512}
+      model: ${EMBEDDING_MODEL:text-embedding-v3}

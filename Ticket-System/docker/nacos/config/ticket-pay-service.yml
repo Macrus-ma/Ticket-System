@@ -1,0 +1,13 @@
+# ============================================================
+# 支付服务（Nacos dataId=ticket-pay-service.yml，group=ticket-system）
+# 支付渠道开关；真实渠道密钥（支付宝私钥等）禁止放 Nacos，走环境变量注入。
+# ============================================================
+ticket:
+  pay:
+    # 演示环境默认 MOCK，真实环境切换 ALIPAY
+    default-channel: ${PAY_DEFAULT_CHANNEL:MOCK}
+    alipay:
+      # 未配置支付宝密钥时保持关闭，避免启动失败
+      enabled: ${PAY_ALIPAY_ENABLED:false}
+      app-id: ${ALIPAY_APP_ID:}
+      notify-url: ${ALIPAY_NOTIFY_URL:}

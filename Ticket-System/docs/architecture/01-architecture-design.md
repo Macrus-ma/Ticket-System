@@ -28,6 +28,7 @@
 | Kafka | 4.x（KRaft，容器内 3.9.1 兼容） | 下单事件异步落单 `order-create` + 死信 `order-create.DLT` |
 | Elasticsearch | 9.4.9（服务端） | 节目中文检索；Java Client 由 Boot 4.2.0 BOM 管理（9.5.6） |
 | Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
+| Nacos | 2.5.2（服务端） / nacos-client 2.3.2 | 配置中心：`ticket-common-config` 通过 Boot 4.2 ConfigData 扩展点接入，支持热更新 |
 | springdoc-openapi | 3.2.1 | 在线接口文档 `/swagger-ui.html` |
 | Lombok | 1.18.48 | 只用于 POJO |
 
@@ -62,6 +63,7 @@ flowchart LR
     KAFKA -->|异步落单| OS
     PS --> ES[(Elasticsearch 9.4.9)]
     GW & US & BD & PS & OS & PAY & AG & MCP --> EUR[Eureka]
+    GW & US & BD & PS & OS & PAY & AG & MCP --> NACOS[Nacos 配置中心]
 ```
 
 设计原则：
@@ -72,6 +74,8 @@ flowchart LR
    支付/关单/取消通过显式补偿与对账表保证最终一致。
 3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游信任网关注入的 Header。
 4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用。
+5. **配置中心非强依赖**：可调参数放 Nacos 并支持热更新，但所有 `spring.config.import` 都写
+   `optional:`，Nacos 不可用时用本地 `application.yml` 正常启动；密钥类配置仍走环境变量。
 
 ## 4. 模块划分
 
@@ -79,6 +83,7 @@ flowchart LR
 Ticket-System
 ├── ticket-framework/                 # 可复用基础组件（自动被业务服务扫描 com.ticket.common）
 │   ├── ticket-common-core            # Result/错误码/异常/雪花 ID/用户上下文/常量
+│   ├── ticket-common-config          # Nacos 配置中心客户端（ConfigData + 热更新，见 ADR-0002）
 │   ├── ticket-common-web             # 全局异常、traceId 过滤器、响应 traceId、Feign 透传
 │   ├── ticket-common-mybatis         # MyBatis-Plus 插件、BasePO、审计字段自动填充
 │   ├── ticket-common-redis           # 分布式锁、Lua 执行器、固定窗口限流

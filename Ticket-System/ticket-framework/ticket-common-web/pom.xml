@@ -33,5 +33,14 @@
             <artifactId>spring-cloud-starter-openfeign</artifactId>
             <optional>true</optional>
         </dependency>
+        <!--
+          OpenAPI 文档定制：只有引了 springdoc 的服务才会生效（@ConditionalOnClass），
+          没引的服务（如监控中心）不会因为缺类而启动失败，所以用 optional。
+        -->
+        <dependency>
+            <groupId>org.springdoc</groupId>
+            <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
+            <optional>true</optional>
+        </dependency>
     </dependencies>
 </project>

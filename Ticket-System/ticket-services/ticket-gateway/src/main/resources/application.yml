@@ -4,7 +4,26 @@ server:
 spring:
   application:
     name: ticket-gateway
+  # ---------- Nacos 配置中心 ----------
+  # 本地 yml 只保留默认值，环境相关的可调参数放 Nacos（dataId=服务名.yml，group=ticket-system）。
+  # optional: 前缀保证 Nacos 不可用时服务仍能用本地配置启动：配置中心故障不应让服务起不来。
+  config:
+    import:
+      - optional:nacos:ticket-common.yml?group=ticket-system
+      - optional:nacos:${spring.application.name}.yml?group=ticket-system
   cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ticket-system
+        file-extension: yml
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        timeout: ${NACOS_CONFIG_TIMEOUT_MS:3000}
+        refresh-enabled: ${NACOS_CONFIG_REFRESH_ENABLED:true}
+        # remote=远端覆盖本地（配置中心为准）；本地联调可用 NACOS_CONFIG_PREFERENCE=local 临时改成本地优先
+        preference: ${NACOS_CONFIG_PREFERENCE:remote}
     gateway:
       server:
         webflux:
@@ -51,6 +70,52 @@ spring:
                 - Path=/api/customize/**
               filters:
                 - StripPrefix=1
+            # ---------- 聚合接口文档 ----------
+            # /api-docs/{服务}/v3/api-docs → 去掉两级前缀后转发到该服务的 /v3/api-docs。
+            # 统一入口是网关的 /swagger-ui.html（static 目录托管），spec 同源拉取，无跨域。
+            # 新增服务：这里加一条路由 + static/swagger-ui.html 的 urls 数组加一项。
+            - id: api-docs-user
+              uri: lb://ticket-user-service
+              predicates:
+                - Path=/api-docs/user/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-base-data
+              uri: lb://ticket-base-data-service
+              predicates:
+                - Path=/api-docs/base-data/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-program
+              uri: lb://ticket-program-service
+              predicates:
+                - Path=/api-docs/program/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-order
+              uri: lb://ticket-order-service
+              predicates:
+                - Path=/api-docs/order/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-pay
+              uri: lb://ticket-pay-service
+              predicates:
+                - Path=/api-docs/pay/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-agent
+              uri: lb://ticket-agent-service
+              predicates:
+                - Path=/api-docs/agent/**
+              filters:
+                - StripPrefix=2
+            - id: api-docs-customize
+              uri: lb://ticket-customize-service
+              predicates:
+                - Path=/api-docs/customize/**
+              filters:
+                - StripPrefix=2
           globalcors:
             add-to-simple-url-handler-mapping: true
             cors-configurations:

@@ -48,9 +48,11 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             // 开放 API 走渠道签名（ChannelSignatureGlobalFilter）鉴权，不再要求 JWT
             "/api/open/**",
             "/actuator/**",
+            // 统一接口文档：页面 + Swagger UI 静态资源 + 反代各服务 spec 的路由
             "/swagger-ui/**",
             "/swagger-ui.html",
             "/v3/api-docs/**",
+            "/api-docs/**",
             "/webjars/**",
             "/favicon.ico"
     );

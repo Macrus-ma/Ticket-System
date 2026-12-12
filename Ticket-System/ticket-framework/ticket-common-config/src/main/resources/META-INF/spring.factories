@@ -1,0 +1,6 @@
+# Spring Boot ConfigData 扩展点：自定义 nacos: 协议必须通过 spring.factories 注册
+org.springframework.boot.context.config.ConfigDataLocationResolver=\
+com.ticket.config.nacos.NacosConfigDataLocationResolver
+
+org.springframework.boot.context.config.ConfigDataLoader=\
+com.ticket.config.nacos.NacosConfigDataLoader

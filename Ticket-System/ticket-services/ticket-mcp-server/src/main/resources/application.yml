@@ -4,6 +4,26 @@ server:
 spring:
   application:
     name: ticket-mcp-server
+  # ---------- Nacos 配置中心 ----------
+  # 本地 yml 只保留默认值，环境相关的可调参数放 Nacos（dataId=服务名.yml，group=ticket-system）。
+  # optional: 前缀保证 Nacos 不可用时服务仍能用本地配置启动：配置中心故障不应让服务起不来。
+  config:
+    import:
+      - optional:nacos:ticket-common.yml?group=ticket-system
+      - optional:nacos:${spring.application.name}.yml?group=ticket-system
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ticket-system
+        file-extension: yml
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        timeout: ${NACOS_CONFIG_TIMEOUT_MS:3000}
+        refresh-enabled: ${NACOS_CONFIG_REFRESH_ENABLED:true}
+        # remote=远端覆盖本地（配置中心为准）；本地联调可用 NACOS_CONFIG_PREFERENCE=local 临时改成本地优先
+        preference: ${NACOS_CONFIG_PREFERENCE:remote}
   datasource:
     url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_agent?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:ticket}

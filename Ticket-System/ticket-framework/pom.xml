@@ -14,6 +14,7 @@
 
     <modules>
         <module>ticket-common-core</module>
+        <module>ticket-common-config</module>
         <module>ticket-common-web</module>
         <module>ticket-common-mybatis</module>
         <module>ticket-common-sharding</module>

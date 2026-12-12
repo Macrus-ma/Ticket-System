@@ -1,0 +1,13 @@
+# ============================================================
+# Eureka 注册中心（Nacos dataId=ticket-eureka-server.yml，group=ticket-system）
+# ============================================================
+eureka:
+  client:
+    # 注册中心自己既不注册也不拉取服务列表；这两个开关保持关闭
+    register-with-eureka: false
+    fetch-registry: false
+  server:
+    # 关闭自我保护：本地/演示环境下实例下线能及时摘除
+    enable-self-preservation: false
+    # 清理失效实例的间隔（毫秒），改小后下线感知更快
+    eviction-interval-timer-in-ms: 5000

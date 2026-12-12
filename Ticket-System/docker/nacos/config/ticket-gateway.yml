@@ -1,0 +1,21 @@
+# ============================================================
+# 网关（Nacos dataId=ticket-gateway.yml，group=ticket-system）
+# 只放限流/验签的可调参数；路由与鉴权规则仍在 application.yml，
+# 改这里发布后网关会热更新，不需要重启。
+# ============================================================
+ticket:
+  gateway:
+    rate-limit:
+      enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
+      # Redis 异常时放行还是拒绝：可用性优先，默认放行
+      fail-open: ${GATEWAY_RATE_LIMIT_FAIL_OPEN:true}
+      # 没有命中任何规则时的默认限额（每窗口请求数）与窗口长度（秒）
+      default-limit: ${GATEWAY_RATE_LIMIT_DEFAULT:120}
+      default-window-seconds: ${GATEWAY_RATE_LIMIT_DEFAULT_WINDOW:60}
+      dynamic:
+        # 从 Redis 轮询动态规则（ticket-customize-service 写入）的间隔
+        refresh-interval-ms: ${GATEWAY_RATE_LIMIT_REFRESH_MS:5000}
+    signature:
+      enabled: ${GATEWAY_SIGNATURE_ENABLED:true}
+      # 时间戳容忍窗口（秒），防止旧请求重放
+      timestamp-tolerance-seconds: 300

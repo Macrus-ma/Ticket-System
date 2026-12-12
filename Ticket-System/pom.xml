@@ -30,6 +30,12 @@
         <spring-boot.version>4.2.0</spring-boot.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <spring-ai.version>2.1.0</spring-ai.version>
+        <!-- 配置中心：只用 Nacos 官方 Java 客户端接入 Boot 4.2 的 ConfigData 扩展点。
+             不用 spring-cloud-starter-alibaba-nacos-config：2023.0.3.2 编译依赖 Boot 3.2 的
+             org.springframework.boot.actuate.* 与 org.springframework.boot.BootstrapRegistry，
+             Boot 4.2 已迁移/删除这些包；本地仓库也没有与 Boot 4.2 对齐的 SCA 版本。
+             2.3.2 与 Nacos 服务端 2.x（当前部署 2.5.2）兼容，且配置读写/监听实测可用。 -->
+        <nacos-client.version>2.3.2</nacos-client.version>
 
         <!-- 与上述框架兼容的配套版本 -->
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
@@ -158,10 +164,22 @@
                 <version>${shardingsphere.version}</version>
             </dependency>
 
+            <!-- Nacos 配置中心客户端（显式管理版本，避免和 Boot 4.2 / Cloud 2026 的 BOM 抢版本） -->
+            <dependency>
+                <groupId>com.alibaba.nacos</groupId>
+                <artifactId>nacos-client</artifactId>
+                <version>${nacos-client.version}</version>
+            </dependency>
+
             <!-- 本项目自研模块 -->
             <dependency>
                 <groupId>com.ticket</groupId>
                 <artifactId>ticket-common-core</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ticket</groupId>
+                <artifactId>ticket-common-config</artifactId>
                 <version>${revision}</version>
             </dependency>
             <dependency>

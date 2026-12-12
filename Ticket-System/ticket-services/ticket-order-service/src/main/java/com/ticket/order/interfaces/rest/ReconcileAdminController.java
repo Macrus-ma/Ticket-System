@@ -11,6 +11,8 @@ import com.ticket.order.application.reconcile.ReconcileReport;
 import com.ticket.order.domain.model.ReconcileRecord;
 import com.ticket.order.interfaces.dto.ReconcileRecordDTO;
 import com.ticket.order.interfaces.dto.ReconcileRequest;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -31,6 +33,7 @@ import java.util.List;
  * 网关已做 JWT + 角色注入，这里再校验一次，防止绕过网关直连服务管理接口裸奔。
  * </p>
  */
+@Tag(name = "订单服务-对账", description = "库存/订单/支付三方对账，管理端接口（需要 ADMIN 角色）")
 @RestController
 @RequestMapping("/order/admin")
 public class ReconcileAdminController {
@@ -44,6 +47,8 @@ public class ReconcileAdminController {
         this.reconcileApplicationService = reconcileApplicationService;
     }
 
+    @Operation(summary = "[管理端] 手动触发三方对账",
+            description = "默认回看最近 1 小时；6 类 finding（缺扣减/缺释放/缺支付单/状态不一致/金额不一致/UNKNOWN）分级返回")
     @PostMapping("/reconcile")
     public Result<ReconcileReport> reconcile(@RequestBody(required = false) ReconcileRequest request) {
         requireAdmin();
@@ -60,6 +65,7 @@ public class ReconcileAdminController {
         return Result.ok(reconcileApplicationService.reconcile(command));
     }
 
+    @Operation(summary = "[管理端] 查看最近的对账结果", description = "按时间倒序返回落库的 d_reconcile_record，limit 默认 100")
     @GetMapping("/reconcile/records")
     public Result<List<ReconcileRecordDTO>> records(@RequestParam(value = "limit", defaultValue = "100") int limit) {
         requireAdmin();
