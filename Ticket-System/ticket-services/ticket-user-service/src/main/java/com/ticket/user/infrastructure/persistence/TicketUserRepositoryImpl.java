@@ -1,10 +1,9 @@
 package com.ticket.user.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.ticket.common.core.api.ResultCode;
-import com.ticket.common.core.exception.BusinessException;
 import com.ticket.user.domain.model.TicketUser;
 import com.ticket.user.domain.repository.TicketUserRepository;
+import com.ticket.user.infrastructure.persistence.converter.TicketUserConverter;
 import com.ticket.user.infrastructure.persistence.mapper.TicketUserMapper;
 import com.ticket.user.infrastructure.persistence.po.TicketUserPO;
 import com.ticket.user.infrastructure.security.AesGcmCipher;
@@ -20,16 +19,19 @@ import java.util.Optional;
 public class TicketUserRepositoryImpl implements TicketUserRepository {
 
     private final TicketUserMapper ticketUserMapper;
+    private final TicketUserConverter ticketUserConverter;
     private final AesGcmCipher cipher;
 
-    public TicketUserRepositoryImpl(TicketUserMapper ticketUserMapper, AesGcmCipher cipher) {
+    public TicketUserRepositoryImpl(TicketUserMapper ticketUserMapper, AesGcmCipher cipher,
+                                    TicketUserConverter ticketUserConverter) {
         this.ticketUserMapper = ticketUserMapper;
+        this.ticketUserConverter = ticketUserConverter;
         this.cipher = cipher;
     }
 
     @Override
     public Optional<TicketUser> findById(Long id) {
-        return Optional.ofNullable(ticketUserMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(ticketUserMapper.selectById(id)).map(po -> ticketUserConverter.toDomain(po, cipher));
     }
 
     @Override
@@ -38,27 +40,18 @@ public class TicketUserRepositoryImpl implements TicketUserRepository {
                 .eq(TicketUserPO::getUserId, userId)
                 .orderByDesc(TicketUserPO::getCreateTime)
                 .orderByDesc(TicketUserPO::getId);
-        return ticketUserMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return ticketUserMapper.selectList(wrapper).stream().map(po -> ticketUserConverter.toDomain(po, cipher)).toList();
     }
 
     @Override
     public int countByUserId(Long userId) {
-        Long count = ticketUserMapper.selectCount(new LambdaQueryWrapper<TicketUserPO>()
-                .eq(TicketUserPO::getUserId, userId));
-        return count == null ? 0 : count.intValue();
+        return ticketUserMapper.selectCount(new LambdaQueryWrapper<TicketUserPO>()
+                .eq(TicketUserPO::getUserId, userId)).intValue();
     }
 
     @Override
     public void save(TicketUser ticketUser) {
-        TicketUserPO po = new TicketUserPO();
-        po.setId(ticketUser.id());
-        po.setUserId(ticketUser.userId());
-        po.setName(ticketUser.name());
-        po.setIdType(ticketUser.idType());
-        po.setIdNumber(cipher.encrypt(ticketUser.idNumber()));
-        po.setIdMasked(ticketUser.idMasked());
-        po.setMobile(ticketUser.mobile());
-        ticketUserMapper.insert(po);
+        ticketUserMapper.insert(ticketUserConverter.toPO(ticketUser, cipher));
     }
 
     @Override
@@ -66,29 +59,5 @@ public class TicketUserRepositoryImpl implements TicketUserRepository {
         return ticketUserMapper.delete(new LambdaQueryWrapper<TicketUserPO>()
                 .eq(TicketUserPO::getId, id)
                 .eq(TicketUserPO::getUserId, userId));
-    }
-
-    private TicketUser toDomain(TicketUserPO po) {
-        return new TicketUser(
-                po.getId(),
-                po.getUserId(),
-                po.getName(),
-                po.getIdType(),
-                decrypt(po.getIdNumber()),
-                po.getIdMasked(),
-                po.getMobile());
-    }
-
-    private String decrypt(String encrypted) {
-        if (encrypted == null || encrypted.isBlank()) {
-            return "";
-        }
-        try {
-            return cipher.decrypt(encrypted);
-        } catch (IllegalStateException e) {
-            // 解密失败通常是 DATA_KEY 与写入时不一致，必须给出可操作提示，不能把密文当成明文返回
-            throw new BusinessException(ResultCode.INTERNAL_ERROR,
-                    "证件号解密失败，请检查 ticket.security.data-key（DATA_KEY）是否与写入时一致");
-        }
     }
 }

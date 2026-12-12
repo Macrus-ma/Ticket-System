@@ -2,6 +2,7 @@ package com.ticket.program.application;
 
 import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.common.core.api.PageResult;
+import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.ProgramCategory;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
@@ -35,13 +36,17 @@ public class ProgramSearchApplicationService {
     private final ProgramRepository programRepository;
     private final ProgramCategoryRepository programCategoryRepository;
 
+    private final ProgramReadConverter programReadConverter;
+
     public ProgramSearchApplicationService(ProgramSearchRepository programSearchRepository,
                                            ProgramSearchProperties properties,
                                            ProgramRepository programRepository,
-                                           ProgramCategoryRepository programCategoryRepository) {
+                                           ProgramCategoryRepository programCategoryRepository,
+                                           ProgramReadConverter programReadConverter) {
         this.programSearchRepository = programSearchRepository;
         this.properties = properties;
         this.programRepository = programRepository;
+        this.programReadConverter = programReadConverter;
         this.programCategoryRepository = programCategoryRepository;
     }
 
@@ -58,7 +63,7 @@ public class ProgramSearchApplicationService {
         try {
             ProgramSearchPage result = programSearchRepository.search(new ProgramSearchQuery(
                     cityId, categoryId, keyword, pageNo, pageSize, sort, false));
-            List<ProgramDTO> records = result.records().stream().map(this::toDTO).toList();
+            List<ProgramDTO> records = result.records().stream().map(programReadConverter::toDTO).toList();
             return PageResult.of(records, result.total(), pageNo, pageSize);
         } catch (RuntimeException e) {
             log.warn("Elasticsearch 查询失败，降级 MySQL：{}", e.getMessage());
@@ -78,7 +83,7 @@ public class ProgramSearchApplicationService {
         try {
             ProgramSearchPage result = programSearchRepository.search(new ProgramSearchQuery(
                     cityId, null, keyword, pageNo, pageSize, "showTime", true));
-            return result.records().stream().map(this::toDTO).toList();
+            return result.records().stream().map(programReadConverter::toDTO).toList();
         } catch (RuntimeException e) {
             log.warn("Elasticsearch AI 搜索失败，降级 MySQL：{}", e.getMessage());
             return null;
@@ -94,7 +99,7 @@ public class ProgramSearchApplicationService {
         Map<Long, String> categoryNames = programCategoryRepository.findAll().stream()
                 .collect(Collectors.toMap(ProgramCategory::id, ProgramCategory::name, (first, second) -> first));
         List<ProgramSearchDocument> documents = programs.stream()
-                .map(program -> toDocument(program, categoryNames.getOrDefault(program.categoryId(), "")))
+                .map(program -> programReadConverter.toDocument(program, categoryNames.getOrDefault(program.categoryId(), "")))
                 .toList();
         programSearchRepository.reindexAll(documents);
         return documents.size();
@@ -112,7 +117,7 @@ public class ProgramSearchApplicationService {
             String categoryName = programCategoryRepository.findById(program.categoryId())
                     .map(ProgramCategory::name)
                     .orElse("");
-            programSearchRepository.index(toDocument(program, categoryName));
+            programSearchRepository.index(programReadConverter.toDocument(program, categoryName));
         } catch (RuntimeException e) {
             log.error("同步节目索引失败 programId={}，等待下次重建索引", program.id(), e);
         }
@@ -161,45 +166,5 @@ public class ProgramSearchApplicationService {
         } catch (RuntimeException e) {
             log.warn("Elasticsearch 启动初始化失败，搜索将降级 MySQL：{}", e.getMessage());
         }
-    }
-
-    private ProgramSearchDocument toDocument(Program program, String categoryName) {
-        return new ProgramSearchDocument(
-                program.id(),
-                textOrEmpty(program.title()),
-                textOrEmpty(program.subtitle()),
-                program.categoryId(),
-                textOrEmpty(categoryName),
-                program.areaId(),
-                textOrEmpty(program.cityName()),
-                textOrEmpty(program.venueName()),
-                program.showTime(),
-                textOrEmpty(program.posterUrl()),
-                textOrEmpty(program.description()),
-                program.minPrice(),
-                program.maxPrice(),
-                program.status());
-    }
-
-    private ProgramDTO toDTO(ProgramSearchDocument document) {
-        return new ProgramDTO(
-                document.id(),
-                document.title(),
-                document.subtitle(),
-                document.categoryId(),
-                document.categoryName(),
-                document.areaId(),
-                document.cityName(),
-                document.venueName(),
-                document.showTime(),
-                document.posterUrl(),
-                document.description(),
-                document.minPrice(),
-                document.maxPrice(),
-                document.status());
-    }
-
-    private String textOrEmpty(String text) {
-        return text == null ? "" : text;
     }
 }

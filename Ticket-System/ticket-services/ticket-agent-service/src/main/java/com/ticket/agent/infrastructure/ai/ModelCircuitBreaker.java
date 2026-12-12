@@ -3,6 +3,7 @@ package com.ticket.agent.infrastructure.ai;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import java.util.function.LongSupplier;
@@ -48,6 +49,7 @@ public class ModelCircuitBreaker {
     /** 半开状态是否已有探测请求在飞，保证只放一个 */
     private boolean probeInFlight;
 
+    @Autowired
     public ModelCircuitBreaker(AgentAiProperties properties) {
         this(properties.getCircuitBreaker().getFailureThreshold(),
                 properties.getCircuitBreaker().getCooldownMs(),

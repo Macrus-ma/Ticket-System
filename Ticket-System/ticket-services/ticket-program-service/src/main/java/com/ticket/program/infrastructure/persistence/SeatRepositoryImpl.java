@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticket.program.domain.model.Seat;
 import com.ticket.program.domain.repository.SeatRepository;
+import com.ticket.program.infrastructure.persistence.converter.SeatConverter;
 import com.ticket.program.infrastructure.persistence.mapper.SeatMapper;
 import com.ticket.program.infrastructure.persistence.po.SeatPO;
 import org.springframework.stereotype.Repository;
@@ -20,9 +21,11 @@ public class SeatRepositoryImpl implements SeatRepository {
     private static final int BATCH_SIZE = 500;
 
     private final SeatMapper seatMapper;
+    private final SeatConverter seatConverter;
 
-    public SeatRepositoryImpl(SeatMapper seatMapper) {
+    public SeatRepositoryImpl(SeatMapper seatMapper, SeatConverter seatConverter) {
         this.seatMapper = seatMapper;
+        this.seatConverter = seatConverter;
     }
 
     @Override
@@ -32,7 +35,7 @@ public class SeatRepositoryImpl implements SeatRepository {
                 .eq(SeatPO::getCategoryId, categoryId)
                 .orderByAsc(SeatPO::getRowNo)
                 .orderByAsc(SeatPO::getColNo);
-        return seatMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return seatMapper.selectList(wrapper).stream().map(seatConverter::toDomain).toList();
     }
 
     @Override
@@ -50,7 +53,7 @@ public class SeatRepositoryImpl implements SeatRepository {
         }
         List<SeatPO> chunk = new ArrayList<>(BATCH_SIZE);
         for (Seat seat : seats) {
-            chunk.add(toPO(seat));
+            chunk.add(seatConverter.toPO(seat));
             if (chunk.size() >= BATCH_SIZE) {
                 seatMapper.insertBatch(chunk);
                 chunk = new ArrayList<>(BATCH_SIZE);
@@ -77,27 +80,5 @@ public class SeatRepositoryImpl implements SeatRepository {
     @Override
     public int releaseSeats(String orderNumber) {
         return seatMapper.releaseSeats(orderNumber);
-    }
-
-    private Seat toDomain(SeatPO po) {
-        return new Seat(po.getId(), po.getProgramId(), po.getCategoryId(), po.getSeatNo(),
-                po.getRowNo(), po.getColNo(), po.getArea(), po.getPrice(),
-                po.getSellStatus() == null ? Seat.UNSOLD : po.getSellStatus(), po.getOrderNumber(), po.getShowTimeId());
-    }
-
-    private SeatPO toPO(Seat seat) {
-        SeatPO po = new SeatPO();
-        po.setId(seat.id());
-        po.setProgramId(seat.programId());
-        po.setCategoryId(seat.categoryId());
-        po.setShowTimeId(seat.showTimeId());
-        po.setSeatNo(seat.seatNo());
-        po.setRowNo(seat.rowNo());
-        po.setColNo(seat.colNo());
-        po.setArea(seat.area());
-        po.setPrice(seat.price());
-        po.setSellStatus(Seat.UNSOLD);
-        po.setVersion(0);
-        return po;
     }
 }

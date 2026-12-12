@@ -3,12 +3,12 @@ package com.ticket.program.application;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.program.domain.model.StockLog;
+import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.repository.StockLogRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 库存流水查询用例（对账内部接口专用）。
@@ -21,9 +21,11 @@ import java.time.LocalDateTime;
 public class StockLogQueryService {
 
     private final StockLogRepository stockLogRepository;
+    private final ProgramReadConverter converter;
 
-    public StockLogQueryService(StockLogRepository stockLogRepository) {
+    public StockLogQueryService(StockLogRepository stockLogRepository, ProgramReadConverter converter) {
         this.stockLogRepository = stockLogRepository;
+        this.converter = converter;
     }
 
     /**
@@ -35,24 +37,13 @@ public class StockLogQueryService {
             throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
         }
         return stockLogRepository.findByOrderNumber(orderNumber).stream()
-                .map(this::toDTO)
+                .map(converter::toDTO)
                 .toList();
     }
 
     public List<StockLogDTO> listUnreleased(LocalDateTime through, LocalDateTime afterTime, long afterId) {
-        return stockLogRepository.findUnreleased(through, afterTime, afterId).stream().map(this::toDTO).toList();
-    }
-
-    private StockLogDTO toDTO(StockLog stockLog) {
-        return new StockLogDTO(
-                stockLog.orderNumber(),
-                stockLog.programId(),
-                stockLog.categoryId(),
-                stockLog.quantity(),
-                stockLog.type(),
-                stockLog.seatMode(),
-                stockLog.createTime(),
-                stockLog.id()
-        );
+        return stockLogRepository.findUnreleased(through, afterTime, afterId).stream()
+                .map(converter::toDTO)
+                .toList();
     }
 }

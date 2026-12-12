@@ -3,6 +3,7 @@ package com.ticket.user.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.domain.repository.UserRepository;
+import com.ticket.user.infrastructure.persistence.converter.UserConverter;
 import com.ticket.user.infrastructure.persistence.mapper.UserMapper;
 import com.ticket.user.infrastructure.persistence.po.UserPO;
 import org.springframework.stereotype.Repository;
@@ -16,53 +17,45 @@ import java.util.Optional;
 public class UserRepositoryImpl implements UserRepository {
 
     private final UserMapper userMapper;
+    private final UserConverter userConverter;
 
-    public UserRepositoryImpl(UserMapper userMapper) {
+    public UserRepositoryImpl(UserMapper userMapper, UserConverter userConverter) {
         this.userMapper = userMapper;
+        this.userConverter = userConverter;
     }
 
     @Override
     public Optional<User> findById(Long id) {
-        return Optional.ofNullable(userMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(userMapper.selectById(id)).map(userConverter::toDomain);
     }
 
     @Override
     public Optional<User> findByMobile(String mobile) {
         LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
                 .eq(UserPO::getMobile, mobile);
-        return Optional.ofNullable(userMapper.selectOne(wrapper)).map(this::toDomain);
+        return Optional.ofNullable(userMapper.selectOne(wrapper)).map(userConverter::toDomain);
     }
 
     @Override
     public Optional<User> findByEmail(String email) {
         LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
                 .eq(UserPO::getEmail, email);
-        return Optional.ofNullable(userMapper.selectOne(wrapper)).map(this::toDomain);
+        return Optional.ofNullable(userMapper.selectOne(wrapper)).map(userConverter::toDomain);
     }
 
     @Override
     public boolean existsByMobile(String mobile) {
-        Long count = userMapper.selectCount(new LambdaQueryWrapper<UserPO>().eq(UserPO::getMobile, mobile));
-        return count != null && count > 0;
+        return userMapper.exists(new LambdaQueryWrapper<UserPO>().eq(UserPO::getMobile, mobile));
     }
 
     @Override
     public boolean existsByEmail(String email) {
-        Long count = userMapper.selectCount(new LambdaQueryWrapper<UserPO>().eq(UserPO::getEmail, email));
-        return count != null && count > 0;
+        return userMapper.exists(new LambdaQueryWrapper<UserPO>().eq(UserPO::getEmail, email));
     }
 
     @Override
     public void save(User user) {
-        UserPO po = new UserPO();
-        po.setId(user.id());
-        po.setMobile(user.mobile());
-        po.setPassword(user.password());
-        po.setNickName(user.nickName());
-        po.setAvatar(user.avatar());
-        po.setEmail(user.email());
-        po.setRole(user.role());
-        po.setStatus(user.status());
+        UserPO po = userConverter.toPO(user);
         userMapper.insert(po);
     }
 
@@ -74,17 +67,5 @@ public class UserRepositoryImpl implements UserRepository {
         po.setNickName(nickName);
         po.setAvatar(avatar);
         userMapper.updateById(po);
-    }
-
-    private User toDomain(UserPO po) {
-        return new User(
-                po.getId(),
-                po.getMobile(),
-                po.getPassword(),
-                po.getNickName(),
-                po.getAvatar(),
-                po.getEmail(),
-                po.getRole(),
-                po.getStatus());
     }
 }

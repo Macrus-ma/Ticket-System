@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticket.program.domain.model.ProgramShowTime;
 import com.ticket.program.domain.repository.ProgramShowTimeRepository;
+import com.ticket.program.infrastructure.persistence.converter.ProgramShowTimeConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramShowTimeMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramShowTimePO;
 import org.springframework.stereotype.Repository;
@@ -19,14 +20,16 @@ import java.util.Optional;
 public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository {
 
     private final ProgramShowTimeMapper programShowTimeMapper;
+    private final ProgramShowTimeConverter programShowTimeConverter;
 
-    public ProgramShowTimeRepositoryImpl(ProgramShowTimeMapper programShowTimeMapper) {
+    public ProgramShowTimeRepositoryImpl(ProgramShowTimeMapper programShowTimeMapper, ProgramShowTimeConverter programShowTimeConverter) {
         this.programShowTimeMapper = programShowTimeMapper;
+        this.programShowTimeConverter = programShowTimeConverter;
     }
 
     @Override
     public Optional<ProgramShowTime> findById(Long id) {
-        return Optional.ofNullable(programShowTimeMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(programShowTimeMapper.selectById(id)).map(programShowTimeConverter::toDomain);
     }
 
     @Override
@@ -35,17 +38,17 @@ public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository 
         wrapper.eq(ProgramShowTimePO::getProgramId, programId)
                 .orderByAsc(ProgramShowTimePO::getShowTime)
                 .orderByAsc(ProgramShowTimePO::getId);
-        return programShowTimeMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return programShowTimeMapper.selectList(wrapper).stream().map(programShowTimeConverter::toDomain).toList();
     }
 
     @Override
     public void insert(ProgramShowTime showTime) {
-        programShowTimeMapper.insert(toPO(showTime));
+        programShowTimeMapper.insert(programShowTimeConverter.toPO(showTime));
     }
 
     @Override
     public void update(ProgramShowTime showTime) {
-        programShowTimeMapper.updateById(toPO(showTime));
+        programShowTimeMapper.updateById(programShowTimeConverter.toPO(showTime));
     }
 
     @Override
@@ -59,18 +62,5 @@ public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository 
     public boolean deleteById(Long id) {
         // @TableLogic 生效，逻辑删除保留历史场次供订单/对账回溯
         return programShowTimeMapper.deleteById(id) > 0;
-    }
-
-    private ProgramShowTime toDomain(ProgramShowTimePO po) {
-        return new ProgramShowTime(po.getId(), po.getProgramId(), po.getShowTime(), po.getStatus());
-    }
-
-    private ProgramShowTimePO toPO(ProgramShowTime showTime) {
-        ProgramShowTimePO po = new ProgramShowTimePO();
-        po.setId(showTime.id());
-        po.setProgramId(showTime.programId());
-        po.setShowTime(showTime.showTime());
-        po.setStatus(showTime.status());
-        return po;
     }
 }

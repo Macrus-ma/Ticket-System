@@ -13,6 +13,10 @@
 
     <dependencies>
         <dependency>
+            <groupId>org.mapstruct</groupId>
+            <artifactId>mapstruct</artifactId>
+        </dependency>
+        <dependency>
             <groupId>com.ticket</groupId>
             <artifactId>ticket-common-web</artifactId>
         </dependency>

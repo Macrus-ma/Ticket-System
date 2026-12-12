@@ -5,6 +5,7 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.domain.model.OrderOutboxEvent;
 import com.ticket.order.domain.model.OutboxStatus;
 import com.ticket.order.domain.repository.OrderOutboxRepository;
+import com.ticket.order.infrastructure.persistence.converter.OrderOutboxEventConverter;
 import com.ticket.order.infrastructure.persistence.mapper.OrderOutboxEventMapper;
 import com.ticket.order.infrastructure.persistence.po.OrderOutboxEventPO;
 import org.slf4j.Logger;
@@ -35,22 +36,17 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     private static final int MAX_SCAN_LIMIT = 500;
 
     private final OrderOutboxEventMapper outboxEventMapper;
+    private final OrderOutboxEventConverter orderOutboxEventConverter;
 
-    public OrderOutboxRepositoryImpl(OrderOutboxEventMapper outboxEventMapper) {
+    public OrderOutboxRepositoryImpl(OrderOutboxEventMapper outboxEventMapper, OrderOutboxEventConverter orderOutboxEventConverter) {
         this.outboxEventMapper = outboxEventMapper;
+        this.orderOutboxEventConverter = orderOutboxEventConverter;
     }
 
     @Override
     public void save(OrderOutboxEvent event) {
-        OrderOutboxEventPO po = new OrderOutboxEventPO();
+        OrderOutboxEventPO po = orderOutboxEventConverter.toPO(event);
         po.setId(SnowflakeIdGenerator.getInstance().nextId());
-        po.setOrderNumber(event.orderNumber());
-        po.setEventId(event.eventId());
-        po.setPayload(event.payload());
-        po.setStatus(event.status().getCode());
-        po.setRetryCount(event.retryCount());
-        po.setNextRetryTime(event.nextRetryTime());
-        po.setLastError(event.lastError());
         try {
             outboxEventMapper.insert(po);
         } catch (DuplicateKeyException e) {
@@ -63,7 +59,7 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     public OrderOutboxEvent findByOrderNumber(String orderNumber) {
         OrderOutboxEventPO po = outboxEventMapper.selectOne(new LambdaQueryWrapper<OrderOutboxEventPO>()
                 .eq(OrderOutboxEventPO::getOrderNumber, orderNumber));
-        return po == null ? null : toDomain(po);
+        return orderOutboxEventConverter.toDomain(po);
     }
 
     @Override
@@ -96,21 +92,9 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
                 .last("LIMIT " + safeLimit));
         List<OrderOutboxEvent> events = new ArrayList<>(rows.size());
         for (OrderOutboxEventPO row : rows) {
-            events.add(toDomain(row));
+            events.add(orderOutboxEventConverter.toDomain(row));
         }
         return events;
-    }
-
-    private OrderOutboxEvent toDomain(OrderOutboxEventPO po) {
-        return new OrderOutboxEvent(
-                po.getOrderNumber(),
-                po.getEventId(),
-                po.getPayload(),
-                OutboxStatus.of(po.getStatus() == null ? OutboxStatus.PENDING.getCode() : po.getStatus()),
-                po.getRetryCount() == null ? 0 : po.getRetryCount(),
-                po.getNextRetryTime(),
-                po.getCreateTime(),
-                po.getLastError());
     }
 
     private String abbreviate(String error) {

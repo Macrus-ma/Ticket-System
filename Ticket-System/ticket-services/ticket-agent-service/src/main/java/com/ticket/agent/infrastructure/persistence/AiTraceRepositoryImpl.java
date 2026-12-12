@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.agent.domain.model.AiTrace;
 import com.ticket.agent.domain.model.AiTraceTodayStats;
 import com.ticket.agent.domain.repository.AiTraceRepository;
+import com.ticket.agent.infrastructure.persistence.converter.AiTraceConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.AiTraceMapper;
 import com.ticket.agent.infrastructure.persistence.mapper.TodayStatsRow;
 import com.ticket.agent.infrastructure.persistence.po.AiTracePO;
@@ -19,27 +20,16 @@ import java.util.List;
 public class AiTraceRepositoryImpl implements AiTraceRepository {
 
     private final AiTraceMapper aiTraceMapper;
+    private final AiTraceConverter aiTraceConverter;
 
-    public AiTraceRepositoryImpl(AiTraceMapper aiTraceMapper) {
+    public AiTraceRepositoryImpl(AiTraceMapper aiTraceMapper, AiTraceConverter aiTraceConverter) {
         this.aiTraceMapper = aiTraceMapper;
+        this.aiTraceConverter = aiTraceConverter;
     }
 
     @Override
     public void save(AiTrace trace) {
-        AiTracePO po = new AiTracePO();
-        po.setId(trace.id());
-        po.setTraceId(trace.traceId());
-        po.setConversationId(trace.conversationId());
-        po.setUserId(trace.userId());
-        po.setModel(trace.model());
-        po.setRequestType(trace.requestType());
-        po.setPromptTokens(trace.promptTokens());
-        po.setCompletionTokens(trace.completionTokens());
-        po.setTotalTokens(trace.totalTokens());
-        po.setLatencyMs(trace.latencyMs());
-        po.setEstimatedCost(trace.estimatedCost());
-        po.setSuccess(trace.success());
-        po.setErrorMessage(trace.errorMessage());
+        AiTracePO po = aiTraceConverter.toPO(trace);
         aiTraceMapper.insert(po);
     }
 
@@ -49,7 +39,7 @@ public class AiTraceRepositoryImpl implements AiTraceRepository {
         List<AiTracePO> rows = aiTraceMapper.selectList(new LambdaQueryWrapper<AiTracePO>()
                 .orderByDesc(AiTracePO::getCreateTime)
                 .last("LIMIT " + safeLimit));
-        return rows.stream().map(this::toDomain).toList();
+        return rows.stream().map(aiTraceConverter::toDomain).toList();
     }
 
     @Override
@@ -63,18 +53,5 @@ public class AiTraceRepositoryImpl implements AiTraceRepository {
         double avgLatency = row.getAvgLatencyMs() == null ? 0D : row.getAvgLatencyMs().doubleValue();
         long tokens = row.getTotalTokens() == null ? 0L : row.getTotalTokens();
         return new AiTraceTodayStats(total, success, avgLatency, tokens);
-    }
-
-    private AiTrace toDomain(AiTracePO po) {
-        return new AiTrace(po.getId(), po.getTraceId(), po.getConversationId(), po.getUserId(), po.getModel(),
-                po.getRequestType(),
-                po.getPromptTokens() == null ? 0 : po.getPromptTokens(),
-                po.getCompletionTokens() == null ? 0 : po.getCompletionTokens(),
-                po.getTotalTokens() == null ? 0 : po.getTotalTokens(),
-                po.getLatencyMs() == null ? 0 : po.getLatencyMs(),
-                po.getEstimatedCost() == null ? java.math.BigDecimal.ZERO : po.getEstimatedCost(),
-                po.getSuccess() == null ? 0 : po.getSuccess(),
-                po.getErrorMessage() == null ? "" : po.getErrorMessage(),
-                po.getCreateTime());
     }
 }

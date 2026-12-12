@@ -2,9 +2,9 @@ package com.ticket.agent.infrastructure.persistence;
 
 import com.ticket.agent.domain.model.OperationLog;
 import com.ticket.agent.domain.repository.OperationLogRepository;
+import com.ticket.agent.infrastructure.persistence.converter.OperationLogConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.OperationLogMapper;
 import com.ticket.agent.infrastructure.persistence.po.OperationLogPO;
-import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -16,9 +16,11 @@ import java.util.List;
 public class OperationLogRepositoryImpl implements OperationLogRepository {
 
     private final OperationLogMapper operationLogMapper;
+    private final OperationLogConverter operationLogConverter;
 
-    public OperationLogRepositoryImpl(OperationLogMapper operationLogMapper) {
+    public OperationLogRepositoryImpl(OperationLogMapper operationLogMapper, OperationLogConverter operationLogConverter) {
         this.operationLogMapper = operationLogMapper;
+        this.operationLogConverter = operationLogConverter;
     }
 
     @Override
@@ -26,27 +28,15 @@ public class OperationLogRepositoryImpl implements OperationLogRepository {
         int safeLimit = Math.max(1, Math.min(limit, 100));
         return operationLogMapper.searchLogs(trimToNull(keyword), trimToNull(level), trimToNull(traceId), safeLimit)
                 .stream()
-                .map(this::toDomain)
+                .map(operationLogConverter::toDomain)
                 .toList();
     }
 
     @Override
     public void save(OperationLog operationLog) {
-        OperationLogPO po = new OperationLogPO();
-        po.setId(operationLog.id() == null ? SnowflakeIdGenerator.getInstance().nextId() : operationLog.id());
-        po.setServiceName(operationLog.serviceName());
-        po.setLevel(operationLog.level());
-        po.setLogger(operationLog.logger());
-        po.setTraceId(operationLog.traceId() == null ? "" : operationLog.traceId());
-        po.setUserId(operationLog.userId());
-        po.setMessage(operationLog.message());
+        OperationLogPO po = operationLogConverter.toPO(operationLog);
         // create_time/update_time/deleted 由 AuditMetaObjectHandler 在 insert 时统一填充
         operationLogMapper.insert(po);
-    }
-
-    private OperationLog toDomain(OperationLogPO po) {
-        return new OperationLog(po.getId(), po.getServiceName(), po.getLevel(), po.getLogger(), po.getTraceId(),
-                po.getUserId(), po.getMessage(), po.getCreateTime());
     }
 
     private String trimToNull(String value) {

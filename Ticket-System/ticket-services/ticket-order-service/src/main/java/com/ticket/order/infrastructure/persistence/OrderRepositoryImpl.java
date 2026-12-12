@@ -2,13 +2,13 @@ package com.ticket.order.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderPage;
 import com.ticket.order.domain.model.OrderTicketUser;
 import com.ticket.order.domain.repository.OrderRepository;
+import com.ticket.order.infrastructure.persistence.converter.OrderConverter;
 import com.ticket.order.infrastructure.persistence.mapper.OrderItemMapper;
 import com.ticket.order.infrastructure.persistence.mapper.OrderMapper;
 import com.ticket.order.infrastructure.persistence.mapper.OrderTicketUserMapper;
@@ -25,19 +25,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 订单仓储实现。PO 与领域模型在这里转换，领域层不感知 MyBatis-Plus。
+ * 订单仓储实现，按订单号加载订单明细和购票人。
  */
 @Repository
 public class OrderRepositoryImpl implements OrderRepository {
 
     private final OrderMapper orderMapper;
+    private final OrderConverter orderConverter;
     private final OrderItemMapper orderItemMapper;
     private final OrderTicketUserMapper orderTicketUserMapper;
 
     public OrderRepositoryImpl(OrderMapper orderMapper,
                                OrderItemMapper orderItemMapper,
-                               OrderTicketUserMapper orderTicketUserMapper) {
+                               OrderTicketUserMapper orderTicketUserMapper,
+                               OrderConverter orderConverter) {
         this.orderMapper = orderMapper;
+        this.orderConverter = orderConverter;
         this.orderItemMapper = orderItemMapper;
         this.orderTicketUserMapper = orderTicketUserMapper;
     }
@@ -46,44 +49,16 @@ public class OrderRepositoryImpl implements OrderRepository {
     public void save(Order order) {
         long orderId = SnowflakeIdGenerator.getInstance().nextId();
 
-        OrderPO orderPO = new OrderPO();
-        orderPO.setId(orderId);
-        orderPO.setOrderNumber(order.getOrderNumber());
-        orderPO.setClientToken(order.getClientToken());
-        orderPO.setUserId(order.getUserId());
-        orderPO.setProgramId(order.getProgramId());
-        orderPO.setProgramTitle(order.getProgramTitle());
-        orderPO.setVenueName(order.getVenueName());
-        orderPO.setShowTimeId(order.getShowTimeId());
-        orderPO.setShowTime(order.getShowTime());
-        orderPO.setExpireAt(order.getExpireAt());
-        orderPO.setTotalAmount(order.getTotalAmount());
-        orderPO.setStatus(order.getStatus().getCode());
-        orderPO.setVersion(0);
-        orderMapper.insert(orderPO);
+        orderMapper.insert(orderConverter.toPO(order, orderId));
 
         for (OrderItem item : order.getItems()) {
-            OrderItemPO itemPO = new OrderItemPO();
-            itemPO.setId(SnowflakeIdGenerator.getInstance().nextId());
-            itemPO.setOrderId(orderId);
-            itemPO.setOrderNumber(order.getOrderNumber());
-            itemPO.setCategoryId(item.getCategoryId());
-            itemPO.setCategoryName(item.getCategoryName());
-            itemPO.setPrice(item.getPrice());
-            itemPO.setQuantity(item.getQuantity());
-            orderItemMapper.insert(itemPO);
+            orderItemMapper.insert(orderConverter.toPO(item, SnowflakeIdGenerator.getInstance().nextId(),
+                    orderId, order.getOrderNumber()));
         }
 
         for (OrderTicketUser ticket : order.getTickets()) {
-            OrderTicketUserPO ticketPO = new OrderTicketUserPO();
-            ticketPO.setId(SnowflakeIdGenerator.getInstance().nextId());
-            ticketPO.setOrderId(orderId);
-            ticketPO.setOrderNumber(order.getOrderNumber());
-            ticketPO.setTicketUserId(ticket.getTicketUserId());
-            ticketPO.setName(ticket.getName());
-            ticketPO.setIdNumber(ticket.getIdNumber());
-            ticketPO.setSeatInfo(ticket.getSeatInfo());
-            orderTicketUserMapper.insert(ticketPO);
+            orderTicketUserMapper.insert(orderConverter.toPO(ticket, SnowflakeIdGenerator.getInstance().nextId(),
+                    orderId, order.getOrderNumber()));
         }
     }
 
@@ -91,7 +66,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     public Order findByOrderNumber(String orderNumber) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
                 .eq(OrderPO::getOrderNumber, orderNumber));
-        return po == null ? null : toDomain(po, true);
+        return attachChildren(po);
     }
 
     @Override
@@ -102,7 +77,7 @@ public class OrderRepositoryImpl implements OrderRepository {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
                 .eq(OrderPO::getUserId, userId)
                 .eq(OrderPO::getClientToken, clientToken));
-        return po == null ? null : toDomain(po, true);
+        return attachChildren(po);
     }
 
     @Override
@@ -111,22 +86,20 @@ public class OrderRepositoryImpl implements OrderRepository {
                 .eq(OrderPO::getUserId, userId)
                 .orderByDesc(OrderPO::getCreateTime)
                 .last("LIMIT 1"));
-        return po == null ? null : toDomain(po, true);
+        return attachChildren(po);
     }
 
     @Override
     public OrderPage pageByUserId(Long userId, Integer status, int page, int size) {
         LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
-                .eq(OrderPO::getUserId, userId);
-        if (status != null) {
-            wrapper.eq(OrderPO::getStatus, status);
-        }
-        wrapper.orderByDesc(OrderPO::getCreateTime);
+                .eq(OrderPO::getUserId, userId)
+                .eq(status != null, OrderPO::getStatus, status)
+                .orderByDesc(OrderPO::getCreateTime);
 
         Page<OrderPO> pageResult = orderMapper.selectPage(new Page<>(page, size), wrapper);
         List<Order> orders = new ArrayList<>(pageResult.getRecords().size());
         for (OrderPO po : pageResult.getRecords()) {
-            orders.add(toDomain(po, false));
+            orders.add(orderConverter.toDomain(po));
         }
         attachChildren(orders);
         return new OrderPage(orders, pageResult.getTotal());
@@ -145,21 +118,18 @@ public class OrderRepositoryImpl implements OrderRepository {
                                           LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit) {
         LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
                 .ge(OrderPO::getCreateTime, from)
-                .lt(OrderPO::getCreateTime, to);
-        if (cursorCreateTime != null) {
-            wrapper.and(condition -> condition
-                    .gt(OrderPO::getCreateTime, cursorCreateTime)
-                    .or(sameTime -> sameTime
-                            .eq(OrderPO::getCreateTime, cursorCreateTime)
-                            .gt(OrderPO::getOrderNumber, cursorOrderNumber)));
-        }
-        wrapper.orderByAsc(OrderPO::getCreateTime)
-                .orderByAsc(OrderPO::getOrderNumber)
+                .lt(OrderPO::getCreateTime, to)
+                .and(cursorCreateTime != null, condition -> condition
+                        .gt(OrderPO::getCreateTime, cursorCreateTime)
+                        .or(sameTime -> sameTime
+                                .eq(OrderPO::getCreateTime, cursorCreateTime)
+                                .gt(OrderPO::getOrderNumber, cursorOrderNumber)))
+                .orderByAsc(OrderPO::getCreateTime, OrderPO::getOrderNumber)
                 .last("LIMIT " + Math.max(1, limit));
 
         List<Order> orders = new ArrayList<>();
         for (OrderPO po : orderMapper.selectList(wrapper)) {
-            orders.add(toDomain(po, false));
+            orders.add(orderConverter.toDomain(po));
         }
         return orders;
     }
@@ -189,25 +159,12 @@ public class OrderRepositoryImpl implements OrderRepository {
         return orderMapper.refundByOrderNumber(orderNumber) > 0;
     }
 
-    private Order toDomain(OrderPO po, boolean withChildren) {
-        Order order = new Order();
-        order.setOrderNumber(po.getOrderNumber());
-        order.setClientToken(po.getClientToken());
-        order.setUserId(po.getUserId());
-        order.setProgramId(po.getProgramId());
-        order.setProgramTitle(po.getProgramTitle());
-        order.setVenueName(po.getVenueName());
-        order.setShowTimeId(po.getShowTimeId());
-        order.setShowTime(po.getShowTime());
-        order.setExpireAt(po.getExpireAt());
-        order.setTotalAmount(po.getTotalAmount());
-        order.setStatus(OrderStatus.of(po.getStatus()));
-        order.setPayTime(po.getPayTime());
-        order.setCancelTime(po.getCancelTime());
-        order.setCreateTime(po.getCreateTime());
-        if (withChildren) {
-            attachChildren(List.of(order));
+    private Order attachChildren(OrderPO po) {
+        if (po == null) {
+            return null;
         }
+        Order order = orderConverter.toDomain(po);
+        attachChildren(List.of(order));
         return order;
     }
 
@@ -222,14 +179,14 @@ public class OrderRepositoryImpl implements OrderRepository {
         for (OrderItemPO po : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemPO>()
                 .in(OrderItemPO::getOrderNumber, orderNumbers))) {
             itemMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>())
-                    .add(new OrderItem(po.getCategoryId(), po.getCategoryName(), po.getPrice(), po.getQuantity()));
+                    .add(orderConverter.toDomain(po));
         }
 
         Map<String, List<OrderTicketUser>> ticketMap = new HashMap<>();
         for (OrderTicketUserPO po : orderTicketUserMapper.selectList(new LambdaQueryWrapper<OrderTicketUserPO>()
                 .in(OrderTicketUserPO::getOrderNumber, orderNumbers))) {
             ticketMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>())
-                    .add(new OrderTicketUser(po.getTicketUserId(), po.getName(), po.getIdNumber(), po.getSeatInfo()));
+                    .add(orderConverter.toDomain(po));
         }
 
         for (Order order : orders) {

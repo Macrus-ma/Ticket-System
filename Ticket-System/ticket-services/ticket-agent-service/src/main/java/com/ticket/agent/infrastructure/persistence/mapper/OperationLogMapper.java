@@ -1,10 +1,9 @@
 package com.ticket.agent.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticket.agent.infrastructure.persistence.po.OperationLogPO;
 import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Param;
-import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
 
@@ -14,26 +13,15 @@ import java.util.List;
 @Mapper
 public interface OperationLogMapper extends BaseMapper<OperationLogPO> {
 
-    @Select("""
-            <script>
-            SELECT id, service_name, level, logger, trace_id, user_id, message, create_time
-            FROM d_operation_log
-            WHERE deleted = 0
-            <if test="keyword != null and keyword != ''">
-                AND message LIKE CONCAT('%', #{keyword}, '%')
-            </if>
-            <if test="level != null and level != ''">
-                AND level = #{level}
-            </if>
-            <if test="traceId != null and traceId != ''">
-                AND trace_id = #{traceId}
-            </if>
-            ORDER BY create_time DESC
-            LIMIT #{limit}
-            </script>
-            """)
-    List<OperationLogPO> searchLogs(@Param("keyword") String keyword,
-                                    @Param("level") String level,
-                                    @Param("traceId") String traceId,
-                                    @Param("limit") int limit);
+    default List<OperationLogPO> searchLogs(String keyword, String level, String traceId, int limit) {
+        return selectList(Wrappers.<OperationLogPO>lambdaQuery()
+                .select(OperationLogPO::getId, OperationLogPO::getServiceName, OperationLogPO::getLevel,
+                        OperationLogPO::getLogger, OperationLogPO::getTraceId, OperationLogPO::getUserId,
+                        OperationLogPO::getMessage, OperationLogPO::getCreateTime)
+                .like(keyword != null && !keyword.isEmpty(), OperationLogPO::getMessage, keyword)
+                .eq(level != null && !level.isEmpty(), OperationLogPO::getLevel, level)
+                .eq(traceId != null && !traceId.isEmpty(), OperationLogPO::getTraceId, traceId)
+                .orderByDesc(OperationLogPO::getCreateTime)
+                .last("LIMIT " + limit));
+    }
 }

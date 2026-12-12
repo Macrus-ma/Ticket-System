@@ -3,9 +3,8 @@ package com.ticket.order.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.domain.model.ReconcileRecord;
-import com.ticket.order.domain.reconcile.ReconcileFindingType;
-import com.ticket.order.domain.reconcile.ReconcileSeverity;
 import com.ticket.order.domain.repository.ReconcileRecordRepository;
+import com.ticket.order.infrastructure.persistence.converter.ReconcileRecordConverter;
 import com.ticket.order.infrastructure.persistence.mapper.ReconcileRecordMapper;
 import com.ticket.order.infrastructure.persistence.po.ReconcileRecordPO;
 import org.springframework.dao.DuplicateKeyException;
@@ -23,24 +22,18 @@ import java.util.List;
 @Repository
 public class ReconcileRecordRepositoryImpl implements ReconcileRecordRepository {
 
-    /** detail 与 DDL 的 VARCHAR(500) 对齐，超长直接截断，避免整条记录写失败 */
-    private static final int MAX_DETAIL_LENGTH = 500;
-
     private final ReconcileRecordMapper reconcileRecordMapper;
+    private final ReconcileRecordConverter reconcileRecordConverter;
 
-    public ReconcileRecordRepositoryImpl(ReconcileRecordMapper reconcileRecordMapper) {
+    public ReconcileRecordRepositoryImpl(ReconcileRecordMapper reconcileRecordMapper, ReconcileRecordConverter reconcileRecordConverter) {
         this.reconcileRecordMapper = reconcileRecordMapper;
+        this.reconcileRecordConverter = reconcileRecordConverter;
     }
 
     @Override
     public void save(ReconcileRecord record) {
-        ReconcileRecordPO po = new ReconcileRecordPO();
+        ReconcileRecordPO po = reconcileRecordConverter.toPO(record);
         po.setId(SnowflakeIdGenerator.getInstance().nextId());
-        po.setOrderNumber(record.getOrderNumber());
-        po.setType(record.getType() == null ? null : record.getType().name());
-        po.setSeverity(record.getSeverity() == null ? null : record.getSeverity().name());
-        po.setDetail(truncate(record.getDetail()));
-        po.setCheckedAt(record.getCheckedAt());
         try {
             reconcileRecordMapper.insert(po);
             record.setId(po.getId());
@@ -58,49 +51,7 @@ public class ReconcileRecordRepositoryImpl implements ReconcileRecordRepository 
                         .orderByDesc(ReconcileRecordPO::getCreateTime)
                         .last("LIMIT " + safeLimit))
                 .stream()
-                .map(this::toDomain)
+                .map(reconcileRecordConverter::toDomain)
                 .toList();
-    }
-
-    private ReconcileRecord toDomain(ReconcileRecordPO po) {
-        ReconcileRecord record = new ReconcileRecord();
-        record.setId(po.getId());
-        record.setOrderNumber(po.getOrderNumber());
-        record.setType(parseType(po.getType()));
-        record.setSeverity(parseSeverity(po.getSeverity()));
-        record.setDetail(po.getDetail());
-        record.setCheckedAt(po.getCheckedAt());
-        record.setCreateTime(po.getCreateTime());
-        return record;
-    }
-
-    /** 历史脏数据里的未知类型不能被静默修正，解析失败退回 UNKNOWN 并保留原文语义由 detail 承载 */
-    private ReconcileFindingType parseType(String type) {
-        if (type == null) {
-            return ReconcileFindingType.UNKNOWN;
-        }
-        try {
-            return ReconcileFindingType.valueOf(type);
-        } catch (IllegalArgumentException e) {
-            return ReconcileFindingType.UNKNOWN;
-        }
-    }
-
-    private ReconcileSeverity parseSeverity(String severity) {
-        if (severity == null) {
-            return ReconcileSeverity.WARN;
-        }
-        try {
-            return ReconcileSeverity.valueOf(severity);
-        } catch (IllegalArgumentException e) {
-            return ReconcileSeverity.WARN;
-        }
-    }
-
-    private String truncate(String detail) {
-        if (detail == null) {
-            return "";
-        }
-        return detail.length() <= MAX_DETAIL_LENGTH ? detail : detail.substring(0, MAX_DETAIL_LENGTH);
     }
 }

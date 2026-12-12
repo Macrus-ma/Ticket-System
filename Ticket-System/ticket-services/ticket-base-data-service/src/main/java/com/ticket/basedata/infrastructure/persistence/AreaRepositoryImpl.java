@@ -3,6 +3,7 @@ package com.ticket.basedata.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.basedata.domain.model.Area;
 import com.ticket.basedata.domain.repository.AreaRepository;
+import com.ticket.basedata.infrastructure.persistence.converter.AreaConverter;
 import com.ticket.basedata.infrastructure.persistence.mapper.AreaMapper;
 import com.ticket.basedata.infrastructure.persistence.po.AreaPO;
 import org.springframework.stereotype.Repository;
@@ -17,14 +18,16 @@ import java.util.Optional;
 public class AreaRepositoryImpl implements AreaRepository {
 
     private final AreaMapper areaMapper;
+    private final AreaConverter areaConverter;
 
-    public AreaRepositoryImpl(AreaMapper areaMapper) {
+    public AreaRepositoryImpl(AreaMapper areaMapper, AreaConverter areaConverter) {
         this.areaMapper = areaMapper;
+        this.areaConverter = areaConverter;
     }
 
     @Override
     public Optional<Area> findById(Long id) {
-        return Optional.ofNullable(areaMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(areaMapper.selectById(id)).map(areaConverter::toDomain);
     }
 
     @Override
@@ -33,7 +36,7 @@ public class AreaRepositoryImpl implements AreaRepository {
                 .eq(AreaPO::getType, type)
                 .orderByAsc(AreaPO::getSort)
                 .orderByAsc(AreaPO::getId);
-        return areaMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 
     @Override
@@ -43,7 +46,7 @@ public class AreaRepositoryImpl implements AreaRepository {
                 .eq(AreaPO::getType, 2)
                 .orderByAsc(AreaPO::getSort)
                 .orderByAsc(AreaPO::getId);
-        return areaMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 
     @Override
@@ -52,11 +55,6 @@ public class AreaRepositoryImpl implements AreaRepository {
                 .eq(AreaPO::getParentId, parentId)
                 .orderByAsc(AreaPO::getSort)
                 .orderByAsc(AreaPO::getId);
-        return areaMapper.selectList(wrapper).stream().map(this::toDomain).toList();
-    }
-
-    private Area toDomain(AreaPO po) {
-        return new Area(po.getId(), po.getParentId(), po.getName(), po.getType(),
-                po.getCode(), po.getHot(), po.getSort());
+        return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 }

@@ -3,6 +3,7 @@ package com.ticket.agent.infrastructure.persistence;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.agent.domain.model.ChatMessage;
 import com.ticket.agent.domain.repository.ChatMessageRepository;
+import com.ticket.agent.infrastructure.persistence.converter.ChatMessageConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.ChatMessageMapper;
 import com.ticket.agent.infrastructure.persistence.po.ChatMessagePO;
 import org.springframework.stereotype.Repository;
@@ -18,19 +19,16 @@ import java.util.List;
 public class ChatMessageRepositoryImpl implements ChatMessageRepository {
 
     private final ChatMessageMapper chatMessageMapper;
+    private final ChatMessageConverter chatMessageConverter;
 
-    public ChatMessageRepositoryImpl(ChatMessageMapper chatMessageMapper) {
+    public ChatMessageRepositoryImpl(ChatMessageMapper chatMessageMapper, ChatMessageConverter chatMessageConverter) {
         this.chatMessageMapper = chatMessageMapper;
+        this.chatMessageConverter = chatMessageConverter;
     }
 
     @Override
     public void save(ChatMessage message) {
-        ChatMessagePO po = new ChatMessagePO();
-        po.setId(message.id());
-        po.setChatId(message.chatId());
-        po.setRole(message.role());
-        po.setContent(message.content());
-        po.setTokenCount(message.tokenCount() == null ? 0 : message.tokenCount());
+        ChatMessagePO po = chatMessageConverter.toPO(message);
         chatMessageMapper.insert(po);
     }
 
@@ -39,7 +37,7 @@ public class ChatMessageRepositoryImpl implements ChatMessageRepository {
         List<ChatMessagePO> rows = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessagePO>()
                 .eq(ChatMessagePO::getChatId, chatId)
                 .orderByAsc(ChatMessagePO::getCreateTime, ChatMessagePO::getId));
-        return rows.stream().map(this::toDomain).toList();
+        return rows.stream().map(chatMessageConverter::toDomain).toList();
     }
 
     @Override
@@ -51,11 +49,6 @@ public class ChatMessageRepositoryImpl implements ChatMessageRepository {
                 .last("LIMIT " + safeLimit));
         List<ChatMessagePO> ordered = new ArrayList<>(rows);
         Collections.reverse(ordered);
-        return ordered.stream().map(this::toDomain).toList();
-    }
-
-    private ChatMessage toDomain(ChatMessagePO po) {
-        return new ChatMessage(po.getId(), po.getChatId(), po.getRole(), po.getContent(), po.getTokenCount(),
-                po.getCreateTime());
+        return ordered.stream().map(chatMessageConverter::toDomain).toList();
     }
 }

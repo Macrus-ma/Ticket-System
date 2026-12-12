@@ -1,12 +1,12 @@
 package com.ticket.program.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.repository.ProgramRepository;
+import com.ticket.program.infrastructure.persistence.converter.ProgramConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramPO;
 import org.springframework.stereotype.Repository;
@@ -23,19 +23,21 @@ import java.util.Optional;
 public class ProgramRepositoryImpl implements ProgramRepository {
 
     private final ProgramMapper programMapper;
+    private final ProgramConverter programConverter;
 
-    public ProgramRepositoryImpl(ProgramMapper programMapper) {
+    public ProgramRepositoryImpl(ProgramMapper programMapper, ProgramConverter programConverter) {
         this.programMapper = programMapper;
+        this.programConverter = programConverter;
     }
 
     @Override
     public Optional<Program> findById(Long id) {
-        return Optional.ofNullable(programMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(programMapper.selectById(id)).map(programConverter::toDomain);
     }
 
     @Override
     public List<Long> findAllIds() {
-        return programMapper.selectList(new QueryWrapper<ProgramPO>().select("id")).stream()
+        return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery().select(ProgramPO::getId)).stream()
                 .map(ProgramPO::getId)
                 .toList();
     }
@@ -46,14 +48,13 @@ public class ProgramRepositoryImpl implements ProgramRepository {
         applySort(wrapper, sort);
         return programMapper.selectPage(paginate(offset, limit), wrapper)
                 .getRecords().stream()
-                .map(this::toDomain)
+                .map(programConverter::toDomain)
                 .toList();
     }
 
     @Override
     public long count(Long cityId, Long categoryId, String keyword) {
-        Long total = programMapper.selectCount(buildQuery(cityId, categoryId, keyword));
-        return total == null ? 0L : total;
+        return programMapper.selectCount(buildQuery(cityId, categoryId, keyword));
     }
 
     @Override
@@ -65,7 +66,7 @@ public class ProgramRepositoryImpl implements ProgramRepository {
                 .orderByAsc(ProgramPO::getShowTime);
         return programMapper.selectPage(paginate(offset, limit), wrapper)
                 .getRecords().stream()
-                .map(this::toDomain)
+                .map(programConverter::toDomain)
                 .toList();
     }
 
@@ -74,18 +75,18 @@ public class ProgramRepositoryImpl implements ProgramRepository {
         return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery()
                         .orderByAsc(ProgramPO::getShowTime))
                 .stream()
-                .map(this::toDomain)
+                .map(programConverter::toDomain)
                 .toList();
     }
 
     @Override
     public void insert(Program program) {
-        programMapper.insert(toPO(program));
+        programMapper.insert(programConverter.toPO(program));
     }
 
     @Override
     public void update(Program program) {
-        programMapper.updateById(toPO(program));
+        programMapper.updateById(programConverter.toPO(program));
     }
 
     @Override
@@ -119,41 +120,5 @@ public class ProgramRepositoryImpl implements ProgramRepository {
         int size = Math.max(limit, 1);
         long current = offset < size ? 1L : (offset / (long) size) + 1;
         return new Page<>(current, size);
-    }
-
-    private Program toDomain(ProgramPO po) {
-        return new Program(
-                po.getId(),
-                po.getTitle(),
-                po.getSubtitle(),
-                po.getCategoryId(),
-                po.getAreaId(),
-                po.getCityName(),
-                po.getVenueName(),
-                po.getShowTime(),
-                po.getPosterUrl(),
-                po.getDescription(),
-                po.getMinPrice(),
-                po.getMaxPrice(),
-                po.getStatus()
-        );
-    }
-
-    private ProgramPO toPO(Program program) {
-        ProgramPO po = new ProgramPO();
-        po.setId(program.id());
-        po.setTitle(program.title());
-        po.setSubtitle(program.subtitle());
-        po.setCategoryId(program.categoryId());
-        po.setAreaId(program.areaId());
-        po.setCityName(program.cityName());
-        po.setVenueName(program.venueName());
-        po.setShowTime(program.showTime());
-        po.setPosterUrl(program.posterUrl());
-        po.setDescription(program.description());
-        po.setMinPrice(program.minPrice());
-        po.setMaxPrice(program.maxPrice());
-        po.setStatus(program.status());
-        return po;
     }
 }

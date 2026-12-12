@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
+import com.ticket.program.infrastructure.persistence.converter.TicketCategoryConverter;
 import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
 import com.ticket.program.infrastructure.persistence.po.TicketCategoryPO;
 import org.springframework.stereotype.Repository;
@@ -19,14 +20,16 @@ import java.util.Optional;
 public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
 
     private final TicketCategoryMapper ticketCategoryMapper;
+    private final TicketCategoryConverter ticketCategoryConverter;
 
-    public TicketCategoryRepositoryImpl(TicketCategoryMapper ticketCategoryMapper) {
+    public TicketCategoryRepositoryImpl(TicketCategoryMapper ticketCategoryMapper, TicketCategoryConverter ticketCategoryConverter) {
         this.ticketCategoryMapper = ticketCategoryMapper;
+        this.ticketCategoryConverter = ticketCategoryConverter;
     }
 
     @Override
     public Optional<TicketCategory> findById(Long id) {
-        return Optional.ofNullable(ticketCategoryMapper.selectById(id)).map(this::toDomain);
+        return Optional.ofNullable(ticketCategoryMapper.selectById(id)).map(ticketCategoryConverter::toDomain);
     }
 
     @Override
@@ -35,7 +38,7 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
         wrapper.eq(TicketCategoryPO::getProgramId, programId)
                 .orderByAsc(TicketCategoryPO::getPrice)
                 .orderByAsc(TicketCategoryPO::getId);
-        return ticketCategoryMapper.selectList(wrapper).stream().map(this::toDomain).toList();
+        return ticketCategoryMapper.selectList(wrapper).stream().map(ticketCategoryConverter::toDomain).toList();
     }
 
     @Override
@@ -46,7 +49,7 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
         wrapper.orderByAsc(TicketCategoryPO::getId);
         return ticketCategoryMapper.selectPage(new Page<>(current, size), wrapper)
                 .getRecords().stream()
-                .map(this::toDomain)
+                .map(ticketCategoryConverter::toDomain)
                 .toList();
     }
 
@@ -63,35 +66,7 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
     @Override
     public void insertBatch(List<TicketCategory> categories) {
         for (TicketCategory category : categories) {
-            ticketCategoryMapper.insert(toPO(category));
+            ticketCategoryMapper.insert(ticketCategoryConverter.toPO(category));
         }
-    }
-
-    private TicketCategory toDomain(TicketCategoryPO po) {
-        return new TicketCategory(
-                po.getId(),
-                po.getProgramId(),
-                po.getName(),
-                po.getPrice(),
-                po.getTotalStock(),
-                po.getRemainStock(),
-                po.getVersion(),
-                po.getStatus(),
-                po.getShowTimeId()
-        );
-    }
-
-    private TicketCategoryPO toPO(TicketCategory category) {
-        TicketCategoryPO po = new TicketCategoryPO();
-        po.setId(category.id());
-        po.setProgramId(category.programId());
-        po.setShowTimeId(category.showTimeId());
-        po.setName(category.name());
-        po.setPrice(category.price());
-        po.setTotalStock(category.totalStock());
-        po.setRemainStock(category.remainStock());
-        po.setVersion(category.version() == null ? 0 : category.version());
-        po.setStatus(category.status());
-        return po;
     }
 }

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.ticket.agent.domain.model.ChatSession;
 import com.ticket.agent.domain.model.ConversationStat;
 import com.ticket.agent.domain.repository.ChatSessionRepository;
+import com.ticket.agent.infrastructure.persistence.converter.ChatSessionConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.ChatSessionMapper;
 import com.ticket.agent.infrastructure.persistence.mapper.ConversationStatRow;
 import com.ticket.agent.infrastructure.persistence.po.ChatSessionPO;
@@ -18,19 +19,16 @@ import java.util.List;
 public class ChatSessionRepositoryImpl implements ChatSessionRepository {
 
     private final ChatSessionMapper chatSessionMapper;
+    private final ChatSessionConverter chatSessionConverter;
 
-    public ChatSessionRepositoryImpl(ChatSessionMapper chatSessionMapper) {
+    public ChatSessionRepositoryImpl(ChatSessionMapper chatSessionMapper, ChatSessionConverter chatSessionConverter) {
         this.chatSessionMapper = chatSessionMapper;
+        this.chatSessionConverter = chatSessionConverter;
     }
 
     @Override
     public void save(ChatSession session) {
-        ChatSessionPO po = new ChatSessionPO();
-        po.setId(session.id());
-        po.setChatId(session.chatId());
-        po.setUserId(session.userId());
-        po.setType(session.type());
-        po.setTitle(session.title());
+        ChatSessionPO po = chatSessionConverter.toPO(session);
         chatSessionMapper.insert(po);
     }
 
@@ -38,7 +36,7 @@ public class ChatSessionRepositoryImpl implements ChatSessionRepository {
     public ChatSession findByChatId(String chatId) {
         ChatSessionPO po = chatSessionMapper.selectOne(new LambdaQueryWrapper<ChatSessionPO>()
                 .eq(ChatSessionPO::getChatId, chatId));
-        return po == null ? null : toDomain(po);
+        return chatSessionConverter.toDomain(po);
     }
 
     @Override
@@ -48,7 +46,7 @@ public class ChatSessionRepositoryImpl implements ChatSessionRepository {
                 .eq(ChatSessionPO::getUserId, userId)
                 .orderByDesc(ChatSessionPO::getCreateTime)
                 .last("LIMIT " + safeLimit));
-        return rows.stream().map(this::toDomain).toList();
+        return rows.stream().map(chatSessionConverter::toDomain).toList();
     }
 
     @Override
@@ -64,11 +62,6 @@ public class ChatSessionRepositoryImpl implements ChatSessionRepository {
         return chatSessionMapper.selectConversationStats(safeLimit).stream()
                 .map(this::toStat)
                 .toList();
-    }
-
-    private ChatSession toDomain(ChatSessionPO po) {
-        return new ChatSession(po.getId(), po.getChatId(), po.getUserId(), po.getType(), po.getTitle(),
-                po.getCreateTime(), po.getUpdateTime());
     }
 
     private ConversationStat toStat(ConversationStatRow row) {

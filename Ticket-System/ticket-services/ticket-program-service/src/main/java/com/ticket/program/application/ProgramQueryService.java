@@ -6,9 +6,9 @@ import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.exception.BusinessException;
+import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.ProgramCategory;
-import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
@@ -43,6 +43,8 @@ public class ProgramQueryService {
     private final ProgramBloomFilter programBloomFilter;
     private final LocalKeyLocks localKeyLocks;
 
+    private final ProgramReadConverter programReadConverter;
+
     public ProgramQueryService(ProgramRepository programRepository,
                                TicketCategoryRepository ticketCategoryRepository,
                                ProgramCategoryRepository programCategoryRepository,
@@ -50,8 +52,10 @@ public class ProgramQueryService {
                                ShowTimeResolver showTimes,
                                ProgramSearchApplicationService programSearchApplicationService,
                                ProgramBloomFilter programBloomFilter,
-                               LocalKeyLocks localKeyLocks) {
+                               LocalKeyLocks localKeyLocks,
+                               ProgramReadConverter programReadConverter) {
         this.programRepository = programRepository;
+        this.programReadConverter = programReadConverter;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
         this.programCacheRepository = programCacheRepository;
@@ -82,7 +86,7 @@ public class ProgramQueryService {
         List<Program> programs = programRepository.findPage(cityId, categoryId, keyword, sortKey, offset, pageSize);
         Map<Long, String> categoryNames = loadCategoryNames();
         List<ProgramDTO> records = programs.stream()
-                .map(program -> toDTO(program, categoryNames.getOrDefault(program.categoryId(), "")))
+                .map(program -> programReadConverter.toDTO(program, categoryNames.getOrDefault(program.categoryId(), "")))
                 .toList();
         return PageResult.of(records, total, pageNo, pageSize);
     }
@@ -118,7 +122,7 @@ public class ProgramQueryService {
                 throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
             }
             Program program = found.get();
-            ProgramDTO detail = toDTO(program, loadCategoryName(program.categoryId()));
+            ProgramDTO detail = programReadConverter.toDTO(program, loadCategoryName(program.categoryId()));
             programCacheRepository.putDetail(detail);
             return detail;
         } finally {
@@ -138,7 +142,7 @@ public class ProgramQueryService {
         }
         return ticketCategoryRepository.findByProgramId(programId).stream()
                 .filter(category -> selected == null || selected.equals(category.showTimeId()))
-                .map(this::toDTO).toList();
+                .map(programReadConverter::toDTO).toList();
     }
 
     public List<ProgramCategory> listProgramCategories() {
@@ -162,7 +166,7 @@ public class ProgramQueryService {
         List<Program> programs = programRepository.searchOnSale(cityId, keyword, offset, pageSize);
         Map<Long, String> categoryNames = loadCategoryNames();
         return programs.stream()
-                .map(program -> toDTO(program, categoryNames.getOrDefault(program.categoryId(), "")))
+                .map(program -> programReadConverter.toDTO(program, categoryNames.getOrDefault(program.categoryId(), "")))
                 .toList();
     }
 
@@ -178,38 +182,6 @@ public class ProgramQueryService {
         return programCategoryRepository.findById(categoryId)
                 .map(ProgramCategory::name)
                 .orElse("");
-    }
-
-    private ProgramDTO toDTO(Program program, String categoryName) {
-        return new ProgramDTO(
-                program.id(),
-                program.title(),
-                program.subtitle(),
-                program.categoryId(),
-                categoryName,
-                program.areaId(),
-                program.cityName(),
-                program.venueName(),
-                program.showTime(),
-                program.posterUrl(),
-                program.description(),
-                program.minPrice(),
-                program.maxPrice(),
-                program.status()
-        );
-    }
-
-    private TicketCategoryDTO toDTO(TicketCategory category) {
-        return new TicketCategoryDTO(
-                category.id(),
-                category.programId(),
-                category.name(),
-                category.price(),
-                category.totalStock(),
-                category.remainStock(),
-                category.status(),
-                category.showTimeId()
-        );
     }
 
     private int normalizePage(Integer page) {
