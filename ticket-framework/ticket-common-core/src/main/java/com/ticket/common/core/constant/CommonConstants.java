@@ -16,7 +16,7 @@ public final class CommonConstants {
     /** 网关鉴权通过后写入的用户角色 */
     public static final String HEADER_USER_ROLE = "X-User-Role";
     /** 内部服务调用令牌（Feign 拦截器写入） */
-    public static final String HEADER_INTERNAL_TOKEN = "X-Internal-Token";
+    public static final String HEADER_SERVICE_TOKEN = "X-Service-Token";
     /** 幂等键，前端下单时传入 */
     public static final String HEADER_IDEMPOTENCY_KEY = "X-Idempotency-Key";
 

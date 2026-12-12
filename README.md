@@ -161,7 +161,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 ## 安全说明
 
-- 所有密码、JWT 密钥、内部令牌、数据加密密钥均通过环境变量注入，仓库中只有 `.env.example` 占位符
+- 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载。
 - `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
 - 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
 - 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）

@@ -19,7 +19,7 @@ import java.util.List;
  * 库存流水内部接口，供订单服务做「库存-订单-支付」三方对账。
  * <p>
  * 路径放在 /internal/** 下：网关只路由 /api/**，外部无法直接访问；
- * common-web 的 InternalTokenFilter 会额外校验 X-Internal-Token，和现有 ProgramInternalController 一致。
+ * common-web 的 ServiceIdentityFilter 校验 X-Service-Token，和现有 ProgramInternalController 一致。
  * </p>
  */
 @Tag(name = "内部-库存流水", description = "三方对账用；网关不路由 /internal/**，只能直连本服务")

@@ -43,3 +43,6 @@ tools/loadtest/result-*.json
 /.javac-args.txt
 /.javac-cp.txt
 /.dsh-acl-recovery/
+
+# 本地服务签名密钥
+/.service-identities/

@@ -39,7 +39,6 @@ spring:
       timeout: 3000ms
 
 ticket:
-  internal-token: ${INTERNAL_TOKEN:}
   # 网关限流规则的 Redis 契约：Hash 存规则明细，String 存版本号（网关轮询版本变化后重载）
   rate-limit:
     rule-hash-key: ${RATE_LIMIT_RULE_HASH_KEY:ticket:gateway:rate-limit:rules}

@@ -48,7 +48,6 @@ spring:
     socket-timeout: 3s
 
 ticket:
-  internal-token: ${INTERNAL_TOKEN:}
   program:
     detail-cache-minutes: ${PROGRAM_DETAIL_CACHE_MINUTES:30}
     detail-cache-jitter-seconds: ${PROGRAM_DETAIL_CACHE_JITTER_SECONDS:300}

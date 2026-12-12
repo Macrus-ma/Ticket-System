@@ -9,6 +9,12 @@ Set-Location $root
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }
 
+if (-not $env:SERVICE_IDENTITY_DIR) {
+    $identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'
+    & (Join-Path $env:JAVA_HOME 'bin/java.exe') $identityTool (Join-Path $root '.service-identities')
+    if ($LASTEXITCODE -ne 0) { throw '服务身份密钥生成失败' }
+}
+
 Write-Host '==> 1/3 全量打包（跳过测试）' -ForegroundColor Cyan
 mvn -B -DskipTests package
 

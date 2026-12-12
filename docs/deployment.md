@@ -86,13 +86,13 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
    - 首次启动后发布默认配置：`powershell -File tools\nacos\seed-config.ps1`；
    - 服务端地址通过 `NACOS_SERVER_ADDR` 注入，默认值就是 `127.0.0.1:8848`。
 
-3. 按顺序启动（每个服务一个终端）：
+3. 准备服务身份密钥，见 [4.3 服务身份](#43-服务身份)，然后按顺序启动（每个服务一个终端）：
 
 ```powershell
 $env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
 $env:MYSQL_USER='ticket'; $env:MYSQL_PASSWORD='<你的密码>'
 $env:REDIS_HOST='localhost'; $env:REDIS_PORT='6379'; $env:REDIS_PASSWORD='<你的密码>'
-$env:JWT_SECRET='<32位以上随机串>'; $env:INTERNAL_TOKEN='<随机串>'; $env:DATA_KEY='<Base64 32字节>'
+$env:JWT_SECRET='<32位以上随机串>'; $env:DATA_KEY='<Base64 32字节>'
 $env:EUREKA_URL='http://localhost:8761/eureka/'
 $env:NACOS_SERVER_ADDR='127.0.0.1:8848'
 
@@ -166,7 +166,7 @@ spring:
   此时**本次启动不会注册热更新监听**（避免 Nacos 客户端空转重试刷 ERROR），Nacos 恢复后需重启服务；
 - **排查配置来源**：以 `--management.endpoint.env.show-values=always` 启动后，
   `/actuator/env` 里能看到 `nacos-ticket-system-<dataId>` 属性源及其键值；
-- **什么不该放 Nacos**：密码/密钥/令牌（`JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`、`AI_API_KEY`、
+- **什么不该放 Nacos**：密码/密钥/令牌（`JWT_SECRET`、服务身份私钥、`DATA_KEY`、`AI_API_KEY`、
   渠道私钥等）继续走环境变量，配置中心只放可调参数；生产请开启 Nacos 鉴权并收紧权限。
 
 验证热更新（本机示例）：
@@ -176,6 +176,21 @@ spring:
 # 2) 看服务日志里的加载与热更新记录
 Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
 ```
+
+### 4.3 服务身份
+
+项目通过 RSA 签名的服务 JWT 验证 `/internal/**` 和 `/channel/internal/**`。接收端按签发服务选择公钥，并校验目标服务、签发时间及最长 60 秒有效期。网关和对外渠道沿用各自的认证入口。
+
+`docker/build-and-run.ps1` 和 `docker/start-local.ps1` 会在 `.service-identities/` 生成本地密钥。手动启动时在仓库根目录执行以下命令。
+
+```powershell
+java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java .service-identities
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/public).Path
+# 在每个签发服务自己的终端或 IDEA 启动配置设置，以下为订单服务示例。
+$env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-order-service.key).Path
+```
+
+用户、基础数据、节目、订单和支付服务加载公钥目录。订单、支付和 Agent 服务只挂载本服务私钥。生产环境可按接收方配置受信任的公钥子集，私钥由部署环境按服务注入。迁移时先准备各服务的公钥和私钥，再统一升级内部调用双方。
 
 ## 5. 环境变量
 
@@ -196,7 +211,8 @@ Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
 | PROGRAM_ES_INDEX / PROGRAM_ES_REINDEX_ON_STARTUP | 否 | 索引名（默认 ticket_program）/ 启动是否全量重建（默认 true） |
 | JWT_SECRET | 是 | ≥32 位随机串 |
 | JWT_EXPIRE_MINUTES | 否 | 默认 120 |
-| INTERNAL_TOKEN | 是 | 服务间调用令牌 |
+| TICKET_SERVICE_IDENTITY_PUBLIC_KEYS | 内部接口接收服务 | 可信服务的 RSA 公钥目录 |
+| TICKET_SERVICE_IDENTITY_PRIVATE_KEY | order、pay、agent | 本服务 RSA 私钥文件 |
 | DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节 |
 | AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时 AI 降级 |
 | AI_DEFAULT_MODEL | 否 | 默认模型 id，默认 `deepseek-chat` |

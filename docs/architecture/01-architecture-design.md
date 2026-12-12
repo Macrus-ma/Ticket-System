@@ -169,8 +169,7 @@ sequenceDiagram
 ```
 
 - 网关白名单：`/api/user/auth/**`、`/api/base-data/areas/**`、`/api/program/**`（GET）等。
-- 下游服务不校验 JWT，只信任网关 Header；`/internal/**` 只允许服务间调用（Docker 网络内），
-  并校验 `X-Internal-Token`（环境变量 `TICKET_INTERNAL_TOKEN`）。
+- 下游业务接口使用网关写入的用户身份。内部接口在 Docker 网络内，通过 `X-Service-Token` 校验调用服务的 RSA 签名、目标服务和有效期。
 
 ### 6.2 下单（核心并发链路，V4 异步落单）
 

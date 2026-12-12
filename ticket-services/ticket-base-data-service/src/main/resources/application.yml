@@ -41,7 +41,6 @@ spring:
     time-zone: Asia/Shanghai
 
 ticket:
-  internal-token: ${INTERNAL_TOKEN:}
 
 eureka:
   client:

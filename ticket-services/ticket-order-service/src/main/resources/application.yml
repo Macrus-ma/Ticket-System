@@ -45,7 +45,6 @@ spring:
     client-id: ticket-order-service
 
 ticket:
-  internal-token: ${INTERNAL_TOKEN:}
   order:
     timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}

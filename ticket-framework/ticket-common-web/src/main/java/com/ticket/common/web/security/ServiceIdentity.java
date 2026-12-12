@@ -1,0 +1,126 @@
+package com.ticket.common.web.security;
+
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.JWTVerifier;
+import com.auth0.jwt.algorithms.Algorithm;
+import com.auth0.jwt.exceptions.JWTVerificationException;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Component;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.GeneralSecurityException;
+import java.security.KeyFactory;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.X509EncodedKeySpec;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Component
+public class ServiceIdentity {
+
+    public static final String CALLER_ATTRIBUTE = ServiceIdentity.class.getName() + ".caller";
+
+    private static final Duration TOKEN_LIFETIME = Duration.ofSeconds(60);
+    private static final Duration REFRESH_MARGIN = Duration.ofSeconds(20);
+
+    private final String service;
+    private final Algorithm signer;
+    private final Map<String, JWTVerifier> verifiers;
+    private final Map<String, ServiceToken> outgoing = new ConcurrentHashMap<>();
+
+    public ServiceIdentity(@Value("${spring.application.name:}") String service,
+                           @Value("${ticket.service-identity.private-key:${TICKET_SERVICE_IDENTITY_PRIVATE_KEY:}}") String privateKey,
+                           @Value("${ticket.service-identity.public-keys:${TICKET_SERVICE_IDENTITY_PUBLIC_KEYS:}}") String publicKeys) {
+        this.service = service;
+        try {
+            KeyFactory rsa = KeyFactory.getInstance("RSA");
+            signer = privateKey.isBlank() ? null : signingAlgorithm(rsa, Path.of(privateKey));
+            verifiers = publicKeys.isBlank() ? Map.of() : loadVerifiers(rsa, Path.of(publicKeys));
+        } catch (GeneralSecurityException | IOException e) {
+            throw new IllegalStateException("无法加载服务身份密钥：" + service, e);
+        }
+    }
+
+    public static boolean protects(String path) {
+        return path.equals("/internal") || path.startsWith("/internal/")
+                || path.equals("/channel/internal") || path.startsWith("/channel/internal/");
+    }
+
+    public String tokenFor(String audience) {
+        if (signer == null || service.isBlank()) {
+            throw new IllegalStateException("未配置服务签名私钥：" + service);
+        }
+        Instant now = Instant.now();
+        return outgoing.compute(audience, (target, previous) -> {
+            if (previous != null && now.isBefore(previous.refreshAt())) {
+                return previous;
+            }
+            Instant expires = now.plus(TOKEN_LIFETIME);
+            String token = JWT.create().withIssuer(service).withAudience(target)
+                    .withIssuedAt(now).withExpiresAt(expires).sign(signer);
+            return new ServiceToken(token, expires.minus(REFRESH_MARGIN));
+        }).value();
+    }
+
+    public String verifyCaller(String token) {
+        if (token == null || token.isBlank()) {
+            return null;
+        }
+        try {
+            String claimedIssuer = JWT.decode(token).getIssuer();
+            JWTVerifier verifier = claimedIssuer == null ? null : verifiers.get(claimedIssuer);
+            if (verifier == null) {
+                return null;
+            }
+            var verified = verifier.verify(token);
+            Instant issuedAt = verified.getIssuedAtAsInstant();
+            Instant expiresAt = verified.getExpiresAtAsInstant();
+            if (issuedAt == null || expiresAt == null) {
+                return null;
+            }
+            Duration lifetime = Duration.between(issuedAt, expiresAt);
+            return lifetime.isPositive() && lifetime.compareTo(TOKEN_LIFETIME) <= 0
+                    ? verified.getIssuer() : null;
+        } catch (JWTVerificationException e) {
+            return null;
+        }
+    }
+
+    private Map<String, JWTVerifier> loadVerifiers(KeyFactory rsa, Path publicKeys)
+            throws IOException, GeneralSecurityException {
+        Map<String, JWTVerifier> trusted = new HashMap<>();
+        try (var files = Files.list(publicKeys)) {
+            for (Path file : files.filter(path -> path.getFileName().toString().endsWith(".pub")).toList()) {
+                String name = file.getFileName().toString();
+                String issuer = name.substring(0, name.length() - ".pub".length());
+                RSAPublicKey publicKey = (RSAPublicKey) rsa.generatePublic(new X509EncodedKeySpec(keyBytes(file)));
+                JWTVerifier verifier = JWT.require(Algorithm.RSA256(publicKey, null))
+                        .withIssuer(issuer).withAudience(service)
+                        .withClaimPresence("iat").withClaimPresence("exp")
+                        .acceptIssuedAt(3).build();
+                trusted.put(issuer, verifier);
+            }
+        }
+        return Map.copyOf(trusted);
+    }
+
+    private Algorithm signingAlgorithm(KeyFactory rsa, Path path) throws GeneralSecurityException, IOException {
+        RSAPrivateKey key = (RSAPrivateKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(keyBytes(path)));
+        return Algorithm.RSA256(null, key);
+    }
+
+    private byte[] keyBytes(Path file) throws IOException {
+        return Base64.getDecoder().decode(Files.readString(file).strip());
+    }
+
+    private record ServiceToken(String value, Instant refreshAt) {
+    }
+}

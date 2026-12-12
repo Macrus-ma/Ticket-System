@@ -24,6 +24,7 @@ public class TraceIdGlobalFilter implements GlobalFilter, Ordered {
         }
         String finalTraceId = traceId;
         ServerHttpRequest request = exchange.getRequest().mutate()
+                .headers(headers -> headers.remove(CommonConstants.HEADER_SERVICE_TOKEN))
                 .header(CommonConstants.HEADER_TRACE_ID, finalTraceId)
                 .build();
         exchange.getResponse().getHeaders().add(CommonConstants.HEADER_TRACE_ID, finalTraceId);

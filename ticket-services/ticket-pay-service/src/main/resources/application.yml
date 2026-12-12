@@ -41,7 +41,6 @@ spring:
       timeout: 3000ms
 
 ticket:
-  internal-token: ${INTERNAL_TOKEN:}
   pay:
     # 演示环境默认 MOCK，真实环境切换 ALIPAY
     default-channel: ${PAY_DEFAULT_CHANNEL:MOCK}

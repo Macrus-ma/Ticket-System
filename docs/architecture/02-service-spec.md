@@ -84,7 +84,6 @@ ticket:
   jwt:
     secret: ${JWT_SECRET:}
     expire-minutes: ${JWT_EXPIRE_MINUTES:120}
-  internal-token: ${INTERNAL_TOKEN:}
 eureka:
   client:
     service-url:
@@ -123,7 +122,7 @@ springdoc:
 
 - 网关注入：`X-User-Id`、`X-User-Role`、`X-Trace-Id`。
 - 业务服务通过 `UserContext.requireUserId()` 获取用户；**禁止从请求体/查询参数接收 userId**。
-- 内部接口路径统一 `/internal/**`，生产环境由网关屏蔽；MCP 服务与业务服务之间调用带 `X-Internal-Token`。
+- 内部接口通过 `X-Service-Token` 验证服务身份。网关屏蔽 `/internal/**` 和 `/channel/internal/**`。
 - 密码使用 `PasswordEncoder`（BCrypt）；实名证件号使用 AES-GCM 加密（见 0.8）。
 
 ### 0.6 返回值与异常

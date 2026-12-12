@@ -1,6 +1,6 @@
 # ============================================================
 # 用户服务（Nacos dataId=ticket-user-service.yml，group=ticket-system）
-# 密钥类配置（JWT_SECRET / INTERNAL_TOKEN / DATA_KEY）禁止放 Nacos，
+# 密钥类配置（JWT_SECRET / 服务签名私钥 / DATA_KEY）禁止放 Nacos，
 # 继续走环境变量注入，避免配置中心成为新的明文泄露点。
 # ============================================================
 ticket:

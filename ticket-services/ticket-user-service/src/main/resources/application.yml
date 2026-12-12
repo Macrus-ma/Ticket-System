@@ -46,7 +46,6 @@ ticket:
     # 不设默认值：未注入时 JwtTokenProvider 会抛异常并给出可操作中文提示，避免弱默认密钥上线
     secret: ${JWT_SECRET:}
     expire-minutes: ${JWT_EXPIRE_MINUTES:120}
-  internal-token: ${INTERNAL_TOKEN:}
   security:
     # AES-GCM 密钥，Base64 编码的 32 字节；未配置时启动日志报错并使用随机临时密钥（仅本地调试）
     data-key: ${DATA_KEY:}

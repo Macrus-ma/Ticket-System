@@ -18,7 +18,6 @@ x-common-env: &common-env
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
   JWT_SECRET: ${JWT_SECRET}
   JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
-  INTERNAL_TOKEN: ${INTERNAL_TOKEN}
 
 x-service-deps: &service-deps
   mysql:
@@ -204,8 +203,11 @@ services:
     image: ticket/user-service:1.0.0
     container_name: ticket-user-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       DATA_KEY: ${DATA_KEY}
       TICKET_WORKER_ID: 2
     ports:
@@ -220,8 +222,11 @@ services:
     image: ticket/base-data-service:1.0.0
     container_name: ticket-base-data-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_WORKER_ID: 3
     ports:
       - "8082:8082"
@@ -235,8 +240,11 @@ services:
     image: ticket/program-service:1.0.0
     container_name: ticket-program-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_WORKER_ID: 4
       ELASTICSEARCH_URIS: http://elasticsearch:9200
     ports:
@@ -253,8 +261,13 @@ services:
     image: ticket/order-service:1.0.0
     container_name: ticket-order-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-order-service.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
+      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 5
     ports:
       - "8084:8084"
@@ -268,8 +281,13 @@ services:
     image: ticket/pay-service:1.0.0
     container_name: ticket-pay-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-pay-service.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
+      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 6
       SPRING_PROFILES_ACTIVE: ${PAY_PROFILES:-local}
     ports:
@@ -284,8 +302,13 @@ services:
     image: ticket/agent-service:1.0.0
     container_name: ticket-agent-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-agent-service.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
+      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 7
       AI_BASE_URL: ${AI_BASE_URL}
       AI_API_KEY: ${AI_API_KEY}

@@ -14,7 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 渠道内部只读接口。
  * <p>
- * 路径以 /channel/internal 开头，由 InternalApiConfig 复用 X-Internal-Token 校验，
+ * 路径以 /channel/internal 开头，由公共过滤器校验服务身份，
  * 与 /internal/** 一样不会被网关暴露给外部；响应只包含 code/name/signPublicKey，不返回 tokenSecret。
  * </p>
  */

@@ -54,7 +54,7 @@ function Get-Config([string]$name, [string]$defaultValue) {
     return $defaultValue
 }
 
-$required = @('MYSQL_PASSWORD', 'JWT_SECRET', 'INTERNAL_TOKEN', 'DATA_KEY')
+$required = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY')
 $missing = @()
 foreach ($name in $required) {
     if (-not (Get-Config $name '')) { $missing += $name }
@@ -75,7 +75,6 @@ $env:REDIS_PASSWORD = Get-Config 'REDIS_PASSWORD' ''
 $env:EUREKA_URL = 'http://localhost:8761/eureka/'
 $env:JWT_SECRET = Get-Config 'JWT_SECRET' ''
 $env:JWT_EXPIRE_MINUTES = Get-Config 'JWT_EXPIRE_MINUTES' '120'
-$env:INTERNAL_TOKEN = Get-Config 'INTERNAL_TOKEN' ''
 $env:DATA_KEY = Get-Config 'DATA_KEY' ''
 $env:SHARDING_SQL_SHOW = 'false'
 
@@ -104,7 +103,15 @@ $javaHome = if (Test-Path 'E:\JDK\bin\java.exe') { 'E:\JDK' } else { $env:JAVA_H
 $java = Join-Path $javaHome 'bin\java.exe'
 if (-not (Test-Path -LiteralPath $java)) { Write-Host "找不到 java：$java（请设置 JAVA_HOME）" -ForegroundColor Red; exit 1 }
 
+$identityDir = Join-Path $root '.service-identities'
+$identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'
+& $java $identityTool $identityDir
+if ($LASTEXITCODE -ne 0) { throw '服务身份密钥生成失败' }
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = Join-Path $identityDir 'public'
+
 function Start-Service-Jar([string]$module, [string]$logName, [string[]]$extraArgs) {
+    $identityFile = Join-Path $identityDir "private/$module.key"
+    $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = if (Test-Path -LiteralPath $identityFile) { $identityFile } else { '' }
     $jar = Get-ChildItem -LiteralPath (Join-Path $root "ticket-services\$module\target") -Filter '*-1.0.0.jar' -ErrorAction SilentlyContinue |
         Where-Object { $_.Name -notlike '*.original' } | Select-Object -First 1
     if (-not $jar) {

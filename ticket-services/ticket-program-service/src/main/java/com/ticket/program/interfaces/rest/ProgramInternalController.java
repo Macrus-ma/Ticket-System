@@ -23,7 +23,7 @@ import java.util.List;
 
 /**
  * 节目内部接口：必须与 ticket-api 的 ProgramClient 路径、参数一一对应，供 order-service / AI 工具调用。
- * 路径由网关对外屏蔽（/internal/**），服务间通过 Feign + X-Internal-Token 访问。
+ * 路径由网关对外屏蔽（/internal/**），服务间通过 Feign + X-Service-Token 访问。
  */
 @Tag(name = "内部-节目", description = "服务间调用，必须与 ProgramClient 一致；网关不路由 /internal/**，只能直连本服务")
 @RestController

@@ -16,7 +16,7 @@ import java.util.List;
 
 /**
  * 服务间内部接口。路径必须与 ticket-api 的 BaseDataClient 完全一致，否则 Feign 调用 404。
- * 网关会屏蔽 /internal/**，服务端由 InternalTokenInterceptor 校验 X-Internal-Token。
+ * 网关会屏蔽 /internal/**，服务端校验调用方的短期服务身份。
  */
 @Tag(name = "内部-基础数据")
 @RestController

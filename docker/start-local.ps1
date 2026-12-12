@@ -3,7 +3,7 @@
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
 #
 # 密钥来源（优先级：命令行参数 > 环境变量 > docker\.env）：
-#   MYSQL_PASSWORD / JWT_SECRET / INTERNAL_TOKEN / DATA_KEY 必填，缺失会直接报错退出。
+# MYSQL_PASSWORD / JWT_SECRET / DATA_KEY 必填。
 #   真实值请放在 docker\.env（已被 .gitignore 忽略），不要写回本文件。
 param(
     [string]$MySqlHost,
@@ -14,7 +14,6 @@ param(
     [string]$RedisPort,
     [string]$RedisPassword,
     [string]$JwtSecret,
-    [string]$InternalToken,
     [string]$DataKey,
     [string]$AiBaseUrl,
     [string]$AiApiKey,
@@ -64,7 +63,6 @@ $RedisHost = Resolve-Config $RedisHost 'REDIS_HOST' '127.0.0.1'
 $RedisPort = Resolve-Config $RedisPort 'REDIS_PORT' '6379'
 $RedisPassword = Resolve-Config $RedisPassword 'REDIS_PASSWORD' ''
 $JwtSecret = Resolve-Config $JwtSecret 'JWT_SECRET' ''
-$InternalToken = Resolve-Config $InternalToken 'INTERNAL_TOKEN' ''
 $DataKey = Resolve-Config $DataKey 'DATA_KEY' ''
 $AiBaseUrl = Resolve-Config $AiBaseUrl 'AI_BASE_URL' 'https://api.deepseek.com'
 $AiApiKey = Resolve-Config $AiApiKey 'AI_API_KEY' ''
@@ -75,7 +73,6 @@ $NacosServerAddr = Resolve-Config $NacosServerAddr 'NACOS_SERVER_ADDR' '127.0.0.
 $missing = @()
 if (-not $MySqlPassword) { $missing += 'MYSQL_PASSWORD' }
 if (-not $JwtSecret) { $missing += 'JWT_SECRET' }
-if (-not $InternalToken) { $missing += 'INTERNAL_TOKEN' }
 if (-not $DataKey) { $missing += 'DATA_KEY' }
 if ($missing.Count -gt 0) {
     Write-Host ("缺少必填配置：{0}" -f ($missing -join ', ')) -ForegroundColor Red
@@ -85,11 +82,16 @@ if ($missing.Count -gt 0) {
 }
 # 强度提醒只警告不阻断：泄露过的密钥必须轮换，长度只是最低要求
 if ($JwtSecret.Length -lt 32) { Write-Host 'WARN: JWT_SECRET 建议至少 32 字符' -ForegroundColor Yellow }
-if ($InternalToken.Length -lt 24) { Write-Host 'WARN: INTERNAL_TOKEN 建议至少 24 字符' -ForegroundColor Yellow }
 if ($DataKey.Length -lt 40) { Write-Host 'WARN: DATA_KEY 应为 32 字节的 Base64（约 44 字符）' -ForegroundColor Yellow }
 
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
 if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }
+
+$identityDir = Join-Path $root '.service-identities'
+$identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'
+& (Join-Path $env:JAVA_HOME 'bin/java.exe') $identityTool $identityDir
+if ($LASTEXITCODE -ne 0) { throw '服务身份密钥生成失败' }
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = Join-Path $identityDir 'public'
 
 # 公共环境变量（子进程继承）
 $env:MYSQL_HOST = $MySqlHost
@@ -101,7 +103,6 @@ $env:REDIS_PORT = $RedisPort
 $env:REDIS_PASSWORD = $RedisPassword
 $env:EUREKA_URL = 'http://localhost:8761/eureka/'
 $env:JWT_SECRET = $JwtSecret
-$env:INTERNAL_TOKEN = $InternalToken
 $env:DATA_KEY = $DataKey
 $env:AI_BASE_URL = $AiBaseUrl
 $env:AI_API_KEY = $AiApiKey
@@ -129,6 +130,8 @@ if ($nacosReady) {
 }
 
 function Start-Service-Module([string]$module, [string]$logName) {
+    $identityFile = Join-Path $identityDir "private/$module.key"
+    $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = if (Test-Path -LiteralPath $identityFile) { $identityFile } else { '' }
     $out = Join-Path $logDir "$logName.log"
     $err = Join-Path $logDir "$logName.err.log"
     Write-Host "启动 $module ..." -ForegroundColor Cyan
