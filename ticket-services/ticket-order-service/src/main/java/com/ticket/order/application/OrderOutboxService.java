@@ -1,6 +1,7 @@
 package com.ticket.order.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.order.domain.model.Order;
@@ -62,13 +63,14 @@ public class OrderOutboxService {
     private final OutboxRetryPolicy retryPolicy;
 
     private final int batchSize;
+    private final TaskTracing tracing;
 
     public OrderOutboxService(ObjectMapper objectMapper,
                               OrderOutboxRepository outboxRepository,
                               ObjectProvider<OrderEventPublisher> publisherProvider,
                               OrderPersistenceService persistence,
                               OrderDelayQueueRepository delayQueue,
-                              MeterRegistry meterRegistry,
+                              MeterRegistry meterRegistry, TaskTracing tracing,
                               @Value("${ticket.order.outbox.max-retries:8}") int maxRetries,
                               @Value("${ticket.order.outbox.base-backoff-ms:2000}") long baseBackoffMs,
                               @Value("${ticket.order.outbox.stale-after-seconds:10}") long staleAfterSeconds,
@@ -80,6 +82,7 @@ public class OrderOutboxService {
         this.persistence = persistence;
         this.delayQueue = delayQueue;
         this.meterRegistry = meterRegistry;
+        this.tracing = tracing;
         this.batchSize = Math.max(1, batchSize);
         this.retryPolicy = new OutboxRetryPolicy(maxRetries, baseBackoffMs, staleAfterSeconds, deadAfterSeconds);
     }
@@ -133,15 +136,15 @@ public class OrderOutboxService {
             persistence.compensateCorruptEvent(event.orderNumber(), ResultCode.INTERNAL_ERROR.getCode());
             return;
         }
-        if (retryPolicy.shouldBury(event, now)) {
-            markDeadAndCompensate(payload, "投递失败达到上限或事件超时未落单");
-            return;
-        }
-        if (publish(payload)) {
-            meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
-        } else {
-            complete(payload);
-        }
+        tracing.run(payload.traceparent(), "order.outbox.relay", () -> {
+            if (retryPolicy.shouldBury(event, now)) {
+                markDeadAndCompensate(payload, "投递失败达到上限或事件超时未落单");
+            } else if (publish(payload)) {
+                meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
+            } else {
+                complete(payload);
+            }
+        });
     }
 
     /**

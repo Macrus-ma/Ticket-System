@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS d_order_stock_task (
   category_id BIGINT NOT NULL,
   quantity INT NOT NULL,
   next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  traceparent VARCHAR(55) NULL,
   PRIMARY KEY (order_number, operation),
   KEY idx_next_attempt (next_attempt_at, order_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

@@ -15,4 +15,5 @@ public class OrderStockTask {
     private Long programId;
     private Long categoryId;
     private Integer quantity;
+    private String traceparent;
 }

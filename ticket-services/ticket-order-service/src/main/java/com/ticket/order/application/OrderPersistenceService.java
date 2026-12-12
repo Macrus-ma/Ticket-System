@@ -2,6 +2,7 @@ package com.ticket.order.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
@@ -27,10 +28,11 @@ public class OrderPersistenceService {
     private final OrderStockTaskMapper stockTasks;
     private final ObjectMapper objectMapper;
     private final long timeoutMinutes;
+    private final TaskTracing tracing;
 
     public OrderPersistenceService(OrderRepository orders, OrderRequestMapper requests,
                                    OrderOutboxRepository outbox, OrderStockTaskMapper stockTasks,
-                                   ObjectMapper objectMapper,
+                                   ObjectMapper objectMapper, TaskTracing tracing,
                                    @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
         this.orders = orders;
         this.requests = requests;
@@ -38,6 +40,7 @@ public class OrderPersistenceService {
         this.stockTasks = stockTasks;
         this.objectMapper = objectMapper;
         this.timeoutMinutes = timeoutMinutes;
+        this.tracing = tracing;
     }
 
     @Transactional
@@ -134,6 +137,7 @@ public class OrderPersistenceService {
         task.setCategoryId(categoryId);
         task.setQuantity(quantity);
         task.setOperation(operation);
+        task.setTraceparent(tracing.capture());
         stockTasks.insert(task, LocalDateTime.now());
     }
 }

@@ -14,15 +14,15 @@ import java.util.List;
 public interface PayOrderNotificationMapper {
 
     @Insert("""
-            INSERT INTO d_pay_order_notification (order_number, operation, next_attempt_at)
-            VALUES (#{orderNumber}, #{operation}, #{now})
+            INSERT INTO d_pay_order_notification (order_number, operation, next_attempt_at, traceparent)
+            VALUES (#{orderNumber}, #{operation}, #{now}, #{traceparent})
             ON DUPLICATE KEY UPDATE next_attempt_at = next_attempt_at
             """)
     void enqueue(@Param("orderNumber") String orderNumber, @Param("operation") String operation,
-                 @Param("now") LocalDateTime now);
+                 @Param("now") LocalDateTime now, @Param("traceparent") String traceparent);
 
     @Select("""
-            SELECT order_number, operation FROM d_pay_order_notification
+            SELECT order_number, operation, traceparent FROM d_pay_order_notification
             WHERE next_attempt_at <= #{now} ORDER BY next_attempt_at, order_number LIMIT 100
             """)
     List<Notification> findDue(LocalDateTime now);
@@ -37,6 +37,6 @@ public interface PayOrderNotificationMapper {
     @Delete("DELETE FROM d_pay_order_notification WHERE order_number = #{orderNumber} AND operation = #{operation}")
     void acknowledge(@Param("orderNumber") String orderNumber, @Param("operation") String operation);
 
-    record Notification(String orderNumber, String operation) {
+    record Notification(String orderNumber, String operation, String traceparent) {
     }
 }

@@ -51,6 +51,7 @@ CREATE TABLE IF NOT EXISTS d_pay_order_notification (
   order_number VARCHAR(64) NOT NULL,
   operation VARCHAR(12) NOT NULL,
   next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  traceparent VARCHAR(55) NULL,
   PRIMARY KEY (order_number, operation),
   KEY idx_order_notification_retry (next_attempt_at, order_number)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

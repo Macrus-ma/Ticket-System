@@ -68,8 +68,8 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
 
 | 部署布局 | 执行顺序 |
 |---|---|
-| 分片 | `20261212-program-reservations.sql` → `20261212-order-sharded.sql` → `20261212-pay-sharded.sql` |
-| 单库 | `20261212-program-reservations.sql` → `20261212-order-single-db.sql` → `20261212-pay-single-db.sql` |
+| 分片 | `20261212-program-reservations.sql` → `20261212-order-sharded.sql` → `20261212-pay-sharded.sql` → `20261212-trace-sharded.sql` |
+| 单库 | `20261212-program-reservations.sql` → `20261212-order-single-db.sql` → `20261212-pay-single-db.sql` → `20261212-trace-single-db.sql` |
 
 文件位于 [sql/migrations](../sql/migrations/)。每个脚本对已有表执行一次。节目迁移把旧票档和座位归入主场次，历史订单仍按原开演时间快照显示。已有待支付订单按创建后 10 分钟回填到期时间。旧支付、退款和库存确认会通过持久任务重放。按节目、订单、支付的顺序启动新实例后，从订单状态和任务表检查积压。需要回滚时，应根据升级前备份和升级后产生的新订单决定数据恢复方案。
 
@@ -86,7 +86,7 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
    - 首次启动后发布默认配置：`powershell -File tools\nacos\seed-config.ps1`；
    - 服务端地址通过 `NACOS_SERVER_ADDR` 注入，默认值就是 `127.0.0.1:8848`。
 
-3. 准备服务身份密钥，见 [4.3 服务身份](#43-服务身份)，然后按顺序启动（每个服务一个终端）：
+3. 准备服务身份密钥，见 [4.3 服务身份与链路追踪](#43-服务身份与链路追踪)，然后按顺序启动（每个服务一个终端）：
 
 ```powershell
 $env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
@@ -177,7 +177,7 @@ spring:
 Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
 ```
 
-### 4.3 服务身份
+### 4.3 服务身份与链路追踪
 
 项目通过 RSA 签名的服务 JWT 验证 `/internal/**` 和 `/channel/internal/**`。接收端按签发服务选择公钥，并校验目标服务、签发时间及最长 60 秒有效期。网关和对外渠道沿用各自的认证入口。
 
@@ -191,6 +191,10 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 ```
 
 用户、基础数据、节目、订单和支付服务加载公钥目录。订单、支付和 Agent 服务只挂载本服务私钥。生产环境可按接收方配置受信任的公钥子集，私钥由部署环境按服务注入。迁移时先准备各服务的公钥和私钥，再统一升级内部调用双方。
+
+网关和业务服务通过 HTTP `traceparent` 传播上下文，Kafka 也携带该上下文。下单发件箱、库存确认与释放任务、支付和退款通知会保存上下文，重试时恢复原链路。拿到响应头 `X-Trace-Id` 后，可在 Jaeger 按 trace ID 查看。
+
+在 Compose 的 `docker/.env` 中设置 `TRACING_EXPORT_ENABLED=true`，用 `docker compose --env-file docker/.env -f docker/docker-compose.yml --profile tracing up -d` 启动 Jaeger 及服务。UI 地址是 `http://127.0.0.1:16686`。默认采样率为 10%，联调时可设 `TRACING_SAMPLE_RATE=1`。已有 OTLP 收集器时，设置 `TRACING_OTLP_ENDPOINT` 指向其 HTTP traces 端点。
 
 ## 5. 环境变量
 
@@ -213,6 +217,7 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | JWT_EXPIRE_MINUTES | 否 | 默认 120 |
 | TICKET_SERVICE_IDENTITY_PUBLIC_KEYS | 内部接口接收服务 | 可信服务的 RSA 公钥目录 |
 | TICKET_SERVICE_IDENTITY_PRIVATE_KEY | order、pay、agent | 本服务 RSA 私钥文件 |
+| TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
 | DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节 |
 | AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时 AI 降级 |
 | AI_DEFAULT_MODEL | 否 | 默认模型 id，默认 `deepseek-chat` |

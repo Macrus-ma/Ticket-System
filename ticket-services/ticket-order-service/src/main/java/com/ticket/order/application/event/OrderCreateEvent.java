@@ -33,7 +33,8 @@ public record OrderCreateEvent(
         List<Ticket> tickets,
         Long categoryId,
         Integer quantity,
-        Long showTimeId
+        Long showTimeId,
+        String traceparent
 ) {
 
     public record Item(Long categoryId, String categoryName, BigDecimal price, Integer quantity) {
@@ -42,7 +43,7 @@ public record OrderCreateEvent(
     public record Ticket(Long ticketUserId, String name, String idNumber, String seatInfo) {
     }
 
-    public static OrderCreateEvent from(Order order, OrderCreateCommand command) {
+    public static OrderCreateEvent from(Order order, OrderCreateCommand command, String traceparent) {
         List<Item> items = order.getItems().stream()
                 .map(OrderCreateEvent::toItem)
                 .toList();
@@ -65,7 +66,7 @@ public record OrderCreateEvent(
                 items,
                 tickets,
                 first == null ? command.categoryId() : first.getCategoryId(),
-                command.quantity(), order.getShowTimeId());
+                command.quantity(), order.getShowTimeId(), traceparent);
     }
 
     public Order toOrder() {

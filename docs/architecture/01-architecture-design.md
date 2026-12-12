@@ -164,7 +164,7 @@ sequenceDiagram
     U-->>C: Result{token}
     C->>G: 业务请求 Authorization: Bearer token
     G->>G: 校验 JWT（签名/过期）
-    G->>G: 注入 X-User-Id / X-User-Role / X-Trace-Id
+    G->>G: 注入 X-User-Id / X-User-Role 和 W3C traceparent
     G->>U: 转发
 ```
 

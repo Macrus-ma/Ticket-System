@@ -18,6 +18,9 @@ x-common-env: &common-env
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
   JWT_SECRET: ${JWT_SECRET}
   JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+  MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
+  MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: ${TRACING_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
+  MANAGEMENT_TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLE_RATE:-0.1}
 
 x-service-deps: &service-deps
   mysql:
@@ -33,6 +36,14 @@ x-service-deps: &service-deps
     condition: service_healthy
 
 services:
+  jaeger:
+    image: jaegertracing/all-in-one:1.66.0
+    profiles: [tracing]
+    environment:
+      COLLECTOR_OTLP_ENABLED: "true"
+    ports:
+      - "127.0.0.1:16686:16686"
+
   mysql:
     image: mysql:8.4
     container_name: ticket-mysql

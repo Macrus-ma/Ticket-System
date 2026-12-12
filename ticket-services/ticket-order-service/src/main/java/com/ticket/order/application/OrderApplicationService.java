@@ -2,6 +2,7 @@ package com.ticket.order.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.order.domain.model.OrderRequest;
@@ -61,11 +62,12 @@ public class OrderApplicationService {
     private final OrderOutboxService outboxService;
     private final OrderMetrics orderMetrics;
     private final ObjectMapper objectMapper;
+    private final TaskTracing tracing;
 
     public OrderApplicationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                    OrderRequestMapper requests, UserClient userClient, ProgramClient programClient,
                                    PayClient payClient, OrderOutboxService outboxService, OrderMetrics orderMetrics,
-                                   ObjectMapper objectMapper) {
+                                   ObjectMapper objectMapper, TaskTracing tracing) {
         this.orderRepository = orderRepository;
         this.persistence = persistence;
         this.requests = requests;
@@ -75,6 +77,7 @@ public class OrderApplicationService {
         this.outboxService = outboxService;
         this.orderMetrics = orderMetrics;
         this.objectMapper = objectMapper;
+        this.tracing = tracing;
     }
 
     public Order create(OrderCreateCommand command) {
@@ -179,7 +182,7 @@ public class OrderApplicationService {
                     new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(), number,
                             command.seatNos(), SeatMode.valueOf(command.seatMode()), command.showTimeId())));
             Order order = buildOrder(command, command.userId(), number, program, stock.categoryName(), stock, ticketUsers);
-            event = OrderCreateEvent.from(order, command);
+            event = OrderCreateEvent.from(order, command, tracing.capture());
         } catch (BusinessException e) {
             if (e.getCode() < 50000 && e.getCode() != ResultCode.TOO_MANY_REQUESTS.getCode()
                     && e.getCode() != ResultCode.REPEAT_SUBMIT.getCode()) {

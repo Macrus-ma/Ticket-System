@@ -1,5 +1,6 @@
 package com.ticket.order.infrastructure.messaging;
 
+import io.micrometer.observation.ObservationRegistry;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.producer.ProducerConfig;
 import org.apache.kafka.common.TopicPartition;
@@ -56,8 +57,12 @@ public class OrderMessagingConfig {
     }
 
     @Bean
-    public KafkaTemplate<String, String> orderKafkaTemplate(ProducerFactory<String, String> orderProducerFactory) {
-        return new KafkaTemplate<>(orderProducerFactory);
+    public KafkaTemplate<String, String> orderKafkaTemplate(ProducerFactory<String, String> orderProducerFactory,
+                                                           ObservationRegistry observations) {
+        KafkaTemplate<String, String> template = new KafkaTemplate<>(orderProducerFactory);
+        template.setObservationEnabled(true);
+        template.setObservationRegistry(observations);
+        return template;
     }
 
     @Bean
@@ -80,11 +85,14 @@ public class OrderMessagingConfig {
     public ConcurrentKafkaListenerContainerFactory<String, String> kafkaListenerContainerFactory(
             ConsumerFactory<String, String> orderConsumerFactory,
             KafkaTemplate<String, String> orderKafkaTemplate,
+            ObservationRegistry observations,
             @Value("${ticket.order.async.topic:order-create}") String topic) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(orderConsumerFactory);
         factory.setConcurrency(2);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
+        factory.getContainerProperties().setObservationEnabled(true);
+        factory.getContainerProperties().setObservationRegistry(observations);
         // 重试 2 次（间隔 500ms）仍失败 → 投递到 <topic>.DLT，由 OrderCreateDeadLetterListener 释放库存
         DeadLetterPublishingRecoverer recoverer = new DeadLetterPublishingRecoverer(orderKafkaTemplate,
                 (record, ex) -> new TopicPartition(topic + ".DLT", -1));

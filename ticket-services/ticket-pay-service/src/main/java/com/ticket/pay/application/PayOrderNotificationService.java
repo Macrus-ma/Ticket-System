@@ -5,6 +5,7 @@ import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.PayOrderNotificationMapper;
@@ -27,21 +28,23 @@ public class PayOrderNotificationService {
     private final OrderClient orders;
     private final RefundApplicationService refunds;
     private final RefundPersistenceService persistence;
+    private final TaskTracing tracing;
 
     public PayOrderNotificationService(PayOrderNotificationMapper notifications, PayBillRepository payments,
                                        OrderClient orders, RefundApplicationService refunds,
-                                       RefundPersistenceService persistence) {
+                                       RefundPersistenceService persistence, TaskTracing tracing) {
         this.notifications = notifications;
         this.payments = payments;
         this.orders = orders;
         this.refunds = refunds;
         this.persistence = persistence;
+        this.tracing = tracing;
     }
 
     @Scheduled(fixedDelayString = "${ticket.pay.notify-interval-ms:1000}")
     public void dispatch() {
         for (PayOrderNotificationMapper.Notification task : notifications.findDue(LocalDateTime.now())) {
-            deliver(task.orderNumber(), task.operation());
+            tracing.run(task.traceparent(), "pay.order-notification", () -> deliver(task.orderNumber(), task.operation()));
         }
     }
 

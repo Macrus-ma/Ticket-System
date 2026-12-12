@@ -15,14 +15,14 @@ import java.util.List;
 public interface OrderStockTaskMapper {
 
     @Insert("""
-            INSERT INTO d_order_stock_task (order_number, operation, program_id, category_id, quantity, next_attempt_at)
-            VALUES (#{task.orderNumber}, #{task.operation}, #{task.programId}, #{task.categoryId}, #{task.quantity}, #{now})
+            INSERT INTO d_order_stock_task (order_number, operation, program_id, category_id, quantity, next_attempt_at, traceparent)
+            VALUES (#{task.orderNumber}, #{task.operation}, #{task.programId}, #{task.categoryId}, #{task.quantity}, #{now}, #{task.traceparent})
             ON DUPLICATE KEY UPDATE next_attempt_at = next_attempt_at
             """)
     void insert(@Param("task") OrderStockTask task, @Param("now") LocalDateTime now);
 
     @Select("""
-            SELECT order_number, operation, program_id, category_id, quantity
+            SELECT order_number, operation, program_id, category_id, quantity, traceparent
             FROM d_order_stock_task WHERE next_attempt_at <= #{now}
             ORDER BY next_attempt_at, order_number LIMIT #{limit}
             """)
