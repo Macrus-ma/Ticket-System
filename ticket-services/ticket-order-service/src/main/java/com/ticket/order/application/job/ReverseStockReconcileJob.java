@@ -3,7 +3,7 @@ package com.ticket.order.application.job;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.api.program.dto.StockReleaseRequest;
-import com.ticket.order.application.support.RemoteResults;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.order.domain.model.OrderRequest;
 import com.ticket.order.domain.model.ReconcileRecord;
 import com.ticket.order.domain.reconcile.ReconcileFindingType;

@@ -58,14 +58,11 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
 
     private final ObjectMapper objectMapper;
 
-    @Value("${ticket.gateway.rate-limit.dynamic.rule-hash-key:ticket:gateway:rate-limit:rules}")
-    private String ruleHashKey;
+    private final String ruleHashKey;
 
-    @Value("${ticket.gateway.rate-limit.dynamic.version-key:ticket:gateway:rate-limit:version}")
-    private String versionKey;
+    private final String versionKey;
 
-    @Value("${ticket.gateway.rate-limit.dynamic.refresh-interval-ms:5000}")
-    private long refreshIntervalMs;
+    private final long refreshIntervalMs;
 
     /**
      * 规则本地缓存。用 volatile + 整体替换不可变列表：
@@ -78,9 +75,18 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
 
     private Disposable polling;
 
-    public DynamicRateLimitRuleSource(ReactiveStringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
+    public DynamicRateLimitRuleSource(ReactiveStringRedisTemplate redisTemplate, ObjectMapper objectMapper,
+                                      @Value("${ticket.gateway.rate-limit.dynamic.rule-hash-key:ticket:gateway:rate-limit:rules}")
+                                      String ruleHashKey,
+                                      @Value("${ticket.gateway.rate-limit.dynamic.version-key:ticket:gateway:rate-limit:version}")
+                                      String versionKey,
+                                      @Value("${ticket.gateway.rate-limit.dynamic.refresh-interval-ms:5000}")
+                                      long refreshIntervalMs) {
         this.redisTemplate = redisTemplate;
         this.objectMapper = objectMapper;
+        this.ruleHashKey = ruleHashKey;
+        this.versionKey = versionKey;
+        this.refreshIntervalMs = refreshIntervalMs;
     }
 
     @Override

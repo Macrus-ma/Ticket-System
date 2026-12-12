@@ -6,7 +6,6 @@ import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.program.domain.service.StockDomainService;
 import com.ticket.program.infrastructure.metrics.StockMetrics;
 import org.springframework.stereotype.Service;
 
@@ -17,7 +16,6 @@ public class StockApplicationService {
 
     private final StockDbService stock;
     private final StockMetrics stockMetrics;
-    private final StockDomainService validation = new StockDomainService();
 
     public StockApplicationService(StockDbService stock, StockMetrics stockMetrics) {
         this.stock = stock;
@@ -26,7 +24,6 @@ public class StockApplicationService {
 
     public StockDeductResult deduct(StockDeductRequest request) {
         SeatMode mode = request.seatMode() == null ? SeatMode.NONE : request.seatMode();
-        validation.validateDeduct(request.programId(), request.categoryId(), request.quantity(), request.orderNumber());
         validateSeatRequest(request, mode);
         try {
             StockDeductResult result = stock.deduct(request, mode);
@@ -41,7 +38,6 @@ public class StockApplicationService {
     }
 
     public void release(StockReleaseRequest request) {
-        validation.validateRelease(request.programId(), request.categoryId(), request.quantity(), request.orderNumber());
         try {
             stock.release(request);
             stockMetrics.countRelease(StockMetrics.RESULT_SUCCESS);
@@ -55,6 +51,10 @@ public class StockApplicationService {
         stock.confirm(orderNumber);
     }
 
+    /**
+     * 选座相关的跨字段规则。字段级约束（节目/票档/数量/订单号非空与数量范围）已由入口 {@code @Valid} 校验，
+     * 这里只校验字段之间的关系，不重复判空。
+     */
     private void validateSeatRequest(StockDeductRequest request, SeatMode seatMode) {
         if (seatMode != SeatMode.SPECIFIC) {
             return;

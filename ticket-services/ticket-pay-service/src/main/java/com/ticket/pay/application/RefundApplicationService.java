@@ -40,10 +40,8 @@ public class RefundApplicationService {
         this.channels = channels;
     }
 
+    /** 发起退款：orderNumber 非空已由入口 @Valid 保证，金额与支付单的关系是业务规则、在这里校验 */
     public RefundBill refund(RefundCommand command) {
-        if (command == null || command.orderNumber() == null || command.orderNumber().isBlank()) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "退款订单号不能为空");
-        }
         String number = command.orderNumber();
         PayBill payment = payments.findByOrderNumber(number);
         if (payment == null) {

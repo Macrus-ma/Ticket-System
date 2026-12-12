@@ -5,6 +5,8 @@ import com.ticket.common.core.api.Result;
 import com.ticket.program.application.StockLogQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.constraints.NotBlank;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -23,6 +25,7 @@ import java.util.List;
  * </p>
  */
 @Tag(name = "内部-库存流水", description = "三方对账用；网关不路由 /internal/**，只能直连本服务")
+@Validated
 @RestController
 @RequestMapping("/internal/stock-logs")
 public class StockLogInternalController {
@@ -43,7 +46,8 @@ public class StockLogInternalController {
 
     @Operation(summary = "按订单号查库存流水（内部）", description = "返回扣减/释放流水，供订单服务校验库存与订单是否一致")
     @GetMapping("/{orderNumber}")
-    public Result<List<StockLogDTO>> listByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
+    public Result<List<StockLogDTO>> listByOrderNumber(
+            @PathVariable("orderNumber") @NotBlank(message = "订单号不能为空") String orderNumber) {
         return Result.ok(stockLogQueryService.listByOrderNumber(orderNumber));
     }
 }

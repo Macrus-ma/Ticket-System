@@ -9,7 +9,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.pay.application.support.PaymentChannelRegistry;
-import com.ticket.pay.application.support.RemoteResults;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.pay.domain.channel.PayCreateResult;
 import com.ticket.pay.domain.channel.PaymentChannel;
 import com.ticket.pay.domain.model.PayBill;
@@ -63,24 +63,13 @@ public class PaymentApplicationService {
         return new PaymentCreation(payBill, result.payUrl());
     }
 
-    /** 内部接口：订单服务按 orderNumber 创建支付单，幂等 */
+    /** 内部接口：订单服务按 orderNumber 创建支付单，幂等；字段级约束已由入口 @Valid 校验 */
     public PayBill createPayment(PayCreateCommand command) {
-        if (command == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "支付参数不能为空");
-        }
         return createPayment(command.orderNumber(), command.userId(), command.amount(), null);
     }
 
+    /** 参数已由两个入口（对外 Controller / 内部 Controller）的 @Valid 保证，不再重复判空 */
     public PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
-        if (orderNumber == null || orderNumber.isBlank()) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
-        }
-        if (userId == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "用户ID不能为空");
-        }
-        if (amount == null || amount.signum() <= 0) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "支付金额必须大于 0");
-        }
         String outOrderNo = OUT_ORDER_NO_PREFIX + orderNumber;
         PayBill existing = payBillRepository.findByOutOrderNo(outOrderNo);
         if (existing != null) {

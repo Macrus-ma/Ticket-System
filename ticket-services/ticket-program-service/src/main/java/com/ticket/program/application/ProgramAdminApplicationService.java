@@ -117,9 +117,7 @@ public class ProgramAdminApplicationService {
     @DistributedLock(key = "'program:admin:' + #programId", leaseMillis = 10_000, waitMillis = 3_000)
     @Transactional
     public void changeStatus(Long programId, Integer status) {
-        if (programId == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "节目ID不能为空");
-        }
+        // programId 由 Controller 路径参数保证非空，这里只校验状态值域
         validateProgramStatus(status);
         boolean updated = programRepository.updateStatus(programId, status);
         if (!updated) {

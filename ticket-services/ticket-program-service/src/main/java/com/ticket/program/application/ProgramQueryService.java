@@ -92,7 +92,7 @@ public class ProgramQueryService {
     }
 
     public ProgramDTO getProgramDetail(Long programId) {
-        requireId(programId, "节目ID不能为空");
+        // programId 由 Controller 路径参数保证非空，这里不再重复判空
         // 穿透防护第一层：布隆过滤器判定“一定不存在”的 ID 直接返回 404，不打缓存也不打数据库
         if (!programBloomFilter.mightContain(programId)) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
@@ -135,7 +135,6 @@ public class ProgramQueryService {
     }
 
     public List<TicketCategoryDTO> listTicketCategories(Long programId, Long showTimeId) {
-        requireId(programId, "节目ID不能为空");
         Long selected = showTimeId == null ? null : showTimes.resolve(programId, showTimeId).id();
         if (programRepository.findById(programId).isEmpty()) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
@@ -193,11 +192,5 @@ public class ProgramQueryService {
             return 10;
         }
         return Math.min(size, CommonConstants.MAX_PAGE_SIZE);
-    }
-
-    private void requireId(Long id, String message) {
-        if (id == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, message);
-        }
     }
 }

@@ -1,13 +1,11 @@
-package com.ticket.pay.application.support;
+package com.ticket.common.core.api;
 
-import com.ticket.common.core.api.Result;
-import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 
 /**
- * Feign 返回值处理。
- * 全局异常处理把业务异常编码在 Result.code 中并返回 HTTP 200，
- * Feign 不会自动抛异常，调用方必须检查 code，否则会把失败当成功。
+ * Feign 返回值统一解包。
+ * 本项目全局异常处理把业务异常编码在 {@link Result#code()} 中并返回 HTTP 200，
+ * 因此 Feign 调用不会自动抛异常，调用方必须显式检查 code，否则会把失败当成功。
  */
 public final class RemoteResults {
 

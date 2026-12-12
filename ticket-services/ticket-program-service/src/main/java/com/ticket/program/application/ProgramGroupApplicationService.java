@@ -9,13 +9,14 @@ import com.ticket.program.domain.model.ProgramGroup;
 import com.ticket.program.domain.repository.ProgramGroupRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.util.List;
 
 /**
  * 节目分组用例：前台查启用分组，管理端增删改。
  * 分组是低频配置，管理端写入后直接读库、不加缓存，避免为一张小表引入缓存失效问题。
+ * <p>字段级约束（名称非空、长度）已由入口 {@code @Valid} 校验，分组 ID 由 Controller 路径参数保证非空，
+ * 这里只保留状态值域等业务规则，不重复判空。</p>
  */
 @Service
 public class ProgramGroupApplicationService {
@@ -23,9 +24,6 @@ public class ProgramGroupApplicationService {
     /** 分组状态：1 启用、0 停用（见 d_program_group.status 注释） */
     private static final int STATUS_ENABLED = 1;
     private static final int STATUS_DISABLED = 0;
-
-    /** 与 d_program_group.name 的 VARCHAR(50) 对齐，避免超长在数据库层才报错 */
-    private static final int NAME_MAX_LENGTH = 50;
 
     private final ProgramGroupRepository programGroupRepository;
 
@@ -43,7 +41,6 @@ public class ProgramGroupApplicationService {
 
     @Transactional
     public Long create(ProgramGroupSaveCommand command) {
-        validateCommand(command);
         int status = command.status() == null ? STATUS_ENABLED : command.status();
         validateStatus(status);
         Long groupId = SnowflakeIdGenerator.getInstance().nextId();
@@ -58,8 +55,6 @@ public class ProgramGroupApplicationService {
 
     @Transactional
     public void update(Long groupId, ProgramGroupSaveCommand command) {
-        requireId(groupId, "分组ID不能为空");
-        validateCommand(command);
         ProgramGroup existing = programGroupRepository.findById(groupId)
                 .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "节目分组不存在或已被删除"));
         int status = command.status() == null ? existing.status() : command.status();
@@ -74,7 +69,6 @@ public class ProgramGroupApplicationService {
 
     @Transactional
     public void changeStatus(Long groupId, Integer status) {
-        requireId(groupId, "分组ID不能为空");
         validateStatus(status);
         if (!programGroupRepository.updateStatus(groupId, status)) {
             throw new BusinessException(ResultCode.NOT_FOUND, "节目分组不存在或已被删除");
@@ -83,30 +77,14 @@ public class ProgramGroupApplicationService {
 
     @Transactional
     public void delete(Long groupId) {
-        requireId(groupId, "分组ID不能为空");
         if (!programGroupRepository.deleteById(groupId)) {
             throw new BusinessException(ResultCode.NOT_FOUND, "节目分组不存在或已被删除");
-        }
-    }
-
-    private void validateCommand(ProgramGroupSaveCommand command) {
-        if (command == null || !StringUtils.hasText(command.name())) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "分组名称不能为空");
-        }
-        if (command.name().trim().length() > NAME_MAX_LENGTH) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "分组名称不能超过 50 字");
         }
     }
 
     private void validateStatus(Integer status) {
         if (status == null || (status != STATUS_ENABLED && status != STATUS_DISABLED)) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "分组状态只支持 1 启用 / 0 停用");
-        }
-    }
-
-    private void requireId(Long id, String message) {
-        if (id == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, message);
         }
     }
 

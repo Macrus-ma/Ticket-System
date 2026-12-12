@@ -3,6 +3,7 @@ package com.ticket.program.application.converter;
 import com.ticket.program.application.command.ProgramSaveCommand;
 import com.ticket.program.application.command.TicketCategoryCommand;
 import com.ticket.program.domain.model.Program;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -19,6 +20,7 @@ class ProgramWriteConverterTest {
     private final ProgramWriteConverter converter = Mappers.getMapper(ProgramWriteConverter.class);
 
     @Test
+    @DisplayName("新增节目：价格取票档最值，空文本归一为空串")
     void createsProgramWithCalculatedPricesAndDefaultText() {
         ProgramSaveCommand command = command(" 演出 ", null, null, BigDecimal.ONE, 2);
 
@@ -38,6 +40,7 @@ class ProgramWriteConverterTest {
     }
 
     @Test
+    @DisplayName("编辑节目：只更新传入字段，未传字段保留原值")
     void editsProvidedFieldsAndKeepsOmittedValues() {
         Program existing = converter.create(command("演出", "副标题", "简介", null, null),
                 11L, BigDecimal.TEN, BigDecimal.valueOf(20), 2);
@@ -54,6 +57,7 @@ class ProgramWriteConverterTest {
     }
 
     @Test
+    @DisplayName("新增票档：归属指定场次，余量未传时默认等于总库存")
     void createsCategoryInTheSelectedShowWithValidatedStock() {
         var command = new TicketCategoryCommand(" 看台票 ", BigDecimal.TEN, 5, null, null);
         var category = converter.createCategory(command, 21L, 11L, 31L, 4, 1);

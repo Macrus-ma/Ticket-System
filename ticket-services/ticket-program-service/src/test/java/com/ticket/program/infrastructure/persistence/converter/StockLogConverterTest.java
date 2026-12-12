@@ -2,6 +2,7 @@ package com.ticket.program.infrastructure.persistence.converter;
 
 import com.ticket.program.domain.model.StockLog;
 import com.ticket.program.infrastructure.persistence.po.StockLogPO;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 
@@ -15,6 +16,7 @@ class StockLogConverterTest {
     private final StockLogConverter converter = Mappers.getMapper(StockLogConverter.class);
 
     @Test
+    @DisplayName("写库映射保留快照字段，新增审计字段留给 MyBatis-Plus 自动填充")
     void mapsStockSnapshotAndLeavesInsertAuditFieldsForMyBatisPlus() {
         LocalDateTime createdAt = LocalDateTime.of(2026, 12, 12, 10, 30);
         LocalDateTime showTime = createdAt.plusDays(1);
@@ -34,6 +36,7 @@ class StockLogConverterTest {
     }
 
     @Test
+    @DisplayName("兼容历史行：缺少场次与票价快照时对应字段为空")
     void readsLegacyRowsWithMissingShowAndPriceSnapshot() {
         StockLogPO po = new StockLogPO();
         po.setId(1L);

@@ -4,7 +4,7 @@ import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.SeatConfirmRequest;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.common.web.tracing.TaskTracing;
-import com.ticket.order.application.support.RemoteResults;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.order.domain.model.OrderStockTask;
 import com.ticket.order.infrastructure.persistence.mapper.OrderStockTaskMapper;
 import org.slf4j.Logger;

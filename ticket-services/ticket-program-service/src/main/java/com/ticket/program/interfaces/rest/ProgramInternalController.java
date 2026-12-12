@@ -11,6 +11,7 @@ import com.ticket.program.application.ProgramQueryService;
 import com.ticket.program.application.StockApplicationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -63,20 +64,20 @@ public class ProgramInternalController {
 
     @Operation(summary = "扣减库存（内部）", description = "Lua 原子扣减；座位模式下校验并锁定座位，返回流水号")
     @PostMapping("/stock/deduct")
-    public Result<StockDeductResult> deductStock(@RequestBody StockDeductRequest request) {
+    public Result<StockDeductResult> deductStock(@Valid @RequestBody StockDeductRequest request) {
         return Result.ok(stockApplicationService.deduct(request));
     }
 
     @Operation(summary = "释放库存（内部）", description = "取消/关单/退款时回补余票与座位，按订单号幂等")
     @PostMapping("/stock/release")
-    public Result<Void> releaseStock(@RequestBody StockReleaseRequest request) {
+    public Result<Void> releaseStock(@Valid @RequestBody StockReleaseRequest request) {
         stockApplicationService.release(request);
         return Result.ok();
     }
 
     @Operation(summary = "确认座位已售（内部）", description = "支付成功后把锁定座位迁移为已售")
     @PostMapping("/stock/confirm")
-    public Result<Void> confirmSeats(@RequestBody SeatConfirmRequest request) {
+    public Result<Void> confirmSeats(@Valid @RequestBody SeatConfirmRequest request) {
         stockApplicationService.confirmSeats(request.orderNumber());
         return Result.ok();
     }

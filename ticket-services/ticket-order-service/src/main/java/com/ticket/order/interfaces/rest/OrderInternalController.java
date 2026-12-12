@@ -12,6 +12,7 @@ import com.ticket.order.domain.model.Order;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,7 +45,7 @@ public class OrderInternalController {
 
     @Operation(summary = "创建订单（内部）", description = "带 userId 直接下单，供支付/AI 工具调用，同样走幂等与库存扣减")
     @PostMapping
-    public Result<OrderDTO> createOrder(@RequestBody OrderCreateCommand command) {
+    public Result<OrderDTO> createOrder(@Valid @RequestBody OrderCreateCommand command) {
         Order order = orderApplicationService.create(command);
         return Result.ok(OrderAssembler.toDTO(order));
     }

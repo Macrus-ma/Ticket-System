@@ -30,7 +30,7 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.application.event.OrderCreateEvent;
-import com.ticket.order.application.support.RemoteResults;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderTicketUser;
@@ -39,6 +39,7 @@ import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.metrics.OrderMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -46,12 +47,16 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 
 /** 下单请求与订单状态变更。远程调用在数据库事务之外执行。 */
 @Service
 public class OrderApplicationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderApplicationService.class);
+
+    private static final long CONFIRM_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(10);
 
     private final OrderRepository orderRepository;
     private final OrderPersistenceService persistence;
@@ -63,11 +68,13 @@ public class OrderApplicationService {
     private final OrderMetrics orderMetrics;
     private final ObjectMapper objectMapper;
     private final TaskTracing tracing;
+    private final long confirmTimeoutMs;
 
     public OrderApplicationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                    OrderRequestMapper requests, UserClient userClient, ProgramClient programClient,
                                    PayClient payClient, OrderOutboxService outboxService, OrderMetrics orderMetrics,
-                                   ObjectMapper objectMapper, TaskTracing tracing) {
+                                   ObjectMapper objectMapper, TaskTracing tracing,
+                                   @Value("${ticket.order.async.confirm-timeout-ms:200}") long confirmTimeoutMs) {
         this.orderRepository = orderRepository;
         this.persistence = persistence;
         this.requests = requests;
@@ -78,6 +85,7 @@ public class OrderApplicationService {
         this.orderMetrics = orderMetrics;
         this.objectMapper = objectMapper;
         this.tracing = tracing;
+        this.confirmTimeoutMs = confirmTimeoutMs;
     }
 
     public Order create(OrderCreateCommand command) {
@@ -95,7 +103,7 @@ public class OrderApplicationService {
     }
 
     private Order doCreate(OrderCreateCommand command) {
-        validate(command);
+        validateTicketUsers(command);
         SeatMode seatMode = parseSeatMode(command.seatMode());
         validateSeatSelection(command, seatMode);
         Long userId = resolveUserId(command);
@@ -136,8 +144,31 @@ public class OrderApplicationService {
         if (OrderRequest.REQUESTED.equals(request.getState())) {
             advanceRequest(request, normalized, true);
         }
-        Order persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
-        return persisted != null ? persisted : requests.findByNumber(request.getOrderNumber()).pendingOrder();
+        return readCreated(request);
+    }
+
+    /**
+     * 读己之写：异步落单后最多等 {@code confirm-timeout-ms} 确认落库，查到了返回持久化订单（pending=false），
+     * 查不到再返回 pending，客户端自行轮询。超时关 0 时跳过等待，等价于「只等 broker ack」。
+     */
+    private Order readCreated(OrderRequest request) {
+        Order order = orderRepository.findByOrderNumber(request.getOrderNumber());
+        if (order == null && confirmTimeoutMs > 0) {
+            order = awaitCreated(request.getOrderNumber());
+        }
+        return order != null ? order : request.pendingOrder();
+    }
+
+    private Order awaitCreated(String orderNumber) {
+        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(confirmTimeoutMs);
+        while (System.nanoTime() < deadline) {
+            LockSupport.parkNanos(CONFIRM_POLL_NANOS);
+            Order order = orderRepository.findByOrderNumber(orderNumber);
+            if (order != null) {
+                return order;
+            }
+        }
+        return null;
     }
 
     @Scheduled(fixedDelayString = "${ticket.order.request-retry-interval-ms:1000}")
@@ -321,27 +352,16 @@ public class OrderApplicationService {
         return command.userId() != null ? command.userId() : UserContext.requireUserId();
     }
 
-    private void validate(OrderCreateCommand command) {
-        if (command == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "下单参数不能为空");
-        }
-        if (command.programId() == null || command.categoryId() == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "节目ID与票档ID不能为空");
-        }
-        if (command.quantity() == null || command.quantity() < 1 || command.quantity() > 6) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "购票数量必须在 1~6 之间");
-        }
-        if (command.ticketUserIds() == null || command.ticketUserIds().size() != command.quantity()) {
+    /**
+     * 跨字段业务规则：字段级约束（非空、数量范围、token 长度）已由入口 {@code @Valid} 校验，
+     * 这里只校验字段之间的关系，不重复判空。
+     */
+    private void validateTicketUsers(OrderCreateCommand command) {
+        if (command.ticketUserIds().size() != command.quantity()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "购票人数量必须与购票数量一致");
         }
         if (new HashSet<>(command.ticketUserIds()).size() != command.ticketUserIds().size()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "购票人不能重复");
-        }
-        if (command.clientToken() == null || command.clientToken().isBlank()) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "clientToken 不能为空");
-        }
-        if (command.clientToken().trim().length() > 64) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "clientToken 长度不能超过 64");
         }
     }
 

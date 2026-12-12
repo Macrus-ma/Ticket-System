@@ -1,23 +1,19 @@
 package com.ticket.agent.application.eval;
 
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
-import com.ticket.agent.infrastructure.rag.HybridRetriever;
-import com.ticket.agent.infrastructure.rag.KnowledgeBase;
-import com.ticket.agent.infrastructure.rag.KnowledgeVectorIndex;
 import com.ticket.agent.infrastructure.rag.embedding.LocalHashEmbeddingModel;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.vectorstore.SimpleVectorStore;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * RAG 离线基线评测：不启动 Spring、不连数据库/Redis/模型接口，直接跑评测集。
@@ -34,37 +30,35 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class RagBaselineEvalTest {
 
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
     @Test
+    @DisplayName("基线指标稳定：题数 35、知识库非空、Recall/MRR/命中率不低于文档下限")
     void baselineMetricsAreStable() throws IOException {
         AgentAiProperties properties = new AgentAiProperties();
-        KnowledgeBase knowledgeBase = new KnowledgeBase();
-        knowledgeBase.load();
+        RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
+                new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions()), properties);
+        RagEvaluator evaluator = new RagEvaluator(new RagEvalDataset(), assembly.retriever());
 
-        LocalHashEmbeddingModel embeddingModel =
-                new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions());
-        SimpleVectorStore vectorStore = SimpleVectorStore.builder(embeddingModel).build();
-        KnowledgeVectorIndex vectorIndex = new KnowledgeVectorIndex(knowledgeBase, vectorStore, properties);
-        vectorIndex.buildIndex();
+        List<EvalReport> reports = List.of(
+                evaluator.evaluate(1, 3),
+                evaluator.evaluate(3, 3),
+                evaluator.evaluate(5, 5));
 
-        HybridRetriever retriever = new HybridRetriever(knowledgeBase, vectorIndex, properties);
-        RagEvaluator evaluator = new RagEvaluator(new RagEvalDataset(), retriever);
+        assertThat(reports.get(0).totalQuestions())
+                .as("评测集题数应与 docs/ai-eval.md 记录的 35 题一致")
+                .isEqualTo(35);
+        assertThat(assembly.knowledgeBase().allChunks())
+                .as("规则知识库")
+                .isNotEmpty();
 
-        List<EvalReport> reports = new ArrayList<>();
-        reports.add(evaluator.evaluate(1, 3));
-        reports.add(evaluator.evaluate(3, 3));
-        reports.add(evaluator.evaluate(5, 5));
-
-        int totalQuestions = reports.get(0).totalQuestions();
-        assertEquals(35, totalQuestions, "评测集题数与 docs/ai-eval.md 记录的 35 题不一致，请同步更新文档");
-        assertEquals(knowledgeBase.allChunks().size() > 0, true, "规则知识库为空，检索无从谈起");
-
-        String markdown = renderMarkdown(reports, knowledgeBase.allChunks().size());
+        String markdown = renderMarkdown(reports, assembly.knowledgeBase().allChunks().size());
         System.out.println(markdown);
         // best-effort 落盘：CI 里 target 目录可写时产出机器可读结果，只读环境下不影响测试结论
         try {
             Path output = Path.of("target", "rag-eval-baseline.json");
             Files.createDirectories(output.getParent());
-            Files.writeString(output, renderJson(reports, knowledgeBase.allChunks().size()), StandardCharsets.UTF_8);
+            Files.writeString(output, renderJson(reports, assembly.knowledgeBase().allChunks().size()), StandardCharsets.UTF_8);
             System.out.println("[RAG-EVAL] 结果已写入 " + output.toAbsolutePath());
         } catch (IOException | RuntimeException e) {
             System.out.println("[RAG-EVAL] 结果落盘失败（不影响指标）：" + e.getMessage());
@@ -73,11 +67,10 @@ class RagBaselineEvalTest {
         EvalReport recall3 = reports.get(1);
         EvalReport recall5 = reports.get(2);
         // 下限取实测值下方留余量，目的只是拦住「把知识库/切分/RRF 改坏」的回归
-        assertTrue(recall3.recallAtK() >= 0.85D,
-                "Recall@3 退化：" + recall3.recallAtK() + "，查看失败明细后决定是修检索还是修评测集");
-        assertTrue(recall5.recallAtK() >= 0.95D, "Recall@5 退化：" + recall5.recallAtK());
-        assertTrue(recall3.hitRate() >= 0.95D, "Top3 命中率退化：" + recall3.hitRate());
-        assertTrue(recall3.mrr() >= 0.80D, "MRR 退化：" + recall3.mrr());
+        assertThat(recall3.recallAtK()).as("Recall@3").isGreaterThanOrEqualTo(0.85D);
+        assertThat(recall5.recallAtK()).as("Recall@5").isGreaterThanOrEqualTo(0.95D);
+        assertThat(recall3.hitRate()).as("Top3 命中率").isGreaterThanOrEqualTo(0.95D);
+        assertThat(recall3.mrr()).as("MRR").isGreaterThanOrEqualTo(0.80D);
     }
 
     private String renderMarkdown(List<EvalReport> reports, int chunkCount) {
@@ -115,29 +108,21 @@ class RagBaselineEvalTest {
         return row.append('\n').toString();
     }
 
+    /** 结果 JSON 直接序列化报告对象（字段名与 docs/ai-eval.md 引用一致），手拼字符串容易漏引号/逗号 */
     private String renderJson(List<EvalReport> reports, int chunkCount) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("{\n");
-        sb.append("  \"generatedBy\": \"RagBaselineEvalTest\",\n");
-        sb.append("  \"dataset\": \"src/main/resources/eval/rag-qa.jsonl\",\n");
-        sb.append("  \"embedding\": \"local-hash\",\n");
-        sb.append("  \"chunkCount\": ").append(chunkCount).append(",\n");
-        sb.append("  \"totalQuestions\": ").append(reports.get(0).totalQuestions()).append(",\n");
-        sb.append("  \"metrics\": [\n");
-        for (int i = 0; i < reports.size(); i++) {
-            EvalReport r = reports.get(i);
-            sb.append("    {");
-            sb.append("\"k\": ").append(r.k()).append(", ");
-            sb.append("\"topK\": ").append(r.topK()).append(", ");
-            sb.append("\"recallAtK\": ").append(r.recallAtK()).append(", ");
-            sb.append("\"mrr\": ").append(r.mrr()).append(", ");
-            sb.append("\"hitRate\": ").append(r.hitRate()).append(", ");
-            sb.append("\"failureCount\": ").append(r.failures().size());
-            sb.append("}");
-            sb.append(i == reports.size() - 1 ? "\n" : ",\n");
-        }
-        sb.append("  ]\n");
-        sb.append("}\n");
-        return sb.toString();
+        List<MetricJson> metrics = reports.stream()
+                .map(report -> new MetricJson(report.k(), report.topK(), report.recallAtK(), report.mrr(),
+                        report.hitRate(), report.failures().size()))
+                .toList();
+        return OBJECT_MAPPER.writerWithDefaultPrettyPrinter()
+                .writeValueAsString(new BaselineJson("RagBaselineEvalTest", "src/main/resources/eval/rag-qa.jsonl",
+                        "local-hash", chunkCount, reports.get(0).totalQuestions(), metrics));
+    }
+
+    private record BaselineJson(String generatedBy, String dataset, String embedding, int chunkCount,
+                                int totalQuestions, List<MetricJson> metrics) {
+    }
+
+    private record MetricJson(int k, int topK, double recallAtK, double mrr, double hitRate, int failureCount) {
     }
 }

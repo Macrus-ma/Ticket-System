@@ -23,6 +23,8 @@ import java.util.List;
  * 下单快照（订单里的 program_show_time）依赖，直接改成一对多会牵动下单链路；场次表只做增量能力，
  * 负责“一个节目多场演出”的展示与后续扩展（每场独立库存/座位），两者互不影响。
  * 管理端写入后直接读库、不加缓存，避免场次改动与节目详情缓存之间产生一致性问题。</p>
+ *
+ * <p>方法入参的节目/场次 ID 由 Controller 路径参数保证非空，这里只做存在性等业务校验，不重复判空。</p>
  */
 @Service
 public class ProgramShowTimeApplicationService {
@@ -48,7 +50,6 @@ public class ProgramShowTimeApplicationService {
 
     /** 前台：只返回启用场次，仓储已按开演时间升序 */
     public List<ShowTimeDTO> listEnabledShowTimes(Long programId) {
-        requireId(programId, "节目ID不能为空");
         requireProgramExists(programId);
         return programShowTimeRepository.findByProgramId(programId).stream()
                 .filter(showTime -> showTime.status() != null && showTime.status() == STATUS_ENABLED
@@ -59,7 +60,6 @@ public class ProgramShowTimeApplicationService {
 
     @Transactional
     public Long create(Long programId, ProgramShowTimeSaveCommand command) {
-        requireId(programId, "节目ID不能为空");
         requireProgramExists(programId);
         int status = command.status() == null ? STATUS_ENABLED : command.status();
         validateStatus(status);
@@ -78,7 +78,6 @@ public class ProgramShowTimeApplicationService {
 
     @Transactional
     public void update(Long showTimeId, ProgramShowTimeSaveCommand command) {
-        requireId(showTimeId, "场次ID不能为空");
         ProgramShowTime existing = programShowTimeRepository.findById(showTimeId)
                 .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "演出场次不存在或已被删除"));
         int status = command.status() == null ? existing.status() : command.status();
@@ -90,7 +89,6 @@ public class ProgramShowTimeApplicationService {
 
     @Transactional
     public void delete(Long showTimeId) {
-        requireId(showTimeId, "场次ID不能为空");
         if (!programShowTimeRepository.deleteById(showTimeId)) {
             throw new BusinessException(ResultCode.NOT_FOUND, "演出场次不存在或已被删除");
         }
@@ -114,12 +112,6 @@ public class ProgramShowTimeApplicationService {
     private void validateStatus(Integer status) {
         if (status == null || (status != STATUS_ENABLED && status != STATUS_DISABLED)) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "场次状态只支持 1 启用 / 0 停用");
-        }
-    }
-
-    private void requireId(Long id, String message) {
-        if (id == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, message);
         }
     }
 

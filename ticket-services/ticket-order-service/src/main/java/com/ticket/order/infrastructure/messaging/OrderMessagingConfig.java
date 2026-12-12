@@ -38,9 +38,16 @@ import java.util.Map;
 @ConditionalOnProperty(prefix = "ticket.order.async", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class OrderMessagingConfig {
 
-    @Bean
-    public ProducerFactory<String, String> orderProducerFactory(
+    /** Kafka 集群地址：生产与消费共用同一集群，注入一次即可，避免两个 Bean 重复声明默认值 */
+    private final String bootstrapServers;
+
+    public OrderMessagingConfig(
             @Value("${spring.kafka.bootstrap-servers:localhost:9092}") String bootstrapServers) {
+        this.bootstrapServers = bootstrapServers;
+    }
+
+    @Bean
+    public ProducerFactory<String, String> orderProducerFactory() {
         Map<String, Object> props = new HashMap<>();
         props.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
         props.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class);
@@ -67,7 +74,6 @@ public class OrderMessagingConfig {
 
     @Bean
     public ConsumerFactory<String, String> orderConsumerFactory(
-            @Value("${spring.kafka.bootstrap-servers:localhost:9092}") String bootstrapServers,
             @Value("${ticket.order.async.consumer-group:ticket-order-create}") String consumerGroup) {
         Map<String, Object> props = new HashMap<>();
         props.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, bootstrapServers);
@@ -86,10 +92,11 @@ public class OrderMessagingConfig {
             ConsumerFactory<String, String> orderConsumerFactory,
             KafkaTemplate<String, String> orderKafkaTemplate,
             ObservationRegistry observations,
-            @Value("${ticket.order.async.topic:order-create}") String topic) {
+            @Value("${ticket.order.async.topic:order-create}") String topic,
+            @Value("${ticket.order.async.consumer-concurrency:2}") int concurrency) {
         ConcurrentKafkaListenerContainerFactory<String, String> factory = new ConcurrentKafkaListenerContainerFactory<>();
         factory.setConsumerFactory(orderConsumerFactory);
-        factory.setConcurrency(2);
+        factory.setConcurrency(concurrency);
         factory.getContainerProperties().setAckMode(ContainerProperties.AckMode.RECORD);
         factory.getContainerProperties().setObservationEnabled(true);
         factory.getContainerProperties().setObservationRegistry(observations);

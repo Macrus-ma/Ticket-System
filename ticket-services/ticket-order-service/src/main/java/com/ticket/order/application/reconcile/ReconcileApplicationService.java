@@ -87,9 +87,7 @@ public class ReconcileApplicationService {
      * @return 扫描数、发现项统计、最多 200 条明细
      */
     public ReconcileReport reconcile(ReconcileCommand command) {
-        if (command == null || command.from() == null || command.to() == null) {
-            throw new BusinessException(ResultCode.PARAM_ERROR, "对账时间范围不能为空");
-        }
+        // 两个入口（管理端接口 / 定时任务）都会补全 from/to，这里只保留时间先后这个跨字段业务规则
         LocalDateTime from = command.from();
         LocalDateTime to = command.to();
         if (!from.isBefore(to)) {
