@@ -14,12 +14,18 @@ public record OrderCreateCommand(
         List<Long> ticketUserIds,
         String clientToken,
         List<String> seatNos,
-        String seatMode
+        String seatMode,
+        Long showTimeId
 ) {
+
+    public OrderCreateCommand(Long userId, Long programId, Long categoryId, Integer quantity,
+                              List<Long> ticketUserIds, String clientToken, List<String> seatNos, String seatMode) {
+        this(userId, programId, categoryId, quantity, ticketUserIds, clientToken, seatNos, seatMode, null);
+    }
 
     /** 兼容不选座的内部调用方（AI 助手） */
     public OrderCreateCommand(Long userId, Long programId, Long categoryId, Integer quantity,
                               List<Long> ticketUserIds, String clientToken) {
-        this(userId, programId, categoryId, quantity, ticketUserIds, clientToken, null, "NONE");
+        this(userId, programId, categoryId, quantity, ticketUserIds, clientToken, null, "NONE", null);
     }
 }

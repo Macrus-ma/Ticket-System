@@ -40,7 +40,12 @@ public class AlipayPaymentChannel implements PaymentChannel {
     }
 
     @Override
-    public RefundResult refund(PayBill bill, BigDecimal amount) {
+    public RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount) {
         return new RefundResult(false, "支付宝渠道尚未接入，无法退款");
+    }
+
+    @Override
+    public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
+        throw new BusinessException(ResultCode.PAY_FAILED, "支付宝渠道尚未接入，无法查询退款");
     }
 }

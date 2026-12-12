@@ -12,7 +12,6 @@ import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
-import com.ticket.program.domain.repository.StockCacheRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.LocalKeyLocks;
 import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
@@ -39,7 +38,7 @@ public class ProgramQueryService {
     private final TicketCategoryRepository ticketCategoryRepository;
     private final ProgramCategoryRepository programCategoryRepository;
     private final ProgramCacheRepository programCacheRepository;
-    private final StockCacheRepository stockCacheRepository;
+    private final ShowTimeResolver showTimes;
     private final ProgramSearchApplicationService programSearchApplicationService;
     private final ProgramBloomFilter programBloomFilter;
     private final LocalKeyLocks localKeyLocks;
@@ -48,7 +47,7 @@ public class ProgramQueryService {
                                TicketCategoryRepository ticketCategoryRepository,
                                ProgramCategoryRepository programCategoryRepository,
                                ProgramCacheRepository programCacheRepository,
-                               StockCacheRepository stockCacheRepository,
+                               ShowTimeResolver showTimes,
                                ProgramSearchApplicationService programSearchApplicationService,
                                ProgramBloomFilter programBloomFilter,
                                LocalKeyLocks localKeyLocks) {
@@ -56,7 +55,7 @@ public class ProgramQueryService {
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
         this.programCacheRepository = programCacheRepository;
-        this.stockCacheRepository = stockCacheRepository;
+        this.showTimes = showTimes;
         this.programSearchApplicationService = programSearchApplicationService;
         this.programBloomFilter = programBloomFilter;
         this.localKeyLocks = localKeyLocks;
@@ -127,32 +126,19 @@ public class ProgramQueryService {
         }
     }
 
-    /**
-     * 票档列表。价格/名称等元信息来自 10 分钟缓存，remainStock 用 Redis 实时值覆盖，
-     * 否则用户会看到已扣减前的旧余票。
-     */
     public List<TicketCategoryDTO> listTicketCategories(Long programId) {
+        return listTicketCategories(programId, null);
+    }
+
+    public List<TicketCategoryDTO> listTicketCategories(Long programId, Long showTimeId) {
         requireId(programId, "节目ID不能为空");
-        if (!programBloomFilter.mightContain(programId)) {
+        Long selected = showTimeId == null ? null : showTimes.resolve(programId, showTimeId).id();
+        if (programRepository.findById(programId).isEmpty()) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
         }
-        Optional<List<TicketCategoryDTO>> cached = programCacheRepository.getCategories(programId);
-        if (cached.isPresent()) {
-            return overlayLiveStock(programId, cached.get());
-        }
-        ReentrantLock lock = localKeyLocks.of("program:categories:" + programId);
-        lock.lock();
-        try {
-            cached = programCacheRepository.getCategories(programId);
-            if (cached.isPresent()) {
-                return overlayLiveStock(programId, cached.get());
-            }
-            List<TicketCategoryDTO> loaded = loadCategories(programId);
-            programCacheRepository.putCategories(programId, loaded);
-            return overlayLiveStock(programId, loaded);
-        } finally {
-            lock.unlock();
-        }
+        return ticketCategoryRepository.findByProgramId(programId).stream()
+                .filter(category -> selected == null || selected.equals(category.showTimeId()))
+                .map(this::toDTO).toList();
     }
 
     public List<ProgramCategory> listProgramCategories() {
@@ -178,32 +164,6 @@ public class ProgramQueryService {
         return programs.stream()
                 .map(program -> toDTO(program, categoryNames.getOrDefault(program.categoryId(), "")))
                 .toList();
-    }
-
-    private List<TicketCategoryDTO> loadCategories(Long programId) {
-        // 节目不存在时直接 404，避免返回空列表让调用方误判为“没有票档”；同时写空值缓存挡住后续回源
-        if (programRepository.findById(programId).isEmpty()) {
-            programCacheRepository.markMissing(programId);
-            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
-        }
-        return ticketCategoryRepository.findByProgramId(programId).stream()
-                .map(this::toDTO)
-                .toList();
-    }
-
-    private List<TicketCategoryDTO> overlayLiveStock(Long programId, List<TicketCategoryDTO> categories) {
-        Map<Long, Integer> liveRemain = stockCacheRepository.getRemainMap(programId);
-        if (liveRemain.isEmpty()) {
-            return categories;
-        }
-        return categories.stream().map(category -> {
-            Integer remain = liveRemain.get(category.id());
-            if (remain == null) {
-                return category;
-            }
-            return new TicketCategoryDTO(category.id(), category.programId(), category.name(), category.price(),
-                    category.totalStock(), remain, category.status());
-        }).toList();
     }
 
     private Map<Long, String> loadCategoryNames() {
@@ -247,7 +207,8 @@ public class ProgramQueryService {
                 category.price(),
                 category.totalStock(),
                 category.remainStock(),
-                category.status()
+                category.status(),
+                category.showTimeId()
         );
     }
 

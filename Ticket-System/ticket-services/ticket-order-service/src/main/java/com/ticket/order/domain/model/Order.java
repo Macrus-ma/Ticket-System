@@ -25,7 +25,9 @@ public class Order {
     private Long programId;
     private String programTitle;
     private String venueName;
+    private Long showTimeId;
     private LocalDateTime showTime;
+    private LocalDateTime expireAt;
     private BigDecimal totalAmount;
     private OrderStatus status;
     private LocalDateTime payTime;
@@ -36,6 +38,8 @@ public class Order {
 
     /** 异步落单标记：事件已投递、消费方尚未落库时为 true（不持久化，仅用于响应） */
     private boolean pending;
+    private Integer failureCode;
+    private String failureReason;
 
     /** 取消（用户主动取消或超时关单）：只允许 待支付 → 已取消 */
     public void cancel(LocalDateTime now) {

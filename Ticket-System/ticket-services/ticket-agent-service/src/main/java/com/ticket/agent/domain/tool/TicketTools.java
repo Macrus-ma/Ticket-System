@@ -5,6 +5,7 @@ import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.ProgramDTO;
+import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.api.user.client.UserClient;
 import com.ticket.api.user.dto.TicketUserDTO;
@@ -16,6 +17,8 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.function.Supplier;
 
 /**
@@ -157,11 +160,16 @@ public class TicketTools {
             if (categories.isEmpty()) {
                 return "该节目暂无可用票档。";
             }
+            Result<List<ShowTimeDTO>> times = programClient.listShowTimes(programId);
+            Map<Long, LocalDateTime> openShows = times != null && times.isSuccess() && times.data() != null
+                    ? times.data().stream().collect(Collectors.toMap(ShowTimeDTO::id, ShowTimeDTO::showTime)) : Map.of();
             StringBuilder builder = new StringBuilder("票档信息：\n");
             for (TicketCategoryDTO category : categories) {
                 builder.append("● ").append(category.name())
+                        .append("，场次 ").append(formatTime(openShows.get(category.showTimeId())))
                         .append("，票价 ").append(formatAmount(category.price())).append(" 元")
                         .append("，余票 ").append(category.remainStock() == null ? 0 : category.remainStock())
+                        .append("，showTimeId=").append(category.showTimeId())
                         .append("，categoryId=").append(category.id()).append("\n");
             }
             return builder.toString().trim();
@@ -192,13 +200,28 @@ public class TicketTools {
                 return "下单失败：未找到购票人「" + (ticketUserName == null ? "" : ticketUserName)
                         + "」，当前可用购票人：" + ticketUsers.stream().map(TicketUserDTO::name).toList();
             }
+            Result<List<TicketCategoryDTO>> categories = programClient.listCategories(programId);
+            if (categories == null || !categories.isSuccess() || categories.data() == null) {
+                return "下单失败：无法确认该票档所属场次。";
+            }
+            TicketCategoryDTO category = categories.data().stream()
+                    .filter(item -> item.id().equals(categoryId)).findFirst().orElse(null);
+            if (category == null) {
+                return "下单失败：该节目没有这个票档。";
+            }
             String clientToken = "ai-" + chatId + "-" + System.currentTimeMillis();
             Result<OrderDTO> orderResult = orderClient.createOrder(new OrderCreateCommand(userId, programId, categoryId,
-                    count, List.of(selected.id()), clientToken));
+                    count, List.of(selected.id()), clientToken, List.of(), "NONE", category.showTimeId()));
             if (orderResult == null || !orderResult.isSuccess() || orderResult.data() == null) {
                 return "下单失败：" + (orderResult == null ? "订单服务无响应" : orderResult.message());
             }
             OrderDTO order = orderResult.data();
+            if (order.failureReason() != null) {
+                return "下单失败：" + order.failureReason();
+            }
+            if (order.pending()) {
+                return "购票请求已受理，订单号：" + order.orderNumber() + "，请在「我的订单」查看处理结果。";
+            }
             return "下单成功！订单号：" + order.orderNumber()
                     + "，节目：" + order.programTitle()
                     + "，金额：" + formatAmount(order.totalAmount()) + " 元"

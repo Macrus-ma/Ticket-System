@@ -10,6 +10,9 @@ public record OrderStatusResponse(
         Integer status,
         String statusDesc,
         LocalDateTime payTime,
-        LocalDateTime cancelTime
+        LocalDateTime cancelTime,
+        boolean pending,
+        Integer failureCode,
+        String failureReason
 ) {
 }

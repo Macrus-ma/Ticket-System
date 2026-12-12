@@ -2,6 +2,7 @@ package com.ticket.api.program.client;
 
 import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.api.program.dto.SeatConfirmRequest;
+import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockLogDTO;
@@ -29,6 +30,9 @@ public interface ProgramClient {
     @GetMapping("/internal/programs/{id}/categories")
     Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id);
 
+    @GetMapping("/program/programs/{id}/show-times")
+    Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id);
+
     @PostMapping("/internal/programs/stock/deduct")
     Result<StockDeductResult> deductStock(@RequestBody StockDeductRequest request);
 
@@ -54,6 +58,11 @@ public interface ProgramClient {
      * 按订单号查询库存流水（对账专用）：返回该订单的扣减/释放摘要，没有流水时返回空列表而不是报错。
      * 对账必须能区分“确实没有流水”和“服务不可用”，所以查不到不做异常处理。
      */
+    @GetMapping("/internal/stock-logs/unreleased")
+    Result<List<StockLogDTO>> listUnreleased(@RequestParam("through") String through,
+                                            @RequestParam("afterTime") String afterTime,
+                                            @RequestParam("afterId") long afterId);
+
     @GetMapping("/internal/stock-logs/{orderNumber}")
     Result<List<StockLogDTO>> listStockLogs(@PathVariable("orderNumber") String orderNumber);
 }

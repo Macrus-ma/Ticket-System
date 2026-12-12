@@ -46,6 +46,9 @@ const noticeMessage = ref('')
 const actionError = ref('')
 const submitting = ref(false)
 const clientToken = ref(createClientToken())
+let lastOrderPayload = ''
+let seatRequest = 0
+let showRequest = 0
 
 const currentCategory = computed(
   () =>
@@ -123,36 +126,13 @@ async function loadPage() {
   }
 
   try {
-    const [programResult, categoryResult] = await Promise.allSettled([
+    const [detail, times] = await Promise.all([
       programApi.getProgram(programId.value),
-      programApi.listTicketCategories(programId.value)
+      programApi.listShowTimes(programId.value)
     ])
-
-    if (programResult.status === 'rejected') {
-      throw programResult.reason
-    }
-    program.value = programResult.value
-
-    if (categoryResult.status === 'fulfilled' && Array.isArray(categoryResult.value)) {
-      categories.value = categoryResult.value
-    } else {
-      categories.value = []
-      actionError.value = describeRequestError(
-        categoryResult.reason,
-        '票档加载失败，暂时无法下单，请刷新页面重试。'
-      )
-    }
-
-    const firstAvailable =
-      categories.value.find(
-        (category) => Number(category.status) !== 0 && Number(category.remainStock) > 0
-      ) || categories.value[0]
-    selectedCategoryId.value = firstAvailable?.id ?? null
-
-    await Promise.allSettled([loadShowTimes(), loadTicketUsers()])
-    if (currentCategory.value) {
-      await loadSeatMap()
-    }
+    program.value = detail
+    showTimes.value = times
+    await Promise.all([selectShowTime(times[0]), loadTicketUsers()])
   } catch (error) {
     pageError.value = describeRequestError(error, '演出详情加载失败，请确认节目服务已启动。')
   } finally {
@@ -160,59 +140,44 @@ async function loadPage() {
   }
 }
 
-async function loadShowTimes() {
-  const fallback = program.value?.showTime
-    ? [{ id: 'program-main', showTime: program.value.showTime, name: '主场次', status: 1 }]
-    : []
-
-  try {
-    const data = await programApi.listShowTimes(programId.value)
-    const list = normalizeShowTimes(data)
-    showTimes.value = list.length ? list : fallback
-  } catch {
-    // 新增场次接口尚未部署时不让页面整体失败，退回节目自身的 showTime。
-    showTimes.value = fallback
+async function selectShowTime(showTime) {
+  if (!showTime || String(showTime.id) === String(selectedShowTimeId.value)) {
+    return
   }
-
-  if (!showTimes.value.some((item) => String(item.id) === String(selectedShowTimeId.value))) {
-    selectedShowTimeId.value = showTimes.value[0]?.id ?? ''
-  }
-}
-
-function normalizeShowTimes(data) {
-  const rawList = Array.isArray(data)
-    ? data
-    : data?.records || data?.list || data?.showTimes || data?.sessions || []
-  if (!Array.isArray(rawList)) {
-    return []
-  }
-
-  return rawList
-    .map((raw, index) => {
-      const source = typeof raw === 'string' ? { showTime: raw } : raw || {}
-      const showTime =
-        source.showTime ||
-        source.startTime ||
-        source.sessionTime ||
-        source.time ||
-        source.showAt ||
-        ''
-      return {
-        id: source.id ?? source.showTimeId ?? source.sessionId ?? index,
-        showTime,
-        name: source.name || source.sessionName || source.title || '',
-        status: source.status === undefined ? 1 : Number(source.status)
-      }
-    })
-    .filter((item) => Boolean(item.showTime))
-}
-
-function selectShowTime(showTime) {
   if (Number(showTime.status) === 0) {
     noticeMessage.value = '该场次已停售，请选择其他场次。'
     return
   }
-  selectedShowTimeId.value = showTime.id
+
+  const id = String(showTime.id)
+  const request = ++showRequest
+  selectedShowTimeId.value = id
+  categories.value = []
+  selectedCategoryId.value = null
+  seatMap.value = null
+  selectedSeatNos.value = []
+  seatLoading.value = false
+  seatError.value = ''
+  actionError.value = ''
+  ++seatRequest
+
+  try {
+    const loaded = await programApi.listTicketCategories(programId.value, id)
+    if (request !== showRequest) {
+      return
+    }
+    categories.value = loaded
+    const available = loaded.find((category) => Number(category.status) !== 0 && Number(category.remainStock) > 0)
+    selectedCategoryId.value = available?.id ?? loaded[0]?.id ?? null
+    setQuantity(quantity.value)
+    if (currentCategory.value) {
+      await loadSeatMap()
+    }
+  } catch (error) {
+    if (request === showRequest) {
+      actionError.value = describeRequestError(error, '该场次票档加载失败。')
+    }
+  }
 }
 
 function showTimeLabel(showTime) {
@@ -228,9 +193,13 @@ async function loadSeatMap() {
     return
   }
 
+  const request = ++seatRequest
   seatLoading.value = true
   try {
-    const data = await programApi.getSeatMap(programId.value, currentCategory.value.id)
+    const data = await programApi.getSeatMap(programId.value, currentCategory.value.id, selectedShowTimeId.value)
+    if (request !== seatRequest) {
+      return
+    }
     if (data && Array.isArray(data.seats) && data.seats.length > 0) {
       seatMap.value = data
       seatMode.value = 'SPECIFIC'
@@ -239,13 +208,18 @@ async function loadSeatMap() {
       seatError.value = '当前票档暂未开放可视化座位图，已切换为自动配座。'
     }
   } catch (error) {
+    if (request !== seatRequest) {
+      return
+    }
     seatMode.value = 'AUTO'
     seatError.value = `${describeRequestError(
       error,
       '座位图加载失败'
     )} 可继续使用自动配座完成下单。`
   } finally {
-    seatLoading.value = false
+    if (request === seatRequest) {
+      seatLoading.value = false
+    }
   }
 }
 
@@ -486,18 +460,23 @@ async function submitOrder() {
   try {
     const payload = {
       programId: programId.value,
+      showTimeId: selectedShowTimeId.value,
       categoryId: String(selectedCategoryId.value),
       quantity: quantity.value,
       // Jackson 可以把数字字符串反序列化为 Long，保留字符串才能避免雪花 ID 精度丢失。
       ticketUserIds: [...selectedTicketUserIds.value].map((id) => String(id)),
-      clientToken: clientToken.value,
       seatMode: seatMode.value
     }
     if (seatMode.value === 'SPECIFIC') {
       payload.seatNos = [...selectedSeatNos.value]
     }
 
-    const createdOrder = await orderApi.createOrder(payload)
+    const request = JSON.stringify(payload)
+    if (request !== lastOrderPayload) {
+      clientToken.value = createClientToken()
+      lastOrderPayload = request
+    }
+    const createdOrder = await orderApi.createOrder({ ...payload, clientToken: clientToken.value })
     // 成功后才换 token：网络抖动重试时沿用旧 token，由后端幂等逻辑挡住重复订单。
     clientToken.value = createClientToken()
     await router.push({
@@ -595,7 +574,7 @@ function currentSeatLabel() {
           <div class="detail-meta-grid">
             <div class="detail-meta-item">
               <span class="detail-meta-label">开演时间</span>
-              <strong>{{ formatDateTime(program.showTime) }}</strong>
+              <strong>{{ formatDateTime(currentShowTime?.showTime || program.showTime) }}</strong>
             </div>
             <div class="detail-meta-item">
               <span class="detail-meta-label">演出场馆</span>

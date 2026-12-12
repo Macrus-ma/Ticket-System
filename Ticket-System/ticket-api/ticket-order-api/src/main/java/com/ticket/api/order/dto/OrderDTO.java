@@ -26,6 +26,10 @@ public record OrderDTO(
          * 异步落单标记：true 表示事件已投递、订单正在由消费方落库，
          * 客户端应轮询 {@code GET /order/orders/{orderNumber}} 直到能查到。
          */
-        boolean pending
+        boolean pending,
+        Integer failureCode,
+        String failureReason,
+        Long showTimeId,
+        LocalDateTime expireAt
 ) {
 }

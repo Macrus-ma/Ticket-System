@@ -1,26 +1,139 @@
 package com.ticket.order.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.domain.model.Order;
+import com.ticket.order.domain.model.OrderItem;
+import com.ticket.order.domain.model.OrderOutboxEvent;
+import com.ticket.order.domain.model.OrderRequest;
+import com.ticket.order.domain.model.OrderStockTask;
+import com.ticket.order.domain.repository.OrderOutboxRepository;
 import com.ticket.order.domain.repository.OrderRepository;
+import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
+import com.ticket.order.infrastructure.persistence.mapper.OrderStockTaskMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * 订单落库事务边界。
- * 单独抽一个 Bean 是因为事务只能包住三张表的写入，
- * 外部的 Redis、Feign 调用不能放进事务里，否则长事务会拖垮连接池。
- */
+import java.time.LocalDateTime;
+
 @Service
 public class OrderPersistenceService {
 
-    private final OrderRepository orderRepository;
+    private final OrderRepository orders;
+    private final OrderRequestMapper requests;
+    private final OrderOutboxRepository outbox;
+    private final OrderStockTaskMapper stockTasks;
+    private final ObjectMapper objectMapper;
+    private final long timeoutMinutes;
 
-    public OrderPersistenceService(OrderRepository orderRepository) {
-        this.orderRepository = orderRepository;
+    public OrderPersistenceService(OrderRepository orders, OrderRequestMapper requests,
+                                   OrderOutboxRepository outbox, OrderStockTaskMapper stockTasks,
+                                   ObjectMapper objectMapper,
+                                   @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
+        this.orders = orders;
+        this.requests = requests;
+        this.outbox = outbox;
+        this.stockTasks = stockTasks;
+        this.objectMapper = objectMapper;
+        this.timeoutMinutes = timeoutMinutes;
     }
 
-    @Transactional(rollbackFor = Exception.class)
-    public void save(Order order) {
-        orderRepository.save(order);
+    @Transactional
+    public boolean prepare(OrderCreateEvent event) {
+        if (requests.transition(event.orderNumber(), OrderRequest.REQUESTED, OrderRequest.READY, null, LocalDateTime.now()) == 0) {
+            return false;
+        }
+        try {
+            outbox.save(OrderOutboxEvent.pending(event.orderNumber(), event.eventId(),
+                    objectMapper.writeValueAsString(event), LocalDateTime.now()));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法序列化下单事件", e);
+        }
+        return true;
+    }
+
+    /** 消费者与同步降级共用此事务；发件箱 CAS 同时保护升级前已有的事件。 */
+    @Transactional
+    public Order complete(OrderCreateEvent event) {
+        String orderNumber = event.orderNumber();
+        if (!outbox.markConsumed(orderNumber)) {
+            return null;
+        }
+        Order order = orders.findByOrderNumber(orderNumber);
+        if (order != null) {
+            return order;
+        }
+        if (requests.transition(orderNumber, OrderRequest.READY, OrderRequest.CREATED, null, LocalDateTime.now()) == 0
+                && requests.findByNumber(orderNumber) != null) {
+            return null;
+        }
+        order = event.toOrder();
+        order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));
+        orders.save(order);
+        return order;
+    }
+
+    @Transactional
+    public void compensate(OrderCreateEvent event, int failureCode, String reason) {
+        if (!outbox.markDead(event.orderNumber(), reason)) {
+            return;
+        }
+        if (requests.transition(event.orderNumber(), OrderRequest.READY, OrderRequest.COMPENSATING, failureCode, LocalDateTime.now()) == 0
+                && requests.findByNumber(event.orderNumber()) == null
+                && orders.findByOrderNumber(event.orderNumber()) == null) {
+            enqueue(event.orderNumber(), event.programId(), event.categoryId(), event.quantity(), OrderStockTask.RELEASE);
+        }
+    }
+
+    @Transactional
+    public void compensateCorruptEvent(String orderNumber, int code) {
+        if (outbox.markDead(orderNumber, "无法反序列化下单事件")) {
+            requests.transition(orderNumber, OrderRequest.READY, OrderRequest.COMPENSATING, code, LocalDateTime.now());
+        }
+    }
+
+    @Transactional
+    public boolean cancel(Order order, LocalDateTime now, boolean expiredOnly) {
+        boolean updated = expiredOnly ? orders.cancelExpired(order.getOrderNumber(), now)
+                : orders.cancel(order.getOrderNumber(), now);
+        if (updated) {
+            enqueue(order, OrderStockTask.RELEASE);
+        }
+        return updated;
+    }
+
+    @Transactional
+    public boolean markPaid(Order order, LocalDateTime payTime) {
+        boolean updated = orders.markPaid(order.getOrderNumber(), payTime);
+        if (updated) {
+            enqueue(order, OrderStockTask.CONFIRM);
+        }
+        return updated;
+    }
+
+    @Transactional
+    public boolean markRefunded(Order order) {
+        boolean updated = orders.markRefunded(order.getOrderNumber());
+        if (updated) {
+            enqueue(order, OrderStockTask.RELEASE);
+        }
+        return updated;
+    }
+
+    private void enqueue(Order order, String operation) {
+        OrderItem item = order.getItems().getFirst();
+        enqueue(order.getOrderNumber(), order.getProgramId(), item.getCategoryId(), item.getQuantity(), operation);
+    }
+
+    private void enqueue(String orderNumber, Long programId, Long categoryId, Integer quantity, String operation) {
+        OrderStockTask task = new OrderStockTask();
+        task.setOrderNumber(orderNumber);
+        task.setProgramId(programId);
+        task.setCategoryId(categoryId);
+        task.setQuantity(quantity);
+        task.setOperation(operation);
+        stockTasks.insert(task, LocalDateTime.now());
     }
 }

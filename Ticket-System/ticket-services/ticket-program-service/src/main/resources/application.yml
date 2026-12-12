@@ -2,6 +2,10 @@ server:
   port: 8083
 
 spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
   application:
     name: ticket-program-service
   # ---------- Nacos 配置中心 ----------

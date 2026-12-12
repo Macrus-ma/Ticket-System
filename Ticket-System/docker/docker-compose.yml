@@ -271,6 +271,7 @@ services:
     environment:
       <<: *common-env
       TICKET_WORKER_ID: 6
+      SPRING_PROFILES_ACTIVE: ${PAY_PROFILES:-local}
     ports:
       - "8085:8085"
     depends_on:

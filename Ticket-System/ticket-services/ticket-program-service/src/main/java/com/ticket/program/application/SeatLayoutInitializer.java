@@ -1,27 +1,20 @@
 package com.ticket.program.application;
 
 import com.ticket.common.core.util.SnowflakeIdGenerator;
-import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.Seat;
 import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.SeatRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DuplicateKeyException;
+import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * 座位布局懒初始化器。
- * <p>
- * 首次访问/下单时按票档总库存生成固定布局。多实例同时首次访问会重复生成并撞唯一索引，
- * 虽然唯一索引能兜住数据，但会产生一次无谓的写入失败；这里用「本地锁 + Redis 分布式锁」
- * 把同一节目+票档的首次生成收敛为一次，后到的请求直接读已落库布局。
- * </p>
- */
+/** 按票档懒生成座位布局，与首次扣减使用同一个票档行锁。 */
 @Component
 public class SeatLayoutInitializer {
 
@@ -32,27 +25,23 @@ public class SeatLayoutInitializer {
 
     private final SeatRepository seatRepository;
 
-    public SeatLayoutInitializer(SeatRepository seatRepository) {
+    private final TicketCategoryMapper categories;
+
+    public SeatLayoutInitializer(SeatRepository seatRepository, TicketCategoryMapper categories) {
         this.seatRepository = seatRepository;
+        this.categories = categories;
     }
 
-    @DistributedLock(key = "'seat:layout:' + #program.id() + ':' + #category.id()",
-            leaseMillis = 10_000, waitMillis = 3_000)
+    @Transactional
     public List<Seat> ensure(Program program, TicketCategory category) {
+        categories.lockById(category.id());
         List<Seat> existing = seatRepository.findByProgramAndCategory(program.id(), category.id());
         if (!existing.isEmpty()) {
             return existing;
         }
         List<Seat> generated = generate(program, category);
-        try {
-            seatRepository.batchInsert(generated);
-            return generated;
-        } catch (DuplicateKeyException e) {
-            // 锁失效或跨版本并发时仍可能撞唯一索引，以已落库的数据为准
-            log.info("座位布局已被其他实例生成，改读已落库数据 programId={} categoryId={}",
-                    program.id(), category.id());
-            return seatRepository.findByProgramAndCategory(program.id(), category.id());
-        }
+        seatRepository.batchInsert(generated);
+        return generated;
     }
 
     private List<Seat> generate(Program program, TicketCategory category) {
@@ -74,7 +63,8 @@ public class SeatLayoutInitializer {
                         category.name(),
                         category.price(),
                         Seat.UNSOLD,
-                        null));
+                        null,
+                        category.showTimeId()));
                 generated++;
             }
         }

@@ -31,9 +31,19 @@ public class RagEvalDataset {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     private final List<RagEvalCase> cases;
+    private final String resourcePath;
 
     public RagEvalDataset() {
+        this(RESOURCE_PATH);
+    }
+
+    public RagEvalDataset(String resourcePath) {
+        this.resourcePath = resourcePath;
         this.cases = load();
+    }
+
+    public String resourcePath() {
+        return resourcePath;
     }
 
     public List<RagEvalCase> cases() {
@@ -41,9 +51,9 @@ public class RagEvalDataset {
     }
 
     private List<RagEvalCase> load() {
-        ClassPathResource resource = new ClassPathResource(RESOURCE_PATH);
+        ClassPathResource resource = new ClassPathResource(resourcePath);
         if (!resource.exists()) {
-            log.warn("评测集不存在：{}", RESOURCE_PATH);
+            log.warn("评测集不存在：{}", resourcePath);
             return List.of();
         }
         List<RagEvalCase> loaded = new ArrayList<>();
@@ -65,7 +75,7 @@ public class RagEvalDataset {
                 }
             }
         } catch (IOException e) {
-            log.warn("评测集读取失败：{}", RESOURCE_PATH, e);
+            log.warn("评测集读取失败：{}", resourcePath, e);
             return List.of();
         }
         return List.copyOf(loaded);

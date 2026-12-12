@@ -17,6 +17,7 @@ public class SeatPO extends BasePO {
 
     private Long programId;
     private Long categoryId;
+    private Long showTimeId;
     private String seatNo;
     private Integer rowNo;
     private Integer colNo;

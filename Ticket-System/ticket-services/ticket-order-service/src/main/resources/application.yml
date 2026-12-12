@@ -2,6 +2,10 @@ server:
   port: 8084
 
 spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
   application:
     name: ticket-order-service
   # ---------- Nacos 配置中心 ----------
@@ -43,26 +47,12 @@ spring:
 ticket:
   internal-token: ${INTERNAL_TOKEN:}
   order:
-    # 下单后未支付自动关单时长（分钟）
     timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
-    # 幂等键保留时长，必须大于超时关单时长
-    client-token-ttl-minutes: ${ORDER_CLIENT_TOKEN_TTL_MINUTES:30}
-    # 每轮扫描的到期订单数，避免一次扫太多拖长任务
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
-    # ---------- V4 异步落单 ----------
-    # 开启后：扣库存 → 发 Kafka 事件 → 立即返回（只等 broker ack），落库由消费方完成；
-    # 发送失败自动降级为同步落库；消费者重试耗尽进 DLT 并释放库存。
     async:
       enabled: ${ORDER_ASYNC_ENABLED:true}
       topic: ${ORDER_CREATE_TOPIC:order-create}
       consumer-group: ${ORDER_CREATE_CONSUMER_GROUP:ticket-order-create}
-      # 事件延迟超过该阈值视为积压，落「已取消」并释放库存，避免超卖
-      stale-threshold-ms: ${ORDER_STALE_THRESHOLD_MS:5000}
-      # 请求线程最多等消费方落库多久（读己之写），超时返回 pending=true 由前端轮询
-      confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
-    # ---------- 下单事件发件箱（Outbox）----------
-    # 先落库再投递：投递失败、进程崩溃、消费者长时间不可用时，由巡检任务重投或判死补偿，
-    # 避免「库存已扣但订单永远查不到」；判死时会释放库存与幂等键，用户可用同一 clientToken 重试。
     outbox:
       # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
       relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
@@ -107,6 +97,12 @@ ticket:
       # 发件箱：与订单同分片（按 order_number 基因），保证「事件行」和「订单行」物理同位
       d_order_event:
         table-prefix: d_order_event_
+        sharding-columns: order_number
+      d_order_request:
+        table-prefix: d_order_request_
+        sharding-columns: user_id,order_number
+      d_order_stock_task:
+        table-prefix: d_order_stock_task_
         sharding-columns: order_number
       # 对账结果：与订单同分片（按 order_number 基因），按订单号点查命中唯一分片
       d_reconcile_record:

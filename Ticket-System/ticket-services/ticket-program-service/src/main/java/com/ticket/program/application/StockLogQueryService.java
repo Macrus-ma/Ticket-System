@@ -8,6 +8,7 @@ import com.ticket.program.domain.repository.StockLogRepository;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.time.LocalDateTime;
 
 /**
  * 库存流水查询用例（对账内部接口专用）。
@@ -38,6 +39,10 @@ public class StockLogQueryService {
                 .toList();
     }
 
+    public List<StockLogDTO> listUnreleased(LocalDateTime through, LocalDateTime afterTime, long afterId) {
+        return stockLogRepository.findUnreleased(through, afterTime, afterId).stream().map(this::toDTO).toList();
+    }
+
     private StockLogDTO toDTO(StockLog stockLog) {
         return new StockLogDTO(
                 stockLog.orderNumber(),
@@ -46,7 +51,8 @@ public class StockLogQueryService {
                 stockLog.quantity(),
                 stockLog.type(),
                 stockLog.seatMode(),
-                stockLog.createTime()
+                stockLog.createTime(),
+                stockLog.id()
         );
     }
 }

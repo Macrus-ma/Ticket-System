@@ -25,6 +25,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.LongAdder;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -77,7 +78,7 @@ public final class LoadTest {
     private static final List<String> KNOWN_OPTIONS = List.of(
             "base-url", "scenario", "token", "program-id", "category-id", "ticket-user-ids",
             "concurrency", "duration-seconds", "ramp-seconds", "timeout-ms", "output-json",
-            "read-ratio");
+            "read-ratio", "show-time-id", "users-file", "settlement-timeout-ms");
 
     /** 业务上可预期的“受控失败”，只用于在结论处给出提示，不影响成功率判定口径。 */
     private static final List<Integer> EXPECTED_BUSINESS_CODES = List.of(40900, 40901, 40903, 42900);
@@ -87,6 +88,10 @@ public final class LoadTest {
             Pattern.compile("\"message\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
     private static final Pattern ID_AFTER_DATA_PATTERN =
             Pattern.compile("\"data\"\\s*:\\s*\\[.*?\"id\"\\s*:\\s*(\\d+)", Pattern.DOTALL);
+
+    private static final Pattern ORDER_NUMBER = Pattern.compile("\"orderNumber\"\\s*:\\s*\"([0-9]+)\"");
+    private static final Pattern PENDING = Pattern.compile("\"pending\"\\s*:\\s*true");
+    private static final Pattern ORDER_FAILURE = Pattern.compile("\"failureCode\"\\s*:\\s*[1-9][0-9]*");
 
     private LoadTest() {
     }
@@ -201,6 +206,12 @@ public final class LoadTest {
         }
 
         String token = blankToNull(raw.get("token"));
+        List<Buyer> buyers = loadBuyers(raw.get("users-file"));
+        long showTimeId = parseLong(raw, "show-time-id", 0L);
+        int settlementTimeoutMs = parseInt(raw, "settlement-timeout-ms", 0);
+        if (showTimeId < 0 || settlementTimeoutMs < 0 || settlementTimeoutMs > 120_000) {
+            throw new IllegalArgumentException("场次 ID 不能为负数，建单采样超时范围为 0~120000ms");
+        }
         long programId = parseLong(raw, "program-id", 1001L);
         if (programId <= 0) {
             throw new IllegalArgumentException("--program-id 必须是正整数，当前值：" + programId);
@@ -237,9 +248,9 @@ public final class LoadTest {
 
         Config config = new Config(baseUrl, scenario, token, programId, categoryId, ticketUserIds,
                 concurrency, durationSeconds, rampSeconds, timeoutMillis,
-                blankToNull(raw.get("output-json")), readRatioPercent);
+                blankToNull(raw.get("output-json")), readRatioPercent, showTimeId, buyers, settlementTimeoutMs);
 
-        if (needsOrder(config)) {
+        if (needsOrder(config) && buyers.isEmpty()) {
             if (token == null) {
                 throw new IllegalArgumentException("--scenario " + scenario
                         + " 需要登录态：请传 --token <JWT>（获取方式见 tools/README.md）");
@@ -254,6 +265,31 @@ public final class LoadTest {
             }
         }
         return config;
+    }
+
+    private static List<Buyer> loadBuyers(String file) {
+        if (blankToNull(file) == null) {
+            return List.of();
+        }
+        try {
+            List<Buyer> buyers = new ArrayList<>();
+            for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8)) {
+                if (line.isBlank()) {
+                    continue;
+                }
+                String[] fields = line.split(",", -1);
+                if (fields.length != 2 || fields[0].isBlank() || !fields[1].trim().matches("[1-9][0-9]*")) {
+                    throw new IllegalArgumentException("压测账号文件每行必须为 JWT,购票人ID");
+                }
+                buyers.add(new Buyer(fields[0].trim(), Long.parseLong(fields[1].trim())));
+            }
+            if (buyers.isEmpty()) {
+                throw new IllegalArgumentException("压测账号文件为空");
+            }
+            return List.copyOf(buyers);
+        } catch (IOException e) {
+            throw new IllegalArgumentException("无法读取压测账号文件", e);
+        }
     }
 
     private static void validateBaseUrl(String baseUrl) {
@@ -386,7 +422,8 @@ public final class LoadTest {
      * 只在下单场景且用户没显式给 --category-id 时调用。
      */
     private static long discoverCategoryId(Config config, HttpClient client) {
-        String url = config.baseUrl() + "/api/program/programs/" + config.programId() + "/categories";
+        String url = config.baseUrl() + "/api/program/programs/" + config.programId() + "/categories"
+                + (config.showTimeId() > 0 ? "?showTimeId=" + config.showTimeId() : "");
         HttpRequest request = HttpRequest.newBuilder(URI.create(url))
                 .timeout(Duration.ofMillis(config.timeoutMillis()))
                 .header("Accept", "application/json")
@@ -429,6 +466,7 @@ public final class LoadTest {
         Stats stats = new Stats();
         List<LatencyRecorder> recorders = new ArrayList<>(config.concurrency());
         List<Thread> workers = new ArrayList<>(config.concurrency());
+        SettlementTracker settlement = new SettlementTracker(config, client);
 
         long startMillis = System.currentTimeMillis();
         long deadlineMillis = startMillis + config.durationSeconds() * 1000L;
@@ -446,7 +484,7 @@ public final class LoadTest {
             LatencyRecorder recorder = new LatencyRecorder();
             recorders.add(recorder);
             Thread worker = Thread.ofVirtual().name("loadtest-" + i).start(
-                    () -> runWorker(workerIndex, config, client, stats, recorder, startMillis, deadlineMillis));
+                    () -> runWorker(workerIndex, config, client, stats, recorder, settlement, startMillis, deadlineMillis));
             workers.add(worker);
         }
         for (Thread worker : workers) {
@@ -461,6 +499,7 @@ public final class LoadTest {
 
         long endMillis = System.currentTimeMillis();
         long elapsedMillis = Math.max(1L, endMillis - startMillis);
+        Settlement settled = settlement.finish();
         long[] latencies = mergeAndSort(recorders);
 
         long total = stats.total.sum();
@@ -505,13 +544,15 @@ public final class LoadTest {
                 stats.failureCategoriesSnapshot(),
                 stats.scenarioCountsSnapshot(),
                 stats.errorSamplesSnapshot(),
+                settled,
                 passed,
                 PASS_THRESHOLD
         );
     }
 
     private static void runWorker(int workerIndex, Config config, HttpClient client, Stats stats,
-                                  LatencyRecorder recorder, long startMillis, long deadlineMillis) {
+                                  LatencyRecorder recorder, SettlementTracker settlement,
+                                  long startMillis, long deadlineMillis) {
         // 爬坡：把并发连接按时间摊开，避免一开始同时压满导致启动阶段数据失真
         long rampDelayMillis = config.concurrency() <= 1
                 ? 0L
@@ -526,9 +567,12 @@ public final class LoadTest {
                 return;
             }
         }
+        Buyer buyer = config.buyers().isEmpty() ? new Buyer(config.token(),
+                config.ticketUserIds().isEmpty() ? 0L : config.ticketUserIds().getFirst())
+                : config.buyers().get(workerIndex % config.buyers().size());
         while (System.currentTimeMillis() < deadlineMillis) {
             String scenarioName = pickScenario(config);
-            executeOne(scenarioName, config, client, stats, recorder);
+            executeOne(scenarioName, config, client, stats, recorder, buyer, settlement);
         }
     }
 
@@ -544,17 +588,19 @@ public final class LoadTest {
     }
 
     private static void executeOne(String scenarioName, Config config, HttpClient client,
-                                   Stats stats, LatencyRecorder recorder) {
+                                   Stats stats, LatencyRecorder recorder, Buyer buyer, SettlementTracker settlement) {
         HttpRequest request = SCENARIO_READ.equals(scenarioName)
                 ? buildReadRequest(config)
-                : buildOrderRequest(config);
+                : buildOrderRequest(config, buyer);
 
         long startNanos = System.nanoTime();
         Outcome outcome;
+        String body = null;
         try {
             HttpResponse<String> response = client.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
-            outcome = classify(response.statusCode(), response.body());
+            body = response.body();
+            outcome = classify(response.statusCode(), body);
         } catch (HttpTimeoutException e) {
             outcome = Outcome.transport("网络超时（" + config.timeoutMillis() + "ms 未完成）",
                     "请求超时：" + e.getMessage());
@@ -572,6 +618,9 @@ public final class LoadTest {
 
         recorder.add(latencyNanos);
         stats.record(outcome, latencyNanos, scenarioName);
+        if (SCENARIO_ORDER.equals(scenarioName) && outcome.success()) {
+            settlement.track(body, buyer, startNanos, latencyNanos);
+        }
     }
 
     private static HttpRequest buildReadRequest(Config config) {
@@ -593,21 +642,22 @@ public final class LoadTest {
         return builder.build();
     }
 
-    private static HttpRequest buildOrderRequest(Config config) {
+    private static HttpRequest buildOrderRequest(Config config, Buyer buyer) {
         // clientToken 是服务端幂等键，每次请求新生成，才能测出“真实下单吞吐”；
         // 若要验证重复提交幂等，应用同一个 clientToken 连发两次，而不是在压测器里复用。
         String clientToken = "lt-" + UUID.randomUUID();
         String body = "{\"programId\":" + config.programId()
                 + ",\"categoryId\":" + config.categoryId()
+                + (config.showTimeId() > 0 ? ",\"showTimeId\":" + config.showTimeId() : "")
                 + ",\"quantity\":1"
-                + ",\"ticketUserIds\":[" + config.ticketUserIds().get(0) + "]"
+                + ",\"ticketUserIds\":[" + buyer.ticketUserId() + "]"
                 + ",\"clientToken\":\"" + clientToken + "\""
                 + ",\"seatMode\":\"NONE\"}";
         return HttpRequest.newBuilder(URI.create(config.baseUrl() + "/api/order/orders"))
                 .timeout(Duration.ofMillis(config.timeoutMillis()))
                 .header("Content-Type", "application/json; charset=utf-8")
                 .header("Accept", "application/json")
-                .header("Authorization", "Bearer " + config.token())
+                .header("Authorization", "Bearer " + buyer.token())
                 .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
                 .build();
     }
@@ -693,6 +743,7 @@ public final class LoadTest {
         printRow("并发 / 时长 / 爬坡", report.config().concurrency() + " / "
                 + report.config().durationSeconds() + "s / " + report.config().rampSeconds() + "s");
         printRow("节目ID / 票档ID", report.config().programId() + " / " + report.config().categoryId());
+        printRow("场次 / 购票账号数", report.config().showTimeId() + " / " + report.config().buyerCount());
         printRow("总请求数", String.valueOf(report.total()));
         printRow("成功数", String.valueOf(report.success()));
         printRow("失败数", String.valueOf(report.failure()));
@@ -703,6 +754,13 @@ public final class LoadTest {
         printRow("延迟 avg / p50", String.format(Locale.ROOT, "%.2f / %.2f ms", report.avgMillis(), report.p50Millis()));
         printRow("延迟 p95 / p99", String.format(Locale.ROOT, "%.2f / %.2f ms", report.p95Millis(), report.p99Millis()));
         printRow("延迟 max", String.format(Locale.ROOT, "%.2f ms", report.maxMillis()));
+        if (report.config().settlementTimeoutMs() > 0) {
+            Settlement settlement = report.settlement();
+            printRow("建单采样（样本/建单/失败/超时）", settlement.sampled() + " / " + settlement.created()
+                    + " / " + settlement.failed() + " / " + settlement.timedOut());
+            printRow("请求受理 / 确认建单 p95", formatJsonDecimal(settlement.acceptedP95Millis())
+                    + " / " + formatJsonDecimal(settlement.p95Millis()) + " ms");
+        }
 
         if (!report.scenarioCounts().isEmpty() && SCENARIO_MIXED.equals(report.config().scenario())) {
             System.out.println();
@@ -816,9 +874,11 @@ public final class LoadTest {
         sb.append("  \"config\": {\n");
         sb.append("    \"baseUrl\": \"").append(escapeJson(report.config().baseUrl())).append("\",\n");
         sb.append("    \"scenario\": \"").append(escapeJson(report.config().scenario())).append("\",\n");
-        sb.append("    \"tokenProvided\": ").append(report.config().token() != null).append(",\n");
+        sb.append("    \"tokenProvided\": ").append(report.config().buyerCount() > 0).append(",\n");
         sb.append("    \"programId\": ").append(report.config().programId()).append(",\n");
         sb.append("    \"categoryId\": ").append(report.config().categoryId()).append(",\n");
+        sb.append("    \"showTimeId\": ").append(report.config().showTimeId()).append(",\n");
+        sb.append("    \"buyerCount\": ").append(report.config().buyerCount()).append(",\n");
         sb.append("    \"ticketUserIds\": ").append(toJsonArray(report.config().ticketUserIds())).append(",\n");
         sb.append("    \"concurrency\": ").append(report.config().concurrency()).append(",\n");
         sb.append("    \"durationSeconds\": ").append(report.config().durationSeconds()).append(",\n");
@@ -841,6 +901,13 @@ public final class LoadTest {
         sb.append("      \"p99\": ").append(formatJsonDecimal(report.p99Millis())).append(",\n");
         sb.append("      \"max\": ").append(formatJsonDecimal(report.maxMillis())).append("\n");
         sb.append("    },\n");
+        Settlement settlement = report.settlement();
+        sb.append("    \"settlement\": {\"sampled\":").append(settlement.sampled())
+                .append(",\"created\":").append(settlement.created())
+                .append(",\"failed\":").append(settlement.failed())
+                .append(",\"timedOut\":").append(settlement.timedOut())
+                .append(",\"acceptedP95Millis\":").append(formatJsonDecimal(settlement.acceptedP95Millis()))
+                .append(",\"p95Millis\":").append(formatJsonDecimal(settlement.p95Millis())).append("},\n");
         sb.append("    \"httpStatusCounts\": ").append(toJsonMap(report.httpStatusCounts())).append(",\n");
         sb.append("    \"businessCodeCounts\": ").append(toJsonMap(report.businessCodeCounts())).append(",\n");
         sb.append("    \"failureCategories\": ").append(toJsonMap(report.failureCategories())).append(",\n");
@@ -1137,11 +1204,17 @@ public final class LoadTest {
 
     private record Config(String baseUrl, String scenario, String token, long programId, long categoryId,
                           List<Long> ticketUserIds, int concurrency, int durationSeconds, int rampSeconds,
-                          int timeoutMillis, String outputJson, int readRatioPercent) {
+                          int timeoutMillis, String outputJson, int readRatioPercent, long showTimeId,
+                          List<Buyer> buyers, int settlementTimeoutMs) {
 
         Config withCategoryId(long newCategoryId) {
             return new Config(baseUrl, scenario, token, programId, newCategoryId, ticketUserIds,
-                    concurrency, durationSeconds, rampSeconds, timeoutMillis, outputJson, readRatioPercent);
+                    concurrency, durationSeconds, rampSeconds, timeoutMillis, outputJson, readRatioPercent,
+                    showTimeId, buyers, settlementTimeoutMs);
+        }
+
+        int buyerCount() {
+            return buyers.isEmpty() ? (token == null ? 0 : 1) : buyers.size();
         }
 
         String describe() {
@@ -1151,7 +1224,93 @@ public final class LoadTest {
                     + ", duration=" + durationSeconds + "s"
                     + ", ramp=" + rampSeconds + "s"
                     + ", timeout=" + timeoutMillis + "ms"
-                    + (token != null ? ", token=已提供" : ", token=未提供");
+                    + ", 购票账号数=" + buyerCount();
+        }
+    }
+
+    private record Buyer(String token, long ticketUserId) {
+    }
+
+    private record Settlement(int sampled, int created, long failed, long timedOut,
+                              double acceptedP95Millis, double p95Millis) {
+    }
+
+    private static final class SettlementTracker {
+
+        private static final int MAX_SAMPLES = 250;
+        private final Config config;
+        private final HttpClient client;
+        private final ExecutorService workers = Executors.newVirtualThreadPerTaskExecutor();
+        private final AtomicInteger sampled = new AtomicInteger();
+        private final LongAdder failed = new LongAdder();
+        private final LongAdder timedOut = new LongAdder();
+        private final List<Long> accepted = java.util.Collections.synchronizedList(new ArrayList<>());
+        private final List<Long> created = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        SettlementTracker(Config config, HttpClient client) {
+            this.config = config;
+            this.client = client;
+        }
+
+        void track(String body, Buyer buyer, long startedAt, long acceptedAt) {
+            if (config.settlementTimeoutMs() == 0 || sampled.get() >= MAX_SAMPLES) {
+                return;
+            }
+            Matcher number = ORDER_NUMBER.matcher(body);
+            if (!number.find() || sampled.getAndIncrement() >= MAX_SAMPLES) {
+                return;
+            }
+            accepted.add(acceptedAt);
+            String orderNumber = number.group(1);
+            if (recordIfSettled(body, startedAt)) {
+                return;
+            }
+            workers.submit(() -> poll(buyer, orderNumber, startedAt));
+        }
+
+        private void poll(Buyer buyer, String orderNumber, long startedAt) {
+            HttpRequest status = HttpRequest.newBuilder(
+                            URI.create(config.baseUrl() + "/api/order/orders/" + orderNumber + "/status"))
+                    .header("Authorization", "Bearer " + buyer.token())
+                    .timeout(Duration.ofMillis(config.timeoutMillis()))
+                    .GET().build();
+            long deadline = System.nanoTime() + Duration.ofMillis(config.settlementTimeoutMs()).toNanos();
+            while (System.nanoTime() < deadline) {
+                try {
+                    Thread.sleep(500);
+                    HttpResponse<String> response = client.send(status, HttpResponse.BodyHandlers.ofString());
+                    if (response.statusCode() == 200 && extractCode(response.body()) == 0
+                            && recordIfSettled(response.body(), startedAt)) {
+                        return;
+                    }
+                } catch (IOException ignored) {
+                    // 状态查询超时允许下一次轮询。
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+            timedOut.increment();
+        }
+
+        private boolean recordIfSettled(String body, long startedAt) {
+            if (PENDING.matcher(body).find()) {
+                return false;
+            }
+            if (ORDER_FAILURE.matcher(body).find()) {
+                failed.increment();
+            } else {
+                created.add(System.nanoTime() - startedAt);
+            }
+            return true;
+        }
+
+        Settlement finish() {
+            workers.close();
+            long[] ordered = created.stream().mapToLong(Long::longValue).sorted().toArray();
+            long[] acceptedTimes = accepted.stream().mapToLong(Long::longValue).sorted().toArray();
+            return new Settlement(acceptedTimes.length, ordered.length, failed.sum(), timedOut.sum(),
+                    nanosToMillis(percentile(acceptedTimes, 95)), nanosToMillis(percentile(ordered, 95)));
         }
     }
 
@@ -1160,7 +1319,7 @@ public final class LoadTest {
                           double avgMillis, double p50Millis, double p95Millis, double p99Millis, double maxMillis,
                           Map<Integer, Long> httpStatusCounts, Map<Integer, Long> businessCodeCounts,
                           Map<String, Long> failureCategories, Map<String, Long> scenarioCounts,
-                          List<ErrorSample> errorSamples, boolean passed, double passThreshold) {
+                          List<ErrorSample> errorSamples, Settlement settlement, boolean passed, double passThreshold) {
     }
 
     /**
@@ -1188,6 +1347,9 @@ public final class LoadTest {
                   --base-url <url>          目标网关，默认 http://localhost:8080
                   --scenario <name>         read-programs | order-create | mixed，默认 read-programs
                   --token <jwt>             登录 JWT；读接口可空，order-create/mixed 必填
+                  --users-file <path>       多用户文件，每行 JWT,购票人ID；每个 worker 固定使用一个账号
+                  --show-time-id <id>      购票场次 ID；多场次活动应指定
+                  --settlement-timeout-ms <ms>  按状态接口采样首 250 个受理订单，0 关闭（默认）
                   --program-id <id>         节目ID，默认 1001
                   --category-id <id>        票档ID；默认 0 = 启动时自动从 /categories 解析
                   --ticket-user-ids <ids>   购票人ID，逗号分隔；quantity 固定 1，只用第一个

@@ -31,6 +31,7 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
         po.setOrderNumber(refundBill.getOrderNumber());
         po.setAmount(refundBill.getAmount());
         po.setStatus(refundBill.getStatus());
+        po.setNextAttemptAt(LocalDateTime.now());
         po.setReason(refundBill.getReason() == null ? "" : refundBill.getReason());
         refundBillMapper.insert(po);
         refundBill.setId(po.getId());
@@ -44,13 +45,13 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
     }
 
     @Override
-    public boolean markSuccess(Long id, LocalDateTime refundTime) {
-        return refundBillMapper.successById(id, refundTime) > 0;
+    public boolean markSuccess(String orderNumber, LocalDateTime refundTime) {
+        return refundBillMapper.successByNumber(orderNumber, refundTime) > 0;
     }
 
     @Override
-    public boolean markFailed(Long id, String reason) {
-        return refundBillMapper.failById(id, reason) > 0;
+    public boolean markFailed(String orderNumber, String reason) {
+        return refundBillMapper.failByNumber(orderNumber, reason) > 0;
     }
 
     private RefundBill toDomain(RefundBillPO po) {
@@ -63,6 +64,7 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
         bill.setStatus(po.getStatus());
         bill.setReason(po.getReason());
         bill.setRefundTime(po.getRefundTime());
+        bill.setOrderSynchronized(Boolean.TRUE.equals(po.getOrderSynchronized()));
         bill.setCreateTime(po.getCreateTime());
         return bill;
     }

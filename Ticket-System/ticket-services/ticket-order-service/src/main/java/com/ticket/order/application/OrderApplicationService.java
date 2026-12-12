@@ -1,17 +1,26 @@
 package com.ticket.order.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.order.dto.OrderCreateCommand;
+import com.ticket.api.program.dto.StockReleaseRequest;
+import com.ticket.order.domain.model.OrderRequest;
+import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
+import org.springframework.scheduling.annotation.Scheduled;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
 import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.api.pay.client.PayClient;
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.PayCreateCommand;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.ProgramDTO;
-import com.ticket.api.program.dto.SeatConfirmRequest;
 import com.ticket.api.program.dto.SeatDTO;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
-import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.api.user.client.UserClient;
 import com.ticket.api.user.dto.TicketUserDTO;
@@ -19,20 +28,16 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
-import com.ticket.common.redis.lock.DistributedLock;
 import com.ticket.order.application.event.OrderCreateEvent;
-import com.ticket.order.application.support.OrderStockReleaser;
 import com.ticket.order.application.support.RemoteResults;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderTicketUser;
 import com.ticket.order.domain.repository.OrderDelayQueueRepository;
-import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.metrics.OrderMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -41,70 +46,37 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 
-/**
- * 下单与订单状态变更的应用服务。
- * 事务只包住落库，Redis / Feign 都在事务外，避免长事务；
- * 扣库存成功但落库失败时同步释放库存补偿。
- */
+/** 下单请求与订单状态变更。远程调用在数据库事务之外执行。 */
 @Service
 public class OrderApplicationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderApplicationService.class);
 
     private final OrderRepository orderRepository;
-    private final OrderPersistenceService orderPersistenceService;
-    private final OrderIdempotencyRepository idempotencyRepository;
-    private final OrderDelayQueueRepository delayQueueRepository;
-    private final OrderStockReleaser stockReleaser;
+    private final OrderPersistenceService persistence;
+    private final OrderRequestMapper requests;
     private final UserClient userClient;
     private final ProgramClient programClient;
     private final PayClient payClient;
     private final OrderOutboxService outboxService;
     private final OrderMetrics orderMetrics;
-    private final long timeoutMinutes;
-    private final boolean asyncEnabled;
-    private final long asyncConfirmTimeoutMs;
+    private final ObjectMapper objectMapper;
 
-    public OrderApplicationService(OrderRepository orderRepository,
-                                   OrderPersistenceService orderPersistenceService,
-                                   OrderIdempotencyRepository idempotencyRepository,
-                                   OrderDelayQueueRepository delayQueueRepository,
-                                   OrderStockReleaser stockReleaser,
-                                   UserClient userClient,
-                                   ProgramClient programClient,
-                                   PayClient payClient,
-                                   OrderOutboxService outboxService,
-                                   OrderMetrics orderMetrics,
-                                   @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes,
-                                   @Value("${ticket.order.async.enabled:true}") boolean asyncEnabled,
-                                   @Value("${ticket.order.async.confirm-timeout-ms:200}") long asyncConfirmTimeoutMs) {
+    public OrderApplicationService(OrderRepository orderRepository, OrderPersistenceService persistence,
+                                   OrderRequestMapper requests, UserClient userClient, ProgramClient programClient,
+                                   PayClient payClient, OrderOutboxService outboxService, OrderMetrics orderMetrics,
+                                   ObjectMapper objectMapper) {
         this.orderRepository = orderRepository;
-        this.orderPersistenceService = orderPersistenceService;
-        this.idempotencyRepository = idempotencyRepository;
-        this.delayQueueRepository = delayQueueRepository;
-        this.stockReleaser = stockReleaser;
+        this.persistence = persistence;
+        this.requests = requests;
         this.userClient = userClient;
         this.programClient = programClient;
         this.payClient = payClient;
         this.outboxService = outboxService;
         this.orderMetrics = orderMetrics;
-        this.timeoutMinutes = timeoutMinutes;
-        this.asyncEnabled = asyncEnabled;
-        this.asyncConfirmTimeoutMs = asyncConfirmTimeoutMs;
+        this.objectMapper = objectMapper;
     }
 
-    /**
-     * 创建订单。
-     * 幂等三层：Redis SETNX → d_order.client_token 唯一索引 → 重复请求返回已有订单。
-     * 同一用户对同一节目的并发下单在本地锁 + Redis 分布式锁内串行，避免重复扣库存与超卖补偿。
-     * <p>
-     * 指标计数只包在这一层：业务主体原样放在 {@link #doCreate}，异常仍按原类型抛出，
-     * 这样既能把 success / stock_short / duplicate / status_invalid / error 分类统计，
-     * 又不会把指标代码掺进幂等、补偿等核心逻辑。
-     * </p>
-     */
-    @DistributedLock(key = "'order:create:' + #command.userId() + ':' + #command.programId()",
-            leaseMillis = 10_000, waitMillis = 5_000)
     public Order create(OrderCreateCommand command) {
         try {
             Order order = doCreate(command);
@@ -124,194 +96,178 @@ public class OrderApplicationService {
         SeatMode seatMode = parseSeatMode(command.seatMode());
         validateSeatSelection(command, seatMode);
         Long userId = resolveUserId(command);
-        String clientToken = command.clientToken().trim();
+        String token = command.clientToken().trim();
+        OrderCreateCommand normalized = new OrderCreateCommand(userId, command.programId(), command.categoryId(),
+                command.quantity(), command.ticketUserIds(), token,
+                command.seatNos() == null ? List.of() : command.seatNos(), seatMode.name(), command.showTimeId());
+        String json = encode(normalized);
+        String fingerprint = fingerprint(json);
 
-        if (!idempotencyRepository.tryAcquire(clientToken)) {
-            Order existing = orderRepository.findByClientToken(userId, clientToken);
-            if (existing != null) {
-                return existing;
+        OrderRequest request = requests.findByToken(userId, token);
+        if (request == null) {
+            Order legacy = orderRepository.findByClientToken(userId, token);
+            if (legacy != null) {
+                return legacy;
             }
-            throw new BusinessException(ResultCode.REPEAT_SUBMIT, "同一请求正在处理中，请勿重复提交");
+            request = new OrderRequest();
+            request.setOrderNumber(SnowflakeIdGenerator.getInstance().nextOrderNumber(userId));
+            request.setUserId(userId);
+            request.setClientToken(token);
+            request.setFingerprint(fingerprint);
+            request.setCommandJson(json);
+            request.setState(OrderRequest.REQUESTED);
+            request.setNextAttemptAt(LocalDateTime.now());
+            request.setDeadlineAt(LocalDateTime.now().plusMinutes(5));
+            try {
+                requests.insert(request);
+            } catch (DuplicateKeyException e) {
+                request = requests.findByToken(userId, token);
+                if (request == null) {
+                    throw e;
+                }
+            }
         }
+        if (!fingerprint.equals(request.getFingerprint())) {
+            throw new BusinessException(ResultCode.CONFLICT, "同一 clientToken 不能用于不同的下单参数");
+        }
+        if (OrderRequest.REQUESTED.equals(request.getState())) {
+            advanceRequest(request, normalized, true);
+        }
+        Order persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
+        return persisted != null ? persisted : requests.findByNumber(request.getOrderNumber()).pendingOrder();
+    }
 
-        try {
-            // Redis 键可能已过期但订单已存在，仍要返回原订单，否则前端重试会重复下单
-            Order existing = orderRepository.findByClientToken(userId, clientToken);
-            if (existing != null) {
-                return existing;
+    @Scheduled(fixedDelayString = "${ticket.order.request-retry-interval-ms:1000}")
+    public void retryRequests() {
+        LocalDateTime now = LocalDateTime.now();
+        for (OrderRequest request : requests.findDue(OrderRequest.REQUESTED, now, 50)) {
+            try {
+                advanceRequest(request, decode(request), false);
+            } catch (RuntimeException e) {
+                log.warn("下单请求等待重试 orderNumber={}", request.getOrderNumber(), e);
             }
+        }
+        for (OrderRequest request : requests.findDue(OrderRequest.COMPENSATING, now, 50)) {
+            try {
+                compensate(request);
+            } catch (RuntimeException e) {
+                log.warn("下单补偿等待重试 orderNumber={}", request.getOrderNumber(), e);
+            }
+        }
+    }
 
-            List<TicketUserDTO> ticketUsers = loadAndValidateTicketUsers(userId, command.ticketUserIds(), command.quantity());
-            String orderNumber = SnowflakeIdGenerator.getInstance().nextOrderNumber(userId);
-
+    private void advanceRequest(OrderRequest request, OrderCreateCommand command, boolean interactive) {
+        LocalDateTime now = LocalDateTime.now();
+        String number = request.getOrderNumber();
+        if (requests.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(30)) == 0) {
+            return;
+        }
+        if (!request.getDeadlineAt().isAfter(now)) {
+            requests.transition(number, OrderRequest.REQUESTED, OrderRequest.COMPENSATING,
+                    ResultCode.SERVICE_UNAVAILABLE.getCode(), now);
+            return;
+        }
+        OrderCreateEvent event;
+        try {
+            List<TicketUserDTO> ticketUsers = loadAndValidateTicketUsers(
+                    command.userId(), command.ticketUserIds(), command.quantity());
             ProgramDTO program = RemoteResults.requireSuccess(programClient.getProgram(command.programId()));
             if (program == null) {
                 throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "节目不存在或已下架");
             }
-            String categoryName = resolveCategoryName(command.programId(), command.categoryId());
-
             StockDeductResult stock = RemoteResults.requireSuccess(programClient.deductStock(
-                    new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(),
-                            orderNumber, command.seatNos(), seatMode)));
-
-            Order order = buildOrder(command, userId, orderNumber, program, categoryName, stock, ticketUsers);
-            return persist(order, command, userId, clientToken);
+                    new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(), number,
+                            command.seatNos(), SeatMode.valueOf(command.seatMode()), command.showTimeId())));
+            Order order = buildOrder(command, command.userId(), number, program, stock.categoryName(), stock, ticketUsers);
+            event = OrderCreateEvent.from(order, command);
         } catch (BusinessException e) {
-            // 业务失败允许前端用同一个 clientToken 重试
-            idempotencyRepository.release(clientToken);
-            throw e;
-        } catch (RuntimeException e) {
-            idempotencyRepository.release(clientToken);
-            throw e;
-        }
-    }
-
-    /**
-     * V4：优先走 Kafka 异步落单；事件先写入发件箱再投递，投递失败降级同步落库。
-     * <p>
-     * 发件箱保证「扣库存成功」之后一定有一条持久化记录可以重投或判死补偿，
-     * 不会出现「消息丢了、库存一直占着、用户永远查不到订单」的空窗。
-     */
-    private Order persist(Order order, OrderCreateCommand command, Long userId, String clientToken) {
-        String orderNumber = order.getOrderNumber();
-        if (!asyncEnabled) {
-            return persistSynchronously(order, command, userId, clientToken);
-        }
-        boolean published = outboxService.recordAndPublish(OrderCreateEvent.from(order, command));
-        if (!published) {
-            // 事件已落发件箱但投递失败：先按同步落库保住订单，再把发件箱事件收口为已消费，避免后续重复重投
-            log.warn("下单事件投递失败，降级同步落库 orderNumber={}", orderNumber);
-            try {
-                Order persisted = persistSynchronously(order, command, userId, clientToken);
-                outboxService.markConsumed(orderNumber);
-                return persisted;
-            } catch (RuntimeException e) {
-                // 同步落库也失败：库存已由 persistSynchronously 回滚，这里关掉重投防止事件复活
-                outboxService.markDeadWithoutCompensation(orderNumber, "异步投递与同步降级均失败");
-                throw e;
+            if (e.getCode() < 50000 && e.getCode() != ResultCode.TOO_MANY_REQUESTS.getCode()
+                    && e.getCode() != ResultCode.REPEAT_SUBMIT.getCode()) {
+                requests.transition(number, OrderRequest.REQUESTED, OrderRequest.COMPENSATING, e.getCode(), LocalDateTime.now());
+                if (interactive) {
+                    throw e;
+                }
             }
+            return;
+        } catch (RuntimeException e) {
+            log.warn("下单依赖暂时不可用，按原单号重试 orderNumber={}", number, e);
+            return;
         }
-
-        // 只等 broker ack，不等落库；这里最多等 confirmTimeoutMs 做一次「读己之写」的尽力确认
-        Order confirmed = awaitPersisted(orderNumber, asyncConfirmTimeoutMs);
-        if (confirmed != null) {
-            log.info("异步落单已被消费方确认 orderNumber={}", orderNumber);
-            return confirmed;
+        if (persistence.prepare(event)) {
+            outboxService.dispatch(event);
         }
-        order.setPending(true);
-        log.info("下单事件已投递，落库由消费方异步完成 orderNumber={} userId={}", orderNumber, userId);
-        return order;
     }
 
-    /** 同步落库：唯一索引冲突 / 落库异常都要回滚库存，成功后写超时关单队列 */
-    private Order persistSynchronously(Order order, OrderCreateCommand command, Long userId, String clientToken) {
-        String orderNumber = order.getOrderNumber();
+    private void compensate(OrderRequest request) {
+        LocalDateTime now = LocalDateTime.now();
+        String number = request.getOrderNumber();
+        if (requests.claim(number, OrderRequest.COMPENSATING, now, now.plusSeconds(15)) == 0) {
+            return;
+        }
+        OrderCreateCommand command = decode(request);
+        RemoteResults.requireSuccess(programClient.releaseStock(new StockReleaseRequest(
+                command.programId(), command.categoryId(), command.quantity(), number)));
+        requests.transition(number, OrderRequest.COMPENSATING, OrderRequest.FAILED, request.getFailureCode(), LocalDateTime.now());
+    }
+
+    private String encode(OrderCreateCommand command) {
         try {
-            orderPersistenceService.save(order);
-        } catch (DuplicateKeyException e) {
-            // 并发相同 clientToken 的另一个请求已落库，释放本次多扣的库存后返回已有订单
-            stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "重复下单补偿");
-            Order duplicated = orderRepository.findByClientToken(userId, clientToken);
-            if (duplicated != null) {
-                return duplicated;
-            }
-            throw new BusinessException(ResultCode.REPEAT_SUBMIT, "订单已存在，请勿重复提交");
-        } catch (RuntimeException e) {
-            stockReleaser.release(command.programId(), command.categoryId(), command.quantity(), orderNumber, "落库失败补偿");
-            throw e;
+            return objectMapper.writeValueAsString(command);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法保存下单请求", e);
         }
-        delayQueueRepository.schedule(orderNumber, timeoutMinutes * 60L);
-        return order;
     }
 
-    /** 轮询等待消费方落库；不等待时宁可返回 pending，也不阻塞请求线程 */
-    private Order awaitPersisted(String orderNumber, long timeoutMs) {
-        if (timeoutMs <= 0) {
-            return null;
+    private OrderCreateCommand decode(OrderRequest request) {
+        try {
+            return objectMapper.readValue(request.getCommandJson(), OrderCreateCommand.class);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法读取下单请求", e);
         }
-        long deadline = System.currentTimeMillis() + timeoutMs;
-        do {
-            Order persisted = orderRepository.findByOrderNumber(orderNumber);
-            if (persisted != null) {
-                return persisted;
-            }
-            try {
-                Thread.sleep(25L);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
-        } while (System.currentTimeMillis() < deadline);
-        return null;
     }
 
-    /** 用户取消订单：只能取消自己的待支付订单；按订单号加锁，避免与支付回调/超时关单交叉写 */
-    @DistributedLock(key = "'order:op:' + #orderNumber", leaseMillis = 5_000, waitMillis = 2_000)
+    private String fingerprint(String json) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(json.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+
     public void cancel(String orderNumber) {
-        Long userId = UserContext.requireUserId();
-        Order order = orderRepository.findByOrderNumber(orderNumber);
-        if (order == null) {
-            throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在");
-        }
-        if (!order.getUserId().equals(userId)) {
+        Order order = requireOrder(orderNumber);
+        if (!order.getUserId().equals(UserContext.requireUserId())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权操作他人的订单");
         }
         LocalDateTime now = LocalDateTime.now();
         order.cancel(now);
-        if (!orderRepository.cancel(orderNumber, now)) {
+        if (!persistence.cancel(order, now, false)) {
             throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "订单状态已变化，请刷新后重试");
         }
-        stockReleaser.release(order, "用户取消");
-        delayQueueRepository.remove(orderNumber);
     }
 
-    /** 支付成功回调：CAS 1→3；已取消的订单抛 ORDER_STATUS_INVALID 让支付服务走退款 */
     public void markPaid(String orderNumber, LocalDateTime payTime) {
         Order order = requireOrder(orderNumber);
-        if (order.isPaid()) {
-            // 上一次可能已支付但座位确认失败，这里幂等重试一次，避免座位长期停留在“锁定”
-            confirmSeatsQuietly(orderNumber);
+        if (order.isPaid() || order.isRefunded()) {
             return;
         }
         LocalDateTime actualPayTime = payTime == null ? LocalDateTime.now() : payTime;
         order.pay(actualPayTime);
-        if (!orderRepository.markPaid(orderNumber, actualPayTime)) {
-            Order latest = orderRepository.findByOrderNumber(orderNumber);
-            if (latest != null && latest.isPaid()) {
-                confirmSeatsQuietly(orderNumber);
-                return;
-            }
-            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "订单状态已变化，忽略本次支付回调");
-        }
-        // 订单已支付：把锁定座位迁移为已售；失败只记录日志，订单状态不回滚（座位由对账任务兜底）
-        confirmSeatsQuietly(orderNumber);
-    }
-
-    private void confirmSeatsQuietly(String orderNumber) {
-        try {
-            programClient.confirmSeats(new SeatConfirmRequest(orderNumber));
-        } catch (RuntimeException e) {
-            log.error("确认座位失败，等待对账任务兜底 orderNumber={}", orderNumber, e);
+        if (!persistence.markPaid(order, actualPayTime) && !requireOrder(orderNumber).isPaid()) {
+            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "订单状态已变化");
         }
     }
 
-    /** 退款回调：CAS 3→4 后释放库存 */
     public void markRefunded(String orderNumber) {
         Order order = requireOrder(orderNumber);
-        if (order.isRefunded()) {
-            stockReleaser.release(order, "退款重复回调");
+        if (order.isRefunded() || order.getStatus() == OrderStatus.CANCEL) {
             return;
         }
         order.refund();
-        if (!orderRepository.markRefunded(orderNumber)) {
-            Order latest = orderRepository.findByOrderNumber(orderNumber);
-            if (latest != null && latest.isRefunded()) {
-                stockReleaser.release(latest, "退款重复回调");
-                return;
-            }
+        if (!persistence.markRefunded(order) && !requireOrder(orderNumber).isRefunded()) {
             throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "订单状态已变化，无法退款");
         }
-        stockReleaser.release(order, "用户退款");
     }
 
     /** 创建支付单（支付服务按 orderNumber 幂等，重复调用返回同一张支付单） */
@@ -321,8 +277,9 @@ public class OrderApplicationService {
         if (!order.getUserId().equals(userId)) {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权操作他人的订单");
         }
-        if (order.getStatus() != OrderStatus.NO_PAY) {
-            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有待支付订单可以发起支付");
+        if (order.getStatus() != OrderStatus.NO_PAY
+                || (order.getExpireAt() != null && !order.getExpireAt().isAfter(LocalDateTime.now()))) {
+            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有未过期的待支付订单可以发起支付");
         }
         String subject = order.getProgramTitle() == null || order.getProgramTitle().isBlank()
                 ? "票务订单" : order.getProgramTitle();
@@ -402,18 +359,6 @@ public class OrderApplicationService {
         return selected;
     }
 
-    private String resolveCategoryName(Long programId, Long categoryId) {
-        List<TicketCategoryDTO> categories = RemoteResults.requireSuccess(programClient.listCategories(programId));
-        if (categories == null) {
-            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在");
-        }
-        return categories.stream()
-                .filter(category -> categoryId.equals(category.id()))
-                .findFirst()
-                .map(TicketCategoryDTO::name)
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
-    }
-
     private Order buildOrder(OrderCreateCommand command, Long userId, String orderNumber, ProgramDTO program,
                              String categoryName, StockDeductResult stock, List<TicketUserDTO> ticketUsers) {
         Order order = new Order();
@@ -423,7 +368,8 @@ public class OrderApplicationService {
         order.setProgramId(command.programId());
         order.setProgramTitle(program.title() == null ? "" : program.title());
         order.setVenueName(program.venueName() == null ? "" : program.venueName());
-        order.setShowTime(program.showTime());
+        order.setShowTimeId(stock.showTimeId());
+        order.setShowTime(stock.showTime());
         order.setTotalAmount(stock.totalAmount());
         order.setStatus(OrderStatus.NO_PAY);
         // 落库时审计字段由 BasePO 自动填充，这里补上是为了创建响应里也能带回创建时间

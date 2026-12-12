@@ -3,6 +3,7 @@ package com.ticket.api.program.dto;
 import com.ticket.api.program.enums.SeatMode;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -15,6 +16,9 @@ public record StockDeductResult(
         BigDecimal totalAmount,
         Integer remainStock,
         List<SeatDTO> seats,
-        SeatMode seatMode
+        SeatMode seatMode,
+        Long showTimeId,
+        LocalDateTime showTime,
+        String categoryName
 ) {
 }

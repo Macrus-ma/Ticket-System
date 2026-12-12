@@ -14,8 +14,14 @@ public record StockDeductRequest(
         Integer quantity,
         String orderNumber,
         List<String> seatNos,
-        SeatMode seatMode
+        SeatMode seatMode,
+        Long showTimeId
 ) {
+
+    public StockDeductRequest(Long programId, Long categoryId, Integer quantity, String orderNumber,
+                              List<String> seatNos, SeatMode seatMode) {
+        this(programId, categoryId, quantity, orderNumber, seatNos, seatMode, null);
+    }
 
     /** 兼容不选座的旧调用方 */
     public static StockDeductRequest noSeat(Long programId, Long categoryId, Integer quantity, String orderNumber) {

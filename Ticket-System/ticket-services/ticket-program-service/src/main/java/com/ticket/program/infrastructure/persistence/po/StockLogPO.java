@@ -16,6 +16,10 @@ public class StockLogPO extends BasePO {
     private String orderNumber;
     private Long programId;
     private Long categoryId;
+    private Long showTimeId;
+    private java.time.LocalDateTime showTime;
+    private String categoryName;
+    private java.math.BigDecimal unitPrice;
     private Integer quantity;
     private Integer type;
     private Integer remainAfter;

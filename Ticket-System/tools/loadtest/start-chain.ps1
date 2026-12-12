@@ -141,7 +141,8 @@ if (-not (Wait-Health 8761 60 'eureka')) { exit 1 }
 $started += Start-Service-Jar 'ticket-gateway' 'gateway' @()
 $started += Start-Service-Jar 'ticket-user-service' 'user' @()
 $started += Start-Service-Jar 'ticket-program-service' 'program' @()
-$started += Start-Service-Jar 'ticket-pay-service' 'pay' @()
+$payProfiles = if ($Degraded) { 'local,single-db' } else { 'local' }
+$started += Start-Service-Jar 'ticket-pay-service' 'pay' @("--spring.profiles.active=$payProfiles")
 if (-not (Wait-Health 8091 $HealthTimeoutSeconds 'user')) { exit 1 }
 if (-not (Wait-Health 8083 $HealthTimeoutSeconds 'program')) { exit 1 }
 if (-not (Wait-Health 8085 $HealthTimeoutSeconds 'pay')) { exit 1 }

@@ -8,6 +8,7 @@ import com.ticket.program.application.command.ProgramShowTimeSaveCommand;
 import com.ticket.program.domain.model.ProgramShowTime;
 import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.ProgramShowTimeRepository;
+import com.ticket.program.domain.repository.TicketCategoryRepository;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,11 +33,13 @@ public class ProgramShowTimeApplicationService {
 
     private final ProgramShowTimeRepository programShowTimeRepository;
     private final ProgramRepository programRepository;
+    private final TicketCategoryRepository categories;
 
     public ProgramShowTimeApplicationService(ProgramShowTimeRepository programShowTimeRepository,
-                                             ProgramRepository programRepository) {
+                                             ProgramRepository programRepository, TicketCategoryRepository categories) {
         this.programShowTimeRepository = programShowTimeRepository;
         this.programRepository = programRepository;
+        this.categories = categories;
     }
 
     /** 前台：只返回启用场次，仓储已按开演时间升序 */
@@ -44,7 +47,8 @@ public class ProgramShowTimeApplicationService {
         requireId(programId, "节目ID不能为空");
         requireProgramExists(programId);
         return programShowTimeRepository.findByProgramId(programId).stream()
-                .filter(showTime -> showTime.status() != null && showTime.status() == STATUS_ENABLED)
+                .filter(showTime -> showTime.status() != null && showTime.status() == STATUS_ENABLED
+                        && showTime.showTime().isAfter(LocalDateTime.now()))
                 .map(this::toDTO)
                 .toList();
     }
@@ -68,6 +72,13 @@ public class ProgramShowTimeApplicationService {
         } catch (DuplicateKeyException e) {
             // uk_program_show 并发兜底：预检查与写入之间仍可能被其他请求插入同一时间
             throw new BusinessException(ResultCode.PARAM_INVALID, "该节目同一开演时间已存在场次");
+        }
+        if (command.categories() != null && !command.categories().isEmpty()) {
+            try {
+                categories.insertBatch(TicketCategoryFactory.build(programId, showTimeId, command.categories()));
+            } catch (DuplicateKeyException e) {
+                throw new BusinessException(ResultCode.PARAM_INVALID, "同一场次下票档名称不能重复");
+            }
         }
         return showTimeId;
     }

@@ -94,8 +94,9 @@ public class ProgramController {
 
     @Operation(summary = "查询节目的票档列表", description = "返回价格、总库存、余票与 categoryId，下单时需要 categoryId")
     @GetMapping("/programs/{id}/categories")
-    public Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id) {
-        return Result.ok(programQueryService.listTicketCategories(id));
+    public Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id,
+                                                          @RequestParam(value = "showTimeId", required = false) Long showTimeId) {
+        return Result.ok(programQueryService.listTicketCategories(id, showTimeId));
     }
 
     /**
@@ -105,8 +106,9 @@ public class ProgramController {
     @Operation(summary = "查询座位图", description = "返回座位实时状态：0 未售 / 1 锁定 / 2 已售；首次访问懒生成布局")
     @GetMapping("/programs/{id}/seat-map")
     public Result<SeatMapDTO> getSeatMap(@PathVariable("id") Long id,
-                                         @RequestParam("categoryId") Long categoryId) {
-        return Result.ok(seatApplicationService.getSeatMap(id, categoryId));
+                                         @RequestParam("categoryId") Long categoryId,
+                                         @RequestParam(value = "showTimeId", required = false) Long showTimeId) {
+        return Result.ok(seatApplicationService.getSeatMap(id, categoryId, showTimeId));
     }
 
     @Operation(summary = "节目分类列表", description = "用于筛选栏，数据来自 d_program_category")

@@ -18,11 +18,11 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
     @Insert("""
             <script>
             INSERT INTO d_seat
-              (id, program_id, category_id, seat_no, row_no, col_no, area, price,
+              (id, program_id, category_id, show_time_id, seat_no, row_no, col_no, area, price,
                sell_status, version, create_time, update_time, deleted)
             VALUES
             <foreach collection="seats" item="s" separator=",">
-              (#{s.id}, #{s.programId}, #{s.categoryId}, #{s.seatNo}, #{s.rowNo}, #{s.colNo},
+              (#{s.id}, #{s.programId}, #{s.categoryId}, #{s.showTimeId}, #{s.seatNo}, #{s.rowNo}, #{s.colNo},
                #{s.area}, #{s.price}, 0, 0, NOW(), NOW(), 0)
             </foreach>
             </script>
@@ -36,14 +36,14 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
                    order_number = #{orderNumber},
                    version = version + 1,
                    update_time = NOW()
-             WHERE program_id = #{programId}
+             WHERE category_id = #{categoryId}
                AND deleted = 0
                AND sell_status = 0
                AND seat_no IN
                <foreach collection="seatNos" item="seatNo" open="(" separator="," close=")">#{seatNo}</foreach>
             </script>
             """)
-    int lockSeats(@Param("programId") Long programId,
+    int lockSeats(@Param("categoryId") Long categoryId,
                   @Param("seatNos") List<String> seatNos,
                   @Param("orderNumber") String orderNumber);
 

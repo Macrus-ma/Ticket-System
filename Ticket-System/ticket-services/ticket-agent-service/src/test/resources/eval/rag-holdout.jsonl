@@ -1,0 +1,5 @@
+{"question":"明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？","expectedKeywords":["30%","48 小时以内"],"sourceHint":"refund-rules.md"}
+{"question":"主办方临时不演了，我还需要在订单里自己点申请吗？","expectedKeywords":["全额退款","无需用户申请"],"sourceHint":"refund-rules.md"}
+{"question":"带两个朋友一起去，能不能三个座位都用我的证件？","expectedKeywords":["独立的购票人","禁止用同一购票人重复占座"],"sourceHint":"ticketing-rules.md"}
+{"question":"我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？","expectedKeywords":["10 分钟","自动关闭订单"],"sourceHint":"ticketing-rules.md"}
+{"question":"票已经付过款，电子发票隔了两个月还能申请吗？","expectedKeywords":["90 天","电子发票"],"sourceHint":"ticketing-rules.md"}

@@ -22,7 +22,9 @@ public class OrderPO extends BasePO {
     private Long programId;
     private String programTitle;
     private String venueName;
+    private Long showTimeId;
     private LocalDateTime showTime;
+    private LocalDateTime expireAt;
     private BigDecimal totalAmount;
     private Integer status;
     private LocalDateTime payTime;

@@ -50,7 +50,7 @@ onMounted(async () => {
   await loadOrders()
   const created = typeof route.query.created === 'string' ? route.query.created : ''
   if (created) {
-    noticeMessage.value = `订单 ${created} 已创建，正在同步订单详情。`
+    noticeMessage.value = `下单请求 ${created} 已受理。`
     await loadDetail(created, { retryForAsyncOrder: true })
   }
 })
@@ -108,9 +108,19 @@ async function loadDetail(orderNumber, options = {}) {
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
     try {
-      selectedOrder.value = await orderApi.getOrder(orderNumber)
-      detailLoading.value = false
-      return selectedOrder.value
+      const detail = await orderApi.getOrder(orderNumber)
+      if (detailOrderNumber.value !== orderNumber) {
+        return null
+      }
+      selectedOrder.value = detail
+      if (!detail.pending || attempt === maxAttempts - 1) {
+        detailLoading.value = false
+        if (!detail.pending && options.retryForAsyncOrder) {
+          await loadOrders()
+        }
+        return detail
+      }
+      await delay(1200)
     } catch (error) {
       lastError = error
       if (attempt < maxAttempts - 1) {
@@ -150,7 +160,7 @@ async function confirmCancel() {
   try {
     await orderApi.cancelOrder(orderNumber)
     cancelTarget.value = null
-    noticeMessage.value = '订单已取消，库存与座位已释放。'
+    noticeMessage.value = '订单已取消，系统正在释放库存与座位。'
     await loadOrders()
     if (detailOpen.value && selectedOrder.value?.orderNumber === orderNumber) {
       await loadDetail(orderNumber)
@@ -221,7 +231,7 @@ async function confirmMockPayment() {
       amount: Number(info.amount || order.totalAmount || 0)
     })
     payDialog.value = null
-    noticeMessage.value = 'Mock 支付回调成功，订单状态已更新。'
+    noticeMessage.value = 'Mock 支付回调已受理，订单状态以服务端为准。'
     await loadOrders()
     if (detailOpen.value && selectedOrder.value?.orderNumber === order.orderNumber) {
       await loadDetail(order.orderNumber)
@@ -243,6 +253,15 @@ function delay(milliseconds) {
 }
 
 function orderStatusDescription(order) {
+  if (order.failureReason) {
+    return order.failureReason
+  }
+  if (order.failureCode) {
+    return `下单失败（${order.failureCode}）`
+  }
+  if (order.pending) {
+    return '正在处理下单请求'
+  }
   return order.statusDesc || orderStatusMeta(order.status).label
 }
 

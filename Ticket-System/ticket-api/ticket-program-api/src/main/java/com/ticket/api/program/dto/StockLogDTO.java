@@ -16,8 +16,14 @@ public record StockLogDTO(
         Integer quantity,
         Integer type,
         String seatMode,
-        LocalDateTime createTime
+        LocalDateTime createTime,
+        Long id
 ) {
+
+    public StockLogDTO(String orderNumber, Long programId, Long categoryId, Integer quantity, Integer type,
+                       String seatMode, LocalDateTime createTime) {
+        this(orderNumber, programId, categoryId, quantity, type, seatMode, createTime, null);
+    }
 
     /**
      * 扣减。与节目服务 StockLog.TYPE_DEDUCT 保持一致；

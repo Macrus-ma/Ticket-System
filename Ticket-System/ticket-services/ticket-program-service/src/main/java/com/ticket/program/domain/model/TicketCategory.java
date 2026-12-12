@@ -13,6 +13,7 @@ public record TicketCategory(
         Integer totalStock,
         Integer remainStock,
         Integer version,
-        Integer status
+        Integer status,
+        Long showTimeId
 ) {
 }

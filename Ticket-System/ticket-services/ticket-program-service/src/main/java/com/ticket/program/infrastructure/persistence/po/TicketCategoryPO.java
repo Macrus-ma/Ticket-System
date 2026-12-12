@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 public class TicketCategoryPO extends BasePO {
 
     private Long programId;
+    private Long showTimeId;
     private String name;
     private BigDecimal price;
     private Integer totalStock;

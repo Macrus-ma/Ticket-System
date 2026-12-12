@@ -1,6 +1,8 @@
 package com.ticket.program.interfaces.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.Valid;
+import java.util.List;
 
 import java.time.LocalDateTime;
 
@@ -14,6 +16,7 @@ public record ProgramShowTimeSaveRequest(
         @NotNull(message = "开演时间不能为空")
         LocalDateTime showTime,
 
-        Integer status
+        Integer status,
+        List<@Valid TicketCategorySaveRequest> categories
 ) {
 }

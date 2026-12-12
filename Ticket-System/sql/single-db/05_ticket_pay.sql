@@ -34,6 +34,8 @@ CREATE TABLE `d_refund_bill` (
   `amount`       DECIMAL(10,2) NOT NULL,
   `status`       TINYINT       NOT NULL DEFAULT 1 COMMENT '1处理中 2成功 3失败',
   `reason`       VARCHAR(255)  NOT NULL DEFAULT '',
+  `next_attempt_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `order_synchronized` BOOLEAN NOT NULL DEFAULT FALSE,
   `refund_time`  DATETIME      NULL,
   `create_time`  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -41,5 +43,21 @@ CREATE TABLE `d_refund_bill` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   UNIQUE KEY `uk_order_number` (`order_number`) COMMENT '单订单只允许退款一次',
+  KEY `idx_refund_retry` (`status`, `next_attempt_at`, `order_number`),
   KEY `idx_pay_bill` (`pay_bill_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '退款单';
+
+CREATE TABLE IF NOT EXISTS d_pay_order_notification (
+  order_number VARCHAR(64) NOT NULL,
+  operation VARCHAR(12) NOT NULL,
+  next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (order_number, operation),
+  KEY idx_order_notification_retry (next_attempt_at, order_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS d_mock_refund (
+  order_number VARCHAR(64) NOT NULL,
+  refund_number VARCHAR(64) NOT NULL,
+  amount DECIMAL(10,2) NOT NULL,
+  PRIMARY KEY (order_number),
+  UNIQUE KEY uk_refund_number (refund_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

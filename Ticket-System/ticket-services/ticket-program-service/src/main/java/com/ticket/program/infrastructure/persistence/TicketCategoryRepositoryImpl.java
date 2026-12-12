@@ -76,7 +76,8 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
                 po.getTotalStock(),
                 po.getRemainStock(),
                 po.getVersion(),
-                po.getStatus()
+                po.getStatus(),
+                po.getShowTimeId()
         );
     }
 
@@ -84,6 +85,7 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
         TicketCategoryPO po = new TicketCategoryPO();
         po.setId(category.id());
         po.setProgramId(category.programId());
+        po.setShowTimeId(category.showTimeId());
         po.setName(category.name());
         po.setPrice(category.price());
         po.setTotalStock(category.totalStock());

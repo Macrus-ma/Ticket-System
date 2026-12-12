@@ -45,7 +45,11 @@ public final class OrderAssembler {
                 order.getCreateTime(),
                 items,
                 tickets,
-                order.isPending());
+                order.isPending(),
+                order.getFailureCode(),
+                order.getFailureReason(),
+                order.getShowTimeId(),
+                order.getExpireAt());
     }
 
     public static PageResult<OrderDTO> toPageResult(OrderPage page, int pageNo, int size) {
@@ -56,10 +60,12 @@ public final class OrderAssembler {
     public static OrderStatusResponse toStatusResponse(Order order) {
         return new OrderStatusResponse(
                 order.getOrderNumber(),
-                order.getStatus().getCode(),
-                order.getStatus().getDescription(),
+                order.getStatus() == null ? null : order.getStatus().getCode(),
+                order.getStatus() == null ? null : order.getStatus().getDescription(),
                 order.getPayTime(),
-                order.getCancelTime());
+                order.getCancelTime(),
+                order.isPending(),
+                order.getFailureCode(), order.getFailureReason());
     }
 
     public static PayInfoResponse toPayInfo(PayBillDTO bill) {

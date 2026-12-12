@@ -3,19 +3,11 @@ package com.ticket.order.application.job;
 import com.ticket.order.application.OrderOutboxService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/**
- * 发件箱巡检任务。
- * <p>
- * 独立成 Bean 而不是把 {@code @Scheduled} 写在应用服务上，原因有两个：
- * 一是应用服务要保持可单测（不依赖调度容器）；二是异步落单关闭时不应该启动重投线程。
- * </p>
- */
+/** 重投未确认事件，并在关闭 Kafka 或投递失败时走同一个建单事务。 */
 @Component
-@ConditionalOnProperty(prefix = "ticket.order.async", name = "enabled", havingValue = "true", matchIfMissing = true)
 public class OrderOutboxRelayJob {
 
     private static final Logger log = LoggerFactory.getLogger(OrderOutboxRelayJob.class);

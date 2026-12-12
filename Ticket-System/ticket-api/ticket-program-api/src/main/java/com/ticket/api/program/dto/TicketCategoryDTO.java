@@ -12,6 +12,7 @@ public record TicketCategoryDTO(
         BigDecimal price,
         Integer totalStock,
         Integer remainStock,
-        Integer status
+        Integer status,
+        Long showTimeId
 ) {
 }

@@ -1,6 +1,7 @@
 package com.ticket.order.application.event;
 
 import com.ticket.api.order.dto.OrderCreateCommand;
+import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderTicketUser;
@@ -31,7 +32,8 @@ public record OrderCreateEvent(
         List<Item> items,
         List<Ticket> tickets,
         Long categoryId,
-        Integer quantity
+        Integer quantity,
+        Long showTimeId
 ) {
 
     public record Item(Long categoryId, String categoryName, BigDecimal price, Integer quantity) {
@@ -63,7 +65,30 @@ public record OrderCreateEvent(
                 items,
                 tickets,
                 first == null ? command.categoryId() : first.getCategoryId(),
-                command.quantity());
+                command.quantity(), order.getShowTimeId());
+    }
+
+    public Order toOrder() {
+        Order order = new Order();
+        order.setOrderNumber(orderNumber);
+        order.setClientToken(clientToken);
+        order.setUserId(userId);
+        order.setProgramId(programId);
+        order.setProgramTitle(programTitle == null ? "" : programTitle);
+        order.setVenueName(venueName == null ? "" : venueName);
+        order.setShowTimeId(showTimeId);
+        order.setShowTime(showTime);
+        order.setTotalAmount(totalAmount);
+        order.setStatus(OrderStatus.NO_PAY);
+        if (items != null) {
+            order.setItems(items.stream().map(item ->
+                    new OrderItem(item.categoryId(), item.categoryName(), item.price(), item.quantity())).toList());
+        }
+        if (tickets != null) {
+            order.setTickets(tickets.stream().map(ticket ->
+                    new OrderTicketUser(ticket.ticketUserId(), ticket.name(), ticket.idNumber(), ticket.seatInfo())).toList());
+        }
+        return order;
     }
 
     private static Item toItem(OrderItem item) {

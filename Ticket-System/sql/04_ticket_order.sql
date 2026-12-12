@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS `d_order_0` (
   `program_id`    BIGINT        NOT NULL COMMENT '节目ID',
   `program_title` VARCHAR(200)  NOT NULL DEFAULT '' COMMENT '节目名称快照',
   `venue_name`    VARCHAR(100)  NOT NULL DEFAULT '' COMMENT '场馆快照',
+  `show_time_id` BIGINT NULL,
+  `expire_at` DATETIME NULL,
   `show_time`     DATETIME      NULL COMMENT '开演时间快照',
   `total_amount`  DECIMAL(10,2) NOT NULL COMMENT '订单总额',
   `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款',
@@ -44,8 +46,9 @@ CREATE TABLE IF NOT EXISTS `d_order_0` (
   `deleted`       TINYINT       NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_number` (`order_number`),
-  UNIQUE KEY `uk_client_token` (`client_token`),
+  UNIQUE KEY `uk_user_client_token` (`user_id`, `client_token`),
   KEY `idx_user_create` (`user_id`, `create_time`),
+  KEY `idx_status_expire` (`status`, `expire_at`, `order_number`),
   KEY `idx_status_create` (`status`, `create_time`),
   KEY `idx_program` (`program_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单主表（分片 0-0）';
@@ -187,3 +190,42 @@ CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_0` LIKE `ticket_
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_1` LIKE `ticket_order_0`.`d_reconcile_record_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_2` LIKE `ticket_order_0`.`d_reconcile_record_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_reconcile_record_3` LIKE `ticket_order_0`.`d_reconcile_record_0`;
+
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_request_0` (
+  order_number VARCHAR(64) NOT NULL,
+  user_id BIGINT NOT NULL,
+  client_token VARCHAR(64) NOT NULL,
+  fingerprint CHAR(64) NOT NULL,
+  command_json TEXT NOT NULL,
+  state VARCHAR(16) NOT NULL,
+  failure_code INT NULL,
+  next_attempt_at DATETIME(3) NOT NULL,
+  deadline_at DATETIME(3) NOT NULL,
+  PRIMARY KEY (order_number),
+  UNIQUE KEY uk_user_token (user_id, client_token),
+  KEY idx_state_attempt (state, next_attempt_at, order_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_request_1` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_request_2` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_request_3` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_request_0` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_request_1` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_request_2` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_request_3` LIKE `ticket_order_0`.`d_order_request_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_stock_task_0` (
+  order_number VARCHAR(64) NOT NULL,
+  operation VARCHAR(12) NOT NULL,
+  program_id BIGINT NOT NULL,
+  category_id BIGINT NOT NULL,
+  quantity INT NOT NULL,
+  next_attempt_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (order_number, operation),
+  KEY idx_next_attempt (next_attempt_at, order_number)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_stock_task_1` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_stock_task_2` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_0`.`d_order_stock_task_3` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_stock_task_0` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_stock_task_1` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_stock_task_2` LIKE `ticket_order_0`.`d_order_stock_task_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_stock_task_3` LIKE `ticket_order_0`.`d_order_stock_task_0`;

@@ -48,6 +48,7 @@ public final class PayAssembler {
                 refundBill.getPayBillId(),
                 refundBill.getAmount(),
                 refundBill.getStatus(),
-                refundBill.getRefundTime());
+                refundBill.getRefundTime(),
+                refundBill.isOrderSynchronized());
     }
 }

@@ -17,7 +17,11 @@ public record StockLog(
         Integer remainAfter,
         String seatMode,
         String seatInfo,
-        LocalDateTime createTime
+        LocalDateTime createTime,
+        Long showTimeId,
+        LocalDateTime showTime,
+        String categoryName,
+        java.math.BigDecimal unitPrice
 ) {
 
     /** 扣减 */

@@ -29,8 +29,6 @@ public class RagEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RagEvaluator.class);
 
-    private static final String RESOURCE_PATH = "eval/rag-qa.jsonl";
-
     /** 名次超过这个值没有业务意义（知识库总共 11 个片段），同时防止有人传 k=100000 拖慢接口 */
     private static final int MAX_K = 20;
 
@@ -55,7 +53,7 @@ public class RagEvaluator {
         int retrievalDepth = Math.max(safeK, safeTopK);
         List<RagEvalCase> cases = dataset.cases();
         if (cases.isEmpty()) {
-            return new EvalReport(RESOURCE_PATH, 0, safeK, safeTopK, 0D, 0D, 0D, List.of());
+            return new EvalReport(dataset.resourcePath(), 0, safeK, safeTopK, 0D, 0D, 0D, List.of());
         }
         List<Double> recalls = new ArrayList<>(cases.size());
         List<Double> reciprocalRanks = new ArrayList<>(cases.size());
@@ -89,7 +87,7 @@ public class RagEvaluator {
                         evalCase.sourceHint(), sourceRank, keywordRanks, formatRetrieved(chunks)));
             }
         }
-        EvalReport report = new EvalReport(RESOURCE_PATH, cases.size(), safeK, safeTopK,
+        EvalReport report = new EvalReport(dataset.resourcePath(), cases.size(), safeK, safeTopK,
                 round(RetrievalMetrics.mean(recalls)), round(RetrievalMetrics.mean(reciprocalRanks)),
                 round((double) hitCount / cases.size()), failures);
         log.info("RAG 评测完成 questions={} k={} topK={} recall@k={} mrr={} hitRate={} failures={}",

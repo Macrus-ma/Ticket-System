@@ -16,7 +16,7 @@ public interface SeatRepository {
     void batchInsert(List<Seat> seats);
 
     /** 未售 → 锁定：CAS 保证不会重复锁定，返回实际锁定行数 */
-    int lockSeats(Long programId, List<String> seatNos, String orderNumber);
+    int lockSeats(Long categoryId, List<String> seatNos, String orderNumber);
 
     /** 锁定 → 已售：只更新该订单名下的座位 */
     int confirmSeats(String orderNumber);

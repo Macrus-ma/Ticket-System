@@ -62,11 +62,11 @@ public class SeatRepositoryImpl implements SeatRepository {
     }
 
     @Override
-    public int lockSeats(Long programId, List<String> seatNos, String orderNumber) {
+    public int lockSeats(Long categoryId, List<String> seatNos, String orderNumber) {
         if (seatNos == null || seatNos.isEmpty()) {
             return 0;
         }
-        return seatMapper.lockSeats(programId, seatNos, orderNumber);
+        return seatMapper.lockSeats(categoryId, seatNos, orderNumber);
     }
 
     @Override
@@ -82,7 +82,7 @@ public class SeatRepositoryImpl implements SeatRepository {
     private Seat toDomain(SeatPO po) {
         return new Seat(po.getId(), po.getProgramId(), po.getCategoryId(), po.getSeatNo(),
                 po.getRowNo(), po.getColNo(), po.getArea(), po.getPrice(),
-                po.getSellStatus() == null ? Seat.UNSOLD : po.getSellStatus(), po.getOrderNumber());
+                po.getSellStatus() == null ? Seat.UNSOLD : po.getSellStatus(), po.getOrderNumber(), po.getShowTimeId());
     }
 
     private SeatPO toPO(Seat seat) {
@@ -90,6 +90,7 @@ public class SeatRepositoryImpl implements SeatRepository {
         po.setId(seat.id());
         po.setProgramId(seat.programId());
         po.setCategoryId(seat.categoryId());
+        po.setShowTimeId(seat.showTimeId());
         po.setSeatNo(seat.seatNo());
         po.setRowNo(seat.rowNo());
         po.setColNo(seat.colNo());

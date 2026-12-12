@@ -8,6 +8,8 @@ import com.ticket.program.application.command.ProgramSaveCommand;
 import com.ticket.program.application.command.TicketCategoryCommand;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.TicketCategory;
+import com.ticket.program.domain.model.ProgramShowTime;
+import com.ticket.program.domain.repository.ProgramShowTimeRepository;
 import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.domain.repository.ProgramRepository;
@@ -19,7 +21,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -33,8 +34,6 @@ public class ProgramAdminApplicationService {
     private static final int PROGRAM_STATUS_OFF_SALE = 2;
 
     /** 票档状态：1 在售、0 停售（见 d_ticket_category.status 注释） */
-    private static final int CATEGORY_STATUS_ON_SALE = 1;
-    private static final int CATEGORY_STATUS_OFF_SALE = 0;
 
     private final ProgramRepository programRepository;
     private final TicketCategoryRepository ticketCategoryRepository;
@@ -42,19 +41,21 @@ public class ProgramAdminApplicationService {
     private final ProgramCacheRepository programCacheRepository;
     private final ProgramSearchApplicationService programSearchApplicationService;
     private final ProgramBloomFilter programBloomFilter;
+    private final ProgramShowTimeRepository showTimes;
 
     public ProgramAdminApplicationService(ProgramRepository programRepository,
                                           TicketCategoryRepository ticketCategoryRepository,
                                           ProgramCategoryRepository programCategoryRepository,
                                           ProgramCacheRepository programCacheRepository,
                                           ProgramSearchApplicationService programSearchApplicationService,
-                                          ProgramBloomFilter programBloomFilter) {
+                                          ProgramBloomFilter programBloomFilter, ProgramShowTimeRepository showTimes) {
         this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.programCategoryRepository = programCategoryRepository;
         this.programCacheRepository = programCacheRepository;
         this.programSearchApplicationService = programSearchApplicationService;
         this.programBloomFilter = programBloomFilter;
+        this.showTimes = showTimes;
     }
 
     @Transactional
@@ -62,7 +63,8 @@ public class ProgramAdminApplicationService {
         validateBase(command);
         List<TicketCategoryCommand> categoryCommands = command.categories() == null ? List.of() : command.categories();
         Long programId = SnowflakeIdGenerator.getInstance().nextId();
-        List<TicketCategory> categories = buildCategories(programId, categoryCommands);
+        Long showTimeId = SnowflakeIdGenerator.getInstance().nextId();
+        List<TicketCategory> categories = TicketCategoryFactory.build(programId, showTimeId, categoryCommands);
 
         BigDecimal minPrice = command.minPrice() == null ? BigDecimal.ZERO : command.minPrice();
         BigDecimal maxPrice = command.maxPrice() == null ? minPrice : command.maxPrice();
@@ -90,12 +92,13 @@ public class ProgramAdminApplicationService {
                 status
         );
         programRepository.insert(program);
+        showTimes.insert(new ProgramShowTime(showTimeId, programId, command.showTime(), 1));
         if (!categories.isEmpty()) {
             try {
                 ticketCategoryRepository.insertBatch(categories);
             } catch (DuplicateKeyException e) {
                 // uk_program_name(program_id, name) 冲突：翻译成可展示的中文提示，事务仍会整体回滚
-                throw new BusinessException(ResultCode.PARAM_INVALID, "同一节目下票档名称不能重复");
+                throw new BusinessException(ResultCode.PARAM_INVALID, "同一场次下票档名称不能重复");
             }
         }
         evictCache(programId);
@@ -177,41 +180,6 @@ public class ProgramAdminApplicationService {
         }
         programCategoryRepository.findById(command.categoryId())
                 .orElseThrow(() -> new BusinessException(ResultCode.PARAM_INVALID, "节目分类不存在"));
-    }
-
-    private List<TicketCategory> buildCategories(Long programId, List<TicketCategoryCommand> commands) {
-        List<TicketCategory> categories = new ArrayList<>(commands.size());
-        for (TicketCategoryCommand command : commands) {
-            if (command == null || !StringUtils.hasText(command.name())) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "票档名称不能为空");
-            }
-            if (command.price() == null || command.price().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "票档价格必须大于 0");
-            }
-            if (command.totalStock() == null || command.totalStock() < 0) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "票档总库存不能小于 0");
-            }
-            int totalStock = command.totalStock();
-            int remainStock = command.remainStock() == null ? totalStock : command.remainStock();
-            if (remainStock < 0 || remainStock > totalStock) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "票档余量必须在 0~总库存之间");
-            }
-            int status = command.status() == null ? CATEGORY_STATUS_ON_SALE : command.status();
-            if (status != CATEGORY_STATUS_ON_SALE && status != CATEGORY_STATUS_OFF_SALE) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "票档状态只支持 1 在售 / 0 停售");
-            }
-            categories.add(new TicketCategory(
-                    SnowflakeIdGenerator.getInstance().nextId(),
-                    programId,
-                    command.name().trim(),
-                    command.price(),
-                    totalStock,
-                    remainStock,
-                    0,
-                    status
-            ));
-        }
-        return categories;
     }
 
     private void validateProgramStatus(Integer status) {

@@ -7,6 +7,8 @@ import com.ticket.pay.domain.channel.PaymentChannel;
 import com.ticket.pay.domain.channel.RefundResult;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
+import com.ticket.pay.infrastructure.persistence.mapper.MockRefundMapper;
+import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
@@ -17,14 +19,18 @@ import java.math.BigDecimal;
  * 这样演示环境也能覆盖真实渠道的金额篡改风险。
  */
 @Component
+@Profile({"local", "test"})
 public class MockPaymentChannel implements PaymentChannel {
 
     public static final String CHANNEL_CODE = "MOCK";
 
     private final PayBillRepository payBillRepository;
 
-    public MockPaymentChannel(PayBillRepository payBillRepository) {
+    private final MockRefundMapper refunds;
+
+    public MockPaymentChannel(PayBillRepository payBillRepository, MockRefundMapper refunds) {
         this.payBillRepository = payBillRepository;
+        this.refunds = refunds;
     }
 
     @Override
@@ -51,10 +57,17 @@ public class MockPaymentChannel implements PaymentChannel {
     }
 
     @Override
-    public RefundResult refund(PayBill bill, BigDecimal amount) {
-        if (bill == null || amount == null || amount.signum() <= 0) {
-            return new RefundResult(false, "退款参数不合法");
-        }
-        return new RefundResult(true, "MOCK 渠道退款成功");
+    public RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount) {
+        refunds.record(bill.getOrderNumber(), refundNumber, amount);
+        BigDecimal refunded = refunds.find(bill.getOrderNumber(), refundNumber);
+        return refunded.compareTo(amount) == 0
+                ? new RefundResult(true, "MOCK 渠道退款成功")
+                : new RefundResult(false, "同一退款号不能更换金额");
+    }
+
+    @Override
+    public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
+        return refunds.find(bill.getOrderNumber(), refundNumber) == null
+                ? RefundQueryStatus.NOT_FOUND : RefundQueryStatus.SUCCEEDED;
     }
 }

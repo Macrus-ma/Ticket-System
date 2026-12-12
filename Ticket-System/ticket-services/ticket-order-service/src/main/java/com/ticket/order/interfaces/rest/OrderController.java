@@ -54,7 +54,7 @@ public class OrderController {
                 request.ticketUserIds(),
                 request.clientToken(),
                 request.seatNos(),
-                request.seatMode());
+                request.seatMode(), request.showTimeId());
         return Result.ok(OrderAssembler.toDTO(orderApplicationService.create(command)));
     }
 

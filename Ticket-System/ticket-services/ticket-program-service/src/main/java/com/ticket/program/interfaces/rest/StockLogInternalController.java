@@ -10,6 +10,9 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.web.bind.annotation.RequestParam;
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -28,6 +31,14 @@ public class StockLogInternalController {
 
     public StockLogInternalController(StockLogQueryService stockLogQueryService) {
         this.stockLogQueryService = stockLogQueryService;
+    }
+
+    @GetMapping("/unreleased")
+    public Result<List<StockLogDTO>> listUnreleased(
+            @RequestParam("through") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime through,
+            @RequestParam("afterTime") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime afterTime,
+            @RequestParam("afterId") long afterId) {
+        return Result.ok(stockLogQueryService.listUnreleased(through, afterTime, afterId));
     }
 
     @Operation(summary = "按订单号查库存流水（内部）", description = "返回扣减/释放流水，供订单服务校验库存与订单是否一致")

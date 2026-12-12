@@ -25,5 +25,7 @@ public enum ReconcileFindingType {
     AMOUNT_MISMATCH,
 
     /** 依赖服务不可用或数据缺失，无法给出确定结论；不能当成「没问题」，也不能直接判异常 */
+    ORPHAN_DEDUCT,
+
     UNKNOWN
 }

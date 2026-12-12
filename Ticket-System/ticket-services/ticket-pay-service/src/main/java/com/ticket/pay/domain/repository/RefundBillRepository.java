@@ -14,8 +14,8 @@ public interface RefundBillRepository {
     RefundBill findByOrderNumber(String orderNumber);
 
     /** 处理中 → 成功 */
-    boolean markSuccess(Long id, LocalDateTime refundTime);
+    boolean markSuccess(String orderNumber, LocalDateTime refundTime);
 
     /** 处理中 → 失败 */
-    boolean markFailed(Long id, String reason);
+    boolean markFailed(String orderNumber, String reason);
 }

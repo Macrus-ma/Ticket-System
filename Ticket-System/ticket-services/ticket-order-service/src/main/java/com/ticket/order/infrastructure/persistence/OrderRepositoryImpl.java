@@ -54,7 +54,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         orderPO.setProgramId(order.getProgramId());
         orderPO.setProgramTitle(order.getProgramTitle());
         orderPO.setVenueName(order.getVenueName());
+        orderPO.setShowTimeId(order.getShowTimeId());
         orderPO.setShowTime(order.getShowTime());
+        orderPO.setExpireAt(order.getExpireAt());
         orderPO.setTotalAmount(order.getTotalAmount());
         orderPO.setStatus(order.getStatus().getCode());
         orderPO.setVersion(0);
@@ -163,6 +165,16 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
+    public List<String> findExpired(LocalDateTime now, int limit) {
+        return orderMapper.findExpired(now, limit);
+    }
+
+    @Override
+    public boolean cancelExpired(String orderNumber, LocalDateTime now) {
+        return orderMapper.cancelExpired(orderNumber, now) > 0;
+    }
+
+    @Override
     public boolean cancel(String orderNumber, LocalDateTime cancelTime) {
         return orderMapper.cancelByOrderNumber(orderNumber, cancelTime) > 0;
     }
@@ -185,7 +197,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         order.setProgramId(po.getProgramId());
         order.setProgramTitle(po.getProgramTitle());
         order.setVenueName(po.getVenueName());
+        order.setShowTimeId(po.getShowTimeId());
         order.setShowTime(po.getShowTime());
+        order.setExpireAt(po.getExpireAt());
         order.setTotalAmount(po.getTotalAmount());
         order.setStatus(OrderStatus.of(po.getStatus()));
         order.setPayTime(po.getPayTime());

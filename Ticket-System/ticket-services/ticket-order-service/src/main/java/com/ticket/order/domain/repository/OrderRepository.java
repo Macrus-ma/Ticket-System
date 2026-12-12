@@ -45,6 +45,10 @@ public interface OrderRepository {
     List<Order> findCreatedBetween(LocalDateTime from, LocalDateTime to,
                                    LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit);
 
+    List<String> findExpired(LocalDateTime now, int limit);
+
+    boolean cancelExpired(String orderNumber, LocalDateTime now);
+
     /** CAS 待支付 → 已取消 */
     boolean cancel(String orderNumber, LocalDateTime cancelTime);
 

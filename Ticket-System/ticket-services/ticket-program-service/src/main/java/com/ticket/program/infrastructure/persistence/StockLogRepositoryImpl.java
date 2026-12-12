@@ -9,6 +9,7 @@ import com.ticket.program.infrastructure.persistence.po.StockLogPO;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -42,12 +43,21 @@ public class StockLogRepositoryImpl implements StockLogRepository {
     }
 
     @Override
+    public List<StockLog> findUnreleased(LocalDateTime through, LocalDateTime afterTime, long afterId) {
+        return stockLogMapper.findUnreleased(through, afterTime, afterId).stream().map(this::toDomain).toList();
+    }
+
+    @Override
     public void insert(StockLog stockLog) {
         StockLogPO po = new StockLogPO();
         po.setId(stockLog.id());
         po.setOrderNumber(stockLog.orderNumber());
         po.setProgramId(stockLog.programId());
         po.setCategoryId(stockLog.categoryId());
+        po.setShowTimeId(stockLog.showTimeId());
+        po.setShowTime(stockLog.showTime());
+        po.setCategoryName(stockLog.categoryName());
+        po.setUnitPrice(stockLog.unitPrice());
         po.setQuantity(stockLog.quantity());
         po.setType(stockLog.type());
         po.setRemainAfter(stockLog.remainAfter());
@@ -67,7 +77,7 @@ public class StockLogRepositoryImpl implements StockLogRepository {
                 po.getRemainAfter(),
                 po.getSeatMode(),
                 po.getSeatInfo(),
-                po.getCreateTime()
+                po.getCreateTime(), po.getShowTimeId(), po.getShowTime(), po.getCategoryName(), po.getUnitPrice()
         );
     }
 }

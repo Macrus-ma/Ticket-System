@@ -26,5 +26,6 @@ public class RefundBill {
     private Integer status;
     private String reason;
     private LocalDateTime refundTime;
+    private boolean orderSynchronized;
     private LocalDateTime createTime;
 }

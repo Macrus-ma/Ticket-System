@@ -23,4 +23,6 @@ public class RefundBillPO extends BasePO {
     private Integer status;
     private String reason;
     private LocalDateTime refundTime;
+    private LocalDateTime nextAttemptAt;
+    private Boolean orderSynchronized;
 }

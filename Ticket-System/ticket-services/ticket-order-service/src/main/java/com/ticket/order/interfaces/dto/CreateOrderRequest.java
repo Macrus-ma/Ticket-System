@@ -23,6 +23,7 @@ public record CreateOrderRequest(
         @NotBlank(message = "clientToken 不能为空")
         @Size(max = 64, message = "clientToken 长度不能超过 64") String clientToken,
         List<String> seatNos,
-        String seatMode
+        String seatMode,
+        Long showTimeId
 ) {
 }

@@ -2,13 +2,14 @@ package com.ticket.order.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.order.application.event.OrderCreateEvent;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.order.domain.model.Order;
+import com.ticket.order.domain.repository.OrderDelayQueueRepository;
+import java.time.Duration;
 import com.ticket.order.application.port.OrderEventPublisher;
 import com.ticket.order.application.support.OutboxRetryPolicy;
-import com.ticket.order.application.support.OrderStockReleaser;
 import com.ticket.order.domain.model.OrderOutboxEvent;
-import com.ticket.order.domain.repository.OrderIdempotencyRepository;
 import com.ticket.order.domain.repository.OrderOutboxRepository;
-import com.ticket.order.domain.repository.OrderRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,26 +54,20 @@ public class OrderOutboxService {
 
     private final ObjectProvider<OrderEventPublisher> publisherProvider;
 
-    private final OrderStockReleaser stockReleaser;
-
-    private final OrderIdempotencyRepository idempotencyRepository;
-
-    private final OrderRepository orderRepository;
+    private final OrderPersistenceService persistence;
+    private final OrderDelayQueueRepository delayQueue;
 
     private final MeterRegistry meterRegistry;
 
     private final OutboxRetryPolicy retryPolicy;
-
-    private final int maxRetries;
 
     private final int batchSize;
 
     public OrderOutboxService(ObjectMapper objectMapper,
                               OrderOutboxRepository outboxRepository,
                               ObjectProvider<OrderEventPublisher> publisherProvider,
-                              OrderStockReleaser stockReleaser,
-                              OrderIdempotencyRepository idempotencyRepository,
-                              OrderRepository orderRepository,
+                              OrderPersistenceService persistence,
+                              OrderDelayQueueRepository delayQueue,
                               MeterRegistry meterRegistry,
                               @Value("${ticket.order.outbox.max-retries:8}") int maxRetries,
                               @Value("${ticket.order.outbox.base-backoff-ms:2000}") long baseBackoffMs,
@@ -82,63 +77,40 @@ public class OrderOutboxService {
         this.objectMapper = objectMapper;
         this.outboxRepository = outboxRepository;
         this.publisherProvider = publisherProvider;
-        this.stockReleaser = stockReleaser;
-        this.idempotencyRepository = idempotencyRepository;
-        this.orderRepository = orderRepository;
+        this.persistence = persistence;
+        this.delayQueue = delayQueue;
         this.meterRegistry = meterRegistry;
-        this.maxRetries = Math.max(1, maxRetries);
         this.batchSize = Math.max(1, batchSize);
         this.retryPolicy = new OutboxRetryPolicy(maxRetries, baseBackoffMs, staleAfterSeconds, deadAfterSeconds);
     }
 
-    /**
-     * 记录事件并立即尝试投递一次。
-     *
-     * @return true 表示已被 broker 确认；false 表示事件已落库但投递失败（由重投任务接管）
-     */
-    public boolean recordAndPublish(OrderCreateEvent event) {
-        String payload;
+    public void dispatch(OrderCreateEvent event) {
         try {
-            payload = objectMapper.writeValueAsString(event);
-        } catch (Exception e) {
-            log.error("下单事件序列化失败，无法写入发件箱 orderNumber={}", event.orderNumber(), e);
-            return false;
-        }
-        try {
-            outboxRepository.save(OrderOutboxEvent.pending(
-                    event.orderNumber(), event.eventId(), payload, LocalDateTime.now()));
+            if (!publish(event)) {
+                complete(event);
+            }
         } catch (RuntimeException e) {
-            // 发件箱写不进去时退回同步落库，至少保证订单不丢；库存由同步落库失败分支补偿
-            log.warn("下单事件写入发件箱失败，降级同步落库 orderNumber={}", event.orderNumber(), e);
-            return false;
-        }
-        return publish(event);
-    }
-
-    /** 消费成功（或确认订单已存在）后停止重投 */
-    public void markConsumed(String orderNumber) {
-        if (outboxRepository.markConsumed(orderNumber)) {
-            meterRegistry.counter(METRIC_RELAY, "result", "consumed").increment();
+            log.warn("发件箱等待重试 orderNumber={}", event.orderNumber(), e);
         }
     }
 
-    /** 事件是否已被判死：消费者据此丢弃迟到的重复消息，避免「库存已释放又重新落单」 */
-    public boolean isDead(String orderNumber) {
-        OrderOutboxEvent event = outboxRepository.findByOrderNumber(orderNumber);
-        return event != null && event.isDead();
+    public void complete(OrderCreateEvent event) {
+        Order order = persistence.complete(event);
+        if (order == null || order.getExpireAt() == null) {
+            return;
+        }
+        meterRegistry.counter(METRIC_RELAY, "result", "consumed").increment();
+        try {
+            delayQueue.schedule(order.getOrderNumber(),
+                    Math.max(0, Duration.between(LocalDateTime.now(), order.getExpireAt()).toSeconds()));
+        } catch (RuntimeException e) {
+            log.debug("无法写入 Redis 延迟队列，数据库仍会关单 orderNumber={}", order.getOrderNumber(), e);
+        }
     }
 
-    /** 死信补偿：把事件置 DEAD 并释放库存与幂等键（死信监听器调用） */
     public void markDeadAndCompensate(OrderCreateEvent event, String reason) {
-        buryByEvent(event, reason);
-    }
-
-    /** 同步降级落库也失败时调用：库存已由降级路径释放，这里只关掉重投，避免事件复活 */
-    public void markDeadWithoutCompensation(String orderNumber, String reason) {
-        if (outboxRepository.markDead(orderNumber, reason)) {
-            meterRegistry.counter(METRIC_RELAY, "result", "dead").increment();
-            log.error("发件箱事件判死（不重复补偿库存）orderNumber={} reason={}", orderNumber, reason);
-        }
+        persistence.compensate(event, ResultCode.SERVICE_UNAVAILABLE.getCode(), reason);
+        meterRegistry.counter(METRIC_RELAY, "result", "dead").increment();
     }
 
     /** 定时巡检：重投到期待处理事件，超时/重试耗尽的事件判死并补偿 */
@@ -156,29 +128,25 @@ public class OrderOutboxService {
     }
 
     private void relayOne(OrderOutboxEvent event, LocalDateTime now) {
-        if (retryPolicy.shouldBury(event, now)) {
-            buryByRow(event, "投递失败达到上限或事件超时未落单");
-            return;
-        }
         OrderCreateEvent payload = parse(event.payload());
         if (payload == null) {
-            buryByRow(event, "事件报文损坏，无法重投");
+            persistence.compensateCorruptEvent(event.orderNumber(), ResultCode.INTERNAL_ERROR.getCode());
+            return;
+        }
+        if (retryPolicy.shouldBury(event, now)) {
+            markDeadAndCompensate(payload, "投递失败达到上限或事件超时未落单");
             return;
         }
         if (publish(payload)) {
             meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
-            return;
-        }
-        // 投递失败已记录失败次数；达到上限时直接判死，不必等下一轮
-        OrderOutboxEvent latest = outboxRepository.findByOrderNumber(event.orderNumber());
-        if (latest != null && latest.retryCount() >= maxRetries) {
-            buryByRow(latest, "投递重试次数耗尽");
+        } else {
+            complete(payload);
         }
     }
 
     /**
      * 投递一次事件。
-     * <p>成功只代表 broker 已确认；消费确认由消费者调用 {@link #markConsumed(String)}。
+     * <p>成功只代表 broker 已确认；消费确认由消费者调用 {@link #complete(OrderCreateEvent)}。
      * 已投递但未消费的事件会在 stale-after-seconds 后再次进入巡检。</p>
      */
     private boolean publish(OrderCreateEvent event) {
@@ -200,44 +168,6 @@ public class OrderOutboxService {
             log.warn("下单事件投递失败，已安排第 {} 次重试 orderNumber={}", nextRetry, event.orderNumber(), e);
             return false;
         }
-    }
-
-    /** 判死并补偿：订单已存在的场景不释放库存，只把事件收口为已消费 */
-    private void buryByRow(OrderOutboxEvent event, String reason) {
-        if (orderRepository.findByOrderNumber(event.orderNumber()) != null) {
-            outboxRepository.markConsumed(event.orderNumber());
-            log.info("发件箱事件对应订单已存在，收口为已消费 orderNumber={}", event.orderNumber());
-            return;
-        }
-        if (!outboxRepository.markDead(event.orderNumber(), reason)) {
-            return;
-        }
-        OrderCreateEvent payload = parse(event.payload());
-        if (payload == null) {
-            log.error("事件报文损坏，无法释放库存，交给库存对账兜底 orderNumber={}", event.orderNumber());
-            return;
-        }
-        compensate(payload, reason);
-    }
-
-    private void buryByEvent(OrderCreateEvent event, String reason) {
-        if (orderRepository.findByOrderNumber(event.orderNumber()) != null) {
-            outboxRepository.markConsumed(event.orderNumber());
-            return;
-        }
-        if (!outboxRepository.markDead(event.orderNumber(), reason)) {
-            return;
-        }
-        compensate(event, reason);
-    }
-
-    private void compensate(OrderCreateEvent event, String reason) {
-        stockReleaser.release(event.programId(), event.categoryId(), event.quantity(),
-                event.orderNumber(), reason);
-        idempotencyRepository.release(event.clientToken());
-        meterRegistry.counter(METRIC_RELAY, "result", "dead").increment();
-        log.error("发件箱事件判死并释放库存 orderNumber={} userId={} reason={}",
-                event.orderNumber(), event.userId(), reason);
     }
 
     private OrderCreateEvent parse(String payload) {

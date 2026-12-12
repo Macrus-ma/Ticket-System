@@ -16,7 +16,8 @@ public record Seat(
         String area,
         BigDecimal price,
         Integer status,
-        String orderNumber
+        String orderNumber,
+        Long showTimeId
 ) {
 
     public static final int UNSOLD = 0;
@@ -29,6 +30,6 @@ public record Seat(
     }
 
     public Seat withStatus(int newStatus, String newOrderNumber) {
-        return new Seat(id, programId, categoryId, seatNo, rowNo, colNo, area, price, newStatus, newOrderNumber);
+        return new Seat(id, programId, categoryId, seatNo, rowNo, colNo, area, price, newStatus, newOrderNumber, showTimeId);
     }
 }

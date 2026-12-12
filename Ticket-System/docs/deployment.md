@@ -62,6 +62,19 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 docker compose -f docker/docker-compose.yml down -v       # 停止并清空数据
 ```
 
+## 已有数据库升级（2026-12-12）
+
+升级前备份节目库、订单库和支付库，并暂停这三个服务的写请求及工作进程。按当前部署选择以下增量脚本。首次安装使用 `sql/` 下的最新版初始化脚本。
+
+| 部署布局 | 执行顺序 |
+|---|---|
+| 分片 | `20261212-program-reservations.sql` → `20261212-order-sharded.sql` → `20261212-pay-sharded.sql` |
+| 单库 | `20261212-program-reservations.sql` → `20261212-order-single-db.sql` → `20261212-pay-single-db.sql` |
+
+文件位于 [sql/migrations](../sql/migrations/)。每个脚本对已有表执行一次。节目迁移把旧票档和座位归入主场次，历史订单仍按原开演时间快照显示。已有待支付订单按创建后 10 分钟回填到期时间。旧支付、退款和库存确认会通过持久任务重放。按节目、订单、支付的顺序启动新实例后，从订单状态和任务表检查积压。需要回滚时，应根据升级前备份和升级后产生的新订单决定数据恢复方案。
+
+本地容器通过 `PAY_PROFILES=local` 启用 Mock 回调。部署到对外环境时为支付服务设置环境对应的 profile，Mock 路由仅在 `local` 或 `test` 注册。支付宝渠道仍需真实沙箱接入。
+
 ## 4. 本地开发部署（不使用 Docker）
 
 1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例），执行 `sql/` 下全部脚本；

@@ -3,6 +3,7 @@ package com.ticket.program.domain.repository;
 import com.ticket.program.domain.model.StockLog;
 
 import java.util.List;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -17,6 +18,8 @@ public interface StockLogRepository {
      * 对账需要同时看到两类流水，逐类查询会多一次远程调用。
      */
     List<StockLog> findByOrderNumber(String orderNumber);
+
+    List<StockLog> findUnreleased(LocalDateTime through, LocalDateTime afterTime, long afterId);
 
     void insert(StockLog stockLog);
 }

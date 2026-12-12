@@ -132,8 +132,10 @@ function Start-Service-Module([string]$module, [string]$logName) {
     $out = Join-Path $logDir "$logName.log"
     $err = Join-Path $logDir "$logName.err.log"
     Write-Host "启动 $module ..." -ForegroundColor Cyan
+    $runArgs = @('-B', '-q', '-pl', "ticket-services/$module", 'spring-boot:run')
+    if ($module -eq 'ticket-pay-service') { $runArgs += '-Dspring-boot.run.profiles=local' }
     Start-Process -FilePath 'E:\Maven\apache-maven-3.9.15\bin\mvn.cmd' `
-        -ArgumentList '-B', '-q', '-pl', "ticket-services/$module", 'spring-boot:run' `
+        -ArgumentList $runArgs `
         -RedirectStandardOutput $out -RedirectStandardError $err -WindowStyle Hidden
 }
 

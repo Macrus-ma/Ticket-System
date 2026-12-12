@@ -2,6 +2,10 @@ server:
   port: 8085
 
 spring:
+  task:
+    scheduling:
+      pool:
+        size: 4
   application:
     name: ticket-pay-service
   # ---------- Nacos 配置中心 ----------
@@ -68,6 +72,12 @@ ticket:
       d_pay_bill:
         table-prefix: d_pay_bill_
         sharding-columns: order_number,out_order_no
+      d_pay_order_notification:
+        table-prefix: d_pay_order_notification_
+        sharding-columns: order_number
+      d_mock_refund:
+        table-prefix: d_mock_refund_
+        sharding-columns: order_number
       d_refund_bill:
         table-prefix: d_refund_bill_
         sharding-columns: order_number,out_order_no

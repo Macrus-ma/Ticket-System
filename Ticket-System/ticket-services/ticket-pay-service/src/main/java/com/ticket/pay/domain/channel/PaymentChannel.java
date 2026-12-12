@@ -20,5 +20,11 @@ public interface PaymentChannel {
     boolean verifyCallback(PayCallbackRequest request);
 
     /** 发起退款 */
-    RefundResult refund(PayBill bill, BigDecimal amount);
+    RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount);
+
+    RefundQueryStatus queryRefund(PayBill bill, String refundNumber);
+
+    enum RefundQueryStatus {
+        NOT_FOUND, PENDING, SUCCEEDED
+    }
 }

@@ -80,6 +80,8 @@ public class ProgramAssembler {
     }
 
     public ProgramShowTimeSaveCommand toCommand(ProgramShowTimeSaveRequest request) {
-        return new ProgramShowTimeSaveCommand(request.showTime(), request.status());
+        List<TicketCategoryCommand> categories = request.categories() == null
+                ? List.of() : request.categories().stream().map(this::toCommand).toList();
+        return new ProgramShowTimeSaveCommand(request.showTime(), request.status(), categories);
     }
 }

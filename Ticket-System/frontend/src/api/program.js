@@ -9,13 +9,13 @@ export const programApi = {
     return http.get(`/program/programs/${programId}`)
   },
 
-  listTicketCategories(programId) {
-    return http.get(`/program/programs/${programId}/categories`)
+  listTicketCategories(programId, showTimeId) {
+    return http.get(`/program/programs/${programId}/categories`, { query: { showTimeId } })
   },
 
-  getSeatMap(programId, categoryId) {
+  getSeatMap(programId, categoryId, showTimeId) {
     return http.get(`/program/programs/${programId}/seat-map`, {
-      query: { categoryId }
+      query: { categoryId, showTimeId }
     })
   },
 

@@ -13,8 +13,14 @@ public record RefundBillDTO(
         Long payBillId,
         BigDecimal amount,
         Integer status,
-        LocalDateTime refundTime
+        LocalDateTime refundTime,
+        boolean orderSynchronized
 ) {
+
+    public RefundBillDTO(Long id, String outOrderNo, Long payBillId, BigDecimal amount, Integer status,
+                         LocalDateTime refundTime) {
+        this(id, outOrderNo, payBillId, amount, status, refundTime, false);
+    }
 
     public static final int STATUS_PROCESSING = 1;
 
