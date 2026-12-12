@@ -16,10 +16,13 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -91,6 +94,7 @@ public final class LoadTest {
 
     private static final Pattern ORDER_NUMBER = Pattern.compile("\"orderNumber\"\\s*:\\s*\"([0-9]+)\"");
     private static final Pattern PENDING = Pattern.compile("\"pending\"\\s*:\\s*true");
+    private static final Pattern JWT_SUBJECT = Pattern.compile("\"sub\"\\s*:\\s*\"([0-9]+)\"");
     private static final Pattern ORDER_FAILURE = Pattern.compile("\"failureCode\"\\s*:\\s*[1-9][0-9]*");
 
     private LoadTest() {
@@ -250,6 +254,12 @@ public final class LoadTest {
                 concurrency, durationSeconds, rampSeconds, timeoutMillis,
                 blankToNull(raw.get("output-json")), readRatioPercent, showTimeId, buyers, settlementTimeoutMs);
 
+        if (!buyers.isEmpty() && (token != null || !ticketUserIds.isEmpty())) {
+            throw new IllegalArgumentException("--users-file 与 --token、--ticket-user-ids 不能混用");
+        }
+        if (!buyers.isEmpty() && concurrency > buyers.size()) {
+            throw new IllegalArgumentException("--concurrency 不能超过独立账号数 " + buyers.size());
+        }
         if (needsOrder(config) && buyers.isEmpty()) {
             if (token == null) {
                 throw new IllegalArgumentException("--scenario " + scenario
@@ -273,6 +283,8 @@ public final class LoadTest {
         }
         try {
             List<Buyer> buyers = new ArrayList<>();
+            Set<String> subjects = new HashSet<>();
+            Set<Long> ticketUsers = new HashSet<>();
             for (String line : Files.readAllLines(Path.of(file), StandardCharsets.UTF_8)) {
                 if (line.isBlank()) {
                     continue;
@@ -281,7 +293,12 @@ public final class LoadTest {
                 if (fields.length != 2 || fields[0].isBlank() || !fields[1].trim().matches("[1-9][0-9]*")) {
                     throw new IllegalArgumentException("压测账号文件每行必须为 JWT,购票人ID");
                 }
-                buyers.add(new Buyer(fields[0].trim(), Long.parseLong(fields[1].trim())));
+                String token = fields[0].trim();
+                long ticketUser = Long.parseLong(fields[1].trim());
+                if (!subjects.add(buyerSubject(token)) || !ticketUsers.add(ticketUser)) {
+                    throw new IllegalArgumentException("压测账号文件含重复账号或购票人");
+                }
+                buyers.add(new Buyer(token, ticketUser));
             }
             if (buyers.isEmpty()) {
                 throw new IllegalArgumentException("压测账号文件为空");
@@ -290,6 +307,22 @@ public final class LoadTest {
         } catch (IOException e) {
             throw new IllegalArgumentException("无法读取压测账号文件", e);
         }
+    }
+
+    private static String buyerSubject(String token) {
+        String[] parts = token.split("\\.", -1);
+        if (parts.length == 3) {
+            try {
+                String payload = new String(Base64.getUrlDecoder().decode(parts[1]), StandardCharsets.UTF_8);
+                Matcher subject = JWT_SUBJECT.matcher(payload);
+                if (subject.find()) {
+                    return subject.group(1);
+                }
+            } catch (IllegalArgumentException ignored) {
+                // 账号文件错误统一报告，避免 Base64 异常输出令牌片段。
+            }
+        }
+        throw new IllegalArgumentException("压测账号文件中的 JWT 缺少有效用户 ID");
     }
 
     private static void validateBaseUrl(String baseUrl) {
@@ -569,7 +602,7 @@ public final class LoadTest {
         }
         Buyer buyer = config.buyers().isEmpty() ? new Buyer(config.token(),
                 config.ticketUserIds().isEmpty() ? 0L : config.ticketUserIds().getFirst())
-                : config.buyers().get(workerIndex % config.buyers().size());
+                : config.buyers().get(workerIndex);
         while (System.currentTimeMillis() < deadlineMillis) {
             String scenarioName = pickScenario(config);
             executeOne(scenarioName, config, client, stats, recorder, buyer, settlement);
@@ -1214,7 +1247,7 @@ public final class LoadTest {
         }
 
         int buyerCount() {
-            return buyers.isEmpty() ? (token == null ? 0 : 1) : buyers.size();
+            return buyers.isEmpty() ? (token == null ? 0 : 1) : concurrency;
         }
 
         String describe() {
@@ -1347,7 +1380,7 @@ public final class LoadTest {
                   --base-url <url>          目标网关，默认 http://localhost:8080
                   --scenario <name>         read-programs | order-create | mixed，默认 read-programs
                   --token <jwt>             登录 JWT；读接口可空，order-create/mixed 必填
-                  --users-file <path>       多用户文件，每行 JWT,购票人ID；每个 worker 固定使用一个账号
+                  --users-file <path>       多用户文件，每行 JWT,购票人ID；并发数不能超过独立账号数
                   --show-time-id <id>      购票场次 ID；多场次活动应指定
                   --settlement-timeout-ms <ms>  按状态接口采样首 250 个受理订单，0 关闭（默认）
                   --program-id <id>         节目ID，默认 1001

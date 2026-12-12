@@ -77,6 +77,7 @@ java tools\loadtest\LoadTest.java --scenario mixed --token $env:LT_JWT `
 
 在仓库外准备 UTF-8 文件，每行一个测试账号的 `JWT,购票人ID`，不带表头。
 测试身份必须来自对应账号。指定场次和票档后可同时记录请求受理延迟和建单确认延迟。
+账号和购票人都应唯一。并发数须小于或等于池中账号数，每个 worker 固定使用一个账号。
 
 ```powershell
 java tools/loadtest/LoadTest.java --scenario order-create --users-file "$env:LT_USERS_FILE" --program-id 1001 --show-time-id 3001 --category-id 2001 --concurrency 8 --duration-seconds 8 --settlement-timeout-ms 12000
@@ -84,6 +85,14 @@ java tools/loadtest/LoadTest.java --scenario order-create --users-file "$env:LT_
 
 建单采样按订单状态接口轮询首 250 个已受理订单，确认时间含轮询间隔。
 缺票 `40903` 与限流 `429` 在报告中独立计数。用限量库存验证争抢时，综合成功率阈值会计入缺票。
+
+用 Docker 自动生成真实账号并执行同场次容量阶梯。
+
+```powershell
+mvn -B -ntp -Pintegration "-Dit.test=CapacityIT" "-Dticket.benchmark=true" verify
+```
+
+脚本对比同一账号的并行请求和多账号的独立请求，逐档核对八张订单明细表、库存流水和余量。JSON 报告位于 `ticket-integration/target/capacity/`。
 
 ### 1.4 读结果
 
