@@ -1,5 +1,6 @@
 package com.ticket.agent.infrastructure.config;
 
+import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -15,6 +16,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 @Configuration
 @EnableConfigurationProperties(AgentAiProperties.class)
 public class AgentAiConfig {
+
+    /**
+     * 熔断器按配置装配。状态机本身是无 Spring 依赖的纯逻辑类（不含字段注入/注解装配），
+     * 便于单测用假时钟直接构造。
+     */
+    @Bean
+    public ModelCircuitBreaker modelCircuitBreaker(AgentAiProperties properties) {
+        return new ModelCircuitBreaker(properties);
+    }
 
     @Bean(destroyMethod = "shutdown")
     public ExecutorService agentChatExecutor() {

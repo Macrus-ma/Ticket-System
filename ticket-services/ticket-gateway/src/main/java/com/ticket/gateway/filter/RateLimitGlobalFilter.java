@@ -108,7 +108,7 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
             return properties;
         }
         List<RateLimitProperties.Rule> dynamicRules = provider.currentRules();
-        if (dynamicRules == null || dynamicRules.isEmpty()) {
+        if (dynamicRules.isEmpty()) {
             return properties;
         }
         RateLimitProperties effective = new RateLimitProperties();

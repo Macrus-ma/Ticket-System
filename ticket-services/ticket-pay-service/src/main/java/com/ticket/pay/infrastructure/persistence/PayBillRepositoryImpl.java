@@ -10,6 +10,7 @@ import com.ticket.pay.infrastructure.persistence.po.PayBillPO;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 支付单仓储实现。
@@ -34,19 +35,19 @@ public class PayBillRepositoryImpl implements PayBillRepository {
     }
 
     @Override
-    public PayBill findByOutOrderNo(String outOrderNo) {
+    public Optional<PayBill> findByOutOrderNo(String outOrderNo) {
         PayBillPO po = payBillMapper.selectOne(new LambdaQueryWrapper<PayBillPO>()
                 .eq(PayBillPO::getOutOrderNo, outOrderNo));
-        return payBillConverter.toDomain(po);
+        return Optional.ofNullable(payBillConverter.toDomain(po));
     }
 
     @Override
-    public PayBill findByOrderNumber(String orderNumber) {
+    public Optional<PayBill> findByOrderNumber(String orderNumber) {
         PayBillPO po = payBillMapper.selectOne(new LambdaQueryWrapper<PayBillPO>()
                 .eq(PayBillPO::getOrderNumber, orderNumber)
                 .orderByDesc(PayBillPO::getCreateTime)
                 .last("LIMIT 1"));
-        return payBillConverter.toDomain(po);
+        return Optional.ofNullable(payBillConverter.toDomain(po));
     }
 
     @Override

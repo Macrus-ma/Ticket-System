@@ -82,7 +82,8 @@ public class ToolAuditRecorder {
                     message.toString(),
                     null);
             operationLogRepository.save(operationLog);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // 审计是旁路观测：落库失败绝不能反向影响工具主流程，所以这里吞掉只记日志
             log.warn("写入工具调用审计失败 tool={}", toolName, e);
         }
     }

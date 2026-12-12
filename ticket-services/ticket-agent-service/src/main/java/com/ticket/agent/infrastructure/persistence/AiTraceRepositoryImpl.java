@@ -45,13 +45,8 @@ public class AiTraceRepositoryImpl implements AiTraceRepository {
     @Override
     public AiTraceTodayStats todayStats(LocalDateTime begin) {
         TodayStatsRow row = aiTraceMapper.selectTodayStats(begin);
-        if (row == null) {
-            return new AiTraceTodayStats(0L, 0L, 0D, 0L);
-        }
-        long total = row.getTotalCount() == null ? 0L : row.getTotalCount();
-        long success = row.getSuccessCount() == null ? 0L : row.getSuccessCount();
-        double avgLatency = row.getAvgLatencyMs() == null ? 0D : row.getAvgLatencyMs().doubleValue();
-        long tokens = row.getTotalTokens() == null ? 0L : row.getTotalTokens();
-        return new AiTraceTodayStats(total, success, avgLatency, tokens);
+        // 聚合 SQL 必定返回一行，且各列已用 COALESCE 兜底为 0，无需再逐列判空
+        return new AiTraceTodayStats(row.getTotalCount(), row.getSuccessCount(),
+                row.getAvgLatencyMs().doubleValue(), row.getTotalTokens());
     }
 }

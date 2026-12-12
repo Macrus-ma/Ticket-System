@@ -47,6 +47,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.LockSupport;
 
@@ -114,11 +115,12 @@ public class OrderApplicationService {
         String json = encode(normalized);
         String fingerprint = fingerprint(json);
 
-        OrderRequest request = requests.findByToken(userId, token);
-        if (request == null) {
-            Order legacy = orderRepository.findByClientToken(userId, token);
-            if (legacy != null) {
-                return legacy;
+        Optional<OrderRequest> found = requests.findByToken(userId, token);
+        OrderRequest request;
+        if (found.isEmpty()) {
+            Optional<Order> legacy = orderRepository.findByClientToken(userId, token);
+            if (legacy.isPresent()) {
+                return legacy.get();
             }
             request = new OrderRequest();
             request.setOrderNumber(SnowflakeIdGenerator.getInstance().nextOrderNumber(userId));
@@ -132,11 +134,11 @@ public class OrderApplicationService {
             try {
                 requests.insert(request);
             } catch (DuplicateKeyException e) {
-                request = requests.findByToken(userId, token);
-                if (request == null) {
-                    throw e;
-                }
+                // 并发插入撞唯一键：重查胜出者继续走幂等分支
+                request = requests.findByToken(userId, token).orElseThrow(() -> e);
             }
+        } else {
+            request = found.get();
         }
         if (!fingerprint.equals(request.getFingerprint())) {
             throw new BusinessException(ResultCode.CONFLICT, "同一 clientToken 不能用于不同的下单参数");
@@ -152,23 +154,23 @@ public class OrderApplicationService {
      * 查不到再返回 pending，客户端自行轮询。超时关 0 时跳过等待，等价于「只等 broker ack」。
      */
     private Order readCreated(OrderRequest request) {
-        Order order = orderRepository.findByOrderNumber(request.getOrderNumber());
-        if (order == null && confirmTimeoutMs > 0) {
-            order = awaitCreated(request.getOrderNumber());
+        Optional<Order> persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
+        if (persisted.isEmpty() && confirmTimeoutMs > 0) {
+            persisted = awaitCreated(request.getOrderNumber());
         }
-        return order != null ? order : request.pendingOrder();
+        return persisted.orElseGet(request::pendingOrder);
     }
 
-    private Order awaitCreated(String orderNumber) {
+    private Optional<Order> awaitCreated(String orderNumber) {
         long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(confirmTimeoutMs);
         while (System.nanoTime() < deadline) {
             LockSupport.parkNanos(CONFIRM_POLL_NANOS);
-            Order order = orderRepository.findByOrderNumber(orderNumber);
-            if (order != null) {
+            Optional<Order> order = orderRepository.findByOrderNumber(orderNumber);
+            if (order.isPresent()) {
                 return order;
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     @Scheduled(fixedDelayString = "${ticket.order.request-retry-interval-ms:1000}")
@@ -322,11 +324,8 @@ public class OrderApplicationService {
     }
 
     private Order requireOrder(String orderNumber) {
-        Order order = orderRepository.findByOrderNumber(orderNumber);
-        if (order == null) {
-            throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在");
-        }
-        return order;
+        return orderRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在"));
     }
 
     /**

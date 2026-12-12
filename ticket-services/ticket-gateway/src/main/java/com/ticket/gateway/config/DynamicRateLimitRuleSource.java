@@ -1,6 +1,7 @@
 package com.ticket.gateway.config;
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -15,11 +16,11 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 动态限流规则来源：轮询 Redis 版本号，版本变化时重载规则。
@@ -144,20 +145,17 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
     }
 
     /**
-     * 解析并替换 cache。单条脏数据（JSON 坏掉、维度非法、限额非正数）只跳过该条并告警，
+     * 解析并替换 cache。单条脏数据（JSON 坏掉、字段非法）只跳过该条并告警，
      * 不能因为一条规则配置错误让整批规则失效。
      */
     private void applyEntries(List<Map.Entry<String, String>> entries, long version) {
-        List<ParsedRule> parsedRules = new ArrayList<>(entries.size());
-        for (Map.Entry<String, String> entry : entries) {
-            ParsedRule parsedRule = parseRule(entry);
-            if (parsedRule != null) {
-                parsedRules.add(parsedRule);
-            }
-        }
-        // priority 升序：网关按列表顺序匹配，第一条命中的规则生效；priority 相同按规则名保证顺序稳定
-        parsedRules.sort(Comparator.comparingInt(ParsedRule::priority)
-                .thenComparing(parsedRule -> parsedRule.rule().getName() == null ? "" : parsedRule.rule().getName()));
+        List<ParsedRule> parsedRules = entries.stream()
+                .map(this::parseRule)
+                .flatMap(Optional::stream)
+                // priority 升序：网关按列表顺序匹配，第一条命中的规则生效；priority 相同按规则名保证顺序稳定
+                .sorted(Comparator.comparingInt(ParsedRule::priority)
+                        .thenComparing(parsedRule -> parsedRule.rule().getName()))
+                .toList();
         List<RateLimitProperties.Rule> loaded = parsedRules.stream()
                 .map(ParsedRule::rule)
                 .toList();
@@ -172,56 +170,31 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
         }
     }
 
-    private ParsedRule parseRule(Map.Entry<String, String> entry) {
+    /**
+     * 解析单条规则；坏数据返回空并告警，只影响本条。
+     * 字段合法性由 {@link RuleCacheEntry} 在构造期保证（Jackson 反序列化时即触发），
+     * 这里只处理两种真正的失败：JSON 损坏/字段类型不匹配、JSON 字面量 null。
+     */
+    private Optional<ParsedRule> parseRule(Map.Entry<String, String> entry) {
         String field = entry.getKey();
         try {
             RuleCacheEntry cached = objectMapper.readValue(entry.getValue(), RuleCacheEntry.class);
-            if (cached == null || cached.name() == null || cached.name().isBlank()) {
-                log.warn("限流规则缺少规则名，跳过该条 field={}", field);
-                return null;
-            }
-            if (cached.paths() == null || cached.paths().isEmpty()) {
-                log.warn("限流规则没有配置路径，跳过该条 field={}", field);
-                return null;
-            }
-            if (cached.limit() == null || cached.limit() <= 0) {
-                log.warn("限流规则限额非法，跳过该条 field={} limit={}", field, cached.limit());
-                return null;
-            }
-            if (cached.windowSeconds() == null || cached.windowSeconds() <= 0) {
-                log.warn("限流规则窗口非法，跳过该条 field={} windowSeconds={}", field, cached.windowSeconds());
-                return null;
-            }
-            RateLimitDimension dimension = parseDimension(cached.dimension(), field);
-            if (dimension == null) {
-                return null;
+            if (cached == null) {
+                log.warn("限流规则 JSON 为 null，跳过该条 field={}", field);
+                return Optional.empty();
             }
             RateLimitProperties.Rule rule = new RateLimitProperties.Rule();
             rule.setName(cached.name());
             rule.setPaths(List.copyOf(cached.paths()));
-            rule.setDimension(dimension);
+            rule.setDimension(RuleCacheEntry.parseDimension(cached.dimension()));
             rule.setLimit(cached.limit());
             rule.setWindowSeconds(cached.windowSeconds());
             int priority = cached.priority() == null ? DEFAULT_PRIORITY : cached.priority();
-            return new ParsedRule(priority, rule);
-        } catch (Exception e) {
-            // JSON 损坏或字段类型不匹配：跳过该条，其他规则照常生效
-            log.warn("限流规则 JSON 解析失败，跳过该条 field={} error={}", field, e.getMessage());
-            return null;
-        }
-    }
-
-    private RateLimitDimension parseDimension(String dimension, String field) {
-        if (dimension == null || dimension.isBlank()) {
-            log.warn("限流规则缺少维度，跳过该条 field={}", field);
-            return null;
-        }
-        try {
-            // 用 Locale.ROOT 而不是默认 Locale：土耳其语环境下 "ip".toUpperCase() 会变成 "İP" 导致匹配失败
-            return RateLimitDimension.valueOf(dimension.trim().toUpperCase(Locale.ROOT));
-        } catch (IllegalArgumentException e) {
-            log.warn("限流规则维度非法，跳过该条 field={} dimension={}", field, dimension);
-            return null;
+            return Optional.of(new ParsedRule(priority, rule));
+        } catch (JsonProcessingException e) {
+            // Redis 里的规则是运营手工写入的数据：坏数据只跳过本条，其他规则照常生效
+            log.warn("限流规则解析失败，跳过该条 field={} error={}", field, e.getMessage());
+            return Optional.empty();
         }
     }
 
@@ -242,6 +215,11 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
     /**
      * Redis Hash value 的 JSON 契约，字段与定制化服务 RateLimitRuleCacheEntry 一致。
      * ignoreUnknown 让契约后续加字段时旧网关仍能解析，不会因为多一个字段整条规则失效。
+     * <p>
+     * 构造期校验是这套契约的唯一边界：坏数据在 Jackson 反序列化时立即抛
+     * {@link IllegalArgumentException}（会被包装成 {@link JsonProcessingException}），
+     * 由 {@link #parseRule} 统一跳过该条，业务代码不需要再逐字段判空。
+     * </p>
      */
     @JsonIgnoreProperties(ignoreUnknown = true)
     private record RuleCacheEntry(
@@ -252,5 +230,30 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
             Long windowSeconds,
             Integer priority
     ) {
+
+        RuleCacheEntry {
+            if (name == null || name.isBlank()) {
+                throw new IllegalArgumentException("缺少规则名");
+            }
+            if (paths == null || paths.isEmpty()) {
+                throw new IllegalArgumentException("没有配置路径");
+            }
+            if (limit == null || limit <= 0) {
+                throw new IllegalArgumentException("限额必须为正数");
+            }
+            if (windowSeconds == null || windowSeconds <= 0) {
+                throw new IllegalArgumentException("窗口必须为正数");
+            }
+            if (dimension == null || dimension.isBlank()) {
+                throw new IllegalArgumentException("缺少限流维度");
+            }
+            // 维度合法性同样在构造期确认，避免业务代码拿到解析不了的字符串
+            parseDimension(dimension);
+        }
+
+        private static RateLimitDimension parseDimension(String dimension) {
+            // 用 Locale.ROOT 而不是默认 Locale：土耳其语环境下 "ip".toUpperCase() 会变成 "İP" 导致匹配失败
+            return RateLimitDimension.valueOf(dimension.trim().toUpperCase(Locale.ROOT));
+        }
     }
 }

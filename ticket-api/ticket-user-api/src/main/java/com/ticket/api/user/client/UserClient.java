@@ -16,15 +16,19 @@ import java.util.List;
 @FeignClient(name = "ticket-user-service")
 public interface UserClient {
 
+    /** 查询用户基础信息（不含密码、完整手机号等敏感字段） */
     @GetMapping("/internal/users/{id}")
     Result<UserDTO> getUser(@PathVariable("id") Long id);
 
+    /** 按手机号查询用户 */
     @GetMapping("/internal/users/by-mobile")
     Result<UserDTO> getUserByMobile(@RequestParam("mobile") String mobile);
 
+    /** 按 ID 查询购票人实名信息 */
     @GetMapping("/internal/ticket-users/{id}")
     Result<TicketUserDTO> getTicketUser(@PathVariable("id") Long id);
 
+    /** 查询指定用户名下的全部购票人 */
     @GetMapping("/internal/ticket-users")
     Result<List<TicketUserDTO>> listTicketUsers(@RequestParam("userId") Long userId);
 }

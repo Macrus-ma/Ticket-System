@@ -2,6 +2,8 @@ package com.ticket.order.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
@@ -23,6 +25,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * 订单仓储实现，按订单号加载订单明细和购票人。
@@ -63,16 +66,17 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
-    public Order findByOrderNumber(String orderNumber) {
+    public Optional<Order> findByOrderNumber(String orderNumber) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
                 .eq(OrderPO::getOrderNumber, orderNumber));
         return attachChildren(po);
     }
 
     @Override
-    public Order findByClientToken(Long userId, String clientToken) {
-        if (clientToken == null || clientToken.isBlank() || userId == null) {
-            return null;
+    public Optional<Order> findByClientToken(Long userId, String clientToken) {
+        if (userId == null || clientToken == null || clientToken.isBlank()) {
+            // 缺分片键会把查询广播到全部物理分片，属于调用错误，直接失败而不是静默返回“查不到”
+            throw new BusinessException(ResultCode.PARAM_ERROR, "按幂等键查询订单必须携带 userId 与 clientToken");
         }
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
                 .eq(OrderPO::getUserId, userId)
@@ -81,7 +85,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
-    public Order findLatestByUserId(Long userId) {
+    public Optional<Order> findLatestByUserId(Long userId) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
                 .eq(OrderPO::getUserId, userId)
                 .orderByDesc(OrderPO::getCreateTime)
@@ -159,13 +163,12 @@ public class OrderRepositoryImpl implements OrderRepository {
         return orderMapper.refundByOrderNumber(orderNumber) > 0;
     }
 
-    private Order attachChildren(OrderPO po) {
-        if (po == null) {
-            return null;
-        }
-        Order order = orderConverter.toDomain(po);
-        attachChildren(List.of(order));
-        return order;
+    private Optional<Order> attachChildren(OrderPO po) {
+        return Optional.ofNullable(po).map(converted -> {
+            Order order = orderConverter.toDomain(converted);
+            attachChildren(List.of(order));
+            return order;
+        });
     }
 
     /** 列表页一次性按订单号批量查明细和购票人，避免逐单查询造成 N+1 */

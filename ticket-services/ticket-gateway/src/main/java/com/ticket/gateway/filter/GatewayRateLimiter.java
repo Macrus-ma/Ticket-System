@@ -74,19 +74,13 @@ public class GatewayRateLimiter {
                         toLong(values, 2)));
     }
 
+    /** Lua 返回值经 Lettuce 反序列化后是 Long；出现其他类型说明脚本契约被破坏，抛出后由过滤器的 fail-open/closed 兜底 */
     private long toLong(List<?> values, int index) {
-        if (values == null || values.size() <= index) {
-            return 0L;
-        }
         Object value = values.get(index);
-        if (value instanceof Number number) {
-            return number.longValue();
+        if (!(value instanceof Number number)) {
+            throw new IllegalStateException("限流脚本返回了非数值结果：" + value);
         }
-        try {
-            return Long.parseLong(String.valueOf(value));
-        } catch (NumberFormatException e) {
-            return 0L;
-        }
+        return number.longValue();
     }
 
     /** 限流决策：是否放行、剩余配额、建议等待秒数 */

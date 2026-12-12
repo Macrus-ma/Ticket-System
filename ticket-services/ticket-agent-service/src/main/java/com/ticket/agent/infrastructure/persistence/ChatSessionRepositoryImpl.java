@@ -11,6 +11,8 @@ import com.ticket.agent.infrastructure.persistence.po.ChatSessionPO;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * 会话仓储实现：PO 与领域模型在此转换，领域层不感知 MyBatis。
@@ -33,10 +35,11 @@ public class ChatSessionRepositoryImpl implements ChatSessionRepository {
     }
 
     @Override
-    public ChatSession findByChatId(String chatId) {
+    public Optional<ChatSession> findByChatId(String chatId) {
         ChatSessionPO po = chatSessionMapper.selectOne(new LambdaQueryWrapper<ChatSessionPO>()
                 .eq(ChatSessionPO::getChatId, chatId));
-        return chatSessionConverter.toDomain(po);
+        // selectOne 未命中返回 null，用 Optional 把「不存在」变成类型化结果，避免调用方判 null
+        return Optional.ofNullable(chatSessionConverter.toDomain(po));
     }
 
     @Override
@@ -66,6 +69,6 @@ public class ChatSessionRepositoryImpl implements ChatSessionRepository {
 
     private ConversationStat toStat(ConversationStatRow row) {
         return new ConversationStat(row.getChatId(), row.getType(), row.getTitle(),
-                row.getMessageCount() == null ? 0L : row.getMessageCount(), row.getLastTime());
+                Objects.requireNonNullElse(row.getMessageCount(), 0L), row.getLastTime());
     }
 }

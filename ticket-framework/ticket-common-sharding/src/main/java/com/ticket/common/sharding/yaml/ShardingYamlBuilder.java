@@ -40,6 +40,11 @@ public final class ShardingYamlBuilder {
         if (properties.getTables().isEmpty()) {
             throw new IllegalStateException("ticket.sharding.tables 不能为空：没有分片表规则");
         }
+        properties.getTables().forEach((logicalTable, spec) -> {
+            if (spec.getShardingColumns().isEmpty()) {
+                throw new IllegalStateException("逻辑表 " + logicalTable + " 未配置 sharding-columns");
+            }
+        });
     }
 
     private static void appendDataSources(StringBuilder yaml, ShardingProperties properties) {
@@ -62,23 +67,21 @@ public final class ShardingYamlBuilder {
         for (Map.Entry<String, ShardingProperties.TableSpec> entry : properties.getTables().entrySet()) {
             String logicalTable = entry.getKey();
             ShardingProperties.TableSpec spec = entry.getValue();
-            int tableCount = spec.getTableCount() == null ? properties.getTableCount() : spec.getTableCount();
-            String tablePrefix = spec.getTablePrefix() == null || spec.getTablePrefix().isBlank()
-                    ? logicalTable + "_" : spec.getTablePrefix();
+            int tableCount = properties.tableCountOf(spec);
+            String tablePrefix = properties.tablePrefixOf(logicalTable, spec);
             String shardingColumns = String.join(",", spec.getShardingColumns());
 
             yaml.append("      ").append(logicalTable).append(":\n");
             yaml.append("        actualDataNodes: ").append(quote(properties.getDatabasePrefix() + "${0.."
                     + (properties.getDatabaseCount() - 1) + "}." + tablePrefix + "${0.." + (tableCount - 1) + "}"))
                     .append('\n');
-            appendStrategy(yaml, "databaseStrategy", logicalTable, shardingColumns, properties, spec, tableCount, true);
-            appendStrategy(yaml, "tableStrategy", logicalTable, shardingColumns, properties, spec, tableCount, false);
+            appendStrategy(yaml, "databaseStrategy", logicalTable, shardingColumns, true);
+            appendStrategy(yaml, "tableStrategy", logicalTable, shardingColumns, false);
         }
     }
 
     private static void appendStrategy(StringBuilder yaml, String strategyName, String logicalTable,
-                                       String shardingColumns, ShardingProperties properties,
-                                       ShardingProperties.TableSpec spec, int tableCount, boolean forDatabase) {
+                                       String shardingColumns, boolean forDatabase) {
         yaml.append("        ").append(strategyName).append(":\n");
         yaml.append("          complex:\n");
         yaml.append("            shardingColumns: ").append(shardingColumns).append('\n');
@@ -101,9 +104,8 @@ public final class ShardingYamlBuilder {
         for (Map.Entry<String, ShardingProperties.TableSpec> entry : properties.getTables().entrySet()) {
             String logicalTable = entry.getKey();
             ShardingProperties.TableSpec spec = entry.getValue();
-            int tableCount = spec.getTableCount() == null ? properties.getTableCount() : spec.getTableCount();
-            String tablePrefix = spec.getTablePrefix() == null || spec.getTablePrefix().isBlank()
-                    ? logicalTable + "_" : spec.getTablePrefix();
+            int tableCount = properties.tableCountOf(spec);
+            String tablePrefix = properties.tablePrefixOf(logicalTable, spec);
             String partitionColumns = String.join(",", spec.getShardingColumns());
             for (boolean forDatabase : new boolean[]{true, false}) {
                 yaml.append("      ").append(algorithmName(logicalTable, forDatabase)).append(":\n");
@@ -118,9 +120,6 @@ public final class ShardingYamlBuilder {
                 yaml.append("          table-prefix: ").append(tablePrefix).append('\n');
                 yaml.append("          partition-columns: ").append(partitionColumns).append('\n');
                 yaml.append("          suffix-length: ").append(properties.getOrderNumberSuffixLength()).append('\n');
-            }
-            if (spec.getShardingColumns().isEmpty()) {
-                throw new IllegalStateException("逻辑表 " + logicalTable + " 未配置 sharding-columns");
             }
         }
     }

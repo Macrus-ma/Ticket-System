@@ -52,7 +52,7 @@ public class ProgramShowTimeApplicationService {
     public List<ShowTimeDTO> listEnabledShowTimes(Long programId) {
         requireProgramExists(programId);
         return programShowTimeRepository.findByProgramId(programId).stream()
-                .filter(showTime -> showTime.status() != null && showTime.status() == STATUS_ENABLED
+                .filter(showTime -> Integer.valueOf(STATUS_ENABLED).equals(showTime.status())
                         && showTime.showTime().isAfter(LocalDateTime.now()))
                 .map(this::toDTO)
                 .toList();

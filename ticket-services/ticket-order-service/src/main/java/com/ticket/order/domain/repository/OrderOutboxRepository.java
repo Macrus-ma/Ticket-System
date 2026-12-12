@@ -4,6 +4,7 @@ import com.ticket.order.domain.model.OrderOutboxEvent;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 下单事件发件箱仓储（领域端口）。
@@ -16,7 +17,7 @@ public interface OrderOutboxRepository {
     /** 写入待投递事件；同订单号重复写入视为幂等成功 */
     void save(OrderOutboxEvent event);
 
-    OrderOutboxEvent findByOrderNumber(String orderNumber);
+    Optional<OrderOutboxEvent> findByOrderNumber(String orderNumber);
 
     /** PENDING/SENT → SENT，并重置下一次巡检时间 */
     boolean markSent(String orderNumber, LocalDateTime nextRetryTime);

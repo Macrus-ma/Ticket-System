@@ -47,9 +47,8 @@ public class ShardingDataSourceConfig {
                 properties.getBindingGroups().isEmpty() ? "-" : String.join(" | ", properties.getBindingGroups()));
         for (Map.Entry<String, ShardingProperties.TableSpec> entry : properties.getTables().entrySet()) {
             ShardingProperties.TableSpec spec = entry.getValue();
-            int tableCount = spec.getTableCount() == null ? properties.getTableCount() : spec.getTableCount();
-            String prefix = spec.getTablePrefix() == null || spec.getTablePrefix().isBlank()
-                    ? entry.getKey() + "_" : spec.getTablePrefix();
+            int tableCount = properties.tableCountOf(spec);
+            String prefix = properties.tablePrefixOf(entry.getKey(), spec);
             log.info("  逻辑表 {} → {}{}..{}{} ，分片列 {}",
                     entry.getKey(), prefix, 0, prefix, tableCount - 1, String.join(",", spec.getShardingColumns()));
         }

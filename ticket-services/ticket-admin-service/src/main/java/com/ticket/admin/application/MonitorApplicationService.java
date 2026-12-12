@@ -16,6 +16,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -117,7 +118,7 @@ public class MonitorApplicationService {
             List<String> serviceIds = discoveryClient.getServices().stream().sorted().toList();
             for (String serviceId : serviceIds) {
                 List<ServiceInstance> instances = discoveryClient.getInstances(serviceId);
-                if (instances == null || instances.isEmpty()) {
+                if (instances.isEmpty()) {
                     services.add(new ServiceStatus(serviceId, 0, 0, 0, List.of()));
                     continue;
                 }
@@ -184,18 +185,14 @@ public class MonitorApplicationService {
                     .body(MAP_TYPE);
             String status = health == null ? "UNKNOWN" : String.valueOf(health.getOrDefault("status", "UNKNOWN"));
             // metric() 返回的是原始 measure 值：jvm.memory.used 单位是字节
-            Double memoryBytes = metric(baseUrl, properties.getMemoryMetric());
-            Double cpu = metric(baseUrl, properties.getCpuMetric());
-            String detail = memoryBytes == null ? "" : String.format("内存 %.1fMB", memoryBytes / 1024 / 1024);
-            if (cpu != null) {
-                detail = detail.isBlank()
-                        ? String.format("CPU %.1f%%", cpu * 100)
-                        : detail + String.format("，CPU %.1f%%", cpu * 100);
-            }
+            Optional<Double> memoryBytes = metric(baseUrl, properties.getMemoryMetric());
+            Optional<Double> cpu = metric(baseUrl, properties.getCpuMetric());
+            String detail = buildDetail(memoryBytes, cpu);
             Map<String, Double> businessValues = collectBusinessMetrics(baseUrl, instanceId);
+            // Inspected 用 Double 承接“指标缺失”，与 MetricPoint 的 null=缺失契约保持一致
             return new Inspected(
                     new InstanceStatus(serviceId, instanceId, instance.getHost(), instance.getPort(), status, detail),
-                    memoryBytes, cpu, businessValues);
+                    memoryBytes.orElse(null), cpu.orElse(null), businessValues);
         } catch (RuntimeException e) {
             // 单个实例不可达只影响它自己，不能中断整轮聚合；历史里仍记一个 DOWN 点，走势图能看到断点
             return new Inspected(
@@ -219,39 +216,52 @@ public class MonitorApplicationService {
             if (metricName == null || metricName.isBlank()) {
                 continue;
             }
-            Double value = metric(baseUrl, metricName);
-            if (value == null) {
+            Optional<Double> value = metric(baseUrl, metricName);
+            if (value.isEmpty()) {
                 log.debug("业务指标 {} 在实例 {} 上缺失，跳过本轮采集", metricName, instanceId);
                 continue;
             }
-            values.put(metricName, value);
+            values.put(metricName, value.get());
         }
         return values;
     }
 
-    private Double metric(String baseUrl, String metricName) {
+    /**
+     * 抓取单个指标端点并解析 measure 值。
+     * 端点未开放、指标尚未产生、响应结构不符时返回 {@link Optional#empty()}：
+     * 这些都是“配置了但没数据”的可选观测数据，不属于故障，因此不抛异常、不中断整轮巡检。
+     */
+    private Optional<Double> metric(String baseUrl, String metricName) {
         if (metricName == null || metricName.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         String path = properties.getMetricsPath().replace("{metric}", metricName);
         try {
             Map<String, Object> body = restClient.get().uri(baseUrl + path).retrieve().body(MAP_TYPE);
             if (body == null) {
-                return null;
+                return Optional.empty();
             }
             Object measurements = body.get("measurements");
             if (measurements instanceof List<?> list && !list.isEmpty() && list.get(0) instanceof Map<?, ?> first) {
                 Object value = first.get("value");
-                return value instanceof Number number ? number.doubleValue() : null;
+                return value instanceof Number number ? Optional.of(number.doubleValue()) : Optional.empty();
             }
             // measure 缺失属于“配置了但没数据”，降级为不记录该点，不属于故障
             log.debug("指标 {} 无 measurements 数据（{}）", metricName, baseUrl);
-            return null;
+            return Optional.empty();
         } catch (RuntimeException e) {
-            // 指标端点可能未开放，属于可选项，返回 null 不报错
+            // 指标端点可能未开放，属于可选项，缺失不报错
             log.debug("采集指标 {} 失败（{}）：{}", metricName, baseUrl, e.getMessage());
-            return null;
+            return Optional.empty();
         }
+    }
+
+    /** 把可选的 JVM 指标拼成单行详情，两个都缺失时为空串 */
+    private static String buildDetail(Optional<Double> memoryBytes, Optional<Double> cpu) {
+        List<String> parts = new ArrayList<>();
+        memoryBytes.ifPresent(value -> parts.add(String.format("内存 %.1fMB", value / 1024 / 1024)));
+        cpu.ifPresent(value -> parts.add(String.format("CPU %.1f%%", value * 100)));
+        return String.join("，", parts);
     }
 
     /** 实例 ID 缺失时用 host:port 兜底，避免多个实例共用同一个 "null" 键 */

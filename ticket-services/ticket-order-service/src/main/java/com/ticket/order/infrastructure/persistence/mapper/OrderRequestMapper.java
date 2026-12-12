@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Update;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Mapper
 public interface OrderRequestMapper {
@@ -22,10 +23,10 @@ public interface OrderRequestMapper {
     void insert(OrderRequest request);
 
     @Select("SELECT * FROM d_order_request WHERE user_id = #{userId} AND client_token = #{token}")
-    OrderRequest findByToken(@Param("userId") Long userId, @Param("token") String token);
+    Optional<OrderRequest> findByToken(@Param("userId") Long userId, @Param("token") String token);
 
     @Select("SELECT * FROM d_order_request WHERE order_number = #{orderNumber}")
-    OrderRequest findByNumber(String orderNumber);
+    Optional<OrderRequest> findByNumber(String orderNumber);
 
     @Select("""
             SELECT * FROM d_order_request

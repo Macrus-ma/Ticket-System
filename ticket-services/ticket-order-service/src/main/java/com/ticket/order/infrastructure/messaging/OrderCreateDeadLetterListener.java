@@ -1,5 +1,6 @@
 package com.ticket.order.infrastructure.messaging;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.order.application.OrderOutboxService;
 import com.ticket.order.application.event.OrderCreateEvent;
@@ -32,7 +33,10 @@ public class OrderCreateDeadLetterListener {
             OrderCreateEvent event = objectMapper.readValue(payload, OrderCreateEvent.class);
             outboxService.markDeadAndCompensate(event, "异步落单死信补偿");
             log.warn("异步落单进入死信 orderNumber={}", event.orderNumber());
-        } catch (Exception e) {
+        } catch (JsonProcessingException e) {
+            // 死信消息体已损坏：重试无意义，记录原堆栈后放弃，由发件箱超时判死任务兜底释放库存
+            log.error("死信消息无法解析，放弃处理", e);
+        } catch (RuntimeException e) {
             // 兜底：发件箱的超时判死任务还会再尝试一次，释放失败由库存对账任务兜底
             log.error("死信处理失败，等待发件箱超时补偿", e);
         }

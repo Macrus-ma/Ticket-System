@@ -30,10 +30,8 @@ public class PaymentCallbackApplicationService {
     }
 
     public void handleMockCallback(MockCallbackCommand request) {
-        PayBill payment = payments.findByOutOrderNo(request.outOrderNo());
-        if (payment == null) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "支付单不存在");
-        }
+        PayBill payment = payments.findByOutOrderNo(request.outOrderNo())
+                .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "支付单不存在"));
         if (!"MOCK".equals(payment.getChannel())) {
             throw new BusinessException(ResultCode.PAY_FAILED, "支付单与回调渠道不匹配");
         }

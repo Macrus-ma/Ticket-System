@@ -65,8 +65,10 @@ public class PayInternalController {
     @Operation(summary = "对账用：查支付单（内部）", description = "没有支付单时 data 为 null 且 HTTP 200，供对账判定 PAY_BILL_MISSING")
     @GetMapping("/bills/{orderNumber}")
     public Result<PayBillDTO> getBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
-        PayBill payBill = paymentApplicationService.findByOrderNumber(orderNumber);
-        return Result.ok(payBill == null ? null : PayAssembler.toPayBillDTO(payBill));
+        // 对账契约：没有支付单时 data=null 且 HTTP 200，把“没有”与“查询失败”区分开
+        return Result.ok(paymentApplicationService.findByOrderNumber(orderNumber)
+                .map(PayAssembler::toPayBillDTO)
+                .orElse(null));
     }
 
     /**
@@ -76,7 +78,8 @@ public class PayInternalController {
     @Operation(summary = "对账用：查退款单（内部）", description = "没有退款单时 data 为 null 且 HTTP 200")
     @GetMapping("/refunds/orders/{orderNumber}")
     public Result<RefundBillDTO> getRefundBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
-        RefundBill refundBill = refundApplicationService.findByOrderNumber(orderNumber);
-        return Result.ok(refundBill == null ? null : PayAssembler.toRefundBillDTO(refundBill));
+        return Result.ok(refundApplicationService.findByOrderNumber(orderNumber)
+                .map(PayAssembler::toRefundBillDTO)
+                .orElse(null));
     }
 }

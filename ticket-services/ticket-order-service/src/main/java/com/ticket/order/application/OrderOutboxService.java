@@ -1,5 +1,6 @@
 package com.ticket.order.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.order.application.event.OrderCreateEvent;
@@ -20,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 下单事件发件箱（Outbox）应用服务。
@@ -98,10 +100,13 @@ public class OrderOutboxService {
     }
 
     public void complete(OrderCreateEvent event) {
-        Order order = persistence.complete(event);
-        if (order == null || order.getExpireAt() == null) {
-            return;
-        }
+        persistence.complete(event)
+                .filter(order -> order.getExpireAt() != null)
+                .ifPresent(this::scheduleTimeout);
+    }
+
+    /** 落库订单安排超时关单；Redis 延迟队列写入失败只降级（数据库到期扫描兜底），不打断消费确认 */
+    private void scheduleTimeout(Order order) {
         meterRegistry.counter(METRIC_RELAY, "result", "consumed").increment();
         try {
             delayQueue.schedule(order.getOrderNumber(),
@@ -131,20 +136,20 @@ public class OrderOutboxService {
     }
 
     private void relayOne(OrderOutboxEvent event, LocalDateTime now) {
-        OrderCreateEvent payload = parse(event.payload());
-        if (payload == null) {
-            persistence.compensateCorruptEvent(event.orderNumber(), ResultCode.INTERNAL_ERROR.getCode());
-            return;
+        parse(event.payload()).ifPresentOrElse(
+                payload -> tracing.run(payload.traceparent(), "order.outbox.relay",
+                        () -> relayPayload(payload, event, now)),
+                () -> persistence.compensateCorruptEvent(event.orderNumber(), ResultCode.INTERNAL_ERROR.getCode()));
+    }
+
+    private void relayPayload(OrderCreateEvent payload, OrderOutboxEvent event, LocalDateTime now) {
+        if (retryPolicy.shouldBury(event, now)) {
+            markDeadAndCompensate(payload, "投递失败达到上限或事件超时未落单");
+        } else if (publish(payload)) {
+            meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
+        } else {
+            complete(payload);
         }
-        tracing.run(payload.traceparent(), "order.outbox.relay", () -> {
-            if (retryPolicy.shouldBury(event, now)) {
-                markDeadAndCompensate(payload, "投递失败达到上限或事件超时未落单");
-            } else if (publish(payload)) {
-                meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
-            } else {
-                complete(payload);
-            }
-        });
     }
 
     /**
@@ -173,21 +178,26 @@ public class OrderOutboxService {
         }
     }
 
-    private OrderCreateEvent parse(String payload) {
+    /**
+     * 反序列化发件箱事件。空载荷或损坏 JSON 返回空，由调用方判死补偿；
+     * 这里 catch 的是真正的解析失败（翻译为补偿动作），不是吞异常。
+     */
+    private Optional<OrderCreateEvent> parse(String payload) {
         if (payload == null || payload.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         try {
-            return objectMapper.readValue(payload, OrderCreateEvent.class);
-        } catch (Exception e) {
-            log.error("发件箱事件反序列化失败", e);
-            return null;
+            return Optional.of(objectMapper.readValue(payload, OrderCreateEvent.class));
+        } catch (JsonProcessingException e) {
+            log.error("发件箱事件反序列化失败，事件将判死补偿", e);
+            return Optional.empty();
         }
     }
 
     private int currentRetryCount(String orderNumber) {
-        OrderOutboxEvent event = outboxRepository.findByOrderNumber(orderNumber);
-        return event == null ? 0 : event.retryCount();
+        return outboxRepository.findByOrderNumber(orderNumber)
+                .map(OrderOutboxEvent::retryCount)
+                .orElse(0);
     }
 
     private String message(RuntimeException e) {

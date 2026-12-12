@@ -1,8 +1,8 @@
 package com.ticket.gateway.filter;
 
-import com.ticket.common.core.api.Result;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.context.CurrentUser;
+import com.ticket.common.core.exception.UnauthorizedException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.common.security.jwt.JwtTokenProvider;
 import org.slf4j.Logger;
@@ -23,6 +23,7 @@ import reactor.core.publisher.Mono;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 网关鉴权：JWT 校验通过后向下游注入用户 Header。
@@ -70,19 +71,20 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         if (isPermitAll(path, exchange)) {
             return chain.filter(exchange);
         }
-        String token = resolveToken(exchange.getRequest());
-        if (token == null) {
+        Optional<String> token = resolveToken(exchange.getRequest());
+        if (token.isEmpty()) {
             return unauthorized(exchange, "未登录或登录已过期");
         }
         try {
-            CurrentUser user = jwtTokenProvider.parse(token);
+            CurrentUser user = jwtTokenProvider.parse(token.get());
             ServerHttpRequest request = exchange.getRequest().mutate()
                     .header(CommonConstants.HEADER_USER_ID, String.valueOf(user.userId()))
                     .header(CommonConstants.HEADER_USER_ROLE, user.role())
                     .build();
             return chain.filter(exchange.mutate().request(request).build());
-        } catch (RuntimeException e) {
-            log.debug("JWT 校验失败 path={}", path);
+        } catch (UnauthorizedException e) {
+            // parse 对校验失败统一抛 401 语义异常；其他异常不属于本过滤器职责，交给全局错误链处理
+            log.debug("JWT 校验失败 path={} error={}", path, e.getMessage());
             return unauthorized(exchange, e.getMessage());
         }
     }
@@ -99,13 +101,15 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         return false;
     }
 
-    private String resolveToken(ServerHttpRequest request) {
+    /** 从 Authorization / token 头解析令牌；缺失返回空 Optional，调用方统一转 401 */
+    private Optional<String> resolveToken(ServerHttpRequest request) {
         String authorization = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
         if (authorization != null && authorization.startsWith(BEARER_PREFIX)) {
-            return authorization.substring(BEARER_PREFIX.length()).trim();
+            return Optional.of(authorization.substring(BEARER_PREFIX.length()).trim());
         }
-        String token = request.getHeaders().getFirst("token");
-        return token == null || token.isBlank() ? null : token.trim();
+        return Optional.ofNullable(request.getHeaders().getFirst("token"))
+                .filter(token -> !token.isBlank())
+                .map(String::trim);
     }
 
     private Mono<Void> unauthorized(ServerWebExchange exchange, String message) {

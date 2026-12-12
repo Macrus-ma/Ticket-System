@@ -38,18 +38,21 @@ public class OpsMcpTools {
 
     private final OperationLogMapper operationLogMapper;
 
-    private final RestClient restClient = RestClient.create();
+    private final RestClient restClient;
 
-    public OpsMcpTools(DiscoveryClient discoveryClient, OperationLogMapper operationLogMapper) {
+    public OpsMcpTools(DiscoveryClient discoveryClient, OperationLogMapper operationLogMapper,
+                       RestClient.Builder restClientBuilder) {
         this.discoveryClient = discoveryClient;
         this.operationLogMapper = operationLogMapper;
+        // 用 Boot 自动配置的 Builder 构建，可被项目内的 RestClientCustomizer（超时等）统一接管
+        this.restClient = restClientBuilder.build();
     }
 
     @Tool(name = "getServiceList", description = "列出 Eureka 中注册的全部服务、实例数量与 IP:端口")
     public String getServiceList() {
         try {
             List<String> services = discoveryClient.getServices();
-            if (services == null || services.isEmpty()) {
+            if (services.isEmpty()) {
                 return "Eureka 中没有已注册的服务，可能是服务未启动或注册中心不可用。";
             }
             StringBuilder builder = new StringBuilder("已注册服务：\n");
@@ -69,7 +72,8 @@ public class OpsMcpTools {
                 builder.append("\n");
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // 工具兜底：把依赖异常翻译成可读文本返回，避免 MCP 客户端收到原始异常
             log.warn("查询服务列表失败", e);
             return "查询服务列表失败：Eureka 暂时不可用，请稍后重试。";
         }
@@ -95,7 +99,8 @@ public class OpsMcpTools {
                     String body = restClient.get().uri(endpoint).retrieve().body(String.class);
                     builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":")
                             .append(instance.getPort()).append(") → ").append(extractStatus(body)).append("\n");
-                } catch (Exception e) {
+                } catch (RuntimeException e) {
+                    // 单个实例的健康检查失败只影响一行结果，不中断其他实例的汇总
                     builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":")
                             .append(instance.getPort()).append(") → 健康检查失败：")
                             .append(shorten(e.getMessage(), 120)).append("\n");
@@ -165,7 +170,8 @@ public class OpsMcpTools {
                         .append(shorten(log.getMessage(), 200)).append("\n");
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // 工具兜底：数据库不可用时返回可读原因，而不是把异常抛给 MCP 客户端
             log.warn("查询操作日志失败", e);
             return "查询操作日志失败：数据库暂时不可用，请稍后重试。";
         }
@@ -210,7 +216,8 @@ public class OpsMcpTools {
                     }
                 }
                 builder.append("\n");
-            } catch (Exception e) {
+            } catch (RuntimeException e) {
+                // 单个实例读取指标失败只影响一行结果，不中断其他实例的汇总
                 builder.append("● ").append(service).append("：读取指标失败：")
                         .append(shorten(e.getMessage(), 120)).append("\n");
             }
@@ -223,9 +230,9 @@ public class OpsMcpTools {
             if (serviceName != null && !serviceName.isBlank()) {
                 return List.of(serviceName.trim());
             }
-            List<String> services = discoveryClient.getServices();
-            return services == null ? List.of() : services;
-        } catch (Exception e) {
+            return discoveryClient.getServices();
+        } catch (RuntimeException e) {
+            // 注册中心不可用时降级为空列表，由各工具统一返回“未找到服务”的可读提示
             log.warn("获取服务列表失败", e);
             return List.of();
         }
@@ -233,9 +240,9 @@ public class OpsMcpTools {
 
     private List<ServiceInstance> findInstances(String serviceName) {
         try {
-            List<ServiceInstance> instances = discoveryClient.getInstances(serviceName);
-            return instances == null ? List.of() : instances;
-        } catch (Exception e) {
+            return discoveryClient.getInstances(serviceName);
+        } catch (RuntimeException e) {
+            // 单服务实例查询失败降级为空列表，避免影响整份汇总结果
             log.warn("获取服务实例失败 service={}", serviceName, e);
             return List.of();
         }

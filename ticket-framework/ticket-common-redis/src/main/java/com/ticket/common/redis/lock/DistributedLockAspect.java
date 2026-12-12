@@ -18,6 +18,7 @@ import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
 import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.locks.ReentrantLock;
 
@@ -65,18 +66,16 @@ public class DistributedLockAspect {
         if (!localAcquired) {
             throw new BusinessException(ResultCode.REPEAT_SUBMIT, "操作正在处理中，请勿重复提交");
         }
-        String token = null;
+        Optional<String> token = Optional.empty();
         try {
             token = redisLock.tryLock(key, Duration.ofMillis(lock.leaseMillis()),
                     Duration.ofMillis(Math.max(lock.waitMillis() / 2, 1)));
-            if (token == null) {
+            if (token.isEmpty()) {
                 throw new BusinessException(ResultCode.REPEAT_SUBMIT, "操作正在处理中，请勿重复提交");
             }
             return joinPoint.proceed();
         } finally {
-            if (token != null) {
-                redisLock.unlock(key, token);
-            }
+            token.ifPresent(held -> redisLock.unlock(key, held));
             localLock.unlock();
         }
     }

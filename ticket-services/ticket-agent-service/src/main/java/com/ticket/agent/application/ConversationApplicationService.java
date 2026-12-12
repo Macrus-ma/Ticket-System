@@ -49,10 +49,10 @@ public class ConversationApplicationService {
     }
 
     private void requireOwnedSession(String chatId, Long userId) {
-        ChatSession session = chatSessionRepository.findByChatId(chatId);
-        if (session == null || !session.userId().equals(userId)) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "会话不存在或不属于当前用户");
-        }
+        // 用一条 Optional 链同时表达「会话存在」与「归属当前用户」，防止越权读取他人会话
+        chatSessionRepository.findByChatId(chatId)
+                .filter(session -> session.userId().equals(userId))
+                .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "会话不存在或不属于当前用户"));
     }
 
     private SessionResponse toSessionResponse(ChatSession session) {

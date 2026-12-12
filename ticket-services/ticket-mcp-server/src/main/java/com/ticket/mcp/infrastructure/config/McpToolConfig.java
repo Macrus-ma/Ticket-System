@@ -1,5 +1,6 @@
 package com.ticket.mcp.infrastructure.config;
 
+import com.ticket.mcp.infrastructure.tool.OpsMcpTools;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.ai.tool.method.MethodToolCallbackProvider;
 import org.springframework.context.annotation.Bean;
@@ -13,7 +14,7 @@ import org.springframework.context.annotation.Configuration;
 public class McpToolConfig {
 
     @Bean
-    public ToolCallbackProvider ticketMcpToolCallbackProvider(com.ticket.mcp.infrastructure.tool.OpsMcpTools opsMcpTools) {
+    public ToolCallbackProvider ticketMcpToolCallbackProvider(OpsMcpTools opsMcpTools) {
         return MethodToolCallbackProvider.builder()
                 .toolObjects(opsMcpTools)
                 .build();

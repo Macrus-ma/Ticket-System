@@ -9,6 +9,7 @@ import com.ticket.api.program.dto.StockLogDTO;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static com.ticket.order.domain.reconcile.ReconcileFindingType.AMOUNT_MISMATCH;
 import static com.ticket.order.domain.reconcile.ReconcileFindingType.MISSING_DEDUCT;
@@ -47,13 +48,13 @@ public final class ReconcileClassifier {
         if (snapshot == null) {
             return findings;
         }
-        OrderStatus status = resolveStatus(snapshot.orderStatus());
-        if (status == null) {
+        Optional<OrderStatus> status = resolveStatus(snapshot.orderStatus());
+        if (status.isEmpty()) {
             findings.add(ReconcileFinding.unknown("订单状态缺失或无法解析，无法判定：" + snapshot.orderStatus()));
             return findings;
         }
-        checkStockLogs(snapshot, status, findings);
-        checkPayment(snapshot, status, findings);
+        checkStockLogs(snapshot, status.get(), findings);
+        checkPayment(snapshot, status.get(), findings);
         return findings;
     }
 
@@ -117,7 +118,7 @@ public final class ReconcileClassifier {
     }
 
     private void checkPaidOrder(PayBillDTO payBill, List<ReconcileFinding> findings) {
-        if (payBill.status() == null || payBill.status() != PayStatus.PAID.getCode()) {
+        if (!isPayStatus(payBill, PayStatus.PAID)) {
             findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
                     "订单状态=已支付，但支付单状态=" + describePayStatus(payBill.status())));
         }
@@ -125,12 +126,13 @@ public final class ReconcileClassifier {
 
     private void checkRefundedOrder(ReconcileSnapshot snapshot, PayBillDTO payBill,
                                     List<ReconcileFinding> findings) {
+        // 成功的退款单是「钱确实退回去了」的直接证据；支付单状态兜底（异步更新时可能暂时查不到退款单）
         boolean refundBillSuccess = snapshot.refundBillAvailable()
-                && snapshot.refundBill() != null
-                && snapshot.refundBill().status() != null
-                && snapshot.refundBill().status() == RefundBillDTO.STATUS_SUCCESS;
-        boolean payBillRefunded = payBill.status() != null && payBill.status() == PayStatus.REFUNDED.getCode();
-        if (refundBillSuccess || payBillRefunded) {
+                && Optional.ofNullable(snapshot.refundBill())
+                        .map(RefundBillDTO::status)
+                        .filter(status -> Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(status))
+                        .isPresent();
+        if (refundBillSuccess || isPayStatus(payBill, PayStatus.REFUNDED)) {
             return;
         }
         if (!snapshot.refundBillAvailable()) {
@@ -144,18 +146,22 @@ public final class ReconcileClassifier {
     }
 
     private void checkCancelledOrder(PayBillDTO payBill, List<ReconcileFinding> findings) {
-        if (payBill.status() != null && payBill.status() == PayStatus.PAID.getCode()) {
+        if (isPayStatus(payBill, PayStatus.PAID)) {
             findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
                     "订单状态=已取消，但支付单仍为已支付，需要确认是否发起退款"));
         }
     }
 
     private void checkUnpaidOrder(PayBillDTO payBill, List<ReconcileFinding> findings) {
-        if (payBill.status() != null && (payBill.status() == PayStatus.PAID.getCode()
-                || payBill.status() == PayStatus.REFUNDED.getCode())) {
+        if (isPayStatus(payBill, PayStatus.PAID) || isPayStatus(payBill, PayStatus.REFUNDED)) {
             findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
                     "订单状态=待支付，但支付单状态=" + describePayStatus(payBill.status())));
         }
+    }
+
+    /** 支付单状态是否等于指定值；状态缺失视为不匹配，与手写判空链等价但集中在一处 */
+    private boolean isPayStatus(PayBillDTO payBill, PayStatus expected) {
+        return Integer.valueOf(expected.getCode()).equals(payBill.status());
     }
 
     /**
@@ -176,17 +182,17 @@ public final class ReconcileClassifier {
         if (stockLogs == null || stockLogs.isEmpty()) {
             return false;
         }
-        return stockLogs.stream().anyMatch(log -> log.type() != null && log.type() == type);
+        return stockLogs.stream().anyMatch(log -> Integer.valueOf(type).equals(log.type()));
     }
 
-    private OrderStatus resolveStatus(Integer code) {
+    private Optional<OrderStatus> resolveStatus(Integer code) {
         if (code == null) {
-            return null;
+            return Optional.empty();
         }
         try {
-            return OrderStatus.of(code);
+            return Optional.of(OrderStatus.of(code));
         } catch (IllegalArgumentException e) {
-            return null;
+            return Optional.empty();
         }
     }
 

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Component
 public class ReverseStockReconcileJob {
@@ -70,15 +71,15 @@ public class ReverseStockReconcileJob {
 
     private void inspect(StockLogDTO stock, LocalDateTime now) {
         String number = stock.orderNumber();
-        if (orders.findByOrderNumber(number) != null) {
+        if (orders.findByOrderNumber(number).isPresent()) {
             return;
         }
-        OrderRequest request = requests.findByNumber(number);
-        if (request == null || OrderRequest.CREATED.equals(request.getState())) {
+        Optional<OrderRequest> request = requests.findByNumber(number);
+        if (request.isEmpty() || OrderRequest.CREATED.equals(request.get().getState())) {
             record(number, ReconcileFindingType.ORPHAN_DEDUCT, now, "库存已扣减，未找到可确认的订单或补偿请求");
             return;
         }
-        if (OrderRequest.FAILED.equals(request.getState())) {
+        if (OrderRequest.FAILED.equals(request.get().getState())) {
             RemoteResults.requireSuccess(program.releaseStock(new StockReleaseRequest(
                     stock.programId(), stock.categoryId(), stock.quantity(), number)));
         }

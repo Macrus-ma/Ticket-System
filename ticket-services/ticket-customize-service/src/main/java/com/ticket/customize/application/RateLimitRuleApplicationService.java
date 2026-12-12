@@ -77,10 +77,12 @@ public class RateLimitRuleApplicationService {
     /**
      * 启用/停用。停用规则会从 Redis 中移除（网关回退到剩余启用规则或 yml 静态规则），
      * 而不是在网关侧再维护一个停用标记，避免两处状态不一致。
+     * 直接用 UPDATE 的影响行数判断规则是否存在，省掉一次冗余的 findById。
      */
     public void changeEnabled(Long id, boolean enabled) {
-        requireRule(id);
-        rateLimitRuleRepository.updateEnabled(id, enabled);
+        if (!rateLimitRuleRepository.updateEnabled(id, enabled)) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "限流规则不存在");
+        }
         rateLimitRuleRedisPublisher.rebuildAll();
     }
 

@@ -12,14 +12,17 @@ import org.springframework.ai.tool.annotation.ToolParam;
 import org.springframework.cloud.client.ServiceInstance;
 import org.springframework.cloud.client.discovery.DiscoveryClient;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Supplier;
 
 /**
@@ -123,7 +126,8 @@ public class OpsTools {
                 builder.append("\n");
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // Eureka 客户端异常类型不可枚举；工具约定不向模型抛异常，翻译成中文提示降级返回
             log.warn("查询服务列表失败", e);
             return "查询服务列表失败：Eureka 暂时不可用，请稍后重试。";
         }
@@ -141,7 +145,8 @@ public class OpsTools {
                 String body = restClient.get().uri(endpoint).retrieve().body(String.class);
                 builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort())
                         .append(" → ").append(shorten(body, 300)).append("\n");
-            } catch (Exception e) {
+            } catch (RestClientException e) {
+                // 单个实例健康检查失败不影响其他实例：就地降级为失败行，整体仍返回可用信息
                 builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort())
                         .append(" → 健康检查调用失败：").append(shorten(e.getMessage(), 120)).append("\n");
             }
@@ -165,7 +170,8 @@ public class OpsTools {
                         .append(shorten(log.message(), 200)).append("\n");
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
+            // 数据库不可用：工具约定不向模型抛异常，翻译成中文提示降级返回
             log.warn("查询操作日志失败", e);
             return "查询操作日志失败：数据库暂时不可用，请稍后重试。";
         }
@@ -192,7 +198,8 @@ public class OpsTools {
                 builder.append("\n");
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
+            // 数据库不可用：工具约定不向模型抛异常，翻译成中文提示降级返回
             log.warn("查询 AI 调用链路失败", e);
             return "查询 AI 调用链路失败：数据库暂时不可用，请稍后重试。";
         }
@@ -203,9 +210,9 @@ public class OpsTools {
             return List.of();
         }
         try {
-            List<ServiceInstance> instances = discoveryClient.getInstances(serviceName.trim());
-            return instances == null ? List.of() : instances;
-        } catch (Exception e) {
+            return Optional.ofNullable(discoveryClient.getInstances(serviceName.trim())).orElse(List.of());
+        } catch (RuntimeException e) {
+            // 注册中心抖动时按「无实例」处理，由调用方给统一提示
             log.warn("获取服务实例失败 service={}", serviceName, e);
             return List.of();
         }
@@ -222,8 +229,8 @@ public class OpsTools {
             Map<String, Object> body = restClient.get().uri(endpoint).retrieve()
                     .body(new ParameterizedTypeReference<Map<String, Object>>() {
                     });
-            Object measurements = body == null ? null : body.get("measurements");
-            if (!(measurements instanceof List<?> list) || list.isEmpty()) {
+            // body 为空与 measurements 缺失同样视为「没有返回测量值」，一条判断表达完
+            if (body == null || !(body.get("measurements") instanceof List<?> list) || list.isEmpty()) {
                 return "指标 " + metricName + " 没有返回测量值。";
             }
             StringBuilder builder = new StringBuilder(serviceName + " 的 " + metricName + "：\n");
@@ -241,7 +248,8 @@ public class OpsTools {
                 }
             }
             return builder.toString().trim();
-        } catch (Exception e) {
+        } catch (RestClientException e) {
+            // actuator 接口不可用：工具约定不向模型抛异常，返回带原因的中文提示
             log.warn("读取指标失败 service={} metric={}", serviceName, metricName, e);
             return "读取指标 " + metricName + " 失败：" + shorten(e.getMessage(), 150);
         }

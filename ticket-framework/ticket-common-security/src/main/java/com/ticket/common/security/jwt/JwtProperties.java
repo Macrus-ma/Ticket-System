@@ -1,10 +1,14 @@
 package com.ticket.common.security.jwt;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * JWT 配置。密钥只能通过环境变量注入，禁止写进受版本控制的配置文件。
  */
+@Getter
+@Setter
 @ConfigurationProperties(prefix = "ticket.jwt")
 public class JwtProperties {
 
@@ -15,28 +19,4 @@ public class JwtProperties {
     private long expireMinutes = 120;
 
     private String issuer = "ticket-system";
-
-    public String getSecret() {
-        return secret;
-    }
-
-    public void setSecret(String secret) {
-        this.secret = secret;
-    }
-
-    public long getExpireMinutes() {
-        return expireMinutes;
-    }
-
-    public void setExpireMinutes(long expireMinutes) {
-        this.expireMinutes = expireMinutes;
-    }
-
-    public String getIssuer() {
-        return issuer;
-    }
-
-    public void setIssuer(String issuer) {
-        this.issuer = issuer;
-    }
 }

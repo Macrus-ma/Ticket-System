@@ -7,12 +7,15 @@ import com.ticket.agent.interfaces.dto.IntentResponse;
 import com.ticket.agent.interfaces.dto.RecommendResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ResponseEntity;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -64,58 +67,84 @@ public class StructuredApplicationService {
 
     public IntentResponse recognizeIntent(String text, Long userId, String traceId) {
         long start = System.currentTimeMillis();
-        if (aiModelStatus.isAvailable()) {
-            try {
-                ResponseEntity<ChatResponse, IntentModelResult> response = aiChatClientProvider.getOrNull().prompt()
-                        .system(INTENT_SYSTEM_PROMPT)
-                        .user(text)
-                        .call()
-                        .responseEntity(IntentModelResult.class);
-                IntentModelResult result = response.entity();
-                TokenUsage usage = extractUsage(response.response());
-                aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
-                        usage, System.currentTimeMillis() - start, true, "");
-                if (result != null && result.intent() != null) {
-                    String intent = normalizeIntent(result.intent());
-                    double confidence = clamp(result.confidence() == null ? 0.6D : result.confidence());
-                    return new IntentResponse(intent, confidence);
-                }
-            } catch (Exception e) {
-                log.warn("模型意图识别失败，回退规则匹配", e);
-                aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
-                        TokenUsage.EMPTY, System.currentTimeMillis() - start, false, e.getMessage());
-            }
+        return recognizeByModel(text, userId, traceId, start).orElseGet(() -> heuristicIntent(text));
+    }
+
+    /**
+     * 尝试用模型识别意图。模型未配置、返回非法结构或调用失败时返回空 Optional，
+     * 由调用方回退确定性规则——结构化接口的契约是「永远有返回」，模型失败不能把接口一起拖垮。
+     */
+    private Optional<IntentResponse> recognizeByModel(String text, Long userId, String traceId, long start) {
+        Optional<ChatClient> client = availableClient();
+        if (client.isEmpty()) {
+            return Optional.empty();
         }
-        return heuristicIntent(text);
+        try {
+            ResponseEntity<ChatResponse, IntentModelResult> response = client.get().prompt()
+                    .system(INTENT_SYSTEM_PROMPT)
+                    .user(text)
+                    .call()
+                    .responseEntity(IntentModelResult.class);
+            IntentModelResult result = response.entity();
+            TokenUsage usage = extractUsage(response.response());
+            aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
+                    usage, System.currentTimeMillis() - start, true, "");
+            return Optional.ofNullable(result)
+                    .filter(item -> item.intent() != null)
+                    .map(item -> new IntentResponse(normalizeIntent(item.intent()),
+                            clamp(item.confidence() == null ? 0.6D : item.confidence())));
+        } catch (RuntimeException e) {
+            // 模型调用是第三方远程依赖，异常必须就地兜底成规则回退，同时把失败写进调用链路
+            log.warn("模型意图识别失败，回退规则匹配", e);
+            aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
+                    TokenUsage.EMPTY, System.currentTimeMillis() - start, false, e.getMessage());
+            return Optional.empty();
+        }
     }
 
     public RecommendResponse recommend(String text, Long userId, String traceId) {
         RecommendResponse heuristic = heuristicRecommend(text);
         long start = System.currentTimeMillis();
-        if (aiModelStatus.isAvailable()) {
-            try {
-                ResponseEntity<ChatResponse, RecommendModelResult> response = aiChatClientProvider.getOrNull().prompt()
-                        .system(RECOMMEND_SYSTEM_PROMPT)
-                        .user(text)
-                        .call()
-                        .responseEntity(RecommendModelResult.class);
-                RecommendModelResult result = response.entity();
-                TokenUsage usage = extractUsage(response.response());
-                aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
-                        usage, System.currentTimeMillis() - start, true, "");
-                if (result != null) {
-                    return new RecommendResponse(
-                            hasText(result.keyword()) ? result.keyword().trim() : heuristic.keyword(),
-                            hasText(result.city()) ? result.city().trim() : heuristic.city(),
-                            hasText(result.category()) ? result.category().trim() : heuristic.category());
-                }
-            } catch (Exception e) {
-                log.warn("模型推荐解析失败，回退关键词规则", e);
-                aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
-                        TokenUsage.EMPTY, System.currentTimeMillis() - start, false, e.getMessage());
-            }
+        return recommendByModel(text, userId, traceId, start)
+                .map(result -> new RecommendResponse(
+                        hasText(result.keyword()) ? result.keyword().trim() : heuristic.keyword(),
+                        hasText(result.city()) ? result.city().trim() : heuristic.city(),
+                        hasText(result.category()) ? result.category().trim() : heuristic.category()))
+                .orElse(heuristic);
+    }
+
+    /**
+     * 尝试用模型解析推荐条件，成功与否都返回空/非空 Optional 交由调用方与规则结果合并；
+     * 模型失败只记链路并回退，接口始终保持可用。
+     */
+    private Optional<RecommendModelResult> recommendByModel(String text, Long userId, String traceId, long start) {
+        Optional<ChatClient> client = availableClient();
+        if (client.isEmpty()) {
+            return Optional.empty();
         }
-        return heuristic;
+        try {
+            ResponseEntity<ChatResponse, RecommendModelResult> response = client.get().prompt()
+                    .system(RECOMMEND_SYSTEM_PROMPT)
+                    .user(text)
+                    .call()
+                    .responseEntity(RecommendModelResult.class);
+            RecommendModelResult result = response.entity();
+            TokenUsage usage = extractUsage(response.response());
+            aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
+                    usage, System.currentTimeMillis() - start, true, "");
+            return Optional.ofNullable(result);
+        } catch (RuntimeException e) {
+            // 模型调用是第三方远程依赖，异常必须就地兜底成规则回退，同时把失败写进调用链路
+            log.warn("模型推荐解析失败，回退关键词规则", e);
+            aiTraceRecorder.record(traceId, "", userId, aiModelStatus.getModelName(), AssistantType.ASSISTANT,
+                    TokenUsage.EMPTY, System.currentTimeMillis() - start, false, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** 模型整体不可用（未配置/未启用）或默认客户端缺失时返回空 Optional，统一走规则回退 */
+    private Optional<ChatClient> availableClient() {
+        return aiModelStatus.isAvailable() ? aiChatClientProvider.client() : Optional.empty();
     }
 
     private IntentResponse heuristicIntent(String text) {
@@ -184,13 +213,17 @@ public class StructuredApplicationService {
     }
 
     private TokenUsage extractUsage(ChatResponse response) {
-        if (response == null || response.getMetadata() == null || response.getMetadata().getUsage() == null) {
-            return TokenUsage.EMPTY;
-        }
-        Usage usage = response.getMetadata().getUsage();
-        int promptTokens = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
-        int completionTokens = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
-        int totalTokens = usage.getTotalTokens() == null ? promptTokens + completionTokens : usage.getTotalTokens();
+        return Optional.ofNullable(response)
+                .map(ChatResponse::getMetadata)
+                .map(metadata -> metadata.getUsage())
+                .map(StructuredApplicationService::toTokenUsage)
+                .orElse(TokenUsage.EMPTY);
+    }
+
+    private static TokenUsage toTokenUsage(Usage usage) {
+        int promptTokens = Objects.requireNonNullElse(usage.getPromptTokens(), 0);
+        int completionTokens = Objects.requireNonNullElse(usage.getCompletionTokens(), 0);
+        int totalTokens = Objects.requireNonNullElseGet(usage.getTotalTokens(), () -> promptTokens + completionTokens);
         return new TokenUsage(promptTokens, completionTokens, totalTokens);
     }
 }

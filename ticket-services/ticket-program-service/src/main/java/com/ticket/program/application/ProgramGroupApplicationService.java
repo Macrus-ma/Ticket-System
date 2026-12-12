@@ -34,7 +34,7 @@ public class ProgramGroupApplicationService {
     /** 前台：只返回启用分组，仓储已按 sort 升序 */
     public List<ProgramGroupDTO> listEnabledGroups() {
         return programGroupRepository.findAll().stream()
-                .filter(group -> group.status() != null && group.status() == STATUS_ENABLED)
+                .filter(group -> Integer.valueOf(STATUS_ENABLED).equals(group.status()))
                 .map(this::toDTO)
                 .toList();
     }

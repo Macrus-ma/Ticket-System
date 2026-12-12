@@ -10,6 +10,7 @@ import com.ticket.pay.infrastructure.persistence.po.RefundBillPO;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 /**
  * 退款单仓储实现。
@@ -35,10 +36,10 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
     }
 
     @Override
-    public RefundBill findByOrderNumber(String orderNumber) {
+    public Optional<RefundBill> findByOrderNumber(String orderNumber) {
         RefundBillPO po = refundBillMapper.selectOne(new LambdaQueryWrapper<RefundBillPO>()
                 .eq(RefundBillPO::getOrderNumber, orderNumber));
-        return refundBillConverter.toDomain(po);
+        return Optional.ofNullable(refundBillConverter.toDomain(po));
     }
 
     @Override

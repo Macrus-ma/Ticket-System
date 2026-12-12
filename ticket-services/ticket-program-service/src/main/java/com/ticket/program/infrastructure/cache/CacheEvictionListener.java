@@ -8,6 +8,7 @@ import org.springframework.data.redis.connection.MessageListener;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 /**
  * 缓存失效广播监听器。
@@ -35,27 +36,25 @@ public class CacheEvictionListener implements MessageListener {
     public void onMessage(Message message, byte[] pattern) {
         String payload = new String(message.getBody(), StandardCharsets.UTF_8);
         try {
-            Long programId = parse(payload);
-            if (programId == null) {
-                log.warn("忽略无法解析的缓存失效消息 payload={}", payload);
-                return;
-            }
-            programCacheRepository.evictLocal(programId);
-            log.debug("已清理本机节目缓存 programId={}", programId);
+            parse(payload).ifPresentOrElse(programId -> {
+                programCacheRepository.evictLocal(programId);
+                log.debug("已清理本机节目缓存 programId={}", programId);
+            }, () -> log.warn("忽略无法解析的缓存失效消息 payload={}", payload));
         } catch (RuntimeException e) {
             // 监听线程抛异常会中断后续消息处理，这里只记录
             log.warn("处理缓存失效消息失败 payload={}", payload, e);
         }
     }
 
-    static Long parse(String payload) {
+    /** 把 {@code program:{id}} 消息解析成节目 ID；前缀不匹配或 ID 不是数字时返回空，由调用方告警跳过 */
+    static Optional<Long> parse(String payload) {
         if (payload == null || !payload.startsWith(MESSAGE_PREFIX)) {
-            return null;
+            return Optional.empty();
         }
         try {
-            return Long.parseLong(payload.substring(MESSAGE_PREFIX.length()));
+            return Optional.of(Long.parseLong(payload.substring(MESSAGE_PREFIX.length())));
         } catch (NumberFormatException e) {
-            return null;
+            return Optional.empty();
         }
     }
 }

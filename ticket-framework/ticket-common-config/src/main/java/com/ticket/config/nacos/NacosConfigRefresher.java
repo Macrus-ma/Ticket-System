@@ -29,6 +29,11 @@ public class NacosConfigRefresher implements ApplicationContextAware {
 
     private static final Logger log = LoggerFactory.getLogger(NacosConfigRefresher.class);
 
+    /**
+     * ConfigData 阶段（属性源加载）没有 ApplicationContext 可用，监听回调又只能走静态入口，
+     * 所以这里用静态句柄指向主容器装配的刷新器；@ConditionalOnMissingBean 保证单实例，
+     * 启动早期（容器未就绪）收到推送时按「仅更新属性源」降级处理。
+     */
     private static volatile NacosConfigRefresher instance;
 
     private volatile ApplicationContext applicationContext;
@@ -83,15 +88,13 @@ public class NacosConfigRefresher implements ApplicationContextAware {
 
     private static Set<String> changedKeys(Map<String, Object> oldValues, Map<String, Object> newValues) {
         Set<String> changed = new LinkedHashSet<>();
-        Map<String, Object> previous = (oldValues != null) ? oldValues : Map.of();
-        Map<String, Object> current = (newValues != null) ? newValues : Map.of();
-        for (Map.Entry<String, Object> entry : current.entrySet()) {
-            if (!previous.containsKey(entry.getKey()) || !Objects.equals(previous.get(entry.getKey()), entry.getValue())) {
+        for (Map.Entry<String, Object> entry : newValues.entrySet()) {
+            if (!oldValues.containsKey(entry.getKey()) || !Objects.equals(oldValues.get(entry.getKey()), entry.getValue())) {
                 changed.add(entry.getKey());
             }
         }
-        for (String key : previous.keySet()) {
-            if (!current.containsKey(key)) {
+        for (String key : oldValues.keySet()) {
+            if (!newValues.containsKey(key)) {
                 changed.add(key);
             }
         }

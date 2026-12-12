@@ -52,11 +52,10 @@ public class ChannelApplicationService {
      * 内部只读查询：只返回网关/其他服务需要的字段，调用方装配时不得带出 tokenSecret。
      */
     public Channel getByCode(String code) {
-        String normalized = code == null ? null : code.trim();
-        if (!StringUtils.hasText(normalized)) {
+        if (!StringUtils.hasText(code)) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "渠道编码不能为空");
         }
-        return channelRepository.findByCode(normalized)
+        return channelRepository.findByCode(code.trim())
                 .orElseThrow(() -> new NotFoundException("渠道不存在"));
     }
 
@@ -118,24 +117,20 @@ public class ChannelApplicationService {
         }
     }
 
+    /**
+     * 组装领域模型。trim/空白归一化已在请求边界（ChannelSaveRequest 紧凑构造器）完成，
+     * 这里只补默认值与 PEM 格式这类业务校验。
+     */
     private Channel buildChannel(Long id, ChannelSaveCommand command) {
-        String signPublicKey = trimToNull(command.signPublicKey());
-        if (signPublicKey != null
-                && (!signPublicKey.contains("BEGIN PUBLIC KEY") || !signPublicKey.contains("END PUBLIC KEY"))) {
+        if (command.signPublicKey() != null
+                && (!command.signPublicKey().contains("BEGIN PUBLIC KEY")
+                || !command.signPublicKey().contains("END PUBLIC KEY"))) {
             // 网关按 PEM 解析公钥，格式不对会在线上表现为 403，这里提前拦住并给出可操作提示
             throw new BusinessException(ResultCode.PARAM_INVALID,
                     "验签公钥需为 PEM 格式（形如 -----BEGIN PUBLIC KEY----- ... -----END PUBLIC KEY-----）");
         }
-        String tokenSecret = Objects.requireNonNullElse(command.tokenSecret(), "").trim();
         int status = Objects.requireNonNullElse(command.status(), STATUS_ENABLED);
-        return new Channel(id, command.code(), command.name(), signPublicKey, tokenSecret, status);
-    }
-
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+        return new Channel(id, command.code(), command.name(), command.signPublicKey(),
+                command.tokenSecret(), status);
     }
 }

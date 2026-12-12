@@ -1,5 +1,7 @@
 package com.ticket.agent.application.eval;
 
+import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
+import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.rag.embedding.LocalHashEmbeddingModel;
 import org.junit.jupiter.api.DisplayName;
@@ -31,8 +33,10 @@ class AnswerQualityEvalTest {
         AgentAiProperties properties = new AgentAiProperties();
         RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
                 new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions()), properties);
+        // 空配置的模型注册表 → 无可用模型，评测走离线降级原文（与传 null 的旧写法等价）
+        AiChatClientProvider provider = new AiChatClientProvider(new AiModelRegistry(new AgentAiProperties()));
         AnswerQualityEvaluator evaluator = new AnswerQualityEvaluator(
-                assembly.retriever(), assembly.knowledgeBase(), null);
+                assembly.retriever(), assembly.knowledgeBase(), provider);
         AnswerQualityReport report = evaluator.evaluate();
 
         assertThat(report.answerableQuestions()).as("可答题数").isEqualTo(35);

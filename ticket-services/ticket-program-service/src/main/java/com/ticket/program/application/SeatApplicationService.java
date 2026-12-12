@@ -21,6 +21,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class SeatApplicationService {
@@ -55,14 +56,14 @@ public class SeatApplicationService {
         TicketCategory category = categories.findById(categoryId)
                 .filter(item -> Objects.equals(item.programId(), programId) && Objects.equals(item.showTimeId(), show.id()))
                 .orElseThrow(() -> new BusinessException(ResultCode.PARAM_ERROR, "票档不属于该场次"));
-        List<SeatDTO> view = readSeats(show.id(), categoryId);
-        if (view == null) {
-            List<Seat> current = seats.findByProgramAndCategory(programId, categoryId);
-            if (current.isEmpty()) {
-                current = layout.ensure(program, category);
-            }
-            view = current.stream().map(this::toDTO).toList();
-        }
+        List<SeatDTO> view = readSeats(show.id(), categoryId)
+                .orElseGet(() -> {
+                    List<Seat> current = seats.findByProgramAndCategory(programId, categoryId);
+                    if (current.isEmpty()) {
+                        current = layout.ensure(program, category);
+                    }
+                    return current.stream().map(this::toDTO).toList();
+                });
         int rows = view.stream().mapToInt(SeatDTO::rowNo).max().orElse(0);
         return new SeatMapDTO(programId, categoryId, category.name(), category.price(), rows,
                 SEATS_PER_ROW, view.size(), category.remainStock(), view);
@@ -85,12 +86,13 @@ public class SeatApplicationService {
         }
     }
 
-    private List<SeatDTO> readSeats(Long showTimeId, Long categoryId) {
+    /** 读座位视图缓存；缓存不可用/未发布时返回空 Optional，调用方回源数据库 */
+    private Optional<List<SeatDTO>> readSeats(Long showTimeId, Long categoryId) {
         try {
             return cache.read(showTimeId, categoryId);
         } catch (RuntimeException | JsonProcessingException e) {
             log.debug("座位缓存不可用，读取数据库 categoryId={}", categoryId, e);
-            return null;
+            return Optional.empty();
         }
     }
 

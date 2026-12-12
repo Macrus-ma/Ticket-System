@@ -15,6 +15,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
@@ -36,9 +37,9 @@ public class ServiceIdentityFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String caller = identity.verifyCaller(request.getHeader(CommonConstants.HEADER_SERVICE_TOKEN));
-        if (caller != null) {
-            request.setAttribute(ServiceIdentity.CALLER_ATTRIBUTE, caller);
+        Optional<String> caller = identity.verifyCaller(request.getHeader(CommonConstants.HEADER_SERVICE_TOKEN));
+        if (caller.isPresent()) {
+            request.setAttribute(ServiceIdentity.CALLER_ATTRIBUTE, caller.get());
             filterChain.doFilter(request, response);
             return;
         }

@@ -1,5 +1,7 @@
 package com.ticket.config.nacos;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -15,6 +17,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 本地离线仓库也没有与 Boot 4.2 对齐的 SCA 版本。因此这里直接用 Nacos 官方客户端
  * 接入 Boot 4.2 的 ConfigData 扩展点，行为与 starter 的 config-data 模式一致。</p>
  */
+@Getter
+@Setter
 @ConfigurationProperties(prefix = NacosConfigProperties.PREFIX)
 public class NacosConfigProperties {
 
@@ -49,86 +53,6 @@ public class NacosConfigProperties {
 
     /** 配置优先级：REMOTE 表示 Nacos 覆盖本地 application.yml，LOCAL 相反。 */
     private Preference preference = Preference.REMOTE;
-
-    public boolean isEnabled() {
-        return enabled;
-    }
-
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public String getServerAddr() {
-        return serverAddr;
-    }
-
-    public void setServerAddr(String serverAddr) {
-        this.serverAddr = serverAddr;
-    }
-
-    public String getNamespace() {
-        return namespace;
-    }
-
-    public void setNamespace(String namespace) {
-        this.namespace = namespace;
-    }
-
-    public String getGroup() {
-        return group;
-    }
-
-    public void setGroup(String group) {
-        this.group = group;
-    }
-
-    public String getFileExtension() {
-        return fileExtension;
-    }
-
-    public void setFileExtension(String fileExtension) {
-        this.fileExtension = fileExtension;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public void setUsername(String username) {
-        this.username = username;
-    }
-
-    public String getPassword() {
-        return password;
-    }
-
-    public void setPassword(String password) {
-        this.password = password;
-    }
-
-    public int getTimeout() {
-        return timeout;
-    }
-
-    public void setTimeout(int timeout) {
-        this.timeout = timeout;
-    }
-
-    public boolean isRefreshEnabled() {
-        return refreshEnabled;
-    }
-
-    public void setRefreshEnabled(boolean refreshEnabled) {
-        this.refreshEnabled = refreshEnabled;
-    }
-
-    public Preference getPreference() {
-        return preference;
-    }
-
-    public void setPreference(Preference preference) {
-        this.preference = preference;
-    }
 
     /** 配置优先级：远程覆盖本地，或本地覆盖远程。 */
     public enum Preference {

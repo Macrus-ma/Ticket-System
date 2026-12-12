@@ -27,6 +27,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
 
 /**
  * 三方对账编排（订单侧）。
@@ -128,11 +131,11 @@ public class ReconcileApplicationService {
                                 finding.severity().name(), finding.detail()));
                     }
                     if (persistRequested && !persistBroken) {
-                        Boolean saved = persistFinding(order.getOrderNumber(), finding, checkedAt);
-                        if (saved == null) {
+                        Optional<Boolean> saved = persistFinding(order.getOrderNumber(), finding, checkedAt);
+                        if (saved.isEmpty()) {
                             // 存储不可用：本轮剩余发现项不再尝试落库，但扫描继续，报告照常返回
                             persistBroken = true;
-                        } else if (saved) {
+                        } else if (saved.get()) {
                             persisted++;
                         }
                     }
@@ -174,77 +177,71 @@ public class ReconcileApplicationService {
      */
     private List<ReconcileFinding> checkOrder(Order order) {
         String orderNumber = order.getOrderNumber();
-        List<StockLogDTO> stockLogs = null;
-        boolean stockLogsAvailable = false;
-        try {
-            Result<List<StockLogDTO>> result = programClient.listStockLogs(orderNumber);
-            if (result != null && result.isSuccess()) {
-                stockLogsAvailable = true;
-                stockLogs = result.data() == null ? List.of() : result.data();
-            } else {
-                log.warn("对账查询库存流水失败，按 UNKNOWN 处理 orderNumber={} code={} message={}",
-                        orderNumber, result == null ? null : result.code(),
-                        result == null ? "依赖服务无响应" : result.message());
-            }
-        } catch (RuntimeException e) {
-            log.warn("对账查询库存流水异常，按 UNKNOWN 处理 orderNumber={}", orderNumber, e);
-        }
-
-        PayBillDTO payBill = null;
-        boolean payBillAvailable = false;
-        try {
-            Result<PayBillDTO> result = payClient.getBillByOrderNumber(orderNumber);
-            if (result != null && result.isSuccess()) {
-                payBillAvailable = true;
-                payBill = result.data();
-            } else {
-                log.warn("对账查询支付单失败，按 UNKNOWN 处理 orderNumber={} code={} message={}",
-                        orderNumber, result == null ? null : result.code(),
-                        result == null ? "依赖服务无响应" : result.message());
-            }
-        } catch (RuntimeException e) {
-            log.warn("对账查询支付单异常，按 UNKNOWN 处理 orderNumber={}", orderNumber, e);
-        }
-
+        Evidence<List<StockLogDTO>> stockLogs = fetchEvidence(
+                () -> programClient.listStockLogs(orderNumber), "库存流水", orderNumber);
+        Evidence<PayBillDTO> payBill = fetchEvidence(
+                () -> payClient.getBillByOrderNumber(orderNumber), "支付单", orderNumber);
         // 退款单只在已退款订单上查询，避免对账给支付服务制造无意义的额外流量
-        RefundBillDTO refundBill = null;
-        boolean refundBillAvailable = false;
-        if (order.getStatus() == OrderStatus.REFUNDED) {
-            try {
-                Result<RefundBillDTO> result = payClient.getRefundBillByOrderNumber(orderNumber);
-                if (result != null && result.isSuccess()) {
-                    refundBillAvailable = true;
-                    refundBill = result.data();
-                } else {
-                    log.warn("对账查询退款单失败，退款证据按 UNKNOWN 处理 orderNumber={} code={} message={}",
-                            orderNumber, result == null ? null : result.code(),
-                            result == null ? "依赖服务无响应" : result.message());
-                }
-            } catch (RuntimeException e) {
-                log.warn("对账查询退款单异常，退款证据按 UNKNOWN 处理 orderNumber={}", orderNumber, e);
-            }
-        }
+        Evidence<RefundBillDTO> refundBill = order.getStatus() == OrderStatus.REFUNDED
+                ? fetchEvidence(() -> payClient.getRefundBillByOrderNumber(orderNumber), "退款单", orderNumber)
+                : Evidence.unavailable();
 
         ReconcileSnapshot snapshot = new ReconcileSnapshot(
                 orderNumber,
                 order.getStatus() == null ? null : order.getStatus().getCode(),
                 order.getTotalAmount(),
-                stockLogs,
-                stockLogsAvailable,
-                payBill,
-                payBillAvailable,
-                refundBill,
-                refundBillAvailable);
+                stockLogs.available() ? Objects.requireNonNullElse(stockLogs.data(), List.of()) : null,
+                stockLogs.available(),
+                payBill.data(),
+                payBill.available(),
+                refundBill.data(),
+                refundBill.available());
         return classifier.classify(snapshot);
+    }
+
+    /**
+     * 查询一条对账证据。依赖调用异常或无响应统一降级为「证据不可用」，
+     * 而不是把“查询失败”与“确实没有数据”混在一起；available=true 时 data 仍可能为空（确实没有该数据）。
+     */
+    private <T> Evidence<T> fetchEvidence(Supplier<Result<T>> query, String evidenceName, String orderNumber) {
+        Result<T> result;
+        try {
+            result = query.get();
+        } catch (RuntimeException e) {
+            log.warn("对账查询{}异常，按 UNKNOWN 处理 orderNumber={}", evidenceName, orderNumber, e);
+            return Evidence.unavailable();
+        }
+        if (result == null) {
+            log.warn("对账查询{}失败，按 UNKNOWN 处理 orderNumber={} message=依赖服务无响应", evidenceName, orderNumber);
+            return Evidence.unavailable();
+        }
+        if (!result.isSuccess()) {
+            log.warn("对账查询{}失败，按 UNKNOWN 处理 orderNumber={} code={} message={}",
+                    evidenceName, orderNumber, result.code(), result.message());
+            return Evidence.unavailable();
+        }
+        return Evidence.available(result.data());
+    }
+
+    /** 一条对账证据的查询结果：available=false 表示依赖调用失败，分类器只能输出 UNKNOWN */
+    private record Evidence<T>(boolean available, T data) {
+
+        static <T> Evidence<T> unavailable() {
+            return new Evidence<>(false, null);
+        }
+
+        static <T> Evidence<T> available(T data) {
+            return new Evidence<>(true, data);
+        }
     }
 
     /**
      * 落库一条发现项。
      *
-     * @return TRUE 表示本批次确实新增了一条记录；FALSE 表示重复写入（幂等成功）；
-     * null 表示存储已不可用，调用方应停止后续落库但继续扫描
+     * @return 有值且为 TRUE 表示本批次确实新增了一条记录；有值且为 FALSE 表示重复写入（幂等成功）；
+     * 空表示存储已不可用，调用方应停止后续落库但继续扫描
      */
-    private Boolean persistFinding(String orderNumber, ReconcileFinding finding, LocalDateTime checkedAt) {
+    private Optional<Boolean> persistFinding(String orderNumber, ReconcileFinding finding, LocalDateTime checkedAt) {
         ReconcileRecord record = new ReconcileRecord();
         record.setOrderNumber(orderNumber);
         record.setType(finding.type());
@@ -253,12 +250,12 @@ public class ReconcileApplicationService {
         record.setCheckedAt(checkedAt);
         try {
             reconcileRecordRepository.save(record);
-            return record.getId() != null;
+            return Optional.of(record.getId() != null);
         } catch (RuntimeException e) {
             // 落库失败不中断整轮扫描：先把报告返回给调用方，由告警与日志暴露存储问题
             log.error("对账结果落库失败 orderNumber={} type={}，后续发现项不再落库",
                     orderNumber, finding.type(), e);
-            return null;
+            return Optional.empty();
         }
     }
 

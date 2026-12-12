@@ -1,7 +1,5 @@
 package com.ticket.config.nacos;
 
-import java.util.Collection;
-import java.util.Collections;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -21,14 +19,6 @@ final class NacosPropertySourceRegistry {
 
     static NacosPropertySource getOrCreate(String group, String dataId) {
         return SOURCES.computeIfAbsent(key(group, dataId), ignored -> new NacosPropertySource(group, dataId));
-    }
-
-    static NacosPropertySource get(String group, String dataId) {
-        return SOURCES.get(key(group, dataId));
-    }
-
-    static Collection<NacosPropertySource> all() {
-        return Collections.unmodifiableCollection(SOURCES.values());
     }
 
     private static String key(String group, String dataId) {

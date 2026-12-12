@@ -24,6 +24,7 @@ import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 对账管理端接口（ADMIN）。
@@ -41,6 +42,9 @@ public class ReconcileAdminController {
     /** 手动扫描默认回看最近 1 小时，与定时任务窗口保持一致 */
     private static final long DEFAULT_WINDOW_HOURS = 1L;
 
+    /** 请求体缺省时的兜底请求，避免 reconcile 里四处判空 request */
+    private static final ReconcileRequest EMPTY_REQUEST = new ReconcileRequest(null, null, null, null, null);
+
     private final ReconcileApplicationService reconcileApplicationService;
 
     public ReconcileAdminController(ReconcileApplicationService reconcileApplicationService) {
@@ -52,16 +56,15 @@ public class ReconcileAdminController {
     @PostMapping("/reconcile")
     public Result<ReconcileReport> reconcile(@RequestBody(required = false) ReconcileRequest request) {
         requireAdmin();
-        LocalDateTime to = request == null ? null : parseTime(request.to(), "to");
-        LocalDateTime from = request == null ? null : parseTime(request.from(), "from");
-        LocalDateTime actualTo = to == null ? LocalDateTime.now() : to;
-        LocalDateTime actualFrom = from == null ? actualTo.minusHours(DEFAULT_WINDOW_HOURS) : from;
+        ReconcileRequest effective = request == null ? EMPTY_REQUEST : request;
+        LocalDateTime to = parseTime(effective.to(), "to").orElse(LocalDateTime.now());
+        LocalDateTime from = parseTime(effective.from(), "from").orElse(to.minusHours(DEFAULT_WINDOW_HOURS));
         ReconcileCommand command = new ReconcileCommand(
-                actualFrom,
-                actualTo,
-                request == null ? null : request.limit(),
-                request == null ? null : request.pageSize(),
-                request != null && Boolean.TRUE.equals(request.persist()));
+                from,
+                to,
+                effective.limit(),
+                effective.pageSize(),
+                Boolean.TRUE.equals(effective.persist()));
         return Result.ok(reconcileApplicationService.reconcile(command));
     }
 
@@ -77,19 +80,20 @@ public class ReconcileAdminController {
 
     /**
      * 支持带时区和不带时区两种 ISO 写法；解析失败给出明确示例，避免前端反复试错。
+     * 返回空表示该字段未提供，由调用方按“回看最近 1 小时”补默认值。
      */
-    private LocalDateTime parseTime(String value, String fieldName) {
+    private Optional<LocalDateTime> parseTime(String value, String fieldName) {
         if (value == null || value.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         String text = value.trim();
         try {
-            return OffsetDateTime.parse(text).toLocalDateTime();
+            return Optional.of(OffsetDateTime.parse(text).toLocalDateTime());
         } catch (DateTimeParseException ignored) {
             // 继续尝试不带时区的 LocalDateTime
         }
         try {
-            return LocalDateTime.parse(text);
+            return Optional.of(LocalDateTime.parse(text));
         } catch (DateTimeParseException e) {
             throw new BusinessException(ResultCode.PARAM_ERROR,
                     fieldName + " 必须是 ISO 时间，例如 2026-12-09T10:00:00 或 2026-12-09T10:00:00+08:00");

@@ -4,6 +4,7 @@ import com.ticket.program.domain.repository.StockCacheRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
@@ -103,7 +104,7 @@ public class StockCacheRepositoryImpl implements StockCacheRepository {
                 }
             });
             return remainMap;
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
             // 列表展示允许降级为 DB 余量
             log.warn("读取 Redis 余票失败，展示回退到数据库余量 programId={}", programId, e);
             return Collections.emptyMap();

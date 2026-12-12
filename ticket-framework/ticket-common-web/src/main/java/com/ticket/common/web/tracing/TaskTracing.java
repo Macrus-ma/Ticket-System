@@ -21,6 +21,7 @@ public class TaskTracing {
         this.propagator = propagator;
     }
 
+    /** 导出当前线程的 W3C traceparent；当前没有活动 Span（非请求线程）时返回 null，调用方按“不关联原请求”处理 */
     public String capture() {
         Span span = tracer.currentSpan();
         if (span == null) {

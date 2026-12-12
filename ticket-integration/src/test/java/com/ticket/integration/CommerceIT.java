@@ -7,6 +7,7 @@ import com.ticket.common.web.security.ServiceIdentity;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -18,6 +19,7 @@ import java.nio.file.Path;
 import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
@@ -27,13 +29,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.fail;
 
+/**
+ * 端到端商务链路集成测试：通过网关完成注册/登录、下单、支付回调、退款，
+ * 并校验库存流水、Kafka 事件与跨服务追踪，覆盖服务身份鉴权。
+ */
 class CommerceIT {
     @TempDir(cleanup = CleanupMode.ON_SUCCESS)
     Path work;
 
     @Test
+    @DisplayName("通过网关完成下单、支付回调与退款并校验库存流水")
     void buysPaysAndRefundsThroughGateway() throws Exception {
         try (TicketStack stack = new TicketStack(work)) {
             stack.start(false);
@@ -53,14 +61,14 @@ class CommerceIT {
                     "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", UUID.randomUUID().toString(),
                     "seatMode", "SPECIFIC", "seatNos", List.of("A-01")));
             String order = create.data().path("orderNumber").asText();
-            assertTrue(order.matches("[0-9]+"), create.json()::toString);
+            assertThat(order).as(create.json().toString()).matches("[0-9]+");
             awaitStatus(stack, buyer, order, 1);
-            assertEquals("1:999:1", stockSnapshot(stack, order, 1));
+            assertThat(stockSnapshot(stack, order, 1)).isEqualTo("1:999:1");
             assertKafkaEvent(stack, order, create.traceId());
 
             var pay = stack.post("gateway", orderPath(order) + "/pay", buyer.token(), Map.of());
             String outOrderNo = pay.data().path("outOrderNo").asText();
-            assertFalse(outOrderNo.isBlank(), pay.json()::toString);
+            assertThat(outOrderNo).as(pay.json().toString()).isNotBlank();
             var callback = stack.post("gateway", "/api/pay/callback/mock", buyer.token(), Map.of(
                     "outOrderNo", outOrderNo, "amount", 680, "tradeNumber", "IT-" + order));
             callback.data();
@@ -75,8 +83,9 @@ class CommerceIT {
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             awaitRow(stack, "2:1", "SELECT CONCAT(status,':',order_synchronized) FROM ticket_pay_"
                     + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2) + " WHERE order_number='" + order + "'");
-            assertEquals("4:2", scalar(stack, "SELECT CONCAT(status,':',version) FROM ticket_order_"
-                    + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'"));
+            assertThat(scalar(stack, "SELECT CONCAT(status,':',version) FROM ticket_order_"
+                    + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'"))
+                    .isEqualTo("4:2");
 
             awaitTrace(stack, create.traceId(), Set.of("ticket-gateway", "ticket-order-service",
                     "ticket-program-service", "ticket-user-service"));
@@ -90,7 +99,7 @@ class CommerceIT {
 
     private void verifyServiceIdentity(TicketStack stack) throws Exception {
         String route = "/internal/programs/1001";
-        assertEquals(403, stack.get("program", route, null).status());
+        assertThat(stack.get("program", route, null).status()).isEqualTo(403);
         var caller = new ServiceIdentity("ticket-integration",
                 stack.identities().resolve("private/ticket-integration.key").toString(), "");
         var key = Base64.getDecoder().decode(Files.readString(stack.identities().resolve("private/ticket-integration.key")));
@@ -102,11 +111,11 @@ class CommerceIT {
                 serviceToken(signer, "ticket-integration", now, now.plusSeconds(600)),
                 serviceToken(signer, "ticket-order-service", now, now.plusSeconds(60)))) {
             var request = stack.request("program", route, null).header("X-Service-Token", invalid).GET();
-            assertEquals(403, stack.send(request).status());
+            assertThat(stack.send(request).status()).isEqualTo(403);
         }
         var signed = stack.request("program", route, null)
                 .header("X-Service-Token", caller.tokenFor("ticket-program-service")).GET();
-        assertEquals("1001", stack.send(signed).data().path("id").asText());
+        assertThat(stack.send(signed).data().path("id").asText()).isEqualTo("1001");
     }
 
     private String serviceToken(Algorithm signer, String issuer, Instant issuedAt, Instant expiresAt) {
@@ -137,8 +146,8 @@ class CommerceIT {
                 for (var record : consumer.poll(Duration.ofMillis(500))) {
                     if (order.equals(record.key())) {
                         var parent = record.headers().lastHeader("traceparent");
-                        assertNotNull(parent, "Kafka 下单消息缺少 W3C 上下文");
-                        assertTrue(new String(parent.value(), StandardCharsets.UTF_8).contains(traceId));
+                        assertThat(parent).as("Kafka 下单消息缺少 W3C 上下文").isNotNull();
+                        assertThat(new String(parent.value(), StandardCharsets.UTF_8)).contains(traceId);
                         return;
                     }
                 }
@@ -148,14 +157,15 @@ class CommerceIT {
     }
 
     private void awaitTrace(TicketStack stack, String traceId, Set<String> expected) throws Exception {
-        assertTrue(traceId.matches("[0-9a-f]{32}"), "响应缺少 W3C traceId：" + traceId);
+        assertThat(traceId).as("响应缺少 W3C traceId：%s", traceId).matches("[0-9a-f]{32}");
         Set<String> services = new HashSet<>();
         TicketStack.await("追踪 " + traceId + " 应包含 " + expected, Duration.ofSeconds(25), () -> {
             try {
                 JsonNode trace = stack.trace(traceId);
                 trace.path("processes").elements().forEachRemaining(process -> services.add(process.path("serviceName").asText()));
                 return services.containsAll(expected);
-            } catch (Exception e) {
+            } catch (IOException | InterruptedException e) {
+                // 轮询期间 Jaeger 暂不可达视为未就绪，等待下轮重试
                 return false;
             }
         });
@@ -166,6 +176,7 @@ class CommerceIT {
             try {
                 return stack.get("gateway", orderPath(order), buyer.token()).data().path("status").asInt() == status;
             } catch (IOException | InterruptedException e) {
+                // 轮询期间服务暂不可达视为未就绪，等待下轮重试
                 return false;
             }
         });
@@ -175,7 +186,7 @@ class CommerceIT {
         return "/api/order/orders/" + order;
     }
 
-    private String stockSnapshot(TicketStack stack, String order, int type) throws Exception {
+    private String stockSnapshot(TicketStack stack, String order, int type) throws SQLException {
         return scalar(stack, stockQuery(order, type));
     }
 
@@ -186,13 +197,13 @@ class CommerceIT {
                 + " FROM ticket_program.d_ticket_category WHERE id=2001";
     }
 
-    static void update(TicketStack stack, String sql) throws Exception {
+    static void update(TicketStack stack, String sql) throws SQLException {
         try (var connection = stack.database(); var statement = connection.createStatement()) {
             statement.executeUpdate(sql);
         }
     }
 
-    static String scalar(TicketStack stack, String sql) throws Exception {
+    static String scalar(TicketStack stack, String sql) throws SQLException {
         try (var connection = stack.database(); var statement = connection.createStatement(); var rs = statement.executeQuery(sql)) {
             return rs.next() ? rs.getString(1) : "";
         }
@@ -202,7 +213,8 @@ class CommerceIT {
         TicketStack.await(sql, Duration.ofSeconds(30), () -> {
             try {
                 return expected.equals(scalar(stack, sql));
-            } catch (Exception e) {
+            } catch (SQLException e) {
+                // 轮询断言期间的数据库查询失败直接让测试失败，而不是静默吞掉
                 throw new IllegalStateException(e);
             }
         });

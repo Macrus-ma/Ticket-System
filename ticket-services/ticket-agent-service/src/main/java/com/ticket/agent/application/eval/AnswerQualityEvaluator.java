@@ -16,6 +16,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 拒答率 / 幻觉率评测器：对「可答题 + 无答案题」各生成一次规则助手回答，再用 {@link AnswerQualityClassifier}
@@ -52,7 +53,8 @@ public class AnswerQualityEvaluator {
     public AnswerQualityReport evaluate() {
         List<RagEvalCase> answerable = new RagEvalDataset().cases();
         List<String> noAnswer = loadNoAnswer();
-        ChatClient client = chatClientProvider == null ? null : chatClientProvider.getOrNull();
+        // 无模型时回答走检索层降级原文，报告标注 offline；有模型时走真实规则助手
+        Optional<ChatClient> client = chatClientProvider.client();
 
         List<AnswerQualityReport.VerdictDetail> details = new ArrayList<>(answerable.size() + noAnswer.size());
         int hallucinated = 0;
@@ -74,14 +76,15 @@ public class AnswerQualityEvaluator {
                 refusedNoAnswer++;
             }
         }
-        return new AnswerQualityReport(client == null ? "offline" : "model", answerable.size(), noAnswer.size(),
+        return new AnswerQualityReport(client.isEmpty() ? "offline" : "model", answerable.size(), noAnswer.size(),
                 hallucinated, refusedNoAnswer, misRefused, details);
     }
 
     private AnswerQualityReport.VerdictDetail verdict(String question, List<String> expectedKeywords,
-                                                       boolean noAnswer, ChatClient client) {
+                                                       boolean noAnswer, Optional<ChatClient> client) {
         List<KnowledgeChunk> chunks = retriever.retrieve(question, TOP_K).knowledgeChunks();
-        String answer = client == null ? knowledgeBase.formatOfflineAnswer(question, chunks) : generate(client, question, chunks);
+        String answer = client.map(chatClient -> generate(chatClient, question, chunks))
+                .orElseGet(() -> knowledgeBase.formatOfflineAnswer(question, chunks));
         AnswerQuality quality = AnswerQualityClassifier.classify(answer, expectedKeywords);
         return new AnswerQualityReport.VerdictDetail(question, noAnswer, quality, preview(answer));
     }

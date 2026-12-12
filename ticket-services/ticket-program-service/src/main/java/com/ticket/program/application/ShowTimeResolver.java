@@ -13,6 +13,9 @@ import java.util.Objects;
 @Service
 public class ShowTimeResolver {
 
+    /** 场次启用状态（见 d_program_show_time.status 注释） */
+    private static final int SHOW_TIME_STATUS_ENABLED = 1;
+
     private final ProgramShowTimeRepository showTimes;
 
     public ShowTimeResolver(ProgramShowTimeRepository showTimes) {
@@ -39,6 +42,7 @@ public class ShowTimeResolver {
     }
 
     private boolean isOnSale(ProgramShowTime show) {
-        return Integer.valueOf(1).equals(show.status()) && show.showTime().isAfter(LocalDateTime.now());
+        return Integer.valueOf(SHOW_TIME_STATUS_ENABLED).equals(show.status())
+                && show.showTime().isAfter(LocalDateTime.now());
     }
 }

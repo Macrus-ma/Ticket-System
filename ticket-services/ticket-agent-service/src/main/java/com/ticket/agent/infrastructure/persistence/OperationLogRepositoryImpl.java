@@ -26,7 +26,8 @@ public class OperationLogRepositoryImpl implements OperationLogRepository {
     @Override
     public List<OperationLog> search(String keyword, String level, String traceId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
-        return operationLogMapper.searchLogs(trimToNull(keyword), trimToNull(level), trimToNull(traceId), safeLimit)
+        // 空白条件的归一化（trim / 空串视为不过滤）已收敛在 Mapper 的 eq(condition, ...) 内
+        return operationLogMapper.searchLogs(keyword, level, traceId, safeLimit)
                 .stream()
                 .map(operationLogConverter::toDomain)
                 .toList();
@@ -37,12 +38,5 @@ public class OperationLogRepositoryImpl implements OperationLogRepository {
         OperationLogPO po = operationLogConverter.toPO(operationLog);
         // create_time/update_time/deleted 由 AuditMetaObjectHandler 在 insert 时统一填充
         operationLogMapper.insert(po);
-    }
-
-    private String trimToNull(String value) {
-        if (value == null || value.isBlank()) {
-            return null;
-        }
-        return value.trim();
     }
 }

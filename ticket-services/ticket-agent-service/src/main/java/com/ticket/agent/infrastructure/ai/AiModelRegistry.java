@@ -68,52 +68,56 @@ public class AiModelRegistry {
     /**
      * 解析本次请求使用的模型 id：请求指定的可用模型优先，其次默认模型，最后任意可用模型。
      *
-     * @return 模型 id；没有任何可用模型时返回 null
+     * @return 模型 id；没有任何可用模型时返回空 Optional，由调用方走「未配置」降级
      */
-    public String resolve(String requestedModel) {
+    public Optional<String> resolve(String requestedModel) {
         Map<String, AgentAiProperties.ModelSpec> configured = configuredModels();
         if (configured.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         if (StringUtils.hasText(requestedModel)) {
             String requested = requestedModel.trim();
             if (configured.containsKey(requested)) {
-                return requested;
+                return Optional.of(requested);
             }
             log.warn("请求的模型不可用，回退默认模型 requested={} default={}", requested, defaultModelId());
         }
         String defaultId = defaultModelId();
         if (configured.containsKey(defaultId)) {
-            return defaultId;
+            return Optional.of(defaultId);
         }
-        return configured.keySet().iterator().next();
+        return configured.keySet().stream().findFirst();
     }
 
-    /** 获取指定模型的 ChatClient；不可用或构建失败返回 null */
-    public ChatClient clientOrNull(String modelId) {
+    /**
+     * 获取指定模型的 ChatClient。模型未配置、构建失败时返回空 Optional，
+     * 调用方统一走降级路径，而不是在业务里判 null。
+     */
+    public Optional<ChatClient> client(String modelId) {
         if (!StringUtils.hasText(modelId)) {
-            return null;
+            return Optional.empty();
         }
         ChatClient cached = clients.get(modelId);
         if (cached != null) {
-            return cached;
+            return Optional.of(cached);
         }
         AgentAiProperties.ModelSpec spec = configuredModels().get(modelId);
         if (spec == null) {
-            return null;
+            return Optional.empty();
         }
         try {
             ChatClient built = build(spec);
             clients.put(modelId, built);
-            return built;
+            return Optional.of(built);
         } catch (RuntimeException e) {
+            // 构建失败（端点参数异常等）与「未配置」同等待遇：不向聊天链路抛异常，由调用方走降级
             log.warn("构建 ChatClient 失败 model={}", modelId, e);
-            return null;
+            return Optional.empty();
         }
     }
 
     public Optional<ChatClient> defaultClient() {
-        return Optional.ofNullable(clientOrNull(resolve(null)));
+        return resolve(null).flatMap(this::client);
     }
 
     private ChatClient build(AgentAiProperties.ModelSpec spec) {

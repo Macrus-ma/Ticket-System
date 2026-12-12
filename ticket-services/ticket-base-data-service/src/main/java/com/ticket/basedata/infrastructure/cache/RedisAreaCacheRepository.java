@@ -70,9 +70,7 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
 
     @Override
     public void putCityTree(List<Area> areas) {
-        if (areas != null) {
-            listLocalCache.put(KEY_CITY_TREE, areas);
-        }
+        listLocalCache.put(KEY_CITY_TREE, areas);
         write(KEY_CITY_TREE, areas);
     }
 
@@ -89,9 +87,7 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
 
     @Override
     public void putHotCities(List<Area> areas) {
-        if (areas != null) {
-            listLocalCache.put(KEY_HOT_CITIES, areas);
-        }
+        listLocalCache.put(KEY_HOT_CITIES, areas);
         write(KEY_HOT_CITIES, areas);
     }
 
@@ -108,10 +104,8 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
         }
         try {
             Area area = JSON_MAPPER.readValue(json, Area.class);
-            if (area != null) {
-                areaLocalCache.put(id, area);
-            }
-            return Optional.ofNullable(area);
+            areaLocalCache.put(id, area);
+            return Optional.of(area);
         } catch (RuntimeException e) {
             log.warn("地区详情缓存反序列化失败，删除缓存并回源数据库 key={}", key, e);
             redisTemplate.delete(key);
@@ -121,9 +115,7 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
 
     @Override
     public void putArea(Area area) {
-        if (area != null && area.id() != null) {
-            areaLocalCache.put(area.id(), area);
-        }
+        areaLocalCache.put(area.id(), area);
         write(KEY_DETAIL_PREFIX + area.id(), area);
     }
 
@@ -141,9 +133,7 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
 
     @Override
     public void putChildren(Long parentId, List<Area> areas) {
-        if (areas != null) {
-            listLocalCache.put(KEY_CHILDREN_PREFIX + parentId, areas);
-        }
+        listLocalCache.put(KEY_CHILDREN_PREFIX + parentId, areas);
         write(KEY_CHILDREN_PREFIX + parentId, areas);
     }
 

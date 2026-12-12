@@ -1,6 +1,5 @@
 package com.ticket.config.nacos;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -88,8 +87,8 @@ public class NacosConfigDataLocationResolver
         }
         // 交给 ConfigDataLoader 复用同一个客户端实例
         context.getBootstrapContext().registerIfAbsent(ConfigService.class, InstanceSupplier.of(client));
-        return new ArrayList<>(List.of(new NacosConfigDataResource(parsed.dataId(), parsed.group(), parsed.suffix(),
-                parsed.refreshEnabled(), location.isOptional(), properties)));
+        return List.of(new NacosConfigDataResource(parsed.dataId(), parsed.group(), parsed.suffix(),
+                parsed.refreshEnabled(), location.isOptional(), properties));
     }
 
     private NacosConfigProperties loadProperties(Binder binder) {

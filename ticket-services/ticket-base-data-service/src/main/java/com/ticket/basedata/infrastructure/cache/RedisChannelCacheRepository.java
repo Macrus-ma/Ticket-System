@@ -55,7 +55,7 @@ public class RedisChannelCacheRepository implements ChannelCacheRepository {
     public void syncEnabled(List<Channel> channels) {
         Map<String, String> entries = new LinkedHashMap<>();
         for (Channel channel : channels) {
-            if (channel != null && channel.isEnabled()) {
+            if (channel.isEnabled()) {
                 entries.put(channel.code(), JSON_MAPPER.writeValueAsString(ChannelCacheEntry.from(channel)));
             }
         }

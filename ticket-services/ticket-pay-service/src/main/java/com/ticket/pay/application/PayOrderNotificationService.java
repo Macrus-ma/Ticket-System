@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 public class PayOrderNotificationService {
@@ -56,16 +57,26 @@ public class PayOrderNotificationService {
         try {
             if (REFUNDED.equals(operation)) {
                 Result<Void> result = orders.markRefunded(orderNumber);
-                if (result != null && result.isSuccess()) {
+                if (result == null) {
+                    log.warn("订单服务无响应，退款通知等待重试 orderNumber={}", orderNumber);
+                    return;
+                }
+                if (result.isSuccess()) {
                     persistence.acknowledgeRefund(orderNumber);
                 }
                 return;
             }
 
-            PayBill payment = payments.findByOrderNumber(orderNumber);
+            Optional<PayBill> payment = payments.findByOrderNumber(orderNumber);
+            if (payment.isEmpty()) {
+                // 支付单缺失属于脏数据，重试也无法恢复，直接放弃本轮
+                log.warn("支付通知找不到支付单，放弃本轮 orderNumber={}", orderNumber);
+                return;
+            }
             Result<Void> result = orders.markPaid(orderNumber, new OrderPaidCommand(orderNumber,
-                    payment.getTradeNumber(), payment.getAmount(), payment.getPayTime()));
+                    payment.get().getTradeNumber(), payment.get().getAmount(), payment.get().getPayTime()));
             if (result == null) {
+                log.warn("订单服务无响应，支付通知等待重试 orderNumber={}", orderNumber);
                 return;
             }
             if (result.isSuccess()) {

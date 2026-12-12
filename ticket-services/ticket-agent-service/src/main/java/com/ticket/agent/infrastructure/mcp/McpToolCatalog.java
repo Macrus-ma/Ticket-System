@@ -11,6 +11,7 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * MCP 工具目录。
@@ -79,9 +80,12 @@ public class McpToolCatalog {
                         }
                     }
                 }
+                // ObjectProvider 未装配/工具列表为空都视为「无 MCP 工具」，用 Optional 一条链表达
                 SyncMcpToolCallbackProvider provider = callbackProvider.getIfAvailable();
-                ToolCallback[] callbacks = provider == null ? EMPTY : provider.getToolCallbacks();
-                cached = callbacks == null ? EMPTY : callbacks;
+                cached = Optional.ofNullable(provider)
+                        .map(SyncMcpToolCallbackProvider::getToolCallbacks)
+                        .filter(callbacks -> callbacks.length > 0)
+                        .orElse(EMPTY);
                 nextRetryAt = 0L;
                 lastError = null;
                 log.info("MCP 工具加载完成 count={} clients={}", cached.length, clientCount);

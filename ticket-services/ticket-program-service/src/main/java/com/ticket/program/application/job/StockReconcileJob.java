@@ -72,7 +72,7 @@ public class StockReconcileJob {
                 offset += BATCH_SIZE;
             }
             log.info("库存对账任务完成 checkedCategories={} mismatchedCategories={}", checked, mismatched);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
             // 定时任务异常不能让调度线程静默退出，记录后下一轮继续
             log.error("库存对账任务执行失败", e);
         }

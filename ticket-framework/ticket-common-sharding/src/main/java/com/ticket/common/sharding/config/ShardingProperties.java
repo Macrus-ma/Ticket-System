@@ -1,5 +1,7 @@
 package com.ticket.common.sharding.config;
 
+import lombok.Getter;
+import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -33,6 +35,8 @@ import java.util.Map;
  *       - d_order,d_order_item,d_order_ticket_user
  * </pre>
  */
+@Getter
+@Setter
 @ConfigurationProperties(prefix = "ticket.sharding")
 public class ShardingProperties {
 
@@ -74,111 +78,25 @@ public class ShardingProperties {
     /** 透传给 ShardingSphere 的全局属性，如 sql-show */
     private Map<String, String> props = new LinkedHashMap<>();
 
-    public boolean isEnabled() {
-        return enabled;
+    /**
+     * 单张逻辑表的实际分表数量：单表未覆盖时回落到全局 table-count。
+     * 这个兜底规则在 YAML 生成与启动日志里都要用，收敛在这里避免两处各自写一遍。
+     */
+    public int tableCountOf(TableSpec spec) {
+        return spec.getTableCount() == null ? tableCount : spec.getTableCount();
     }
 
-    public void setEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
-
-    public String getDatabaseName() {
-        return databaseName;
-    }
-
-    public void setDatabaseName(String databaseName) {
-        this.databaseName = databaseName;
-    }
-
-    public int getDatabaseCount() {
-        return databaseCount;
-    }
-
-    public void setDatabaseCount(int databaseCount) {
-        this.databaseCount = databaseCount;
-    }
-
-    public int getTableCount() {
-        return tableCount;
-    }
-
-    public void setTableCount(int tableCount) {
-        this.tableCount = tableCount;
-    }
-
-    public String getDatabasePrefix() {
-        return databasePrefix;
-    }
-
-    public void setDatabasePrefix(String databasePrefix) {
-        this.databasePrefix = databasePrefix;
-    }
-
-    public int getOrderNumberSuffixLength() {
-        return orderNumberSuffixLength;
-    }
-
-    public void setOrderNumberSuffixLength(int orderNumberSuffixLength) {
-        this.orderNumberSuffixLength = orderNumberSuffixLength;
-    }
-
-    public String getDataSourceClassName() {
-        return dataSourceClassName;
-    }
-
-    public void setDataSourceClassName(String dataSourceClassName) {
-        this.dataSourceClassName = dataSourceClassName;
-    }
-
-    public String getDriverClassName() {
-        return driverClassName;
-    }
-
-    public void setDriverClassName(String driverClassName) {
-        this.driverClassName = driverClassName;
-    }
-
-    public int getMaximumPoolSize() {
-        return maximumPoolSize;
-    }
-
-    public void setMaximumPoolSize(int maximumPoolSize) {
-        this.maximumPoolSize = maximumPoolSize;
-    }
-
-    public Map<String, DataSourceSpec> getDataSources() {
-        return dataSources;
-    }
-
-    public void setDataSources(Map<String, DataSourceSpec> dataSources) {
-        this.dataSources = dataSources;
-    }
-
-    public Map<String, TableSpec> getTables() {
-        return tables;
-    }
-
-    public void setTables(Map<String, TableSpec> tables) {
-        this.tables = tables;
-    }
-
-    public List<String> getBindingGroups() {
-        return bindingGroups;
-    }
-
-    public void setBindingGroups(List<String> bindingGroups) {
-        this.bindingGroups = bindingGroups;
-    }
-
-    public Map<String, String> getProps() {
-        return props;
-    }
-
-    public void setProps(Map<String, String> props) {
-        this.props = props;
+    /**
+     * 单张逻辑表的物理表名前缀：单表未配置时回落到「逻辑表名 + 下划线」。
+     */
+    public String tablePrefixOf(String logicalTable, TableSpec spec) {
+        return spec.getTablePrefix() == null || spec.getTablePrefix().isBlank()
+                ? logicalTable + "_" : spec.getTablePrefix();
     }
 
     /** 单个物理库的连接信息 */
+    @Getter
+    @Setter
     public static class DataSourceSpec {
 
         private String url;
@@ -188,41 +106,11 @@ public class ShardingProperties {
         private String password;
 
         private Integer maximumPoolSize;
-
-        public String getUrl() {
-            return url;
-        }
-
-        public void setUrl(String url) {
-            this.url = url;
-        }
-
-        public String getUsername() {
-            return username;
-        }
-
-        public void setUsername(String username) {
-            this.username = username;
-        }
-
-        public String getPassword() {
-            return password;
-        }
-
-        public void setPassword(String password) {
-            this.password = password;
-        }
-
-        public Integer getMaximumPoolSize() {
-            return maximumPoolSize;
-        }
-
-        public void setMaximumPoolSize(Integer maximumPoolSize) {
-            this.maximumPoolSize = maximumPoolSize;
-        }
     }
 
     /** 单张逻辑表的分片规则 */
+    @Getter
+    @Setter
     public static class TableSpec {
 
         /** 物理表名前缀，如 d_order_ → d_order_0..3 */
@@ -233,29 +121,5 @@ public class ShardingProperties {
 
         /** 参与路由的列，顺序即优先级：先匹配到的列决定分片 */
         private List<String> shardingColumns = new ArrayList<>();
-
-        public String getTablePrefix() {
-            return tablePrefix;
-        }
-
-        public void setTablePrefix(String tablePrefix) {
-            this.tablePrefix = tablePrefix;
-        }
-
-        public Integer getTableCount() {
-            return tableCount;
-        }
-
-        public void setTableCount(Integer tableCount) {
-            this.tableCount = tableCount;
-        }
-
-        public List<String> getShardingColumns() {
-            return shardingColumns;
-        }
-
-        public void setShardingColumns(List<String> shardingColumns) {
-            this.shardingColumns = shardingColumns;
-        }
     }
 }

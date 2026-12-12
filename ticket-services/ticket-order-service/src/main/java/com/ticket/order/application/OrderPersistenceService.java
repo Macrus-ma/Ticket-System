@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 public class OrderPersistenceService {
@@ -57,25 +58,28 @@ public class OrderPersistenceService {
         return true;
     }
 
-    /** 消费者与同步降级共用此事务；发件箱 CAS 同时保护升级前已有的事件。 */
+    /**
+     * 消费者与同步降级共用此事务；发件箱 CAS 同时保护升级前已有的事件。
+     * <p>返回空表示本次没有产生需要调度的新订单（事件已被消费或订单已由并发消费者落库）。</p>
+     */
     @Transactional
-    public Order complete(OrderCreateEvent event) {
+    public Optional<Order> complete(OrderCreateEvent event) {
         String orderNumber = event.orderNumber();
         if (!outbox.markConsumed(orderNumber)) {
-            return null;
+            return Optional.empty();
         }
-        Order order = orders.findByOrderNumber(orderNumber);
-        if (order != null) {
-            return order;
+        Optional<Order> existing = orders.findByOrderNumber(orderNumber);
+        if (existing.isPresent()) {
+            return existing;
         }
         if (requests.transition(orderNumber, OrderRequest.READY, OrderRequest.CREATED, null, LocalDateTime.now()) == 0
-                && requests.findByNumber(orderNumber) != null) {
-            return null;
+                && requests.findByNumber(orderNumber).isPresent()) {
+            return Optional.empty();
         }
-        order = event.toOrder();
+        Order order = event.toOrder();
         order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));
         orders.save(order);
-        return order;
+        return Optional.of(order);
     }
 
     @Transactional
@@ -84,8 +88,8 @@ public class OrderPersistenceService {
             return;
         }
         if (requests.transition(event.orderNumber(), OrderRequest.READY, OrderRequest.COMPENSATING, failureCode, LocalDateTime.now()) == 0
-                && requests.findByNumber(event.orderNumber()) == null
-                && orders.findByOrderNumber(event.orderNumber()) == null) {
+                && requests.findByNumber(event.orderNumber()).isEmpty()
+                && orders.findByOrderNumber(event.orderNumber()).isEmpty()) {
             enqueue(event.orderNumber(), event.programId(), event.categoryId(), event.quantity(), OrderStockTask.RELEASE);
         }
     }

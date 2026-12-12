@@ -95,7 +95,7 @@ public class KnowledgeVectorIndex {
                     .similarityThreshold(properties.getRag().getSimilarityThreshold())
                     .build();
             List<Document> documents = vectorStore.similaritySearch(request);
-            if (documents == null || documents.isEmpty()) {
+            if (documents.isEmpty()) {
                 return List.of();
             }
             List<VectorHit> hits = new ArrayList<>(documents.size());

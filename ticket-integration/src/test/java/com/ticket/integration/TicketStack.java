@@ -17,7 +17,10 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.SecureRandom;
+import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -28,6 +31,12 @@ import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * 集成测试基础设施：拉起 MySQL/Redis/Kafka/Jaeger 容器与各服务进程，
+ * 提供 HTTP 请求、数据库查询、轮询等待等工具方法，测试结束统一回收资源。
+ */
 final class TicketStack implements AutoCloseable {
     static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
     static final List<String> SERVICES = List.of("user", "program", "order", "pay");
@@ -35,7 +44,7 @@ final class TicketStack implements AutoCloseable {
 
     private final String mysqlPassword = UUID.randomUUID().toString();
     private final String jwtSecret = UUID.randomUUID() + ":" + UUID.randomUUID();
-    private final String dataKey = Base64.getEncoder().encodeToString(new java.security.SecureRandom().generateSeed(32));
+    private final String dataKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
     final MySQLContainer mysql = new MySQLContainer("mysql:8.4")
             .withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword)
             .withEnv("MYSQL_ROOT_HOST", "%");
@@ -164,7 +173,7 @@ final class TicketStack implements AutoCloseable {
         return "http://" + tracing.getHost() + ":" + tracing.getMappedPort(port);
     }
 
-    JsonNode trace(String traceId) throws Exception {
+    JsonNode trace(String traceId) throws IOException, InterruptedException {
         return send(HttpRequest.newBuilder(URI.create(traceUrl(16686) + "/api/traces/" + traceId)).GET()).json()
                 .path("data").path(0);
     }
@@ -189,7 +198,7 @@ final class TicketStack implements AutoCloseable {
                 response.headers().firstValue("X-Trace-Id").orElse(""));
     }
 
-    java.sql.Connection database() throws java.sql.SQLException {
+    Connection database() throws SQLException {
         return DriverManager.getConnection(mysql.getJdbcUrl(), "root", mysqlPassword);
     }
 
@@ -225,8 +234,8 @@ final class TicketStack implements AutoCloseable {
 
     record HttpResult(int status, JsonNode json, String traceId) {
         JsonNode data() {
-            org.junit.jupiter.api.Assertions.assertEquals(200, status, json::toString);
-            org.junit.jupiter.api.Assertions.assertEquals(0, json.path("code").asInt(-1), json::toString);
+            assertThat(status).as(json.toString()).isEqualTo(200);
+            assertThat(json.path("code").asInt(-1)).as(json.toString()).isZero();
             return json.path("data");
         }
     }

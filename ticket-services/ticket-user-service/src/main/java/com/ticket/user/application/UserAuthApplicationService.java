@@ -25,6 +25,7 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -37,6 +38,10 @@ import java.util.regex.Pattern;
  * 登录账号支持手机号与邮箱两种（d_user.mobile 与 d_user.email 各自唯一，邮箱注册的用户 mobile 为 NULL）。
  * 渠道登录是简化版：只校验渠道存在且启用，JWT 仍走项目统一契约，渠道编码只记入登录日志，
  * 这样不必修改公共 JWT 的 claim 结构，后续需要“渠道身份参与鉴权”时再扩展公共模块。
+ * </p>
+ * <p>
+ * 参数格式校验由接口层 Bean Validation 完成，trim/空白转 null/邮箱小写等归一化已在请求 DTO
+ * 紧凑构造器中完成；本类只保留跨字段约束与业务不变式，不再重复校验格式。
  * </p>
  */
 @Service
@@ -96,17 +101,13 @@ public class UserAuthApplicationService {
 
     @Transactional(rollbackFor = Exception.class)
     public User register(RegisterCommand command) {
-        String mobile = trimToNull(command.mobile());
-        String email = normalizeEmail(command.email());
+        String mobile = command.mobile();
+        String email = command.email();
+        // 跨字段约束：手机号与邮箱至少填一个（单字段注解无法表达，只能在这里校验）
         if (mobile == null && email == null) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "手机号与邮箱至少填写一个");
         }
-        if (mobile != null && !MOBILE_PATTERN.matcher(mobile).matches()) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "手机号格式不正确");
-        }
-        if (email != null && (email.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(email).matches())) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "邮箱格式不正确");
-        }
+        // 密码强度是业务规则：Bean Validation 只保证非空与 8-32 位，是否混合字母数字由领域策略统一校验
         if (!PasswordPolicy.isValid(command.password())) {
             throw new BusinessException(ResultCode.PARAM_INVALID, PasswordPolicy.invalidMessage());
         }
@@ -118,13 +119,11 @@ public class UserAuthApplicationService {
             if (userRepository.existsByMobile(mobile)) {
                 throw new BusinessException(ResultCode.CONFLICT, "该手机号已注册，请直接登录");
             }
-        } else {
+        } else if (userRepository.existsByEmail(email)) {
             // 邮箱注册不强制图形验证码：目前没有短信/邮件发送通道，图形验证码无法与邮箱绑定，
             // 强制要求只会把真正的邮箱用户挡在门外。上线前应接入“邮箱验证码”并在此处校验；
             // 现阶段先保留邮箱唯一性校验，账号枚举风险与手机号注册冲突提示同级。
-            if (userRepository.existsByEmail(email)) {
-                throw new BusinessException(ResultCode.CONFLICT, "该邮箱已注册，请直接登录");
-            }
+            throw new BusinessException(ResultCode.CONFLICT, "该邮箱已注册，请直接登录");
         }
 
         String nickName = resolveNickName(command.nickName(), mobile, email);
@@ -144,7 +143,7 @@ public class UserAuthApplicationService {
 
     public LoginResult login(LoginCommand command) {
         String account = resolveAccount(command);
-        String channelCode = normalizeChannelCode(command.channelCode());
+        String channelCode = command.channelCode();
         // 带渠道编码时先校验渠道可用：渠道不存在/禁用直接 403，不进入账号密码校验，避免白跑一次 Redis 锁定计数
         checkChannelAvailable(channelCode);
 
@@ -152,14 +151,8 @@ public class UserAuthApplicationService {
             throw new BusinessException(ResultCode.LOGIN_LOCKED, "登录失败次数过多，请 15 分钟后再试");
         }
 
-        User user = (isEmail(account)
-                ? userRepository.findByEmail(account)
-                : userRepository.findByMobile(account)).orElse(null);
-        if (user == null) {
-            // 账号不存在与密码错误返回同一提示，避免用户枚举（手机号/邮箱两种账号一致）
-            loginSessionRepository.incrementFailure(account);
-            throw new BusinessException(ResultCode.PASSWORD_ERROR, "账号或密码错误");
-        }
+        // 账号不存在与密码错误走同一分支（userNotFound 计数并抛同一提示），避免用户枚举
+        User user = findUserByAccount(account).orElseGet(() -> userNotFound(account));
         if (!user.isEnabled()) {
             throw new BusinessException(ResultCode.ACCOUNT_DISABLED, "账号已被禁用，请联系管理员");
         }
@@ -189,23 +182,36 @@ public class UserAuthApplicationService {
     }
 
     /**
-     * 归一化登录账号：优先用新字段 account，为空时回退旧字段 mobile。
+     * 归一化登录账号：优先用新字段 account，为空时回退旧字段 mobile（二者已由请求 DTO trim 并空白转 null）。
+     * account 是手机号/邮箱联合类型，DTO 无法挂格式注解，因此格式与大小写归一化仍在本方法完成：
      * 含 @ 视为邮箱（统一小写，避免大小写导致查不到），否则按手机号校验。
      */
     private String resolveAccount(LoginCommand command) {
-        String account = trimToNull(command.account());
-        if (!StringUtils.hasText(account)) {
-            account = trimToNull(command.mobile());
+        String account = firstNonBlank(command.account(), command.mobile());
+        return isEmail(account) ? validateAccountEmail(account) : validateAccountMobile(account);
+    }
+
+    /** account 与兼容旧字段 mobile 二选一，都未填写时给出统一提示 */
+    private String firstNonBlank(String primary, String fallback) {
+        if (StringUtils.hasText(primary)) {
+            return primary;
         }
-        if (!StringUtils.hasText(account)) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "请输入手机号或邮箱");
+        if (StringUtils.hasText(fallback)) {
+            return fallback;
         }
-        if (isEmail(account)) {
-            if (account.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(account).matches()) {
-                throw new BusinessException(ResultCode.PARAM_INVALID, "邮箱格式不正确");
-            }
-            return account.toLowerCase(Locale.ROOT);
+        throw new BusinessException(ResultCode.PARAM_INVALID, "请输入手机号或邮箱");
+    }
+
+    /** 邮箱账号：统一小写（避免大小写导致查不到），并做基础格式校验 */
+    private String validateAccountEmail(String account) {
+        if (account.length() > MAX_EMAIL_LENGTH || !EMAIL_PATTERN.matcher(account).matches()) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "邮箱格式不正确");
         }
+        return account.toLowerCase(Locale.ROOT);
+    }
+
+    /** 手机号账号：account 字段是联合类型没有 DTO 正则，只能在这里校验格式 */
+    private String validateAccountMobile(String account) {
         if (!MOBILE_PATTERN.matcher(account).matches()) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "手机号格式不正确");
         }
@@ -217,10 +223,6 @@ public class UserAuthApplicationService {
     }
 
     /** 渠道编码为空表示普通登录；非空表示渠道登录，需要校验渠道配置 */
-    private String normalizeChannelCode(String channelCode) {
-        return StringUtils.hasText(channelCode) ? channelCode.trim() : null;
-    }
-
     private void checkChannelAvailable(String channelCode) {
         if (channelCode == null) {
             return;
@@ -229,23 +231,21 @@ public class UserAuthApplicationService {
                 .orElseThrow(() -> new BusinessException(ResultCode.FORBIDDEN, "渠道不可用"));
     }
 
-    private String normalizeEmail(String email) {
-        String normalized = trimToNull(email);
-        return normalized == null ? null : normalized.toLowerCase(Locale.ROOT);
+    /** 按账号类型查询用户：手机号与邮箱各自唯一，两种查询都要保留 */
+    private Optional<User> findUserByAccount(String account) {
+        return isEmail(account) ? userRepository.findByEmail(account) : userRepository.findByMobile(account);
     }
 
-    private String trimToNull(String value) {
-        if (value == null) {
-            return null;
-        }
-        String trimmed = value.trim();
-        return trimmed.isEmpty() ? null : trimmed;
+    /** 账号不存在：计入失败次数后抛与密码错误相同的提示，避免用户枚举（手机号/邮箱两种账号一致） */
+    private User userNotFound(String account) {
+        loginSessionRepository.incrementFailure(account);
+        throw new BusinessException(ResultCode.PASSWORD_ERROR, "账号或密码错误");
     }
 
     /** 昵称缺省：手机号取后四位；邮箱取 @ 前缀（过长截断），保证不超过 d_user.nick_name VARCHAR(50) */
     private String resolveNickName(String nickName, String mobile, String email) {
         if (StringUtils.hasText(nickName)) {
-            return nickName.trim();
+            return nickName;
         }
         String suffix = mobile != null ? mobile.substring(mobile.length() - 4) : localPart(email);
         String defaultNickName = "用户" + suffix;

@@ -27,10 +27,12 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Elasticsearch 搜索实现（官方 Java Client 9.x，版本由 Spring Boot BOM 管理）。
@@ -113,7 +115,7 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
 
     @Override
     public void reindexAll(List<ProgramSearchDocument> documents) {
-        if (documents == null || documents.isEmpty()) {
+        if (documents.isEmpty()) {
             return;
         }
         try {
@@ -292,20 +294,30 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
         return value == null ? BigDecimal.ZERO : new BigDecimal(String.valueOf(value));
     }
 
+    /**
+     * 解析 ES 返回的开演时间。showTime 是文档的可空字段（老数据/脏数据允许没有），
+     * 返回 null 只表示「缺省值」而不是错误；解析失败时告警并降级为空，整条文档照常返回。
+     */
     private LocalDateTime toDateTime(Object value) {
         if (value == null) {
             return null;
         }
         String text = String.valueOf(value);
+        return parseDateTime(text).orElseGet(() -> {
+            log.warn("无法解析 ES 返回的 showTime={}", text);
+            return null;
+        });
+    }
+
+    /** 先按本地日期时间解析；ES 可能返回带时区的 ISO 时间，再按 OffsetDateTime 兜底一次 */
+    private Optional<LocalDateTime> parseDateTime(String text) {
         try {
-            return LocalDateTime.parse(text);
-        } catch (RuntimeException e) {
-            // ES 可能返回带时区的 ISO 时间，这里做一次兜底解析
+            return Optional.of(LocalDateTime.parse(text));
+        } catch (DateTimeParseException e) {
             try {
-                return java.time.OffsetDateTime.parse(text).toLocalDateTime();
-            } catch (RuntimeException ignored) {
-                log.warn("无法解析 ES 返回的 showTime={}", text);
-                return null;
+                return Optional.of(java.time.OffsetDateTime.parse(text).toLocalDateTime());
+            } catch (DateTimeParseException ignored) {
+                return Optional.empty();
             }
         }
     }

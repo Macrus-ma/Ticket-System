@@ -80,6 +80,7 @@ public final class SnowflakeIdGenerator {
         try {
             return Long.parseLong(value.trim());
         } catch (NumberFormatException e) {
+            // 配置写错时退回默认节点 1：优先保证能启动，节点冲突问题由部署方核对环境变量解决
             return 1L;
         }
     }

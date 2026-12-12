@@ -1,6 +1,5 @@
 package com.ticket.order.application;
 
-import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.repository.OrderDelayQueueRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import org.slf4j.Logger;
@@ -43,10 +42,8 @@ public class OrderTimeoutApplicationService {
         }
         for (String orderNumber : due) {
             try {
-                Order order = orders.findByOrderNumber(orderNumber);
-                if (order != null) {
-                    persistence.cancel(order, now, true);
-                }
+                // 查不到订单（例如已人工删除的脏数据）直接跳过本条，不影响其余订单关单
+                orders.findByOrderNumber(orderNumber).ifPresent(order -> persistence.cancel(order, now, true));
             } catch (RuntimeException e) {
                 log.warn("超时关单失败 orderNumber={}", orderNumber, e);
                 continue;

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -35,41 +36,38 @@ public class RedisLock {
     /**
      * 尝试加锁一次，不等待。
      *
-     * @return 加锁成功返回持有凭证，失败返回 null
+     * @return 加锁成功返回持有凭证，失败返回空
      */
-    public String tryLock(String key, Duration leaseTime) {
+    public Optional<String> tryLock(String key, Duration leaseTime) {
         String token = UUID.randomUUID().toString();
         Boolean success = stringRedisTemplate.opsForValue().setIfAbsent(key, token, leaseTime);
-        return Boolean.TRUE.equals(success) ? token : null;
+        return Boolean.TRUE.equals(success) ? Optional.of(token) : Optional.empty();
     }
 
     /**
-     * 在 waitTimeout 内自旋等待加锁，超时返回 null。
+     * 在 waitTimeout 内自旋等待加锁，超时返回空。
      */
-    public String tryLock(String key, Duration leaseTime, Duration waitTimeout) {
+    public Optional<String> tryLock(String key, Duration leaseTime, Duration waitTimeout) {
         long deadline = System.currentTimeMillis() + waitTimeout.toMillis();
         while (System.currentTimeMillis() < deadline) {
-            String token = tryLock(key, leaseTime);
-            if (token != null) {
+            Optional<String> token = tryLock(key, leaseTime);
+            if (token.isPresent()) {
                 return token;
             }
             try {
                 Thread.sleep(50);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
-                return null;
+                return Optional.empty();
             }
         }
-        return null;
+        return Optional.empty();
     }
 
     /**
-     * 释放锁：只有持有者才能删除。
+     * 释放锁：只有持有者才能删除。token 必须来自 {@link #tryLock} 的返回值。
      */
     public void unlock(String key, String token) {
-        if (token == null) {
-            return;
-        }
         stringRedisTemplate.execute(UNLOCK_SCRIPT, List.of(key), token);
     }
 
@@ -77,14 +75,14 @@ public class RedisLock {
      * 加锁执行模板方法：拿不到锁直接抛 IllegalStateException，由调用方决定是否转成业务异常。
      */
     public <T> T executeWithLock(String key, Duration leaseTime, Duration waitTimeout, Supplier<T> action) {
-        String token = tryLock(key, leaseTime, waitTimeout);
-        if (token == null) {
+        Optional<String> token = tryLock(key, leaseTime, waitTimeout);
+        if (token.isEmpty()) {
             throw new IllegalStateException("获取分布式锁失败：" + key);
         }
         try {
             return action.get();
         } finally {
-            unlock(key, token);
+            unlock(key, token.get());
         }
     }
 }

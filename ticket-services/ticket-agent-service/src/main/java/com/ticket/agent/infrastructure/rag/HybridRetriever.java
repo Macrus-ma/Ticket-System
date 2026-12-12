@@ -12,6 +12,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -136,7 +137,7 @@ public class HybridRetriever {
     }
 
     private boolean titleHit(Set<String> queryTerms, KnowledgeChunk chunk) {
-        String title = chunk.title() == null ? "" : chunk.title().toLowerCase();
+        String title = Objects.toString(chunk.title(), "").toLowerCase();
         return queryTerms.stream().anyMatch(title::contains);
     }
 

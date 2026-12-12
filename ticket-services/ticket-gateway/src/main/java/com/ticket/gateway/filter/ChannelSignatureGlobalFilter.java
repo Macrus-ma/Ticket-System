@@ -273,23 +273,17 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
 
     private boolean requiresSignature(String path) {
         List<String> requiredPaths = properties.getRequiredPaths();
-        if (requiredPaths == null || requiredPaths.isEmpty()) {
-            return false;
-        }
-        for (String pattern : requiredPaths) {
-            if (pattern != null && PATH_MATCHER.match(pattern, path)) {
-                return true;
-            }
-        }
-        return false;
+        return requiredPaths != null && requiredPaths.stream()
+                .anyMatch(pattern -> pattern != null && PATH_MATCHER.match(pattern, path));
     }
 
+    /** 读签名请求头；头名未配置或请求缺失时返回空串，统一交给调用方 isBlank 判断，避免 null 流入业务逻辑 */
     private String header(ServerHttpRequest request, String name) {
         if (name == null || name.isBlank()) {
-            return null;
+            return "";
         }
         String value = request.getHeaders().getFirst(name);
-        return value == null ? null : value.trim();
+        return value == null ? "" : value.trim();
     }
 
     private boolean isBlank(String value) {

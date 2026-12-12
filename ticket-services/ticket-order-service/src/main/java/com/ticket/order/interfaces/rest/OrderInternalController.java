@@ -4,8 +4,6 @@ import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.common.core.api.Result;
-import com.ticket.common.core.api.ResultCode;
-import com.ticket.common.core.exception.BusinessException;
 import com.ticket.order.application.OrderApplicationService;
 import com.ticket.order.application.OrderQueryService;
 import com.ticket.order.domain.model.Order;
@@ -68,10 +66,7 @@ public class OrderInternalController {
     @Operation(summary = "查询用户最近一笔订单（内部）", description = "AI 助手「查我的订单」用，没有订单返回 ORDER_NOT_FOUND")
     @GetMapping("/users/{userId}/latest")
     public Result<OrderDTO> getLatestOrder(@PathVariable("userId") Long userId) {
-        Order order = orderQueryService.getLatest(userId);
-        if (order == null) {
-            throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "该用户还没有订单");
-        }
-        return Result.ok(OrderAssembler.toDTO(order));
+        // “没有订单”的业务判断在应用服务内（getLatest 抛 ORDER_NOT_FOUND），Controller 不重复判空
+        return Result.ok(OrderAssembler.toDTO(orderQueryService.getLatest(userId)));
     }
 }

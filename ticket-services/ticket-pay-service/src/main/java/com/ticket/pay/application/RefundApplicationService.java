@@ -20,6 +20,7 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Optional;
 
 @Service
 public class RefundApplicationService {
@@ -43,17 +44,15 @@ public class RefundApplicationService {
     /** 发起退款：orderNumber 非空已由入口 @Valid 保证，金额与支付单的关系是业务规则、在这里校验 */
     public RefundBill refund(RefundCommand command) {
         String number = command.orderNumber();
-        PayBill payment = payments.findByOrderNumber(number);
-        if (payment == null) {
-            throw new BusinessException(ResultCode.REFUND_FAILED, "支付单不存在，无法退款");
-        }
-        RefundBill existing = refunds.findByOrderNumber(number);
+        PayBill payment = payments.findByOrderNumber(number)
+                .orElseThrow(() -> new BusinessException(ResultCode.REFUND_FAILED, "支付单不存在，无法退款"));
+        Optional<RefundBill> existing = refunds.findByOrderNumber(number);
         BigDecimal amount = command.amount() == null
-                ? (existing == null ? payment.getAmount() : existing.getAmount()) : command.amount();
+                ? existing.map(RefundBill::getAmount).orElseGet(payment::getAmount) : command.amount();
         if (amount.signum() <= 0 || amount.compareTo(payment.getAmount()) > 0) {
             throw new BusinessException(ResultCode.REFUND_FAILED, "退款金额必须在 0 到支付金额之间");
         }
-        if (existing == null) {
+        if (existing.isEmpty()) {
             if (payment.getStatus() != PayStatus.PAID) {
                 throw new BusinessException(ResultCode.REFUND_FAILED, "只有已支付的订单可以退款");
             }
@@ -66,22 +65,25 @@ public class RefundApplicationService {
             refund.setReason(command.reason());
             try {
                 refunds.save(refund);
-                existing = refund;
+                existing = Optional.of(refund);
             } catch (DuplicateKeyException e) {
+                // 并发创建撞唯一键：重查胜出者继续走幂等分支
                 existing = refunds.findByOrderNumber(number);
-                if (existing == null) {
+                if (existing.isEmpty()) {
                     throw e;
                 }
             }
         }
-        if (existing.getAmount().compareTo(amount) != 0) {
+        if (existing.get().getAmount().compareTo(amount) != 0) {
             throw new BusinessException(ResultCode.CONFLICT, "同一退款单不能更换金额");
         }
-        process(existing, payment);
-        return refunds.findByOrderNumber(number);
+        process(existing.get(), payment);
+        // 重查返回最新状态：process 可能已把退款单推进到成功/失败
+        return refunds.findByOrderNumber(number)
+                .orElseThrow(() -> new IllegalStateException("退款单落库后查询不到 orderNumber=" + number));
     }
 
-    public RefundBill findByOrderNumber(String orderNumber) {
+    public Optional<RefundBill> findByOrderNumber(String orderNumber) {
         if (orderNumber == null || orderNumber.isBlank()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
         }
@@ -91,7 +93,14 @@ public class RefundApplicationService {
     @Scheduled(fixedDelayString = "${ticket.pay.refund-retry-interval-ms:1000}")
     public void retryRefunds() {
         for (String orderNumber : retry.findDue(LocalDateTime.now())) {
-            process(refunds.findByOrderNumber(orderNumber), payments.findByOrderNumber(orderNumber));
+            Optional<RefundBill> refund = refunds.findByOrderNumber(orderNumber);
+            Optional<PayBill> payment = payments.findByOrderNumber(orderNumber);
+            if (refund.isEmpty() || payment.isEmpty()) {
+                // 跳过不完整数据（历史遗留脏数据），避免 NPE 中断整轮调度，下一轮会再次尝试
+                log.warn("退款重试数据不完整，跳过本轮 orderNumber={}", orderNumber);
+                continue;
+            }
+            process(refund.get(), payment.get());
         }
     }
 

@@ -9,6 +9,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * 调用链路记录器。观测失败不能影响主流程，因此这里吞掉落库异常并只记日志。
@@ -32,10 +33,10 @@ public class AiTraceRecorder {
             int latency = (int) Math.min(Math.max(latencyMs, 0L), Integer.MAX_VALUE);
             AiTrace trace = new AiTrace(
                     SnowflakeIdGenerator.getInstance().nextId(),
-                    traceId == null ? "" : traceId,
-                    conversationId == null ? "" : conversationId,
+                    Objects.toString(traceId, ""),
+                    Objects.toString(conversationId, ""),
                     userId,
-                    model == null ? "" : model,
+                    Objects.toString(model, ""),
                     type.getCode(),
                     usage.promptTokens(),
                     usage.completionTokens(),
@@ -46,7 +47,8 @@ public class AiTraceRecorder {
                     truncate(errorMessage),
                     null);
             aiTraceRepository.save(trace);
-        } catch (Exception e) {
+        } catch (RuntimeException e) {
+            // 链路记录是旁路观测：落库失败绝不能反向影响聊天主流程，所以这里吞掉只记日志
             log.warn("写入 AI 调用链路失败 conversationId={}", conversationId, e);
         }
     }

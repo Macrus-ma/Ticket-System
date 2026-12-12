@@ -1,5 +1,6 @@
 package com.ticket.program.infrastructure.cache;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.github.benmanes.caffeine.cache.Cache;
@@ -9,6 +10,7 @@ import com.ticket.program.domain.repository.ProgramCacheRepository;
 import com.ticket.program.infrastructure.config.ProgramProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -73,7 +75,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
             ProgramDTO detail = objectMapper.readValue(json, ProgramDTO.class);
             programDetailLocalCache.put(programId, detail);
             return Optional.of(detail);
-        } catch (Exception e) {
+        } catch (DataAccessException | JsonProcessingException e) {
             // 缓存不可用或内容损坏时回源数据库，不能把异常抛给调用方
             log.warn("读取节目详情缓存失败，回源数据库 programId={}", programId, e);
             return Optional.empty();
@@ -82,9 +84,6 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
 
     @Override
     public void putDetail(ProgramDTO detail) {
-        if (detail == null || detail.id() == null) {
-            return;
-        }
         programDetailLocalCache.put(detail.id(), detail);
         try {
             stringRedisTemplate.opsForValue().set(
@@ -93,7 +92,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
                     detailTtl());
             // 回填成功说明节目存在，顺手清掉可能残留的空值缓存
             deleteQuietly(DETAIL_MISSING_KEY_PREFIX + detail.id());
-        } catch (Exception e) {
+        } catch (DataAccessException | JsonProcessingException e) {
             log.warn("写入节目详情缓存失败 programId={}", detail.id(), e);
         }
     }
@@ -120,7 +119,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
             List<TicketCategoryDTO> categories = objectMapper.readValue(json, CATEGORY_LIST_TYPE);
             programCategoriesLocalCache.put(programId, categories);
             return Optional.of(categories);
-        } catch (Exception e) {
+        } catch (DataAccessException | JsonProcessingException e) {
             log.warn("读取票档缓存失败，回源数据库 programId={}", programId, e);
             return Optional.empty();
         }
@@ -137,7 +136,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
                     CATEGORIES_KEY_PREFIX + programId,
                     objectMapper.writeValueAsString(categories),
                     Duration.ofMinutes(Math.max(properties.getCategoriesCacheMinutes(), 1)));
-        } catch (Exception e) {
+        } catch (DataAccessException | JsonProcessingException e) {
             log.warn("写入票档缓存失败 programId={}", programId, e);
         }
     }
@@ -153,7 +152,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
     public boolean isMissing(Long programId) {
         try {
             return Boolean.TRUE.equals(stringRedisTemplate.hasKey(DETAIL_MISSING_KEY_PREFIX + programId));
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
             log.warn("查询空值缓存失败，按未命中处理 programId={}", programId, e);
             return false;
         }
@@ -166,7 +165,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
                     DETAIL_MISSING_KEY_PREFIX + programId,
                     "1",
                     Duration.ofSeconds(Math.max(properties.getNullCacheSeconds(), 1)));
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
             log.warn("写入空值缓存失败 programId={}", programId, e);
         }
     }
@@ -200,7 +199,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
         }
         try {
             stringRedisTemplate.convertAndSend(properties.getCacheEvictChannel(), EVICT_MESSAGE_PREFIX + programId);
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
             log.warn("广播缓存失效失败，其他实例本地缓存将由 TTL 兜底 programId={}", programId, e);
         }
     }
@@ -208,7 +207,7 @@ public class ProgramCacheRepositoryImpl implements ProgramCacheRepository {
     private void deleteQuietly(String key) {
         try {
             stringRedisTemplate.delete(key);
-        } catch (Exception e) {
+        } catch (DataAccessException e) {
             log.warn("删除缓存失败 key={}，等待 TTL 自然过期", key, e);
         }
     }

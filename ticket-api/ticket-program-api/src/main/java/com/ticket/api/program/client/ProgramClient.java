@@ -24,18 +24,23 @@ import java.util.List;
 @FeignClient(name = "ticket-program-service")
 public interface ProgramClient {
 
+    /** 按 ID 查询节目详情 */
     @GetMapping("/internal/programs/{id}")
     Result<ProgramDTO> getProgram(@PathVariable("id") Long id);
 
+    /** 查询节目下的全部票档 */
     @GetMapping("/internal/programs/{id}/categories")
     Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id);
 
+    /** 查询节目场次，按开演时间升序返回 */
     @GetMapping("/program/programs/{id}/show-times")
     Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id);
 
+    /** 扣减库存（预扣）：orderNumber 幂等，选座模式下同时锁定座位 */
     @PostMapping("/internal/programs/stock/deduct")
     Result<StockDeductResult> deductStock(@RequestBody StockDeductRequest request);
 
+    /** 释放订单预扣的库存与锁定座位（取消/超时关单/退款时调用） */
     @PostMapping("/internal/programs/stock/release")
     Result<Void> releaseStock(@RequestBody StockReleaseRequest request);
 
@@ -63,6 +68,7 @@ public interface ProgramClient {
                                             @RequestParam("afterTime") String afterTime,
                                             @RequestParam("afterId") long afterId);
 
+    /** 查询订单的库存流水（对账专用） */
     @GetMapping("/internal/stock-logs/{orderNumber}")
     Result<List<StockLogDTO>> listStockLogs(@PathVariable("orderNumber") String orderNumber);
 }

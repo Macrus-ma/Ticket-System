@@ -1,5 +1,6 @@
 package com.ticket.integration;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.CleanupMode;
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,8 +17,12 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static com.ticket.integration.CommerceIT.*;
-import static org.junit.jupiter.api.Assertions.*;
+import static org.assertj.core.api.Assertions.assertThat;
 
+/**
+ * 容量压测集成测试（默认不执行，需 -Dticket.benchmark=true）：
+ * 对比“单账号连续下单”与“独立买家并发下单”的吞吐，并核对订单与库存流水的一致性。
+ */
 @EnabledIfSystemProperty(named = "ticket.benchmark", matches = "true")
 class CapacityIT {
     private static final int STOCK = 100_000;
@@ -25,6 +31,7 @@ class CapacityIT {
     Path work;
 
     @Test
+    @DisplayName("单账号下单与独立买家并发的吞吐对比与库存一致性校验")
     void comparesSingleAccountWithIndependentBuyers() throws Exception {
         Path reports = Files.createDirectories(Path.of("target", "capacity"));
         try (TicketStack stack = new TicketStack(work)) {
@@ -69,14 +76,14 @@ class CapacityIT {
         Process load = new ProcessBuilder(command).redirectErrorStream(true)
                 .redirectOutput(reports.resolve(stage + ".log").toFile()).start();
         try {
-            assertTrue(load.waitFor(80, TimeUnit.SECONDS), "压测超时 " + stage);
-            assertTrue(load.exitValue() <= 1, () -> "压测启动失败 " + stage + "，日志见 " + reports);
+            assertThat(load.waitFor(80, TimeUnit.SECONDS)).as("压测超时 %s", stage).isTrue();
+            assertThat(load.exitValue()).as("压测启动失败 %s，日志见 %s", stage, reports).isLessThanOrEqualTo(1);
         } finally {
             load.destroyForcibly();
         }
         var result = stack.json.readTree(report.toFile()).path("result");
         long accepted = result.path("success").asLong();
-        assertTrue(accepted > 0, result::toString);
+        assertThat(accepted).as(result.toString()).isPositive();
         String items = IntStream.range(0, 8).mapToObj(shard -> """
                 SELECT order_number FROM ticket_order_%d.d_order_item_%d WHERE category_id=%d
                 """.formatted(shard / 4, shard % 4, category)).collect(Collectors.joining(" UNION ALL "));
@@ -93,8 +100,8 @@ class CapacityIT {
         String[] values = stockCounts.split(":");
         long deducted = Long.parseLong(values[0]);
         long released = Long.parseLong(values[1]);
-        assertEquals(deducted - released + ":" + (deducted - released), orderCounts, stage);
-        assertEquals(STOCK - deducted + released, Long.parseLong(values[2]), stage);
+        assertThat(orderCounts).as(stage).isEqualTo(deducted - released + ":" + (deducted - released));
+        assertThat(Long.parseLong(values[2])).as(stage).isEqualTo(STOCK - deducted + released);
         String unmatched = """
                 SELECT COUNT(*) FROM (%s) orders
                 LEFT JOIN ticket_program.d_stock_log deduction
@@ -103,7 +110,7 @@ class CapacityIT {
                     ON release_log.order_number=orders.order_number AND release_log.type=2
                 WHERE deduction.id IS NULL OR release_log.id IS NOT NULL
                 """.formatted(items, category);
-        assertEquals("0", scalar(stack, unmatched), stage);
+        assertThat(scalar(stack, unmatched)).as(stage).isEqualTo("0");
         long orders = Long.parseLong(orderCounts.split(":")[0]);
         var confirmation = stack.json.createObjectNode()
                 .put("orders", orders).put("deducted", deducted).put("released", released)
@@ -115,7 +122,8 @@ class CapacityIT {
     private long readCount(TicketStack stack, String query) {
         try {
             return Long.parseLong(scalar(stack, query).split(":")[0]);
-        } catch (Exception e) {
+        } catch (SQLException e) {
+            // 轮询断言期间的数据库查询失败直接让压测校验失败，而不是静默吞掉
             throw new IllegalStateException(e);
         }
     }

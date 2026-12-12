@@ -4,6 +4,7 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.auth0.jwt.interfaces.DecodedJWT;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -21,6 +22,7 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
@@ -70,27 +72,31 @@ public class ServiceIdentity {
         }).value();
     }
 
-    public String verifyCaller(String token) {
+    /** 校验内部调用令牌；无法确认调用方身份时返回空，由调用方统一拒绝请求 */
+    public Optional<String> verifyCaller(String token) {
         if (token == null || token.isBlank()) {
-            return null;
+            return Optional.empty();
         }
         try {
             String claimedIssuer = JWT.decode(token).getIssuer();
             JWTVerifier verifier = claimedIssuer == null ? null : verifiers.get(claimedIssuer);
             if (verifier == null) {
-                return null;
+                return Optional.empty();
             }
-            var verified = verifier.verify(token);
+            DecodedJWT verified = verifier.verify(token);
             Instant issuedAt = verified.getIssuedAtAsInstant();
             Instant expiresAt = verified.getExpiresAtAsInstant();
             if (issuedAt == null || expiresAt == null) {
-                return null;
+                return Optional.empty();
             }
             Duration lifetime = Duration.between(issuedAt, expiresAt);
-            return lifetime.isPositive() && lifetime.compareTo(TOKEN_LIFETIME) <= 0
-                    ? verified.getIssuer() : null;
+            if (lifetime.isPositive() && lifetime.compareTo(TOKEN_LIFETIME) <= 0) {
+                return Optional.of(verified.getIssuer());
+            }
+            return Optional.empty();
         } catch (JWTVerificationException e) {
-            return null;
+            // 令牌伪造/过期/密钥不匹配：统一按“无法确认身份”处理，不区分具体原因
+            return Optional.empty();
         }
     }
 

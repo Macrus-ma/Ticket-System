@@ -6,6 +6,7 @@ import org.apache.shardingsphere.sharding.api.sharding.complex.ComplexKeysShardi
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.Set;
 
@@ -109,11 +110,11 @@ public final class CompositeModShardingAlgorithm implements ComplexKeysShardingA
             }
             Set<Long> genes = new LinkedHashSet<>();
             for (Comparable<?> value : values) {
-                Long gene = parseGene(value);
-                if (gene == null) {
+                Optional<Long> gene = parseGene(value);
+                if (gene.isEmpty()) {
                     return Set.of();
                 }
-                genes.add(gene);
+                genes.add(gene.get());
             }
             return genes;
         }
@@ -122,26 +123,26 @@ public final class CompositeModShardingAlgorithm implements ComplexKeysShardingA
 
     /**
      * 解析末位基因：订单号/支付单号末尾固定是 user_id % 10000 的数字，前缀字符（如支付单号的 P/R）会被忽略。
-     * 无法解析时返回 null，退化为广播。
+     * 无法解析时返回空，由调用方退化为广播。
      */
-    private Long parseGene(Object raw) {
+    private Optional<Long> parseGene(Object raw) {
         if (raw == null) {
-            return null;
+            return Optional.empty();
         }
         String text = String.valueOf(raw).trim();
         if (text.isEmpty()) {
-            return null;
+            return Optional.empty();
         }
         int end = text.length();
         int start = Math.max(0, end - Math.max(1, suffixLength));
         String suffix = text.substring(start, end);
         if (!isDigits(suffix)) {
-            return null;
+            return Optional.empty();
         }
         try {
-            return Long.parseLong(suffix);
+            return Optional.of(Long.parseLong(suffix));
         } catch (NumberFormatException e) {
-            return null;
+            return Optional.empty();
         }
     }
 

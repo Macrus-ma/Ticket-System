@@ -16,6 +16,7 @@ import org.springframework.stereotype.Repository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 发件箱仓储实现。
@@ -56,10 +57,10 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     }
 
     @Override
-    public OrderOutboxEvent findByOrderNumber(String orderNumber) {
+    public Optional<OrderOutboxEvent> findByOrderNumber(String orderNumber) {
         OrderOutboxEventPO po = outboxEventMapper.selectOne(new LambdaQueryWrapper<OrderOutboxEventPO>()
                 .eq(OrderOutboxEventPO::getOrderNumber, orderNumber));
-        return orderOutboxEventConverter.toDomain(po);
+        return Optional.ofNullable(orderOutboxEventConverter.toDomain(po));
     }
 
     @Override
@@ -97,10 +98,12 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
         return events;
     }
 
+    /**
+     * 归一化并截断错误信息：空错误信息写空串而不是 NULL，
+     * 避免 last_error 同时存在 NULL 与空串两种“无信息”表达；超长截断防止超过列宽导致写入失败。
+     */
     private String abbreviate(String error) {
-        if (error == null || error.isBlank()) {
-            return null;
-        }
-        return error.length() <= MAX_ERROR_LENGTH ? error : error.substring(0, MAX_ERROR_LENGTH);
+        String normalized = error == null ? "" : error;
+        return normalized.length() <= MAX_ERROR_LENGTH ? normalized : normalized.substring(0, MAX_ERROR_LENGTH);
     }
 }

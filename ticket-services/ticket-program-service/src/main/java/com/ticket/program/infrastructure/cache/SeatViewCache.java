@@ -9,6 +9,7 @@ import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public class SeatViewCache {
@@ -29,9 +30,11 @@ public class SeatViewCache {
         this.json = json;
     }
 
-    public List<SeatDTO> read(Long showTimeId, Long categoryId) throws JsonProcessingException {
+    /** 读取座位视图缓存；Hash 里没有 seats 字段（未发布过）时返回空 Optional，由调用方回源数据库 */
+    public Optional<List<SeatDTO>> read(Long showTimeId, Long categoryId) throws JsonProcessingException {
         Object seats = redis.opsForHash().get(key(showTimeId, categoryId), "seats");
-        return seats == null ? null : json.readValue(seats.toString(), new TypeReference<>() {});
+        return seats == null ? Optional.empty()
+                : Optional.of(json.readValue(seats.toString(), new TypeReference<>() {}));
     }
 
     public void publish(Long showTimeId, Long categoryId, long revision, List<SeatDTO> seats)

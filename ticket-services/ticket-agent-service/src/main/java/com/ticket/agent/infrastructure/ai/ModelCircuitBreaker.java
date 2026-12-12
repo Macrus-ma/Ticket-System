@@ -3,13 +3,11 @@ package com.ticket.agent.infrastructure.ai;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.stereotype.Component;
 
 import java.util.function.LongSupplier;
 
 /**
- * 模型调用熔断器（三态，纯逻辑 + Spring 组件）。
+ * 模型调用熔断器（三态，纯逻辑）。
  * <p>
  * 为什么需要：模型端故障时每个请求都要等一次连接/读取超时（10s 级），会拖满聊天线程池并放大故障；
  * 熔断在连续失败后直接返回降级回答，把“越等越慢”变成“快速失败”，同时用半开探测自动恢复。
@@ -21,10 +19,10 @@ import java.util.function.LongSupplier;
  *     <li>OPEN：冷却期内全部拒绝；冷却结束后允许<b>一个</b>探测请求；</li>
  *     <li>HALF_OPEN：探测进行中其余请求仍被拒绝；探测成功回 CLOSED，失败重新 OPEN 并重新计时。</li>
  * </ul>
+ * 本类不依赖 Spring，由 {@code AgentAiConfig} 按配置装配为 Bean；
  * 时钟通过 {@link LongSupplier} 注入，单测可以用假时钟精确控制冷却期，不 sleep、不依赖真实时间。
  * </p>
  */
-@Component
 public class ModelCircuitBreaker {
 
     private static final Logger log = LoggerFactory.getLogger(ModelCircuitBreaker.class);
@@ -49,14 +47,15 @@ public class ModelCircuitBreaker {
     /** 半开状态是否已有探测请求在飞，保证只放一个 */
     private boolean probeInFlight;
 
-    @Autowired
+    /** 配置装配入口：阈值与冷却期来自 ticket.ai.circuit-breaker，时钟取系统时间 */
     public ModelCircuitBreaker(AgentAiProperties properties) {
         this(properties.getCircuitBreaker().getFailureThreshold(),
                 properties.getCircuitBreaker().getCooldownMs(),
                 System::currentTimeMillis);
     }
 
-    ModelCircuitBreaker(int failureThreshold, long cooldownMillis, LongSupplier clock) {
+    /** 显式参数构造：单测注入假时钟精确控制冷却期，不依赖真实时间 */
+    public ModelCircuitBreaker(int failureThreshold, long cooldownMillis, LongSupplier clock) {
         this.failureThreshold = Math.max(1, failureThreshold);
         this.cooldownMillis = Math.max(1L, cooldownMillis);
         this.clock = clock;

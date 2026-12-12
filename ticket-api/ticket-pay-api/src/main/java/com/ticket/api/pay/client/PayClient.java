@@ -17,12 +17,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 @FeignClient(name = "ticket-pay-service")
 public interface PayClient {
 
+    /** 创建（或复用）支付单，返回支付渠道跳转参数 */
     @PostMapping("/internal/payments")
     Result<PayBillDTO> createPayment(@RequestBody PayCreateCommand command);
 
+    /** 按订单号查询支付单 */
     @GetMapping("/internal/payments/orders/{orderNumber}")
     Result<PayBillDTO> getByOrderNumber(@PathVariable("orderNumber") String orderNumber);
 
+    /** 发起退款，返回退款单 */
     @PostMapping("/internal/refunds")
     Result<RefundBillDTO> refund(@RequestBody RefundCommand command);
 

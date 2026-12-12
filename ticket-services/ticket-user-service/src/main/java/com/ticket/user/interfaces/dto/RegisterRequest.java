@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
+import java.util.Locale;
+
 /**
  * 注册请求。
  * <p>
@@ -36,4 +38,14 @@ public record RegisterRequest(
         /** 图形验证码：手机号注册必填（应用层校验），邮箱注册可不填 */
         String captchaCode
 ) {
+
+    /**
+     * 请求边界归一化：空白转 null、邮箱统一小写。归一化发生在 Bean Validation 之前，
+     * 格式校验由上方注解完成，应用层只处理 null 或有效值，不再重复判空/清空白。
+     */
+    public RegisterRequest {
+        mobile = mobile == null || mobile.isBlank() ? null : mobile.trim();
+        email = email == null || email.isBlank() ? null : email.toLowerCase(Locale.ROOT).trim();
+        nickName = nickName == null || nickName.isBlank() ? null : nickName.trim();
+    }
 }

@@ -20,10 +20,11 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /**
- * 节目搜索用例：优先走 Elasticsearch，异常/未启用时返回 null 由调用方降级到 MySQL。
+ * 节目搜索用例：优先走 Elasticsearch，异常/未启用时返回空 Optional 由调用方降级到 MySQL。
  * 写侧（新增/编辑/上下架）同步维护索引，启动时按配置全量重建，保证搜索与 DB 一致。
  */
 @Service
@@ -51,12 +52,12 @@ public class ProgramSearchApplicationService {
     }
 
     /**
-     * 列表搜索。返回 null 表示 ES 不可用，调用方应降级到数据库查询。
+     * 列表搜索。返回空 Optional 表示 ES 未启用/不可用/查询失败，调用方应降级到数据库查询。
      */
-    public PageResult<ProgramDTO> search(Long cityId, Long categoryId, String keyword,
-                                         Integer page, Integer size, String sort) {
+    public Optional<PageResult<ProgramDTO>> search(Long cityId, Long categoryId, String keyword,
+                                                   Integer page, Integer size, String sort) {
         if (!properties.isEnabled() || !programSearchRepository.isAvailable()) {
-            return null;
+            return Optional.empty();
         }
         int pageNo = page == null || page < 1 ? 1 : page;
         int pageSize = size == null || size < 1 ? 10 : Math.min(size, 100);
@@ -64,29 +65,29 @@ public class ProgramSearchApplicationService {
             ProgramSearchPage result = programSearchRepository.search(new ProgramSearchQuery(
                     cityId, categoryId, keyword, pageNo, pageSize, sort, false));
             List<ProgramDTO> records = result.records().stream().map(programReadConverter::toDTO).toList();
-            return PageResult.of(records, result.total(), pageNo, pageSize);
+            return Optional.of(PageResult.of(records, result.total(), pageNo, pageSize));
         } catch (RuntimeException e) {
             log.warn("Elasticsearch 查询失败，降级 MySQL：{}", e.getMessage());
-            return null;
+            return Optional.empty();
         }
     }
 
     /**
-     * AI 工具搜索：只返回在售且未开演的节目；失败返回 null 交给 MySQL 兜底。
+     * AI 工具搜索：只返回在售且未开演的节目；返回空 Optional 表示 ES 不可用，交给 MySQL 兜底。
      */
-    public List<ProgramDTO> searchOnSaleAndUpcoming(Long cityId, String keyword, Integer page, Integer size) {
+    public Optional<List<ProgramDTO>> searchOnSaleAndUpcoming(Long cityId, String keyword, Integer page, Integer size) {
         if (!properties.isEnabled() || !programSearchRepository.isAvailable()) {
-            return null;
+            return Optional.empty();
         }
         int pageNo = page == null || page < 1 ? 1 : page;
         int pageSize = size == null || size < 1 ? 10 : Math.min(size, 100);
         try {
             ProgramSearchPage result = programSearchRepository.search(new ProgramSearchQuery(
                     cityId, null, keyword, pageNo, pageSize, "showTime", true));
-            return result.records().stream().map(programReadConverter::toDTO).toList();
+            return Optional.of(result.records().stream().map(programReadConverter::toDTO).toList());
         } catch (RuntimeException e) {
             log.warn("Elasticsearch AI 搜索失败，降级 MySQL：{}", e.getMessage());
-            return null;
+            return Optional.empty();
         }
     }
 
@@ -109,7 +110,7 @@ public class ProgramSearchApplicationService {
      * 单个节目索引（新增/编辑/上下架后调用）。失败只记录日志，不影响主业务。
      */
     public void indexProgram(Program program) {
-        if (program == null || !properties.isEnabled() || !programSearchRepository.isAvailable()) {
+        if (!properties.isEnabled() || !programSearchRepository.isAvailable()) {
             return;
         }
         try {
@@ -123,10 +124,8 @@ public class ProgramSearchApplicationService {
         }
     }
 
+    /** 按 ID 索引：programId 由 Controller 路径参数保证非空；节目不存在时无需重建索引，直接跳过 */
     public void indexProgramById(Long programId) {
-        if (programId == null) {
-            return;
-        }
         programRepository.findById(programId).ifPresent(this::indexProgram);
     }
 

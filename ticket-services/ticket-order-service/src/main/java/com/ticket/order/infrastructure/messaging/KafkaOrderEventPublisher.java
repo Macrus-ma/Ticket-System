@@ -1,5 +1,6 @@
 package com.ticket.order.infrastructure.messaging;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.application.port.OrderEventPublisher;
@@ -8,7 +9,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Kafka 下单事件发布器（V4：只等 broker ack，不等落库）。
@@ -40,7 +43,7 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
         String payload;
         try {
             payload = objectMapper.writeValueAsString(event);
-        } catch (Exception e) {
+        } catch (JsonProcessingException e) {
             throw new IllegalStateException("订单事件序列化失败 orderNumber=" + event.orderNumber(), e);
         }
         try {
@@ -48,7 +51,7 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("订单事件发送被中断 orderNumber=" + event.orderNumber(), e);
-        } catch (Exception e) {
+        } catch (ExecutionException | TimeoutException e) {
             throw new IllegalStateException("订单事件发送失败 orderNumber=" + event.orderNumber(), e);
         }
     }

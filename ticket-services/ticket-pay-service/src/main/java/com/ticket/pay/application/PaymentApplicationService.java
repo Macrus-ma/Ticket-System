@@ -20,6 +20,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 /**
  * 支付单应用服务。
@@ -47,14 +48,13 @@ public class PaymentApplicationService {
     /** 对外接口：用户为自己的待支付订单创建支付，返回收银台地址 */
     public PaymentCreation createForUser(String orderNumber, String channelCode) {
         Long userId = UserContext.requireUserId();
-        OrderDTO order = RemoteResults.requireSuccess(orderClient.getOrder(orderNumber));
-        if (order == null) {
-            throw new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在");
-        }
+        OrderDTO order = Optional.ofNullable(RemoteResults.requireSuccess(orderClient.getOrder(orderNumber)))
+                .orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND, "订单不存在"));
         if (!userId.equals(order.userId())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权支付他人的订单");
         }
-        if (order.status() == null || order.status() != OrderStatus.NO_PAY.getCode()) {
+        // 用 equals 比较可空状态，避免拆箱 NPE，也不用手写判空分支
+        if (!Integer.valueOf(OrderStatus.NO_PAY.getCode()).equals(order.status())) {
             throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有待支付订单可以发起支付");
         }
         PayBill payBill = createPayment(orderNumber, userId, order.totalAmount(), channelCode);
@@ -71,9 +71,9 @@ public class PaymentApplicationService {
     /** 参数已由两个入口（对外 Controller / 内部 Controller）的 @Valid 保证，不再重复判空 */
     public PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
         String outOrderNo = OUT_ORDER_NO_PREFIX + orderNumber;
-        PayBill existing = payBillRepository.findByOutOrderNo(outOrderNo);
-        if (existing != null) {
-            return existing;
+        Optional<PayBill> existing = payBillRepository.findByOutOrderNo(outOrderNo);
+        if (existing.isPresent()) {
+            return existing.get();
         }
         PaymentChannel channel = channelRegistry.resolve(channelCode);
         PayBill payBill = new PayBill();
@@ -87,11 +87,7 @@ public class PaymentApplicationService {
             payBillRepository.save(payBill);
         } catch (DuplicateKeyException e) {
             // 并发创建同一订单的支付单，返回先落库的那张
-            PayBill duplicated = payBillRepository.findByOutOrderNo(outOrderNo);
-            if (duplicated != null) {
-                return duplicated;
-            }
-            throw e;
+            return payBillRepository.findByOutOrderNo(outOrderNo).orElseThrow(() -> e);
         }
         log.info("支付单已创建 outOrderNo={} orderNumber={} amount={} channel={}",
                 outOrderNo, orderNumber, amount, channel.code());
@@ -99,18 +95,15 @@ public class PaymentApplicationService {
     }
 
     public PayBill getByOrderNumber(String orderNumber) {
-        PayBill payBill = payBillRepository.findByOrderNumber(orderNumber);
-        if (payBill == null) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "支付单不存在");
-        }
-        return payBill;
+        return payBillRepository.findByOrderNumber(orderNumber)
+                .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "支付单不存在"));
     }
 
     /**
-     * 对账用查询：支付单可能尚未创建（用户还没发起支付），返回 null 由调用方区分
+     * 对账用查询：支付单可能尚未创建（用户还没发起支付），返回空由调用方区分
      * “没有支付单”和“查询失败”，不能抛异常把两者混在一起。
      */
-    public PayBill findByOrderNumber(String orderNumber) {
+    public Optional<PayBill> findByOrderNumber(String orderNumber) {
         if (orderNumber == null || orderNumber.isBlank()) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
         }

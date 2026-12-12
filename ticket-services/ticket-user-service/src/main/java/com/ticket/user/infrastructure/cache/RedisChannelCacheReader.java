@@ -55,7 +55,7 @@ public class RedisChannelCacheReader implements ChannelCacheReader {
         }
         try {
             ChannelInfo channel = JSON_MAPPER.readValue(json, ChannelInfo.class);
-            if (channel == null || !channel.isEnabled()) {
+            if (!channel.isEnabled()) {
                 // 缓存里出现禁用渠道说明 base-data 同步链路异常，按不可用处理更安全
                 log.warn("渠道缓存状态不是启用，按不可用处理 channelCode={}", normalizedCode);
                 return Optional.empty();

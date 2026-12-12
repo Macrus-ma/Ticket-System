@@ -8,6 +8,7 @@ import com.ticket.agent.interfaces.dto.RagSearchResponse;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 检索与模型能力的只读查询：供调试接口与前端下拉框使用，不涉及会话写操作。
@@ -50,10 +51,7 @@ public class RagApplicationService {
     }
 
     private static String preview(String content) {
-        if (content == null) {
-            return "";
-        }
-        String singleLine = content.replaceAll("\\s+", " ").trim();
+        String singleLine = Objects.toString(content, "").replaceAll("\\s+", " ").trim();
         return singleLine.length() <= CONTENT_PREVIEW_LENGTH
                 ? singleLine : singleLine.substring(0, CONTENT_PREVIEW_LENGTH) + "…";
     }

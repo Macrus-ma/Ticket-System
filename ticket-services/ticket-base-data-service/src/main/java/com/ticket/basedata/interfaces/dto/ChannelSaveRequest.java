@@ -33,8 +33,15 @@ public record ChannelSaveRequest(
         @Max(value = 1, message = "渠道状态只支持 1 启用 / 0 禁用")
         Integer status
 ) {
+
+    /**
+     * 请求边界归一化：编码/名称/公钥 trim，公钥空白转 null、密钥空白转空串。
+     * 归一化发生在 Bean Validation 之前，应用层只处理归一化后的值，不再重复清理空白。
+     */
     public ChannelSaveRequest {
         code = code == null ? null : code.trim();
         name = name == null ? null : name.trim();
+        signPublicKey = signPublicKey == null || signPublicKey.isBlank() ? null : signPublicKey.trim();
+        tokenSecret = tokenSecret == null ? "" : tokenSecret.trim();
     }
 }

@@ -1,6 +1,8 @@
 package com.ticket.user.infrastructure.cache;
 
 import com.ticket.user.domain.repository.LoginSessionRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -17,6 +19,8 @@ import java.util.concurrent.TimeUnit;
  */
 @Repository
 public class RedisLoginSessionRepository implements LoginSessionRepository {
+
+    private static final Logger log = LoggerFactory.getLogger(RedisLoginSessionRepository.class);
 
     private static final String SESSION_KEY_PREFIX = "ticket:user:login:";
     private static final String FAILURE_KEY_PREFIX = "ticket:user:login:fail:";
@@ -41,12 +45,13 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
     @Override
     public int incrementFailure(String account) {
         String key = FAILURE_KEY_PREFIX + account;
+        // Redis INCR 对不存在的键会先建键再返回 1，返回值框架保证非空；失败时直接抛 DataAccessException 由全局异常兜底
         Long count = redisTemplate.opsForValue().increment(key);
-        if (count != null && count == 1L) {
+        if (count == 1L) {
             // 计数键首次出现时设置窗口，后续自增不会刷新窗口，保证 15 分钟后自动解锁
             redisTemplate.expire(key, FAILURE_TTL.toSeconds(), TimeUnit.SECONDS);
         }
-        return count == null ? 0 : count.intValue();
+        return count.intValue();
     }
 
     @Override
@@ -58,7 +63,8 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException e) {
-            // 脏数据按 0 处理并覆盖，避免用户被永久锁定
+            // 脏数据按 0 处理并覆盖，避免用户被永久锁定；告警便于定位是谁写入了非数字值
+            log.warn("登录失败计数脏数据，已重置 account={}", account);
             redisTemplate.delete(FAILURE_KEY_PREFIX + account);
             return 0;
         }

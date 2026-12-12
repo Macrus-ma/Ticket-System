@@ -34,6 +34,9 @@ public class ProgramQueryService {
     /** 排序白名单：只允许前端传这些值，其余按默认开演时间排序 */
     private static final Set<String> ALLOWED_SORTS = Set.of("showTime", "priceAsc", "priceDesc");
 
+    /** 分类启用状态（见 d_program_category.status 注释），筛选栏只展示启用分类 */
+    private static final int CATEGORY_STATUS_ENABLED = 1;
+
     private final ProgramRepository programRepository;
     private final TicketCategoryRepository ticketCategoryRepository;
     private final ProgramCategoryRepository programCategoryRepository;
@@ -72,12 +75,12 @@ public class ProgramQueryService {
         String sortKey = ALLOWED_SORTS.contains(sort) ? sort : "showTime";
 
         // 搜索优先走 Elasticsearch；ES 未启用/异常时自动降级到数据库 LIKE 查询
-        PageResult<ProgramDTO> searchResult = programSearchApplicationService.search(
-                cityId, categoryId, keyword, pageNo, pageSize, sortKey);
-        if (searchResult != null) {
-            return searchResult;
-        }
+        return programSearchApplicationService.search(cityId, categoryId, keyword, pageNo, pageSize, sortKey)
+                .orElseGet(() -> pageProgramsFromDatabase(cityId, categoryId, keyword, sortKey, pageNo, pageSize));
+    }
 
+    private PageResult<ProgramDTO> pageProgramsFromDatabase(Long cityId, Long categoryId, String keyword,
+                                                            String sortKey, int pageNo, int pageSize) {
         long total = programRepository.count(cityId, categoryId, keyword);
         if (total == 0) {
             return PageResult.empty(pageNo, pageSize);
@@ -101,30 +104,29 @@ public class ProgramQueryService {
         if (programCacheRepository.isMissing(programId)) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
         }
-        Optional<ProgramDTO> cached = programCacheRepository.getDetail(programId);
-        if (cached.isPresent()) {
-            return cached.get();
-        }
-        // 击穿防护：同一节目并发未命中时只放一个线程回源，其余线程等锁后直接读缓存
+        return programCacheRepository.getDetail(programId)
+                .orElseGet(() -> loadDetailUnderLock(programId));
+    }
+
+    /** 击穿防护：同一节目并发未命中时只放一个线程回源，其余线程等锁后直接读缓存 */
+    private ProgramDTO loadDetailUnderLock(Long programId) {
         ReentrantLock lock = localKeyLocks.of("program:detail:" + programId);
         lock.lock();
         try {
-            cached = programCacheRepository.getDetail(programId);
-            if (cached.isPresent()) {
-                return cached.get();
-            }
-            if (programCacheRepository.isMissing(programId)) {
-                throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
-            }
-            Optional<Program> found = programRepository.findById(programId);
-            if (found.isEmpty()) {
-                programCacheRepository.markMissing(programId);
-                throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
-            }
-            Program program = found.get();
-            ProgramDTO detail = programReadConverter.toDTO(program, loadCategoryName(program.categoryId()));
-            programCacheRepository.putDetail(detail);
-            return detail;
+            return programCacheRepository.getDetail(programId)
+                    .orElseGet(() -> {
+                        if (programCacheRepository.isMissing(programId)) {
+                            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+                        }
+                        Program program = programRepository.findById(programId).orElseGet(() -> {
+                            // 库里确实没有：标记空值缓存后 404，短 TTL 内不再重复回源
+                            programCacheRepository.markMissing(programId);
+                            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
+                        });
+                        ProgramDTO detail = programReadConverter.toDTO(program, loadCategoryName(program.categoryId()));
+                        programCacheRepository.putDetail(detail);
+                        return detail;
+                    });
         } finally {
             lock.unlock();
         }
@@ -146,7 +148,7 @@ public class ProgramQueryService {
 
     public List<ProgramCategory> listProgramCategories() {
         return programCategoryRepository.findAll().stream()
-                .filter(category -> category.status() == null || category.status() == 1)
+                .filter(category -> Integer.valueOf(CATEGORY_STATUS_ENABLED).equals(category.status()))
                 .toList();
     }
 
@@ -156,11 +158,11 @@ public class ProgramQueryService {
     public List<ProgramDTO> searchPrograms(Long cityId, String keyword, Integer page, Integer size) {
         int pageNo = normalizePage(page);
         int pageSize = normalizeSize(size);
-        List<ProgramDTO> searchResult = programSearchApplicationService.searchOnSaleAndUpcoming(
-                cityId, keyword, pageNo, pageSize);
-        if (searchResult != null) {
-            return searchResult;
-        }
+        return programSearchApplicationService.searchOnSaleAndUpcoming(cityId, keyword, pageNo, pageSize)
+                .orElseGet(() -> searchOnSaleFromDatabase(cityId, keyword, pageNo, pageSize));
+    }
+
+    private List<ProgramDTO> searchOnSaleFromDatabase(Long cityId, String keyword, int pageNo, int pageSize) {
         int offset = (pageNo - 1) * pageSize;
         List<Program> programs = programRepository.searchOnSale(cityId, keyword, offset, pageSize);
         Map<Long, String> categoryNames = loadCategoryNames();
@@ -175,10 +177,8 @@ public class ProgramQueryService {
     }
 
     private String loadCategoryName(Long categoryId) {
-        if (categoryId == null) {
-            return "";
-        }
-        return programCategoryRepository.findById(categoryId)
+        return Optional.ofNullable(categoryId)
+                .flatMap(programCategoryRepository::findById)
                 .map(ProgramCategory::name)
                 .orElse("");
     }

@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 
 @Mapper
 public interface MockRefundMapper {
@@ -22,5 +23,5 @@ public interface MockRefundMapper {
             SELECT amount FROM d_mock_refund
             WHERE order_number = #{orderNumber} AND refund_number = #{refundNumber}
             """)
-    BigDecimal find(@Param("orderNumber") String orderNumber, @Param("refundNumber") String refundNumber);
+    Optional<BigDecimal> find(@Param("orderNumber") String orderNumber, @Param("refundNumber") String refundNumber);
 }

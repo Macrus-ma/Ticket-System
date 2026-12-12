@@ -33,6 +33,9 @@ import java.util.Objects;
 @Service
 public class StockDbService {
 
+    /** 节目/票档在售状态（见 d_program.status 与 d_ticket_category.status 注释），停售后禁止继续扣减 */
+    private static final int STATUS_ON_SALE = 1;
+
     private final ProgramRepository programs;
     private final TicketCategoryRepository categories;
     private final TicketCategoryMapper categoryMapper;
@@ -65,11 +68,13 @@ public class StockDbService {
         if (reservations.isReleased(number) || logs.findByOrderNumberAndType(number, StockLog.TYPE_RELEASE).isPresent()) {
             throw new BusinessException(ResultCode.CONFLICT, "该订单的库存已经释放");
         }
-        StockLog previous = logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT).orElse(null);
-        if (previous != null) {
-            return replay(previous, request, mode);
-        }
+        // 幂等：同订单已有扣减流水时直接重放，不再重复扣库存
+        return logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT)
+                .map(previous -> replay(previous, request, mode))
+                .orElseGet(() -> deductFirstTime(request, mode, number));
+    }
 
+    private StockDeductResult deductFirstTime(StockDeductRequest request, SeatMode mode, String number) {
         if (categoryMapper.lockById(request.categoryId()) == null) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在");
         }
@@ -80,7 +85,8 @@ public class StockDbService {
         if (!Objects.equals(category.programId(), program.id()) || !Objects.equals(category.showTimeId(), show.id())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "票档不属于该场次");
         }
-        if (!Integer.valueOf(1).equals(program.status()) || !Integer.valueOf(1).equals(category.status())) {
+        if (!Integer.valueOf(STATUS_ON_SALE).equals(program.status())
+                || !Integer.valueOf(STATUS_ON_SALE).equals(category.status())) {
             throw new BusinessException(ResultCode.PROGRAM_OFF_SALE, "节目或票档已停售");
         }
         if (categories.deductStock(category.id(), request.quantity()) == 0) {
@@ -109,18 +115,20 @@ public class StockDbService {
         if (reservations.isReleased(number)) {
             return;
         }
-        StockLog original = logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT).orElse(null);
-        if (original != null && logs.findByOrderNumberAndType(number, StockLog.TYPE_RELEASE).isEmpty()) {
-            if (categories.increaseStock(original.categoryId(), original.quantity()) == 0) {
-                throw new BusinessException(ResultCode.CONFLICT, "回补余票将超出总库存或票档不存在");
-            }
-            TicketCategory category = requireCategory(original.categoryId());
-            seats.releaseSeats(number);
-            logs.insert(new StockLog(nextId(), number, original.programId(), original.categoryId(), original.quantity(),
-                    StockLog.TYPE_RELEASE, category.remainStock(), original.seatMode(), original.seatInfo(), null,
-                    category.showTimeId(), original.showTime(), original.categoryName(), original.unitPrice()));
-            cacheTasks.enqueue(category.id(), category.showTimeId());
-        }
+        // 只有「有扣减流水且尚未释放」才回补；两条流水都缺失说明订单从未扣过库存，直接跳过
+        logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT)
+                .filter(original -> logs.findByOrderNumberAndType(number, StockLog.TYPE_RELEASE).isEmpty())
+                .ifPresent(original -> {
+                    if (categories.increaseStock(original.categoryId(), original.quantity()) == 0) {
+                        throw new BusinessException(ResultCode.CONFLICT, "回补余票将超出总库存或票档不存在");
+                    }
+                    TicketCategory category = requireCategory(original.categoryId());
+                    seats.releaseSeats(number);
+                    logs.insert(new StockLog(nextId(), number, original.programId(), original.categoryId(), original.quantity(),
+                            StockLog.TYPE_RELEASE, category.remainStock(), original.seatMode(), original.seatInfo(), null,
+                            category.showTimeId(), original.showTime(), original.categoryName(), original.unitPrice()));
+                    cacheTasks.enqueue(category.id(), category.showTimeId());
+                });
         // 订单请求先结束时，禁止仍在路上的同单扣减重新占票。
         reservations.markReleased(number);
     }
@@ -128,14 +136,16 @@ public class StockDbService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void confirm(String orderNumber) {
         reservations.lock(orderNumber);
-        StockLog log = logs.findByOrderNumberAndType(orderNumber, StockLog.TYPE_DEDUCT).orElse(null);
-        if (log == null || log.seatInfo().isBlank() || reservations.isReleased(orderNumber)) {
-            return;
-        }
-        if (seats.confirmSeats(orderNumber) > 0) {
-            TicketCategory category = requireCategory(log.categoryId());
-            cacheTasks.enqueue(category.id(), category.showTimeId());
-        }
+        // 无扣减流水/无选座信息/已释放的订单都没有可确认的座位，直接跳过
+        logs.findByOrderNumberAndType(orderNumber, StockLog.TYPE_DEDUCT)
+                .filter(log -> !log.seatInfo().isBlank())
+                .filter(log -> !reservations.isReleased(orderNumber))
+                .ifPresent(log -> {
+                    if (seats.confirmSeats(orderNumber) > 0) {
+                        TicketCategory category = requireCategory(log.categoryId());
+                        cacheTasks.enqueue(category.id(), category.showTimeId());
+                    }
+                });
     }
 
     private StockDeductResult replay(StockLog log, StockDeductRequest request, SeatMode mode) {

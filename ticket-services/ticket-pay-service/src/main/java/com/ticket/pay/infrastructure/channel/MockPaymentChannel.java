@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
 import java.math.BigDecimal;
+import java.util.Objects;
 
 /**
  * 本地演示用支付渠道。
@@ -45,21 +46,24 @@ public class MockPaymentChannel implements PaymentChannel {
 
     @Override
     public boolean verifyCallback(PayCallbackRequest request) {
-        if (request == null || request.outOrderNo() == null || request.outOrderNo().isBlank()) {
+        // 验签失败的统一表现是返回 false；空单号、非正金额都视为不可信回调
+        if (request == null || request.outOrderNo() == null || request.outOrderNo().isBlank()
+                || request.amount() == null || request.amount().signum() <= 0) {
             return false;
         }
-        BigDecimal amount = request.amount();
-        if (amount == null || amount.signum() <= 0) {
-            return false;
-        }
-        PayBill bill = payBillRepository.findByOutOrderNo(request.outOrderNo());
-        return bill != null && bill.getAmount() != null && bill.getAmount().compareTo(amount) == 0;
+        return payBillRepository.findByOutOrderNo(request.outOrderNo())
+                .map(PayBill::getAmount)
+                .filter(Objects::nonNull)
+                .filter(amount -> amount.compareTo(request.amount()) == 0)
+                .isPresent();
     }
 
     @Override
     public RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount) {
         refunds.record(bill.getOrderNumber(), refundNumber, amount);
-        BigDecimal refunded = refunds.find(bill.getOrderNumber(), refundNumber);
+        // record 是幂等 upsert：同一退款号已记录过不同金额时取回历史金额，比较失败即拒绝
+        BigDecimal refunded = refunds.find(bill.getOrderNumber(), refundNumber)
+                .orElseThrow(() -> new IllegalStateException("MOCK 退款记录缺失"));
         return refunded.compareTo(amount) == 0
                 ? new RefundResult(true, "MOCK 渠道退款成功")
                 : new RefundResult(false, "同一退款号不能更换金额");
@@ -67,7 +71,8 @@ public class MockPaymentChannel implements PaymentChannel {
 
     @Override
     public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
-        return refunds.find(bill.getOrderNumber(), refundNumber) == null
-                ? RefundQueryStatus.NOT_FOUND : RefundQueryStatus.SUCCEEDED;
+        return refunds.find(bill.getOrderNumber(), refundNumber)
+                .map(ignored -> RefundQueryStatus.SUCCEEDED)
+                .orElse(RefundQueryStatus.NOT_FOUND);
     }
 }
