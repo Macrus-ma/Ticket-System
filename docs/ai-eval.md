@@ -29,7 +29,7 @@ README 曾经直接写着「Recall@3=1.0 / MRR≈0.986」，但仓库里没有�
 
 ```powershell
 Set-Location <仓库根>
-$env:JAVA_HOME = 'E:\JDK'                     # 本项目本机 JDK（21+ 即可）
+.\tools\use-java21.ps1                       # 从 TICKET_JAVA_HOME 或 JAVA_HOME 选择 JDK 21
 $env:MAVEN_OPTS = '-Dmaven.repo.local=E:\maven-user-home\repository'   # 本机离线仓库
 mvn -o -B -pl ticket-services/ticket-agent-service -am test `
     "-Dtest=RagBaselineEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
@@ -104,3 +104,54 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 新增 5 道未参与基线调参的口语规则题、3 道知识库无答案题，以及同名票档不同场次和依赖不可用的两项结构化工具测试。
 本地哈希向量的独立题集 Recall@3 为 **0.8667**，引用命中 **5/5**。无答案题 **3/3 仍召回片段**，
 这反映检索存在无关召回，尚未评估真实模型的拒答率。两项票档工具测试均通过。
+
+## 真实 embedding 基线（text-embedding-v3）
+
+本地哈希向量没有语义泛化能力，只适合做「用词重合」的基线。接真实 embedding 后，用同一套题、同一套检索参数重跑，
+指标变化才可比：
+
+```powershell
+# 前置：设置 OpenAI 兼容 embedding 端点（如阿里百炼 text-embedding-v3）
+$env:TICKET_AI_EMBEDDING_API_KEY = '<key>'
+$env:TICKET_AI_EMBEDDING_BASE_URL = '<base-url>'      # 不设置用默认 OpenAI 端点
+# $env:TICKET_AI_EMBEDDING_MODEL = 'text-embedding-v3'  # 默认已是 text-embedding-v3
+
+mvn -o -B -pl ticket-services/ticket-agent-service -am test `
+    "-Dtest=RagEmbeddingEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
+
+未设置 Key 时该用例自动跳过（JUnit assumption），不破坏离线 CI。结果写到
+`target/rag-eval-openai.json`，与本地哈希基线的 `target/rag-eval-baseline.json` 同口径对比。
+
+## 拒答率 / 幻觉率
+
+规则助手提示词约定「片段没有覆盖的内容必须明确说明规则库未收录」，据此把一次回答做确定性三分类
+（`AnswerQualityClassifier`，纯函数、可单测）：
+
+| 分类 | 判定 | 计入 |
+|---|---|---|
+| 拒答 | 回答含「规则库未收录 / 无法回答 / 未找到」等字样，或为空 | 无答案题的正确拒答 |
+| 有据 | 命中任一标注证据词 | 可答题的正确回答 |
+| 幻觉 | 既不拒答也不命中证据词，属于无据发挥 | 可答题的幻觉 |
+
+两个主指标：
+
+| 指标 | 定义 | 目标 |
+|---|---|---|
+| 拒答率 | 无答案题中被正确拒答的比例 | 越高越好（→ 1） |
+| 幻觉率 | 可答题中无据发挥的比例 | 越低越好（→ 0） |
+
+评测入口 `AnswerQualityEvaluator`（`POST /agent/admin/rag/answer-quality`，ADMIN 角色）：无模型时回答走
+降级原文，得到**检索层贡献**；配置模型后走真实规则助手，得到端到端数值。
+
+**离线基线（检索层，无模型）**：拒答率 **0/3 = 0.0**、幻觉率 **0/35 = 0.0**。
+解读：离线原文天然带证据词，所以可答题幻觉为 0；但 3 道无答案题都召回了无关片段，降级原文无法区分「无答案」，
+拒答率为 0——这量化了上文「无关召回」的问题。真实模型的拒答率应显著更高（提示词要求其说明未收录），
+需配模型后跑 admin 端点确认。
+
+## 变更记录
+
+- **2026-12-09**：首次实跑并落盘。原 README 中的 `Recall@3=1.0 / MRR≈0.986` 被证实（MRR 精确值 0.9857），
+  同时补上 k=1 口径（0.9143）与失败明细；README 改为指向本页。
+- **2026-12-12**：接真实 embedding 评测（`RagEmbeddingEvalTest`，Key 门控）与拒答率/幻觉率三分类评测
+  （`AnswerQualityClassifier` + `AnswerQualityEvaluator` + admin 端点），离线基线拒答率 0.0 / 幻觉率 0.0。

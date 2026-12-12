@@ -7,7 +7,7 @@
 
 ### 0.1 编译与工具链
 
-- JDK：本机编译使用 `E:\JDK`（JDK 25，`--release 21`）；容器运行 JDK 21。
+- 本地开发、Maven 构建、GitHub Actions 与 Docker 统一使用 JDK 21，编译目标为 `--release 21`。
 - Maven 仓库：使用本机默认仓库即可（如需要可加 `-Dmaven.repo.local=<目录>`）。命令行示例：
   ```powershell
   $env:JAVA_HOME='<JDK21 目录>'

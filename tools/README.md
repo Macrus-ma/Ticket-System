@@ -34,7 +34,7 @@ tools/
 
 ### 1.1 前置条件
 
-- JDK 21+（`java -version` 能看到 21+；本项目本机为 `E:\JDK`）
+- JDK 21。Windows 下执行 `.\tools\use-java21.ps1` 后，`java -version` 和 `mvn -v` 都应显示 Java 21。
 - 网关 8080 可访问；`GET /api/program/programs?page=1&size=1` 返回 `code=0`
 - 下单场景：登录 JWT、属于该用户的购票人 ID、足够库存；注意网关默认对 `/api/order/**`
   限流 60 次/分钟/用户（高并发会产生 429，需调大或关闭后才是容量基线）

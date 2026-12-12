@@ -210,18 +210,13 @@ function Invoke-LoadTestIfRequested {
     if (-not $RunLoadTest) {
         return 'MANUAL'
     }
-    $javaCommand = Get-Command java.exe -ErrorAction SilentlyContinue
-    $javaExe = $null
-    if ($null -ne $javaCommand) {
-        $javaExe = $javaCommand.Source
-    } elseif (Test-Path -LiteralPath 'E:\JDK\bin\java.exe') {
-        # 本项目本机 JDK 路径（docs/deployment.md 记录）；PATH 没有 java 时兜底
-        $javaExe = 'E:\JDK\bin\java.exe'
-    }
-    if ($null -eq $javaExe) {
-        Write-Warn '未找到 java.exe（需要 JDK 21+），跳过自动压测，请手动执行上面的命令。'
+    try {
+        & (Join-Path $repoRoot 'tools/use-java21.ps1')
+    } catch {
+        Write-Warn $_.Exception.Message
         return 'SKIPPED'
     }
+    $javaExe = Join-Path $env:JAVA_HOME 'bin/java.exe'
     if ([string]::IsNullOrWhiteSpace($Token)) {
         Write-Warn '未传 -Token，无法自动压测；请手动执行上面的命令。'
         return 'SKIPPED'

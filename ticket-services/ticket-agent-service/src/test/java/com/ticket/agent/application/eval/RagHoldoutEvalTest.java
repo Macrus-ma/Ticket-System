@@ -3,11 +3,8 @@ package com.ticket.agent.application.eval;
 import com.ticket.agent.application.CitationFormatter;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
-import com.ticket.agent.infrastructure.rag.KnowledgeBase;
-import com.ticket.agent.infrastructure.rag.KnowledgeVectorIndex;
 import com.ticket.agent.infrastructure.rag.embedding.LocalHashEmbeddingModel;
 import org.junit.jupiter.api.Test;
-import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.core.io.ClassPathResource;
 
 import java.io.IOException;
@@ -21,13 +18,9 @@ class RagHoldoutEvalTest {
     @Test
     void reportRetrievalCitationAndUnsupportedQuestionsSeparately() throws IOException {
         AgentAiProperties properties = new AgentAiProperties();
-        KnowledgeBase knowledgeBase = new KnowledgeBase();
-        knowledgeBase.load();
-        var embedding = new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions());
-        var vectorStore = SimpleVectorStore.builder(embedding).build();
-        var index = new KnowledgeVectorIndex(knowledgeBase, vectorStore, properties);
-        index.buildIndex();
-        HybridRetriever retriever = new HybridRetriever(knowledgeBase, index, properties);
+        RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
+                new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions()), properties);
+        HybridRetriever retriever = assembly.retriever();
         RagEvalDataset dataset = new RagEvalDataset("eval/rag-holdout.jsonl");
         EvalReport report = new RagEvaluator(dataset, retriever).evaluate(3, 3);
 

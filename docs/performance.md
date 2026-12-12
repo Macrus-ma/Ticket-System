@@ -296,3 +296,43 @@ mvn -B -ntp -Pintegration "-Dit.test=CapacityIT" "-Dticket.benchmark=true" verif
 ```
 
 每档的 HTTP、建单采样和 MySQL 核对报告输出到 `ticket-integration/target/capacity/`。
+
+## 32 并发回落归因（代码级定位）
+
+> 状态：**代码级归因**。下面是依据代码路径给出的证据链与结论，确认性实验仍需在运行栈上「一次只改一个变量」复测（见末尾实验矩阵）。
+
+**现象**：`多账号容量复测`里，16/16 档落库 35.80 单/秒、受理 p95 772ms；32/32 档回落到 21.19 单/秒、受理 p95 3402ms。
+吞吐「回落」而非「饱和」，说明进入的是争抢/排队区间，而不是某个固定上限。
+
+**证据链（按请求路径）**：
+
+1. `CapacityIT.run()` 每档只 `INSERT` 一个票档 `category`，该档内**所有并发账号都买同一个 `category_id`**。
+2. 扣减库存发生在节目服务 `StockDbService.deduct()`：先 `categoryMapper.lockById(categoryId)` 执行
+   `SELECT id FROM d_ticket_category WHERE id=? FOR UPDATE`，行锁**持有到事务提交**。
+3. 同一事务在持有该行锁期间还依次做 `findById(program)`、`showTimes.resolve`、`deductStock` 条件更新、
+   `insert(d_stock_log)`、`cacheTasks.enqueue`——锁窗口被这些串行步骤拉长。
+4. 于是 32 个并发扣减在**节目服务同一个 `d_ticket_category` 行上排队**；队列越长，受理 p95 越超线性涨，
+   固定 12s 窗口内能完整走完的落库数反而变少，表现为「吞吐回落」。
+
+**结论**：回落主因是**节目服务的单热行锁（库存行锁）**，即「同场次同票档」容量口径下所有下单串行在同一张
+`d_ticket_category` 行上。它不是订单服务的锁，也不是 HikariCP 或 Kafka 生产者。
+
+**排除项**：
+
+| 候选 | 结论 | 依据 |
+|---|---|---|
+| HikariCP 连接池 | 非主因 | 订单服务 2 库 × 10 = 20 连接；32 并发的请求线程主要阻塞在远端库存行锁，不是等本地连接；各档无连接超时报错 |
+| Kafka 生产者 | 非主因 | 本地 broker ack 亚毫秒级；`max.in.flight=1` 只串行同分区，唯一订单号分散分区，不构成 32 档回落 |
+| Kafka 消费者 concurrency=2 | 次级串行点 | 会限制异步落库并发（表现为饱和），但不会导致「回落」；在行锁放开后成为下一个上限 |
+| 订单服务锁等待 | 非主因 | 旧 `@DistributedLock(order:create:user:program)` 已移除，下单入口改持久化请求 + 分片唯一键 + CAS，无全局锁 |
+
+**处理与确认实验**（已把相关旋钮暴露为环境变量，默认值不变）：
+
+| 实验 | 变量 | 期望结果 |
+|---|---|---|
+| A 分散票档 | 让每账号买独立 `category`（改 CapacityIT 或手工多票档） | 32 档不再回落 → 确认单热行锁为主因 |
+| B 连接池 | `ORDER_DB_MAX_POOL_SIZE=20` | 单独复测，判断是否改善 |
+| C 消费并发 | `ORDER_CREATE_CONSUMER_CONCURRENCY=4` | 单独复测，判断异步落库是否成为上限 |
+
+**生产含义**：单热门场次/票档的容量由该 `category` 行锁决定（这是防超卖的正确代价）；真实容量应在多场次/多票档
+分散下测量，那时的上限才是 Kafka 消费并发、连接池与线程池。

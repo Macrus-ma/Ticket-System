@@ -52,6 +52,10 @@ ticket:
       enabled: ${ORDER_ASYNC_ENABLED:true}
       topic: ${ORDER_CREATE_TOPIC:order-create}
       consumer-group: ${ORDER_CREATE_CONSUMER_GROUP:ticket-order-create}
+      # 读己之写：请求线程最多等消费方落库多久，超时仍 pending 返回；0 = 只等 broker ack
+      confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
+      # 异步建单的消费并发；同服务消费，落库是事务写，调大前先确认分片库连接池够用
+      consumer-concurrency: ${ORDER_CREATE_CONSUMER_CONCURRENCY:2}
     outbox:
       # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
       relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
@@ -74,6 +78,8 @@ ticket:
     database-count: 2
     table-count: 4
     order-number-suffix-length: 4
+    # 每个物理库的连接池大小（2 库合计 2×）；压测时可用 ORDER_DB_MAX_POOL_SIZE 调大排查是否连接池瓶颈
+    maximum-pool-size: ${ORDER_DB_MAX_POOL_SIZE:10}
     data-sources:
       ds_0:
         url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_0?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true

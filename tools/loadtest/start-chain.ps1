@@ -99,9 +99,8 @@ $env:GATEWAY_RATE_LIMIT_ORDER = "$RateLimitOrder"
 $env:GATEWAY_RATE_LIMIT_PROGRAM = "$RateLimitProgram"
 $env:GATEWAY_RATE_LIMIT_DYNAMIC_ENABLED = 'false'
 
-$javaHome = if (Test-Path 'E:\JDK\bin\java.exe') { 'E:\JDK' } else { $env:JAVA_HOME }
-$java = Join-Path $javaHome 'bin\java.exe'
-if (-not (Test-Path -LiteralPath $java)) { Write-Host "找不到 java：$java（请设置 JAVA_HOME）" -ForegroundColor Red; exit 1 }
+& (Join-Path $root 'tools/use-java21.ps1')
+$java = Join-Path $env:JAVA_HOME 'bin/java.exe'
 
 $identityDir = Join-Path $root '.service-identities'
 $identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'

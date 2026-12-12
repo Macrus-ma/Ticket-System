@@ -87,7 +87,7 @@ Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    E
 
 ## 快速开始
 
-前置：JDK 21+、Maven 3.9+、Docker Desktop。
+前置：JDK 21、Maven 3.9+、Docker Desktop。Windows 本地脚本读取 `TICKET_JAVA_HOME` 或 `JAVA_HOME`。
 
 ```powershell
 # 1. 准备环境变量（首次）
@@ -156,7 +156,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 - **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；指标 `ticket.order.reconcile.findings{type,severity}`
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）与 `tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）；**已实测**：全量链路下读 651 QPS（p99 149ms）、下单 409 笔 100% 成功且**零超卖**（409 条扣减流水与 Redis/DB 库存、发件箱 410 条已确认完全对应），另有 8 条一致性断言 `tools/chaos/assert-consistency.ps1`（无 Docker 可跑）；故障注入矩阵见 [性能实测](docs/performance.md) 与 [故障演练](docs/chaos.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/admin/monitor/history`、`/admin/monitor/business`、`/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；本地哈希 embedding 基线 Recall@3=1.0000 / MRR=0.9857，k=1 时 Recall=0.9143，含失败明细与回归下限，见 [AI 评测基线](docs/ai-eval.md)）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
+- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；本地哈希 embedding 基线 Recall@3=1.0000 / MRR=0.9857，k=1 时 Recall=0.9143，含失败明细与回归下限，见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
 
 ## 安全说明

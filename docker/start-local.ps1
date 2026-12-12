@@ -85,7 +85,7 @@ if ($JwtSecret.Length -lt 32) { Write-Host 'WARN: JWT_SECRET 建议至少 32 字
 if ($DataKey.Length -lt 40) { Write-Host 'WARN: DATA_KEY 应为 32 字节的 Base64（约 44 字符）' -ForegroundColor Yellow }
 
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
-if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }
+& (Join-Path $root 'tools/use-java21.ps1')
 
 $identityDir = Join-Path $root '.service-identities'
 $identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'

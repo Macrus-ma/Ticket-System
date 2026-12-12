@@ -1,13 +1,13 @@
 # Ticket-System 一键构建并启动（Windows PowerShell）
 # 用法：在项目根目录执行  .\docker\build-and-run.ps1
-# 前置：JDK 21（或 JDK 25 兼容编译）、Maven、Docker Desktop 已启动
+# 前置：JDK 21、Maven、Docker Desktop 已启动
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 Set-Location $root
 
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
-if (-not $env:JAVA_HOME) { $env:JAVA_HOME = 'E:\JDK' }
+& (Join-Path $root 'tools/use-java21.ps1')
 
 if (-not $env:SERVICE_IDENTITY_DIR) {
     $identityTool = Join-Path $root 'ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java'

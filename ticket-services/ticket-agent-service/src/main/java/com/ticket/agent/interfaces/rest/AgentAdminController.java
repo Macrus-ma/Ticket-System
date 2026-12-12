@@ -1,5 +1,7 @@
 package com.ticket.agent.interfaces.rest;
 
+import com.ticket.agent.application.eval.AnswerQualityEvaluator;
+import com.ticket.agent.application.eval.AnswerQualityReport;
 import com.ticket.agent.application.eval.EvalReport;
 import com.ticket.agent.application.eval.RagEvaluator;
 import com.ticket.common.core.api.Result;
@@ -27,8 +29,11 @@ public class AgentAdminController {
 
     private final RagEvaluator ragEvaluator;
 
-    public AgentAdminController(RagEvaluator ragEvaluator) {
+    private final AnswerQualityEvaluator answerQualityEvaluator;
+
+    public AgentAdminController(RagEvaluator ragEvaluator, AnswerQualityEvaluator answerQualityEvaluator) {
         this.ragEvaluator = ragEvaluator;
+        this.answerQualityEvaluator = answerQualityEvaluator;
     }
 
     /**
@@ -46,6 +51,14 @@ public class AgentAdminController {
                                           @RequestParam(value = "topK", defaultValue = "3") int topK) {
         requireAdmin();
         return Result.ok(ragEvaluator.evaluate(k, topK));
+    }
+
+    @Operation(summary = "[管理端] 跑拒答率/幻觉率评测",
+            description = "对可答题与无答案题各生成一次规则助手回答并分类；配置模型后测端到端拒答/幻觉率，否则测检索层贡献")
+    @PostMapping("/rag/answer-quality")
+    public Result<AnswerQualityReport> evaluateAnswerQuality() {
+        requireAdmin();
+        return Result.ok(answerQualityEvaluator.evaluate());
     }
 
     private void requireAdmin() {
