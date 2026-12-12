@@ -163,6 +163,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 - 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载。
 - 网关、Feign、Kafka 和持久补偿任务共享 W3C 追踪上下文，可将链路导出到 Jaeger。见 [服务身份与链路追踪](docs/deployment.md#43-服务身份与链路追踪)。
+- `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、退款以及 Redis Lua，并从 MySQL、Kafka 和 Jaeger 核对结果。
 - `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
 - 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
 - 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）

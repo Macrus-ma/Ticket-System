@@ -4,8 +4,10 @@ import org.apache.shardingsphere.sharding.api.sharding.complex.ComplexKeysShardi
 import org.apache.shardingsphere.sharding.api.sharding.complex.ComplexKeysShardingValue;
 
 import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * 复合取模分片算法（CLASS_BASED / COMPLEX）。
@@ -76,35 +78,46 @@ public final class CompositeModShardingAlgorithm implements ComplexKeysShardingA
     @Override
     public Collection<String> doSharding(Collection<String> availableTargetNames,
                                          ComplexKeysShardingValue<Comparable<?>> shardingValue) {
-        Long gene = resolveGene(shardingValue);
-        if (gene == null) {
+        Set<Long> genes = resolveGenes(shardingValue);
+        if (genes.isEmpty()) {
             // 没有分片键：广播到全部物理表，由 ShardingSphere 归并结果
             return availableTargetNames;
         }
-        long value = Math.abs(gene);
         boolean forDatabase = TARGET_DATABASE.equalsIgnoreCase(target);
-        long index = forDatabase ? (value / tableCount) % databaseCount : value % tableCount;
         String prefix = forDatabase ? databasePrefix : tablePrefix;
-        String expected = prefix + index;
-        return availableTargetNames.contains(expected) ? List.of(expected) : availableTargetNames;
+        Set<String> routes = new LinkedHashSet<>();
+        for (long gene : genes) {
+            long index = forDatabase ? (gene / tableCount) % databaseCount : gene % tableCount;
+            String route = prefix + index;
+            if (!availableTargetNames.contains(route)) {
+                return availableTargetNames;
+            }
+            routes.add(route);
+        }
+        return routes;
     }
 
-    /** 从分片值里取出基因；多个列同时出现时按 {@code partitionColumns} 的优先级取第一个可解析的。 */
-    private Long resolveGene(ComplexKeysShardingValue<Comparable<?>> shardingValue) {
+    /** 同时处理等值和 IN 条件，确保批量点查覆盖每个值对应的分片。 */
+    private Set<Long> resolveGenes(ComplexKeysShardingValue<Comparable<?>> shardingValue) {
         if (shardingValue == null) {
-            return null;
+            return Set.of();
         }
         for (String column : partitionColumns) {
             Collection<Comparable<?>> values = shardingValue.getColumnNameAndShardingValuesMap().get(column);
             if (values == null || values.isEmpty()) {
                 continue;
             }
-            Long gene = parseGene(values.iterator().next());
-            if (gene != null) {
-                return gene;
+            Set<Long> genes = new LinkedHashSet<>();
+            for (Comparable<?> value : values) {
+                Long gene = parseGene(value);
+                if (gene == null) {
+                    return Set.of();
+                }
+                genes.add(gene);
             }
+            return genes;
         }
-        return null;
+        return Set.of();
     }
 
     /**

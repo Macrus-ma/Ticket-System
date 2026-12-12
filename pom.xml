@@ -17,6 +17,15 @@
         <module>ticket-services</module>
     </modules>
 
+    <profiles>
+        <profile>
+            <id>integration</id>
+            <modules>
+                <module>ticket-integration</module>
+            </modules>
+        </profile>
+    </profiles>
+
     <properties>
         <revision>1.0.0</revision>
 
