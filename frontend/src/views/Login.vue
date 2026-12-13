@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '../api/auth'
 import { describeRequestError } from '../api/http'
+import stage from '../assets/artwork/stage.webp'
 import { useAuth } from '../composables/useAuth'
 
 const router = useRouter()
@@ -197,40 +198,9 @@ function safeRedirect(value) {
 
 <template>
   <div class="auth-page">
-    <section class="auth-stage">
-      <div class="auth-stage-glow" aria-hidden="true"></div>
-      <div class="auth-stage-content">
-        <RouterLink class="brand brand-inverse" to="/programs">
-          <span class="brand-mark" aria-hidden="true">T</span>
-          <span class="brand-copy">
-            <strong>票务中心</strong>
-            <small>TICKET SYSTEM</small>
-          </span>
-        </RouterLink>
-
-        <div class="auth-hero-copy">
-          <p class="eyebrow light">LIVE · THEATRE · EXPERIENCE</p>
-          <h1>把期待留给现场，<br />把复杂交给系统。</h1>
-          <p>
-            浏览城市演出、选择场次与座位、管理实名购票人，
-            也可以直接问 AI 助手“最近有什么好看的”。
-          </p>
-        </div>
-
-        <div class="ticket-stub" aria-hidden="true">
-          <span class="ticket-stub-label">ADMIT ONE</span>
-          <strong>NO. 2026 · 1209</strong>
-          <span class="ticket-stub-dash"></span>
-          <span>线上选座 · 实时余票 · 安全支付</span>
-        </div>
-
-        <div class="auth-stage-points">
-          <span>三态座位图</span>
-          <span>订单实时状态</span>
-          <span>AI 智能导购</span>
-        </div>
-      </div>
-    </section>
+    <div class="auth-stage" aria-hidden="true">
+      <img :src="stage" alt="" width="1536" height="1024" />
+    </div>
 
     <section class="auth-panel">
       <div class="auth-card">
@@ -258,7 +228,7 @@ function safeRedirect(value) {
         </div>
 
         <div class="auth-card-heading">
-          <h2>{{ isRegisterMode ? '创建你的账号' : '欢迎回来' }}</h2>
+          <h1>{{ isRegisterMode ? '创建账号' : '登录票务中心' }}</h1>
           <p>{{ isRegisterMode ? '注册后即可实名购票与查看订单。' : '登录后继续选座、下单和管理订单。' }}</p>
         </div>
 
@@ -307,10 +277,11 @@ function safeRedirect(value) {
             />
           </label>
 
-          <label class="field">
-            <span>密码</span>
+          <div class="field">
+            <span><label for="account-password">密码</label></span>
             <span class="password-input">
               <input
+                id="account-password"
                 v-model="form.password"
                 :type="showPassword ? 'text' : 'password'"
                 :placeholder="isRegisterMode ? '8-32 位密码' : '请输入密码'"
@@ -326,7 +297,7 @@ function safeRedirect(value) {
                 {{ showPassword ? '隐藏' : '显示' }}
               </button>
             </span>
-          </label>
+          </div>
 
           <label v-if="isRegisterMode" class="field">
             <span>确认密码</span>
@@ -352,7 +323,10 @@ function safeRedirect(value) {
 
           <div class="field">
             <span class="field-label-row">
-              <span>图形验证码 <small v-if="!isRegisterMode" class="field-hint">登录时选填</small></span>
+              <span>
+                <label for="account-captcha">图形验证码</label>
+                <small v-if="!isRegisterMode" class="field-hint">登录时选填</small>
+              </span>
               <button
                 v-if="captcha.error"
                 type="button"
@@ -364,6 +338,7 @@ function safeRedirect(value) {
             </span>
             <div class="captcha-row">
               <input
+                id="account-captcha"
                 v-model="form.captchaCode"
                 type="text"
                 placeholder="请输入图中字符"
@@ -400,10 +375,6 @@ function safeRedirect(value) {
             </button>
           </p>
         </form>
-
-        <p class="auth-service-note">
-          登录遇到问题？请确认用户服务、Redis 与网关均已启动，或检查浏览器控制台中的接口错误。
-        </p>
       </div>
     </section>
   </div>

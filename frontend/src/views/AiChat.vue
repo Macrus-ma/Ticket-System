@@ -297,16 +297,12 @@ function modelOptionLabel(model) {
 
 <template>
   <section class="page-shell page-shell-chat">
-    <div class="page-hero page-hero-compact">
+    <div class="page-hero">
       <div>
-        <p class="eyebrow">AI CONCIERGE</p>
         <h1>AI 助手</h1>
         <p class="page-lead">
-          三个助手对应三种任务：导购与订单、购票规则、服务运维。回答以流式方式呈现，并保留当前会话。
+          查询演出与订单，了解购票规则，或查看服务运行状态。
         </p>
-      </div>
-      <div class="chat-hero-mark" aria-hidden="true">
-        <span></span><span></span><span></span>
       </div>
     </div>
 
@@ -321,7 +317,6 @@ function modelOptionLabel(model) {
         :aria-selected="activeType === assistant.type"
         @click="switchAssistant(assistant.type)"
       >
-        <span class="assistant-index">{{ assistant.type }}</span>
         <span class="assistant-tab-copy">
           <strong>{{ assistant.name }}</strong>
           <small>{{ assistant.tagline }}</small>
@@ -331,87 +326,9 @@ function modelOptionLabel(model) {
     </div>
 
     <div class="chat-layout">
-      <aside class="chat-sidebar">
-        <div class="sidebar-card">
-          <div class="sidebar-card-head">
-            <h2>模型</h2>
-            <button
-              type="button"
-              class="text-action"
-              :disabled="modelsLoading"
-              @click="loadModels"
-            >
-              {{ modelsLoading ? '加载中…' : '刷新' }}
-            </button>
-          </div>
-          <label class="field field-compact">
-            <span>选择模型</span>
-            <select v-model="selectedModel" :disabled="modelsLoading">
-              <option value="">跟随服务端默认模型</option>
-              <option v-for="model in models" :key="model.id" :value="model.id">
-                {{ modelOptionLabel(model) }}
-              </option>
-            </select>
-          </label>
-          <p v-if="modelsError" class="sidebar-note text-warning">{{ modelsError }}</p>
-          <p v-else-if="selectedModelInfo" class="sidebar-note">
-            当前选择：{{ selectedModelInfo.model || selectedModelInfo.id }}
-            <span v-if="selectedModelInfo.available === false">（未配置 Key，将自动回退）</span>
-          </p>
-          <p v-else class="sidebar-note">未选择模型时，由服务端使用默认配置。</p>
-        </div>
-
-        <div class="sidebar-card">
-          <div class="sidebar-card-head">
-            <h2>会话</h2>
-            <span class="status-dot" :class="{ live: isStreamingCurrent }"></span>
-          </div>
-          <dl class="sidebar-facts">
-            <div>
-              <dt>当前助手</dt>
-              <dd>{{ currentAssistant.name }}</dd>
-            </div>
-            <div>
-              <dt>消息数</dt>
-              <dd>{{ currentSession.messages.length }}</dd>
-            </div>
-            <div>
-              <dt>chatId</dt>
-              <dd class="chat-id-value">{{ currentSession.chatId || '新会话（发送后生成）' }}</dd>
-            </div>
-          </dl>
-          <p class="sidebar-note">切换助手不会丢掉各自会话，chatId 会随下一次消息继续提交。</p>
-        </div>
-
-        <div v-if="activeType === 3" class="sidebar-card">
-          <div class="sidebar-card-head">
-            <h2>MCP 连接</h2>
-            <button type="button" class="text-action" :disabled="mcpLoading" @click="loadMcpStatus">
-              {{ mcpLoading ? '读取中…' : '刷新' }}
-            </button>
-          </div>
-          <p v-if="mcpError" class="sidebar-note text-warning">{{ mcpError }}</p>
-          <p v-else-if="!mcpLoaded && !mcpLoading" class="sidebar-note">打开运维助手时自动读取连接状态。</p>
-          <dl v-else-if="mcpFacts.length" class="sidebar-facts">
-            <div v-for="fact in mcpFacts" :key="fact.key">
-              <dt>{{ fact.label }}</dt>
-              <dd>{{ fact.value }}</dd>
-            </div>
-          </dl>
-          <p v-else class="sidebar-note">暂无 MCP 状态数据。</p>
-        </div>
-
-        <div class="sidebar-card sidebar-card-tip">
-          <h2>使用提示</h2>
-          <p>助手回答由模型生成，涉及订单、支付与退款时请以订单页面和服务端状态为准。</p>
-          <p>AI 服务未配置模型 Key 时，规则助手会降级返回知识库原文。</p>
-        </div>
-      </aside>
-
       <section class="chat-panel" aria-label="AI 对话">
         <header class="chat-panel-head">
           <div>
-            <p class="eyebrow">CHAT · ASSISTANT {{ currentAssistant.type }}</p>
             <h2>{{ currentAssistant.name }}</h2>
             <p>{{ currentAssistant.description }}</p>
           </div>
@@ -423,7 +340,6 @@ function modelOptionLabel(model) {
 
         <div ref="messageListRef" class="chat-messages" aria-live="polite">
           <div v-if="currentSession.messages.length === 0" class="chat-empty">
-            <div class="chat-empty-mark" aria-hidden="true">{{ currentAssistant.type }}</div>
             <h3>{{ currentAssistant.name }}可以帮你做什么？</h3>
             <p>{{ currentAssistant.description }}</p>
             <div class="suggestion-list">
@@ -505,6 +421,83 @@ function modelOptionLabel(model) {
           </div>
         </form>
       </section>
+
+      <aside class="chat-sidebar">
+        <div class="sidebar-card">
+          <div class="sidebar-card-head">
+            <h2>模型</h2>
+            <button
+              type="button"
+              class="text-action"
+              :disabled="modelsLoading"
+              @click="loadModels"
+            >
+              {{ modelsLoading ? '加载中…' : '刷新' }}
+            </button>
+          </div>
+          <label class="field field-compact">
+            <span>选择模型</span>
+            <select v-model="selectedModel" :disabled="modelsLoading">
+              <option value="">跟随服务端默认模型</option>
+              <option v-for="model in models" :key="model.id" :value="model.id">
+                {{ modelOptionLabel(model) }}
+              </option>
+            </select>
+          </label>
+          <p v-if="modelsError" class="sidebar-note text-warning">{{ modelsError }}</p>
+          <p v-else-if="selectedModelInfo" class="sidebar-note">
+            当前选择：{{ selectedModelInfo.model || selectedModelInfo.id }}
+            <span v-if="selectedModelInfo.available === false">（未配置 Key，将自动回退）</span>
+          </p>
+          <p v-else class="sidebar-note">未选择模型时，由服务端使用默认配置。</p>
+        </div>
+
+        <div class="sidebar-card">
+          <div class="sidebar-card-head">
+            <h2>会话</h2>
+            <span class="status-dot" :class="{ live: isStreamingCurrent }"></span>
+          </div>
+          <dl class="sidebar-facts">
+            <div>
+              <dt>当前助手</dt>
+              <dd>{{ currentAssistant.name }}</dd>
+            </div>
+            <div>
+              <dt>消息数</dt>
+              <dd>{{ currentSession.messages.length }}</dd>
+            </div>
+            <div>
+              <dt>chatId</dt>
+              <dd class="chat-id-value">{{ currentSession.chatId || '新会话（发送后生成）' }}</dd>
+            </div>
+          </dl>
+          <p class="sidebar-note">切换助手不会丢掉各自会话，chatId 会随下一次消息继续提交。</p>
+        </div>
+
+        <div v-if="activeType === 3" class="sidebar-card">
+          <div class="sidebar-card-head">
+            <h2>MCP 连接</h2>
+            <button type="button" class="text-action" :disabled="mcpLoading" @click="loadMcpStatus">
+              {{ mcpLoading ? '读取中…' : '刷新' }}
+            </button>
+          </div>
+          <p v-if="mcpError" class="sidebar-note text-warning">{{ mcpError }}</p>
+          <p v-else-if="!mcpLoaded && !mcpLoading" class="sidebar-note">打开运维助手时自动读取连接状态。</p>
+          <dl v-else-if="mcpFacts.length" class="sidebar-facts">
+            <div v-for="fact in mcpFacts" :key="fact.key">
+              <dt>{{ fact.label }}</dt>
+              <dd>{{ fact.value }}</dd>
+            </div>
+          </dl>
+          <p v-else class="sidebar-note">暂无 MCP 状态数据。</p>
+        </div>
+
+        <div class="sidebar-card sidebar-card-tip">
+          <h2>使用提示</h2>
+          <p>助手回答由模型生成，涉及订单、支付与退款时请以订单页面和服务端状态为准。</p>
+          <p>AI 服务未配置模型 Key 时，规则助手会降级返回知识库原文。</p>
+        </div>
+      </aside>
     </div>
   </section>
 </template>

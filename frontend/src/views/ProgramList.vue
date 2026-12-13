@@ -1,17 +1,20 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
-import { RouterLink, useRoute } from 'vue-router'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { baseDataApi } from '../api/baseData'
 import { describeRequestError } from '../api/http'
 import { programApi } from '../api/program'
-import { formatDate, formatPriceRange } from '../utils/format'
+import stage from '../assets/artwork/stage.webp'
+import ProgramArtwork from '../components/ProgramArtwork.vue'
+import { formatDateTime, formatPriceRange } from '../utils/format'
 
 const route = useRoute()
+const router = useRouter()
 
 const programs = ref([])
 const cities = ref([])
 const categories = ref([])
-const loading = ref(false)
+const loading = ref(true)
 const errorMessage = ref('')
 const filterWarning = ref('')
 const noticeMessage = ref('')
@@ -29,6 +32,25 @@ const pageInfo = reactive({
   total: 0
 })
 
+const sortOptions = {
+  showTime: '按开演时间',
+  priceAsc: '价格从低到高',
+  priceDesc: '价格从高到低'
+}
+
+const appliedFilters = computed(() => ({
+  cityId: readId(route.query.cityId),
+  categoryId: readId(route.query.categoryId),
+  keyword: typeof route.query.keyword === 'string' ? route.query.keyword.trim().slice(0, 100) : '',
+  sort: typeof route.query.sort === 'string' && Object.hasOwn(sortOptions, route.query.sort)
+    ? route.query.sort
+    : 'showTime'
+}))
+const appliedPage = computed(() => {
+  const page = Number(readId(route.query.page))
+  return Number.isSafeInteger(page) && page > 0 && page <= 2147483647 ? page : 1
+})
+const detailQuery = computed(() => createQuery(appliedFilters.value, appliedPage.value))
 const totalPages = computed(() => Math.max(1, Math.ceil(pageInfo.total / pageInfo.size)))
 const hasPagination = computed(() => pageInfo.total > pageInfo.size)
 const visiblePages = computed(() => {
@@ -45,13 +67,23 @@ const visiblePages = computed(() => {
   return pages
 })
 
-onMounted(() => {
-  if (route.query.notice === 'forbidden') {
-    noticeMessage.value = '当前账号没有管理员权限，已返回演出列表。'
-  }
-  loadFilterOptions()
+let requestNumber = 0
+
+onMounted(loadFilterOptions)
+
+watch(() => route.fullPath, () => {
+  if (route.name !== 'programs') return
+  noticeMessage.value = route.query.notice === 'forbidden'
+    ? '当前账号没有管理员权限，已返回演出列表。'
+    : ''
+  Object.assign(filters, appliedFilters.value)
+  pageInfo.page = appliedPage.value
   loadPrograms()
-})
+}, { immediate: true })
+
+function readId(value) {
+  return typeof value === 'string' && /^\d{1,19}$/.test(value) ? value : ''
+}
 
 async function loadFilterOptions() {
   const [cityResult, categoryResult] = await Promise.allSettled([
@@ -76,61 +108,69 @@ async function loadFilterOptions() {
 }
 
 async function loadPrograms() {
+  const currentRequest = ++requestNumber
+  const { cityId, categoryId, keyword, sort } = appliedFilters.value
   loading.value = true
   errorMessage.value = ''
   try {
     const data = await programApi.listPrograms({
       page: pageInfo.page,
       size: pageInfo.size,
-      sort: filters.sort,
-      cityId: filters.cityId || undefined,
-      categoryId: filters.categoryId || undefined,
-      keyword: filters.keyword.trim() || undefined
+      sort,
+      cityId: cityId || undefined,
+      categoryId: categoryId || undefined,
+      keyword: keyword || undefined
     })
+    if (currentRequest !== requestNumber) return
     programs.value = Array.isArray(data?.records) ? data.records : []
     pageInfo.total = Number(data?.total) || 0
     pageInfo.page = Number(data?.page) || pageInfo.page
   } catch (error) {
+    if (currentRequest !== requestNumber) return
     programs.value = []
     pageInfo.total = 0
     errorMessage.value = describeRequestError(
       error,
-      '演出列表加载失败，请确认节目服务与网关已启动。'
+      '演出列表加载失败，请稍后重试。'
     )
   } finally {
-    loading.value = false
+    if (currentRequest === requestNumber) loading.value = false
   }
 }
 
 function applyFilters() {
-  pageInfo.page = 1
-  loadPrograms()
+  navigateToResults(createQuery(filters, 1))
 }
 
 function resetFilters() {
-  filters.cityId = ''
-  filters.categoryId = ''
-  filters.keyword = ''
-  filters.sort = 'showTime'
-  pageInfo.page = 1
-  loadPrograms()
+  Object.assign(filters, { cityId: '', categoryId: '', keyword: '', sort: 'showTime' })
+  navigateToResults({})
+}
+
+function createQuery({ cityId, categoryId, keyword, sort }, page) {
+  return {
+    cityId: cityId || undefined,
+    categoryId: categoryId || undefined,
+    keyword: keyword.trim() || undefined,
+    sort: sort !== 'showTime' ? sort : undefined,
+    page: page > 1 ? String(page) : undefined
+  }
+}
+
+function navigateToResults(query) {
+  const target = { name: 'programs', query }
+  if (router.resolve(target).fullPath === route.fullPath) {
+    loadPrograms()
+  } else {
+    router.push(target)
+  }
 }
 
 function goToPage(page) {
   if (page < 1 || page > totalPages.value || page === pageInfo.page || loading.value) {
     return
   }
-  pageInfo.page = page
-  loadPrograms()
-}
-
-function onPosterError(event) {
-  // 海报多为外部地址，失效时保留渐变底与首字占位，不把破图图标露给用户。
-  event.currentTarget.hidden = true
-}
-
-function posterFallbackText(program) {
-  return (program?.title || '演').trim().slice(0, 1)
+  navigateToResults(createQuery(appliedFilters.value, page))
 }
 
 function cityLabel(program) {
@@ -140,17 +180,11 @@ function cityLabel(program) {
 
 <template>
   <section class="page-shell">
-    <div class="page-hero">
-      <div>
-        <p class="eyebrow">DISCOVER LIVE</p>
-        <h1>发现下一场心动</h1>
-        <p class="page-lead">按城市、分类或关键词找到想看的演出，实时余票与座位状态一目了然。</p>
-      </div>
-      <div class="hero-stat-card">
-        <span class="hero-stat-label">当前结果</span>
-        <strong>{{ pageInfo.total }}</strong>
-        <span class="hero-stat-unit">场演出</span>
-        <span class="hero-stat-hint">支持实时搜索与分页</span>
+    <div class="discovery-hero">
+      <img :src="stage" alt="" width="1536" height="1024" fetchpriority="high" />
+      <div class="discovery-hero-copy">
+        <h1>发现现场演出</h1>
+        <p>按城市或演出类型查找节目，查看场次和票价。</p>
       </div>
     </div>
 
@@ -164,43 +198,41 @@ function cityLabel(program) {
       <span>{{ filterWarning }}</span>
     </div>
 
-    <form class="filter-bar" @submit.prevent="applyFilters">
-      <label class="field field-compact">
-        <span>城市</span>
-        <select v-model="filters.cityId">
-          <option value="">全部城市</option>
-          <option v-for="city in cities" :key="city.id" :value="city.id">{{ city.name }}</option>
-        </select>
-      </label>
-
-      <label class="field field-compact">
-        <span>分类</span>
-        <select v-model="filters.categoryId">
-          <option value="">全部分类</option>
-          <option v-for="category in categories" :key="category.id" :value="category.id">
-            {{ category.name }}
-          </option>
-        </select>
-      </label>
-
+    <form class="filter-bar" role="search" aria-label="搜索演出" @submit.prevent="applyFilters">
       <label class="field field-grow">
         <span>关键词</span>
         <input
           v-model="filters.keyword"
           type="search"
-          placeholder="搜索演出名称、场馆或城市"
+          placeholder="演出、场馆或城市"
           maxlength="100"
         />
       </label>
 
-      <label class="field field-compact">
-        <span>排序</span>
-        <select v-model="filters.sort" @change="applyFilters">
-          <option value="showTime">按开演时间</option>
-          <option value="priceAsc">价格从低到高</option>
-          <option value="priceDesc">价格从高到低</option>
+      <div class="field">
+        <label for="filter-city">城市</label>
+        <select id="filter-city" v-model="filters.cityId">
+          <option value="">全部城市</option>
+          <option v-for="city in cities" :key="city.id" :value="String(city.id)">{{ city.name }}</option>
         </select>
-      </label>
+      </div>
+
+      <div class="field">
+        <label for="filter-category">分类</label>
+        <select id="filter-category" v-model="filters.categoryId">
+          <option value="">全部分类</option>
+          <option v-for="category in categories" :key="category.id" :value="String(category.id)">
+            {{ category.name }}
+          </option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="filter-sort">排序</label>
+        <select id="filter-sort" v-model="filters.sort" @change="applyFilters">
+          <option v-for="(label, value) in sortOptions" :key="value" :value="value">{{ label }}</option>
+        </select>
+      </div>
 
       <div class="filter-actions">
         <button type="submit" class="btn btn-primary" :disabled="loading">搜索</button>
@@ -209,25 +241,28 @@ function cityLabel(program) {
     </form>
 
     <div class="list-toolbar">
-      <p>
-        <strong>{{ pageInfo.total }}</strong> 场演出
-        <span v-if="filters.keyword.trim()">，关键词「{{ filters.keyword.trim() }}」</span>
-      </p>
-      <button type="button" class="text-action" :disabled="loading" @click="loadPrograms">
-        {{ loading ? '刷新中…' : '刷新列表' }}
-      </button>
+      <h2 id="program-results">演出列表</h2>
+      <div v-if="!errorMessage" class="list-tools">
+        <p role="status">
+          <template v-if="loading">正在查找…</template>
+          <template v-else>
+            共 {{ pageInfo.total }} 场
+            <span v-if="appliedFilters.keyword"> · “{{ appliedFilters.keyword }}”</span>
+          </template>
+        </p>
+        <button type="button" class="text-action" :disabled="loading" @click="loadPrograms">刷新</button>
+      </div>
     </div>
 
     <div v-if="errorMessage" class="state-block state-block-error" role="alert">
-      <div class="state-icon">!</div>
-      <h2>列表没有加载成功</h2>
+      <h3>演出列表加载失败</h3>
       <p>{{ errorMessage }}</p>
       <button type="button" class="btn btn-primary" @click="loadPrograms">重新加载</button>
     </div>
 
     <div v-else-if="loading" class="program-grid" aria-busy="true" aria-label="正在加载演出">
       <div v-for="index in 6" :key="index" class="program-card skeleton-card">
-        <div class="skeleton skeleton-poster"></div>
+        <div class="skeleton program-cover"></div>
         <div class="program-card-body">
           <div class="skeleton skeleton-line skeleton-line-short"></div>
           <div class="skeleton skeleton-line"></div>
@@ -237,31 +272,21 @@ function cityLabel(program) {
     </div>
 
     <div v-else-if="programs.length === 0" class="state-block">
-      <div class="state-icon state-icon-muted">∅</div>
-      <h2>没有找到匹配的演出</h2>
-      <p>试试更换城市、分类，或使用更短的关键词。也可以清空筛选条件重新浏览。</p>
+      <h3>没有找到匹配的演出</h3>
+      <p>试试更换城市、分类或关键词。</p>
       <button type="button" class="btn btn-primary" @click="resetFilters">清空筛选</button>
     </div>
 
-    <div v-else class="program-grid">
+    <div v-else class="program-grid" aria-labelledby="program-results">
       <RouterLink
         v-for="program in programs"
         :key="program.id"
         class="program-card"
-        :to="{ name: 'program-detail', params: { id: program.id } }"
+        :to="{ name: 'program-detail', params: { id: program.id }, query: detailQuery }"
       >
-        <div class="program-poster">
-          <span class="poster-fallback" aria-hidden="true">{{ posterFallbackText(program) }}</span>
-          <img
-            v-if="program.posterUrl"
-            :src="program.posterUrl"
-            :alt="`${program.title} 海报`"
-            loading="lazy"
-            @error="onPosterError"
-          />
-          <span v-if="program.status === 2" class="poster-badge poster-badge-muted">已停售</span>
-          <span class="poster-date">{{ formatDate(program.showTime) }}</span>
-        </div>
+        <ProgramArtwork :program="program" class="program-cover">
+          <span v-if="Number(program.status) === 2" class="poster-badge">已停售</span>
+        </ProgramArtwork>
 
         <div class="program-card-body">
           <p class="card-kicker">
@@ -269,19 +294,19 @@ function cityLabel(program) {
             <span class="dot-sep">·</span>
             {{ program.categoryName || '演出' }}
           </p>
-          <h2>{{ program.title }}</h2>
-          <p class="card-subtitle">{{ program.subtitle || program.venueName || '现场见，故事正在发生。' }}</p>
+          <h3>{{ program.title }}</h3>
+          <p v-if="program.subtitle" class="card-subtitle">{{ program.subtitle }}</p>
 
-          <div class="card-meta">
-            <span class="meta-item">
-              <span class="meta-icon" aria-hidden="true">◷</span>
-              {{ formatDate(program.showTime) }}
-            </span>
-            <span class="meta-item">
-              <span class="meta-icon" aria-hidden="true">⌖</span>
-              {{ program.venueName || '场馆待定' }}
-            </span>
-          </div>
+          <dl class="card-meta">
+            <div class="meta-item">
+              <dt>开演</dt>
+              <dd>{{ program.showTime ? formatDateTime(program.showTime) : '时间待定' }}</dd>
+            </div>
+            <div class="meta-item">
+              <dt>场馆</dt>
+              <dd>{{ program.venueName || '场馆待定' }}</dd>
+            </div>
+          </dl>
 
           <div class="card-footer">
             <span class="price">{{ formatPriceRange(program.minPrice, program.maxPrice) }}</span>

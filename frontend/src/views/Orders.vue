@@ -15,7 +15,8 @@ const route = useRoute()
 
 const activeStatus = ref(null)
 const orders = ref([])
-const loading = ref(false)
+const loading = ref(true)
+const listError = ref('')
 const errorMessage = ref('')
 const noticeMessage = ref('')
 const pageInfo = reactive({ page: 1, size: 10, total: 0 })
@@ -45,6 +46,8 @@ const visiblePages = computed(() => {
   start = Math.max(1, end - windowSize + 1)
   return Array.from({ length: end - start + 1 }, (_, index) => start + index)
 })
+const statusLabel = computed(() => ORDER_STATUS_OPTIONS.find(option => option.value === activeStatus.value)?.label)
+let listRequest = 0
 
 onMounted(async () => {
   await loadOrders()
@@ -56,26 +59,26 @@ onMounted(async () => {
 })
 
 async function loadOrders() {
+  const currentRequest = ++listRequest
   loading.value = true
-  errorMessage.value = ''
+  listError.value = ''
   try {
     const data = await orderApi.listOrders({
       status: activeStatus.value === null ? undefined : activeStatus.value,
       page: pageInfo.page,
       size: pageInfo.size
     })
+    if (currentRequest !== listRequest) return
     orders.value = Array.isArray(data?.records) ? data.records : []
     pageInfo.total = Number(data?.total) || 0
     pageInfo.page = Number(data?.page) || pageInfo.page
   } catch (error) {
+    if (currentRequest !== listRequest) return
     orders.value = []
     pageInfo.total = 0
-    errorMessage.value = describeRequestError(
-      error,
-      '订单列表加载失败，请确认订单服务与网关已启动。'
-    )
+    listError.value = describeRequestError(error, '暂时无法读取订单，请稍后重试。')
   } finally {
-    loading.value = false
+    if (currentRequest === listRequest) loading.value = false
   }
 }
 
@@ -275,17 +278,10 @@ function openExternalPayUrl() {
 
 <template>
   <section class="page-shell">
-    <div class="page-hero page-hero-compact">
+    <div class="page-hero">
       <div>
-        <p class="eyebrow">MY ORDERS</p>
         <h1>我的订单</h1>
-        <p class="page-lead">查看订单状态、继续支付，或取消待支付订单。订单状态以服务端为准。</p>
-      </div>
-      <div class="hero-stat-card">
-        <span class="hero-stat-label">订单总数</span>
-        <strong>{{ pageInfo.total }}</strong>
-        <span class="hero-stat-unit">笔</span>
-        <span class="hero-stat-hint">当前筛选结果</span>
+        <p class="page-lead">查看购票记录，或处理待支付订单。</p>
       </div>
     </div>
 
@@ -300,19 +296,22 @@ function openExternalPayUrl() {
       <button type="button" class="alert-close" aria-label="关闭提示" @click="errorMessage = ''">×</button>
     </div>
 
-    <div class="status-tabs" role="tablist" aria-label="订单状态筛选">
+    <div class="status-tabs" role="group" aria-label="订单状态筛选">
       <button
         v-for="option in ORDER_STATUS_OPTIONS"
         :key="String(option.value)"
         type="button"
         class="status-tab"
         :class="{ active: activeStatus === option.value }"
-        role="tab"
-        :aria-selected="activeStatus === option.value"
+        :aria-pressed="activeStatus === option.value"
         @click="switchStatus(option.value)"
       >
         {{ option.label }}
       </button>
+    </div>
+
+    <div v-if="!loading && !listError" class="order-results" role="status">
+      共 {{ pageInfo.total }} 笔订单
     </div>
 
     <div v-if="loading" class="order-list" aria-busy="true">
@@ -323,11 +322,21 @@ function openExternalPayUrl() {
       </div>
     </div>
 
+    <div v-else-if="listError" class="state-block state-block-error" role="alert">
+      <h2>订单加载失败</h2>
+      <p>{{ listError }}</p>
+      <button type="button" class="btn btn-primary" @click="loadOrders">重试</button>
+    </div>
+
     <div v-else-if="orders.length === 0" class="state-block">
-      <div class="state-icon state-icon-muted">∅</div>
-      <h2>这里还没有订单</h2>
-      <p>选一场喜欢的演出、完成实名购票人选择后，订单会出现在这里。</p>
-      <RouterLink class="btn btn-primary" to="/programs">去看演出</RouterLink>
+      <template v-if="activeStatus !== null">
+        <h2>暂无{{ statusLabel }}订单</h2>
+        <button type="button" class="btn btn-ghost" @click="switchStatus(null)">查看全部订单</button>
+      </template>
+      <template v-else>
+        <h2>你还没有订单</h2>
+        <RouterLink class="btn btn-primary" to="/programs">浏览演出</RouterLink>
+      </template>
     </div>
 
     <div v-else class="order-list">
@@ -429,7 +438,6 @@ function openExternalPayUrl() {
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="order-detail-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">ORDER DETAIL</p>
             <h2 id="order-detail-title">订单详情</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭订单详情" @click="closeDetail">×</button>
@@ -543,7 +551,6 @@ function openExternalPayUrl() {
       <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">CANCEL ORDER</p>
             <h2 id="cancel-title">确认取消订单？</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭" @click="cancelTarget = null">×</button>
@@ -567,7 +574,6 @@ function openExternalPayUrl() {
       <div class="modal modal-pay" role="dialog" aria-modal="true" aria-labelledby="pay-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">PAYMENT</p>
             <h2 id="pay-title">{{ payDialog.mode === 'mock' ? 'Mock 支付确认' : '支付单已创建' }}</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭支付窗口" @click="closePayDialog">×</button>

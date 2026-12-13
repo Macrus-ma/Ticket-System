@@ -45,12 +45,11 @@ function openInNewWindow() {
 
 <template>
   <section class="page-shell monitor-page">
-    <div class="page-hero page-hero-compact">
+    <div class="page-hero">
       <div>
-        <p class="eyebrow">OBSERVABILITY</p>
         <h1>监控中心</h1>
         <p class="page-lead">
-          独立部署的 Spring Boot Admin 监控台，通过 iframe 内嵌展示；也可以在新窗口打开获得完整视野。
+          查看服务健康状态和运行指标。
         </p>
       </div>
       <div class="section-actions">

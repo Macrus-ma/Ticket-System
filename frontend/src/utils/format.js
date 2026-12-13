@@ -7,12 +7,6 @@ const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   hour12: false
 })
 
-const dateFormatter = new Intl.DateTimeFormat('zh-CN', {
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit'
-})
-
 /**
  * 后端 LocalDateTime 不带时区，直接按本地时间展示；带时区的 ISO 字符串也交给 Date 处理。
  */
@@ -25,17 +19,6 @@ export function formatDateTime(value) {
     return String(value)
   }
   return dateTimeFormatter.format(date)
-}
-
-export function formatDate(value) {
-  if (!value) {
-    return '—'
-  }
-  const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'))
-  if (Number.isNaN(date.getTime())) {
-    return String(value)
-  }
-  return dateFormatter.format(date)
 }
 
 function toFiniteNumber(value) {

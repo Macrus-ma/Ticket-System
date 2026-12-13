@@ -5,6 +5,7 @@ import { describeRequestError } from '../api/http'
 import { orderApi } from '../api/order'
 import { programApi } from '../api/program'
 import { userApi } from '../api/user'
+import ProgramArtwork from '../components/ProgramArtwork.vue'
 import { useAuth } from '../composables/useAuth'
 import { formatDateTime, formatMoney, formatPriceRange } from '../utils/format'
 
@@ -14,6 +15,7 @@ const { isLoggedIn } = useAuth()
 
 // 雪花 ID 必须按字符串流转，Number 会改末位，导致请求打到不存在的节目。
 const programId = computed(() => String(route.params.id || ''))
+const programListLocation = computed(() => ({ name: 'programs', query: route.query }))
 const program = ref(null)
 const categories = ref([])
 const showTimes = ref([])
@@ -535,13 +537,15 @@ function currentSeatLabel() {
       <p>{{ pageError }}</p>
       <div class="state-actions">
         <button type="button" class="btn btn-primary" @click="loadPage">重新加载</button>
-        <RouterLink class="btn btn-ghost" to="/programs">返回演出列表</RouterLink>
+        <RouterLink class="btn btn-ghost" :to="programListLocation">返回演出列表</RouterLink>
       </div>
     </div>
 
     <template v-else-if="program">
       <div class="detail-topbar">
-        <RouterLink class="back-link" to="/programs"><span aria-hidden="true">←</span> 返回演出列表</RouterLink>
+        <RouterLink class="back-link" :to="programListLocation">
+          <span aria-hidden="true">←</span> 返回演出列表
+        </RouterLink>
         <span
           class="status-pill"
           :class="program.status === 2 ? 'tone-muted' : 'tone-success'"
@@ -551,18 +555,10 @@ function currentSeatLabel() {
       </div>
 
       <div class="detail-hero">
-        <div class="detail-poster">
-          <span class="poster-fallback" aria-hidden="true">{{ program.title?.slice(0, 1) || '演' }}</span>
-          <img
-            v-if="program.posterUrl"
-            :src="program.posterUrl"
-            :alt="`${program.title} 海报`"
-            @error="$event.currentTarget.hidden = true"
-          />
-        </div>
+        <ProgramArtwork :program="program" class="detail-poster" eager />
 
         <div class="detail-info">
-          <p class="eyebrow">
+          <p class="card-kicker">
             {{ program.cityName || '城市待定' }}
             <span class="dot-sep">·</span>
             {{ program.categoryName || '演出' }}
@@ -608,10 +604,8 @@ function currentSeatLabel() {
           <section class="content-card">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">SESSION</p>
                 <h2>选择场次</h2>
               </div>
-              <span class="muted-text">请选择计划观看的场次</span>
             </div>
             <div v-if="showTimes.length" class="showtime-list">
               <button
@@ -624,6 +618,7 @@ function currentSeatLabel() {
                   disabled: Number(showTime.status) === 0
                 }"
                 :disabled="Number(showTime.status) === 0"
+                :aria-pressed="String(showTime.id) === String(selectedShowTimeId)"
                 @click="selectShowTime(showTime)"
               >
                 <span class="showtime-dot" aria-hidden="true"></span>
@@ -637,10 +632,8 @@ function currentSeatLabel() {
           <section class="content-card">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">TICKETS</p>
                 <h2>选择票档</h2>
               </div>
-              <span class="muted-text">余票实时同步</span>
             </div>
 
             <div v-if="categories.length === 0" class="empty-inline">
@@ -657,6 +650,7 @@ function currentSeatLabel() {
                   disabled: Number(category.status) === 0 || Number(category.remainStock) <= 0
                 }"
                 :disabled="Number(category.status) === 0 || Number(category.remainStock) <= 0"
+                :aria-pressed="String(category.id) === String(selectedCategoryId)"
                 @click="selectCategory(category)"
               >
                 <span class="category-radio" aria-hidden="true"></span>
@@ -672,7 +666,6 @@ function currentSeatLabel() {
           <section class="content-card">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">SEATS</p>
                 <h2>选择座位</h2>
               </div>
               <span v-if="currentCategory" class="muted-text">{{ currentCategory.name }}</span>
@@ -683,6 +676,7 @@ function currentSeatLabel() {
                 type="button"
                 class="text-tab"
                 :class="{ active: seatMode === 'SPECIFIC' }"
+                :aria-pressed="seatMode === 'SPECIFIC'"
                 :disabled="!seatMap"
                 @click="setSeatMode('SPECIFIC')"
               >
@@ -692,6 +686,7 @@ function currentSeatLabel() {
                 type="button"
                 class="text-tab"
                 :class="{ active: seatMode === 'AUTO' }"
+                :aria-pressed="seatMode === 'AUTO'"
                 @click="setSeatMode('AUTO')"
               >
                 自动配座
@@ -736,6 +731,7 @@ function currentSeatLabel() {
                         :class="[seatStatusClass(seat), { 'seat-selected': isSeatSelected(seat) }]"
                         :disabled="Number(seat.status) !== 0"
                         :aria-label="`${seat.seatNo}，${seatStatusLabel(seat)}`"
+                        :aria-pressed="isSeatSelected(seat)"
                         :title="`${seat.area || ''} ${seat.seatNo} · ${formatMoney(seat.price)}`"
                         @click="toggleSeat(seat)"
                       >
@@ -772,7 +768,6 @@ function currentSeatLabel() {
           <section class="content-card">
             <div class="section-heading">
               <div>
-                <p class="eyebrow">ATTENDEES</p>
                 <h2>购票人</h2>
               </div>
               <button type="button" class="text-action" @click="toggleTicketUserForm">
@@ -880,7 +875,6 @@ function currentSeatLabel() {
 
         <aside class="checkout-column">
           <div class="checkout-card">
-            <p class="eyebrow">ORDER SUMMARY</p>
             <h2>订单确认</h2>
 
             <div class="summary-row">

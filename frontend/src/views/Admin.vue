@@ -759,14 +759,13 @@ async function confirmDeleteChannel(channel) {
 
 <template>
   <section class="page-shell">
-    <div class="page-hero page-hero-compact">
+    <div class="page-hero">
       <div>
-        <p class="eyebrow">ADMIN CONSOLE</p>
         <h1>管理后台</h1>
         <p class="page-lead">维护节目与票档、检查搜索索引、配置网关限流规则与开放渠道。</p>
       </div>
       <div class="admin-badge">
-        <span>ADMIN</span>
+        <span>管理员</span>
         <small>操作会直接写入服务端，请谨慎确认</small>
       </div>
     </div>
@@ -819,7 +818,6 @@ async function confirmDeleteChannel(channel) {
       <section class="content-card es-card">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">ELASTICSEARCH</p>
             <h2>搜索索引</h2>
           </div>
           <div class="section-actions">
@@ -852,7 +850,6 @@ async function confirmDeleteChannel(channel) {
       <section class="content-card">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">PROGRAMS</p>
             <h2>节目管理</h2>
           </div>
           <div class="section-actions">
@@ -958,7 +955,6 @@ async function confirmDeleteChannel(channel) {
       <section class="content-card">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">RATE LIMIT</p>
             <h2>网关限流规则</h2>
           </div>
           <div class="section-actions">
@@ -1054,7 +1050,6 @@ async function confirmDeleteChannel(channel) {
       <section class="content-card">
         <div class="section-heading">
           <div>
-            <p class="eyebrow">CHANNELS</p>
             <h2>开放渠道管理</h2>
           </div>
           <div class="section-actions">
@@ -1125,7 +1120,6 @@ async function confirmDeleteChannel(channel) {
       <div class="modal modal-wide" role="dialog" aria-modal="true" aria-labelledby="program-editor-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">{{ programEditorMode === 'create' ? 'NEW PROGRAM' : 'EDIT PROGRAM' }}</p>
             <h2 id="program-editor-title">{{ programEditorMode === 'create' ? '新增节目' : '编辑节目' }}</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭" @click="closeProgramEditor">×</button>
@@ -1261,7 +1255,6 @@ async function confirmDeleteChannel(channel) {
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="rule-editor-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">{{ ruleEditorMode === 'create' ? 'NEW RULE' : 'EDIT RULE' }}</p>
             <h2 id="rule-editor-title">{{ ruleEditorMode === 'create' ? '新增限流规则' : '编辑限流规则' }}</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭" @click="closeRuleEditor">×</button>
@@ -1327,7 +1320,6 @@ async function confirmDeleteChannel(channel) {
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="channel-editor-title">
         <div class="modal-head">
           <div>
-            <p class="eyebrow">{{ channelEditorMode === 'create' ? 'NEW CHANNEL' : 'EDIT CHANNEL' }}</p>
             <h2 id="channel-editor-title">{{ channelEditorMode === 'create' ? '新增渠道' : '编辑渠道' }}</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭" @click="closeChannelEditor">×</button>
