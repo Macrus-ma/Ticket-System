@@ -62,8 +62,9 @@ const router = createRouter({
   }
 })
 
-router.beforeEach((to) => {
-  const { isLoggedIn, isAdmin } = useAuth()
+router.beforeEach(async (to) => {
+  const { isLoggedIn, isAdmin, restoreSession } = useAuth()
+  await restoreSession()
 
   if (to.meta.requiresAuth && !isLoggedIn.value) {
     return {

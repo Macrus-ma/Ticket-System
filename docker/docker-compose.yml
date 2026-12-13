@@ -16,8 +16,6 @@ x-common-env: &common-env
   NACOS_USERNAME: ${NACOS_USERNAME:-}
   NACOS_PASSWORD: ${NACOS_PASSWORD:-}
   KAFKA_BOOTSTRAP_SERVERS: kafka:9092
-  JWT_SECRET: ${JWT_SECRET}
-  JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
   MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: ${TRACING_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
   MANAGEMENT_TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLE_RATE:-0.1}
@@ -62,7 +60,7 @@ services:
     ports:
       # 宿主机端口单独用 TICKET_MYSQL_HOST_PORT 控制：容器内仍然是 3306，
       # 默认 13306 是为了避开本机可能已被其它项目占用的 3306。
-      - "${TICKET_MYSQL_HOST_PORT:-13306}:3306"
+      - "127.0.0.1:${TICKET_MYSQL_HOST_PORT:-13306}:3306"
     volumes:
       - ticket-mysql-data:/var/lib/mysql
       - ../sql:/docker-entrypoint-initdb.d:ro
@@ -83,7 +81,7 @@ services:
     command: [ "redis-server", "--requirepass", "${REDIS_PASSWORD}", "--appendonly", "yes" ]
     ports:
       # 同上：容器内 6379，宿主机默认 26379
-      - "${TICKET_REDIS_HOST_PORT:-26379}:6379"
+      - "127.0.0.1:${TICKET_REDIS_HOST_PORT:-26379}:6379"
     volumes:
       - ticket-redis-data:/data
     healthcheck:
@@ -114,7 +112,7 @@ services:
       KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
     ports:
       # 同上：容器内 9092，宿主机默认 19092
-      - "${TICKET_KAFKA_HOST_PORT:-19092}:9092"
+      - "127.0.0.1:${TICKET_KAFKA_HOST_PORT:-19092}:9092"
     volumes:
       - ticket-kafka-data:/var/lib/kafka/data
     healthcheck:
@@ -136,7 +134,7 @@ services:
       ES_JAVA_OPTS: "-Xms512m -Xmx512m"
       TZ: Asia/Shanghai
     ports:
-      - "9200:9200"
+      - "127.0.0.1:9200:9200"
     volumes:
       - ticket-es-data:/usr/share/elasticsearch/data
     ulimits:
@@ -162,7 +160,7 @@ services:
       JAVA_OPTS: "-XX:MaxRAMPercentage=50"
       NACOS_SERVER_ADDR: nacos:8848
     ports:
-      - "8761:8761"
+      - "127.0.0.1:8761:8761"
     depends_on:
       nacos:
         condition: service_healthy
@@ -186,8 +184,8 @@ services:
       JVM_XMX: 512m
       JVM_XMN: 128m
     ports:
-      - "8848:8848"
-      - "9848:9848"
+      - "127.0.0.1:8848:8848"
+      - "127.0.0.1:9848:9848"
     volumes:
       - ticket-nacos-data:/home/nacos/data
     healthcheck:
@@ -204,8 +202,15 @@ services:
     image: ticket/gateway:1.0.0
     container_name: ticket-gateway
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-gateway.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
+      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
+      JWT_SECRET: ${JWT_SECRET:?configure JWT_SECRET}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+      BROWSER_ORIGINS: ${BROWSER_ORIGINS:-}
+      TRUSTED_IP_PROXIES: ${TRUSTED_IP_PROXIES:-}
     ports:
       - "8080:8080"
     depends_on:
@@ -223,10 +228,11 @@ services:
     environment:
       <<: *common-env
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
-      DATA_KEY: ${DATA_KEY}
+      JWT_SECRET: ${JWT_SECRET:?configure JWT_SECRET}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-120}
+      DATA_KEY: ${DATA_KEY:?configure DATA_KEY}
+      SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
       TICKET_WORKER_ID: 2
-    ports:
-      - "8091:8091"
     depends_on:
       <<: *service-deps
 
@@ -243,8 +249,6 @@ services:
       <<: *common-env
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_WORKER_ID: 3
-    ports:
-      - "8082:8082"
     depends_on:
       <<: *service-deps
 
@@ -262,8 +266,6 @@ services:
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_WORKER_ID: 4
       ELASTICSEARCH_URIS: http://elasticsearch:9200
-    ports:
-      - "8083:8083"
     depends_on:
       <<: *service-deps
       elasticsearch:
@@ -284,8 +286,6 @@ services:
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 5
-    ports:
-      - "8084:8084"
     depends_on:
       <<: *service-deps
 
@@ -305,8 +305,6 @@ services:
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 6
       SPRING_PROFILES_ACTIVE: ${PAY_PROFILES:-local}
-    ports:
-      - "8085:8085"
     depends_on:
       <<: *service-deps
 
@@ -325,11 +323,10 @@ services:
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 7
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://mcp-server:8087}
       AI_BASE_URL: ${AI_BASE_URL}
       AI_API_KEY: ${AI_API_KEY}
       AI_MODEL: ${AI_MODEL}
-    ports:
-      - "8086:8086"
     depends_on:
       <<: *service-deps
 
@@ -343,8 +340,6 @@ services:
     environment:
       <<: *common-env
       TICKET_WORKER_ID: 8
-    ports:
-      - "8087:8087"
     depends_on:
       <<: *service-deps
 
@@ -356,11 +351,12 @@ services:
     image: ticket/customize-service:1.0.0
     container_name: ticket-customize-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
     environment:
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       <<: *common-env
       TICKET_WORKER_ID: 9
-    ports:
-      - "8090:8090"
     depends_on:
       <<: *service-deps
 
@@ -372,14 +368,15 @@ services:
     image: ticket/admin-service:1.0.0
     container_name: ticket-admin-service
     restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
     environment:
-      TZ: Asia/Shanghai
-      EUREKA_URL: http://eureka:8761/eureka/
-      NACOS_SERVER_ADDR: nacos:8848
+      <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       ADMIN_ALERT_WEBHOOK: ${ADMIN_ALERT_WEBHOOK:-}
-    ports:
-      - "10082:10082"
     depends_on:
+      redis:
+        condition: service_healthy
       eureka:
         condition: service_healthy
       nacos:

@@ -215,7 +215,7 @@ Remove-Item Env:MYSQL_PWD
 | ticket-pay-service | 8085 | `pay-service.log`（自动带 `local` profile，启用 Mock 支付） |
 | ticket-agent-service | 8086 | `agent-service.log` |
 | ticket-mcp-server | 8087 | `mcp-server.log` |
-| ticket-admin-service（监控中心） | 10082 | 脚本不启动；需要时单独 `mvn -pl ticket-services/ticket-admin-service spring-boot:run` |
+| ticket-admin-service（监控中心） | 10082 | `admin-service.log`，前端通过网关访问 |
 
 ### 3.3 手动逐个启动（不用脚本时）
 

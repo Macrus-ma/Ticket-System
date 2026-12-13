@@ -3,11 +3,13 @@ package com.ticket.program.application.job;
 import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.StockCacheRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
+import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -20,6 +22,8 @@ import java.util.stream.Collectors;
 @Component
 public class StockReconcileJob {
 
+    private final RedisLock redisLock;
+
     private static final Logger log = LoggerFactory.getLogger(StockReconcileJob.class);
 
     /** 分批扫描，避免一次性把票档表读进内存 */
@@ -29,13 +33,19 @@ public class StockReconcileJob {
     private final StockCacheRepository stockCacheRepository;
 
     public StockReconcileJob(TicketCategoryRepository ticketCategoryRepository,
-                             StockCacheRepository stockCacheRepository) {
+                             StockCacheRepository stockCacheRepository, RedisLock redisLock) {
+        this.redisLock = redisLock;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.stockCacheRepository = stockCacheRepository;
     }
 
     @Scheduled(cron = "0 0 3 * * ?")
     public void reconcile() {
+        redisLock.runScheduled("ticket:jobs:stock-reconcile", Duration.ofMinutes(2),
+                Duration.ofMinutes(5), this::execute);
+    }
+
+    private void execute() {
         int offset = 0;
         int checked = 0;
         int mismatched = 0;

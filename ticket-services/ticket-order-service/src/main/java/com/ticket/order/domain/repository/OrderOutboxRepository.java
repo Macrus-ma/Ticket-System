@@ -19,17 +19,19 @@ public interface OrderOutboxRepository {
 
     Optional<OrderOutboxEvent> findByOrderNumber(String orderNumber);
 
+    boolean claim(String orderNumber, String token, LocalDateTime now, LocalDateTime until);
+
     /** PENDING/SENT → SENT，并重置下一次巡检时间 */
-    boolean markSent(String orderNumber, LocalDateTime nextRetryTime);
+    boolean markSent(String orderNumber, String token, LocalDateTime nextRetryTime);
 
     /** 投递失败：失败次数 +1，按退避时间安排下一次重试 */
-    boolean markRetry(String orderNumber, LocalDateTime nextRetryTime, String error);
+    boolean markRetry(String orderNumber, String token, LocalDateTime nextRetryTime, String error);
 
     /** PENDING/SENT → CONSUMED（消费成功或已落库） */
     boolean markConsumed(String orderNumber);
 
     /** PENDING/SENT → DEAD（重试耗尽/超时），调用方负责库存补偿 */
-    boolean markDead(String orderNumber, String error);
+    boolean markDead(String orderNumber, String token, String error);
 
     /** 到期待处理事件：状态 PENDING/SENT 且 next_retry_time 已到，按到期时间升序 */
     List<OrderOutboxEvent> findDue(LocalDateTime now, int limit);

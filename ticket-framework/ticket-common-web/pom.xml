@@ -17,8 +17,8 @@
             <artifactId>ticket-common-core</artifactId>
         </dependency>
         <dependency>
-            <groupId>com.auth0</groupId>
-            <artifactId>java-jwt</artifactId>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-common-security</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

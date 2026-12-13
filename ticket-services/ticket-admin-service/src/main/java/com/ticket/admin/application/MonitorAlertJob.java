@@ -1,27 +1,19 @@
 package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
+import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
-/**
- * 监控告警任务：周期巡检，由 {@link AlertStateMachine} 决定是否推送 webhook。
- * <p>
- * 日志与 webhook 都只在“状态发生变化”时输出：UP→非 UP 发 DOWN，非 UP→UP 发 RECOVERY，
- * 持续异常不重复推送，避免告警风暴。事件先由 {@code MonitorApplicationService.refresh()}
- * 写入 {@link AlertEventStore#record(List)}，这里取走 pending 并推送一次（一轮合并成一条消息）。
- * </p>
- * <p>
- * 本任务不抛异常：refresh() 内部已降级；webhook 推送失败只记录日志，等待下一轮事件。
- * </p>
- */
+/** 刷新监控数据并投递共享队列中的告警。 */
 @Component
 public class MonitorAlertJob {
 
@@ -35,40 +27,34 @@ public class MonitorAlertJob {
 
     private final RestClient restClient;
 
+    private final RedisLock redisLock;
+
     public MonitorAlertJob(MonitorApplicationService monitorApplicationService,
                            AlertEventStore alertEventStore,
                            AdminProperties properties,
-                           RestClient restClient) {
+                           RestClient restClient, RedisLock redisLock) {
         this.monitorApplicationService = monitorApplicationService;
         this.alertEventStore = alertEventStore;
         this.properties = properties;
         this.restClient = restClient;
+        this.redisLock = redisLock;
     }
 
     @Scheduled(fixedDelayString = "${ticket.admin.check-interval-ms:60000}")
     public void check() {
-        try {
-            // 刷新内部会驱动状态机并把新事件写入 AlertEventStore
-            monitorApplicationService.refresh();
-        } catch (RuntimeException e) {
-            // refresh() 自身已兜底，这里只防御调度线程上的意外，避免任务被静默取消
-            log.error("监控巡检失败，本轮跳过告警推送", e);
-            return;
-        }
+        monitorApplicationService.refresh();
+        redisLock.runScheduled("ticket:monitor:alert-delivery", Duration.ofMinutes(1), Duration.ZERO,
+                this::deliver);
+    }
 
-        List<AlertEvent> events = alertEventStore.drainPending();
-        if (events.isEmpty()) {
-            // 状态没有变化：不刷日志、不推 webhook
+    private void deliver() {
+        List<String> batch = alertEventStore.pending();
+        if (batch.isEmpty()) {
             return;
         }
-        for (AlertEvent event : events) {
-            if (event.type() == AlertEvent.Type.DOWN) {
-                log.warn(event.message());
-            } else {
-                log.info(event.message());
-            }
+        if (sendWebhook(buildContent(alertEventStore.events(batch)))) {
+            alertEventStore.acknowledge(batch);
         }
-        sendWebhook(buildContent(events));
     }
 
     private String buildContent(List<AlertEvent> events) {
@@ -78,21 +64,22 @@ public class MonitorAlertJob {
         return String.format("Ticket-System 监控告警：本轮 %d 条状态变化\n%s", events.size(), details);
     }
 
-    private void sendWebhook(String content) {
-        if (!properties.isAlertEnabled()) {
-            return;
-        }
+    private boolean sendWebhook(String content) {
         String webhookUrl = properties.getWebhookUrl();
-        if (webhookUrl == null || webhookUrl.isBlank()) {
-            log.warn("未配置告警 webhook，仅记录日志");
-            return;
+        if (!properties.isAlertEnabled() || webhookUrl == null || webhookUrl.isBlank()) {
+            return true;
         }
         try {
-            // 钉钉/企业微信文本机器人通用格式
             Map<String, Object> body = Map.of("msgtype", "text", "text", Map.of("content", content));
-            restClient.post().uri(webhookUrl).body(body).retrieve().toBodilessEntity();
+            var response = restClient.post().uri(webhookUrl).body(body).retrieve().
+                    body(tools.jackson.databind.JsonNode.class);
+            if (response != null && response.path("errcode").asInt(-1) == 0) {
+                return true;
+            }
+            log.warn("告警 webhook 未确认接收，将在下一轮重试");
         } catch (RuntimeException e) {
-            log.error("告警 webhook 推送失败：{}", e.getMessage());
+            log.warn("告警 webhook 请求失败，将重试 exception={}", e.getClass().getSimpleName());
         }
+        return false;
     }
 }

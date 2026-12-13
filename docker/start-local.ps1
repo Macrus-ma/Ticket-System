@@ -114,6 +114,9 @@ $env:REDIS_PASSWORD = $RedisPassword
 $env:EUREKA_URL = 'http://localhost:8761/eureka/'
 $env:JWT_SECRET = $JwtSecret
 $env:DATA_KEY = $DataKey
+$env:SERVER_ADDRESS = '127.0.0.1'
+$env:BROWSER_ORIGINS = Resolve-Config '' 'BROWSER_ORIGINS' 'http://localhost:5173,http://127.0.0.1:5173'
+$env:SESSION_COOKIE_SECURE = Resolve-Config '' 'SESSION_COOKIE_SECURE' 'false'
 $env:AI_BASE_URL = $AiBaseUrl
 $env:AI_API_KEY = $AiApiKey
 $env:AI_MODEL = $AiModel
@@ -221,7 +224,9 @@ $modules = @(
     @{ m = 'ticket-order-service'; n = 'order-service' },
     @{ m = 'ticket-pay-service'; n = 'pay-service' },
     @{ m = 'ticket-agent-service'; n = 'agent-service' },
-    @{ m = 'ticket-mcp-server'; n = 'mcp-server' }
+    @{ m = 'ticket-mcp-server'; n = 'mcp-server' },
+    @{ m = 'ticket-customize-service'; n = 'customize-service' },
+    @{ m = 'ticket-admin-service'; n = 'admin-service' }
 )
 foreach ($item in $modules) {
     Start-Service-Module $item.m $item.n
@@ -239,7 +244,9 @@ $services = @(
     @{ p = 8084; n = 'order-service' },
     @{ p = 8085; n = 'pay-service' },
     @{ p = 8086; n = 'agent-service' },
-    @{ p = 8087; n = 'mcp-server' }
+    @{ p = 8087; n = 'mcp-server' },
+    @{ p = 8090; n = 'customize-service' },
+    @{ p = 10082; n = 'admin-service' }
 )
 $deadline = (Get-Date).AddSeconds(180)
 $pending = [System.Collections.ArrayList]::new()

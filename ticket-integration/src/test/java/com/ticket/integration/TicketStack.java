@@ -3,6 +3,8 @@ package com.ticket.integration;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.common.core.util.ServiceIdentityKeys;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.lifecycle.Startables;
@@ -10,11 +12,13 @@ import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.MountableFile;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
@@ -29,6 +33,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.function.BooleanSupplier;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -59,6 +65,10 @@ final class TicketStack implements AutoCloseable {
     final ObjectMapper json = new ObjectMapper();
     private final Path logs;
     private final Path identityKeys;
+    private HttpServer alertFixture;
+    final AtomicBoolean fixtureDown = new AtomicBoolean();
+    final AtomicInteger webhookAttempts = new AtomicInteger();
+    final AtomicInteger webhookDeliveries = new AtomicInteger();
 
     TicketStack(Path logs) {
         this.logs = logs;
@@ -69,7 +79,12 @@ final class TicketStack implements AutoCloseable {
         Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, kafka)
                 : Stream.of(mysql, redis, kafka, tracing);
         Startables.deepStart(containers).join();
-        for (String schema : List.of("01_ticket_user", "03_ticket_program", "04_ticket_order", "05_ticket_pay")) {
+        List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "03_ticket_program", "04_ticket_order", "05_ticket_pay"));
+        if (!benchmark) {
+            schemas.add("06_ticket_agent");
+            startAlertFixture();
+        }
+        for (String schema : schemas) {
             String name = schema + ".sql";
             mysql.copyFileToContainer(MountableFile.forHostPath(ROOT.resolve("sql").resolve(name)), "/tmp/" + name);
             var result = mysql.execInContainer("env", "MYSQL_PWD=" + mysqlPassword,
@@ -78,8 +93,11 @@ final class TicketStack implements AutoCloseable {
                 throw new IllegalStateException(schema + " 初始化失败：" + result.getStderr());
             }
         }
-        ServiceIdentityKeys.generate(identityKeys, "ticket-order-service", "ticket-pay-service", "ticket-integration");
+        ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-order-service", "ticket-pay-service", "ticket-integration");
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
+        if (!benchmark) {
+            applicationsToStart.addAll(List.of("admin", "admin-peer", "order-peer", "agent"));
+        }
         applicationsToStart.add("gateway");
         List<ServerSocket> reservations = new ArrayList<>();
         try {
@@ -112,16 +130,23 @@ final class TicketStack implements AutoCloseable {
 
     private void startService(String app, boolean benchmark) throws IOException {
         boolean gateway = app.equals("gateway");
-        String name = gateway ? "ticket-gateway" : serviceName(app);
+        String instanceService = app.replace("-peer", "");
+        boolean admin = instanceService.equals("admin");
+        String name = gateway ? "ticket-gateway" : serviceName(instanceService);
         Path jar = ROOT.resolve("ticket-services").resolve(name).resolve("target").resolve(name + "-1.0.0.jar");
         List<String> command = new ArrayList<>(List.of(javaExecutable(), "-Xmx384m", "-XX:+UseSerialGC", "-jar", jar.toString(),
                 "--server.address=127.0.0.1", "--server.port=" + ports.get(app),
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",
                 "--management.tracing.sampling.probability=" + (benchmark ? "0" : "1")));
         if (gateway) {
-            for (String service : SERVICES) {
-                command.add("--spring.cloud.discovery.client.simple.instances." + serviceName(service) + "[0].uri=" + url(service));
+            for (String service : ports.keySet()) {
+                if (!service.equals("gateway") && !service.endsWith("-peer")) {
+                    command.add("--spring.cloud.discovery.client.simple.instances." + serviceName(service) + "[0].uri=" + url(service));
+                }
             }
+        } else if (admin) {
+            command.add("--spring.cloud.discovery.client.simple.instances.ticket-alert-fixture[0].uri=" + fixtureUrl());
+            command.add("--spring.cloud.discovery.client.simple.instances.ticket-alert-fixture[0].instance-id=shared-fixture");
         } else {
             command.add("--spring.cloud.discovery.enabled=false");
             for (String service : SERVICES) {
@@ -148,16 +173,62 @@ final class TicketStack implements AutoCloseable {
         env.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
         env.put("JWT_SECRET", jwtSecret);
         env.put("DATA_KEY", dataKey);
+        env.put("SESSION_COOKIE_SECURE", "false");
+        env.put("BROWSER_ORIGINS", "http://localhost:5173");
+        env.put("REDIS_PASSWORD", "");
         env.put("PROGRAM_ES_ENABLED", "false");
         env.put("PROGRAM_BLOOM_ENABLED", "false");
-        env.put("TICKET_WORKER_ID", String.valueOf(1 + SERVICES.indexOf(app)));
+        env.put("TICKET_WORKER_ID", String.valueOf(1 + new ArrayList<>(ports.keySet()).indexOf(app)));
+        if (admin) {
+            env.put("ADMIN_CHECK_INTERVAL_MS", "500");
+            env.put("ADMIN_ALERT_WEBHOOK", fixtureUrl() + "/webhook");
+        }
+        if (app.equals("agent")) {
+            env.put("AI_ENABLED", "false");
+            env.put("AI_API_KEY", "");
+            env.put("MCP_CLIENT_ENABLED", "false");
+        }
         if (!gateway) {
             env.put("TICKET_SERVICE_IDENTITY_PUBLIC_KEYS", identityKeys.resolve("public").toString());
         }
-        if (app.equals("order") || app.equals("pay")) {
+        if (gateway || instanceService.equals("order") || app.equals("pay")) {
             env.put("TICKET_SERVICE_IDENTITY_PRIVATE_KEY", identityKeys.resolve("private").resolve(name + ".key").toString());
         }
         applications.put(app, process.start());
+    }
+
+    private void startAlertFixture() throws IOException {
+        alertFixture = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        alertFixture.createContext("/actuator/health", exchange ->
+                reply(exchange, 200, fixtureDown.get() ? "{\"status\":\"DOWN\"}" : "{\"status\":\"UP\"}"));
+        alertFixture.createContext("/actuator/metrics", exchange -> reply(exchange, 200, "{\"measurements\":[]}"));
+        alertFixture.createContext("/webhook", exchange -> {
+            exchange.getRequestBody().readAllBytes();
+            if (webhookAttempts.incrementAndGet() == 1) {
+                reply(exchange, 200, "{\"errcode\":1}");
+                return;
+            }
+            webhookDeliveries.incrementAndGet();
+            reply(exchange, 200, "{\"errcode\":0}");
+        });
+        alertFixture.start();
+    }
+
+    private String fixtureUrl() {
+        return "http://127.0.0.1:" + alertFixture.getAddress().getPort();
+    }
+
+    private static void reply(HttpExchange exchange, int status, String json) throws IOException {
+        byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", "application/json");
+        exchange.sendResponseHeaders(status, bytes.length);
+        try (var body = exchange.getResponseBody()) {
+            body.write(bytes);
+        }
+    }
+
+    void stop(String app) {
+        applications.get(app).destroyForcibly().onExit().join();
     }
 
     static String javaExecutable() {
@@ -193,9 +264,13 @@ final class TicketStack implements AutoCloseable {
     }
 
     HttpResult send(HttpRequest.Builder request) throws IOException, InterruptedException {
-        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        var response = sendRaw(request);
         return new HttpResult(response.statusCode(), json.readTree(response.body()),
                 response.headers().firstValue("X-Trace-Id").orElse(""));
+    }
+
+    HttpResponse<String> sendRaw(HttpRequest.Builder request) throws IOException, InterruptedException {
+        return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     Connection database() throws SQLException {
@@ -227,6 +302,9 @@ final class TicketStack implements AutoCloseable {
 
     @Override
     public void close() {
+        if (alertFixture != null) {
+            alertFixture.stop(0);
+        }
         applications.values().forEach(Process::destroyForcibly);
         applications.values().forEach(process -> process.onExit().join());
         Stream.of(tracing, kafka, redis, mysql).forEach(GenericContainer::close);

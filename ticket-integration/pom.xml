@@ -11,6 +11,12 @@
     <artifactId>ticket-integration</artifactId>
     <dependencies>
         <dependency>
+            <groupId>org.assertj</groupId>
+            <artifactId>assertj-core</artifactId>
+            <version>3.27.7</version>
+            <scope>test</scope>
+        </dependency>
+        <dependency>
             <groupId>com.ticket</groupId>
             <artifactId>ticket-common-web</artifactId>
             <scope>test</scope>

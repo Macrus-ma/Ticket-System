@@ -1,7 +1,8 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
+import { describeRequestError } from './api/http'
 
 const route = useRoute()
 const router = useRouter()
@@ -13,9 +14,20 @@ const userInitial = computed(() => {
   return name.slice(0, 1).toUpperCase()
 })
 
+const logoutError = ref('')
+const loggingOut = ref(false)
+
 async function handleLogout() {
-  await logout()
-  router.push({ name: 'programs' })
+  logoutError.value = ''
+  loggingOut.value = true
+  try {
+    await logout()
+    await router.push({ name: 'programs' })
+  } catch (error) {
+    logoutError.value = describeRequestError(error, '退出失败，请稍后重试。')
+  } finally {
+    loggingOut.value = false
+  }
 }
 
 // 路由切换后回到页首，长列表进详情时不会停在页面中间。
@@ -52,7 +64,7 @@ watch(
             <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
             <span class="account-name" :title="displayName">{{ displayName }}</span>
             <span v-if="isAdmin" class="role-chip">ADMIN</span>
-            <button type="button" class="btn btn-ghost btn-sm" @click="handleLogout">退出</button>
+            <button type="button" class="btn btn-ghost btn-sm"  :disabled="loggingOut" @click="handleLogout">退出</button>
           </template>
           <template v-else>
             <RouterLink class="btn btn-primary btn-sm" to="/login">登录 / 注册</RouterLink>
@@ -62,6 +74,7 @@ watch(
     </header>
 
     <main id="main-content" class="app-main">
+      <p v-if="logoutError" role="alert">{{ logoutError }}</p>
       <RouterView />
     </main>
 

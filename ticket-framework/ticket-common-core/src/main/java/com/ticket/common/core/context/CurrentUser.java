@@ -1,13 +1,14 @@
 package com.ticket.common.core.context;
 
 /**
- * 当前登录用户。由网关解析 JWT 后通过 Header 传到业务服务，再由 TraceIdFilter 写入 ThreadLocal。
+ * 当前登录用户，由业务服务从网关签名凭证恢复。
  *
  * @param userId  用户 ID
  * @param role    角色：USER / ADMIN
  * @param traceId 链路追踪 ID
+ * @param sessionId 登录会话 ID
  */
-public record CurrentUser(Long userId, String role, String traceId) {
+public record CurrentUser(Long userId, String role, String traceId, String sessionId) {
 
     public boolean isAdmin() {
         return "ADMIN".equals(role);

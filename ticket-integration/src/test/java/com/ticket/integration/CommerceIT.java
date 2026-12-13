@@ -3,7 +3,7 @@ package com.ticket.integration;
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.fasterxml.jackson.databind.JsonNode;
-import com.ticket.common.web.security.ServiceIdentity;
+import com.ticket.common.security.identity.ServiceIdentity;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
@@ -13,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.http.HttpRequest;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -46,6 +47,7 @@ class CommerceIT {
         try (TicketStack stack = new TicketStack(work)) {
             stack.start(false);
             verifyServiceIdentity(stack);
+            verifySessions(stack);
             update(stack, """
                     UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001
                     """);
@@ -94,6 +96,7 @@ class CommerceIT {
                     "ticket-order-service", "ticket-program-service"));
             awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-pay-service",
                     "ticket-order-service", "ticket-program-service"));
+            verifyIpLimit(stack);
         }
     }
 
@@ -116,6 +119,138 @@ class CommerceIT {
         var signed = stack.request("program", route, null)
                 .header("X-Service-Token", caller.tokenFor("ticket-program-service")).GET();
         assertThat(stack.send(signed).data().path("id").asText()).isEqualTo("1001");
+    }
+
+    private void verifySessions(TicketStack stack) throws Exception {
+        String email = "session@example.test";
+        String original = "FirstTestPass123";
+        String changed = "ChangedTestPass456";
+        Map<String, String> login = Map.of("account", email, "password", original);
+        String userId = stack.post("gateway", "/api/user/auth/register", null,
+                Map.of("email", email, "password", original)).data().path("id").asText();
+        String adminEmail = "monitor-admin@example.test";
+        stack.post("gateway", "/api/user/auth/register", null,
+                Map.of("email", adminEmail, "password", original)).data();
+        update(stack, "UPDATE ticket_user.d_user SET role = 'ADMIN' WHERE email = 'monitor-admin@example.test'");
+        String admin = token(stack, Map.of("account", adminEmail, "password", original));
+
+        String first = token(stack, login);
+        String second = token(stack, login);
+        assertThat(first).isNotEqualTo(second);
+        assertThat(stack.get("gateway", "/api/user/me", first).data().path("id").asText()).isEqualTo(userId);
+        assertThat(stack.get("user", "/user/me", first).status()).isEqualTo(403);
+        assertThat(stack.get("gateway", "/api-docs/user/v3/api-docs", null).status()).isEqualTo(200);
+        assertThat(stack.get("gateway", "/api-docs/user/invalid", null).status()).isEqualTo(404);
+        assertThat(stack.get("gateway", "/api/admin/monitor/summary", first).status()).isEqualTo(403);
+        assertThat(stack.get("gateway", "/api/admin/monitor/summary", admin).status()).isEqualTo(200);
+        assertThat(stack.sendRaw(stack.request("gateway", "/api/admin/monitor/index.html", admin).GET()).body())
+                .contains("/api/admin/monitor/summary");
+        assertThat(stack.get("admin", "/admin/monitor/summary", admin).status()).isEqualTo(403);
+        verifyMonitorFailover(stack, admin);
+
+        stack.post("gateway", "/api/user/auth/logout", first, Map.of()).data();
+        assertThat(stack.get("gateway", "/api/user/me", first).status()).isEqualTo(401);
+        stack.get("gateway", "/api/user/me", second).data();
+
+        var preflight = stack.sendRaw(stack.request("gateway", "/api/user/auth/browser-login", null).
+                header("Origin", "http://localhost:5173").
+                header("Access-Control-Request-Method", "POST").
+                method("OPTIONS", HttpRequest.BodyPublishers.noBody()));
+        assertThat(preflight.statusCode()).isEqualTo(200);
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Origin")).hasValue("http://localhost:5173");
+        assertThat(preflight.headers().firstValue("Access-Control-Allow-Credentials")).hasValue("true");
+        String browserLogin = "/api/user/auth/browser-login";
+        assertThat(stack.post("gateway", browserLogin, null, login).status()).isEqualTo(403);
+        var response = stack.sendRaw(stack.request("gateway", browserLogin, null).
+                header("Origin", "http://localhost:5173").
+                header("Content-Type", "application/json").
+                POST(HttpRequest.BodyPublishers.ofString(stack.json.writeValueAsString(login))));
+        assertThat(response.statusCode()).isEqualTo(200);
+        assertThat(stack.json.readTree(response.body()).path("data").has("token")).isFalse();
+        String setCookie = response.headers().firstValue("Set-Cookie").orElseThrow();
+        assertThat(setCookie).contains("HttpOnly", "SameSite=Lax", "Path=/api");
+        String cookie = setCookie.split(";", 2)[0];
+        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status())
+                .isEqualTo(200);
+        var stream = stack.sendRaw(stack.request("gateway", "/api/agent/chat", null).
+                header("Cookie", cookie).
+                header("Origin", "http://localhost:5173").
+                header("Content-Type", "application/json").
+                header("Accept", "text/event-stream").
+                POST(HttpRequest.BodyPublishers.ofString("{\"type\":\"assistant\",\"message\":\"请问如何查看订单？\"}")));
+        assertThat(stream.statusCode()).isEqualTo(200);
+        assertThat(stream.headers().firstValue("Content-Type").orElse("")).contains("text/event-stream");
+        assertThat(stream.body()).contains("event:message", "event:done").doesNotContain("登录已过期");
+        assertThat(stack.send(stack.request("gateway", "/api/user/auth/logout", null).
+                header("Cookie", cookie).
+                POST(HttpRequest.BodyPublishers.noBody())).status()).isEqualTo(403);
+        String statusPath = "/api/user/admin/users/" + userId + "/status";
+        assertThat(put(stack, statusPath, second, Map.of("enabled", false)).status()).isEqualTo(403);
+        put(stack, "/api/user/me/password", second, Map.of("oldPassword", original, "newPassword", changed)).data();
+        assertThat(stack.get("gateway", "/api/user/me", second).status()).isEqualTo(401);
+        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status())
+                .isEqualTo(401);
+        String active = token(stack, Map.of("account", email, "password", changed));
+        put(stack, statusPath, admin, Map.of("enabled", false)).data();
+        assertThat(stack.get("gateway", "/api/user/me", active).status()).isEqualTo(401);
+        assertThat(stack.post("gateway", "/api/user/auth/login", null, Map.of("account", email, "password", changed)).
+                json().path("code").asInt()).isEqualTo(40103);
+        put(stack, statusPath, admin, Map.of("enabled", true)).data();
+        assertThat(stack.get("gateway", "/api/user/me", active).status()).isEqualTo(401);
+        assertThat(stack.redis.execInContainer("redis-cli", "CLIENT", "PAUSE", "5500", "ALL").getExitCode()).isZero();
+        assertThat(stack.get("gateway", "/api/user/me", admin).status()).isEqualTo(503);
+        assertThat(stack.redis.execInContainer("redis-cli", "CLIENT", "UNPAUSE").getExitCode()).isZero();
+        assertThat(stack.get("gateway", "/api/user/me", admin).status()).isEqualTo(200);
+    }
+
+    private void verifyMonitorFailover(TicketStack stack, String admin) throws Exception {
+        stack.fixtureDown.set(true);
+        TicketStack.await("告警投递失败后重试", Duration.ofSeconds(15), () -> stack.webhookDeliveries.get() == 1);
+        assertThat(stack.webhookAttempts.get()).isEqualTo(2);
+        TicketStack.await("已确认下线告警", Duration.ofSeconds(5), () -> {
+            try {
+                return stack.redis.execInContainer("redis-cli", "LLEN", "ticket:monitor:{alerts}:pending").
+                        getStdout().trim().equals("0");
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        });
+        stack.stop("admin-peer");
+        stack.fixtureDown.set(false);
+        TicketStack.await("剩余监控实例推送恢复事件", Duration.ofSeconds(15), () -> stack.webhookDeliveries.get() == 2);
+        var alerts = stack.get("gateway", "/api/admin/monitor/alerts", admin).data();
+        assertThat(alerts).hasSize(2);
+        assertThat(alerts.get(0).path("type").asText()).isEqualTo("RECOVERY");
+        assertThat(alerts.get(1).path("type").asText()).isEqualTo("DOWN");
+    }
+
+    private void verifyIpLimit(TicketStack stack) throws Exception {
+        var keys = stack.redis.execInContainer("redis-cli", "--scan", "--pattern", "ticket:gateway:limit:auth:*");
+        for (String key : keys.getStdout().lines().filter(line -> !line.isBlank()).toList()) {
+            stack.redis.execInContainer("redis-cli", "DEL", key);
+        }
+        for (int attempt = 0; attempt < 10; attempt++) {
+            String loginPath = attempt % 2 == 0 ? "/api/user/auth/login" : "/api/user/auth/browser-login";
+            var request = stack.request("gateway", loginPath, null).
+                    header("Origin", "http://localhost:5173").
+                    header("Content-Type", "application/json").
+                    POST(HttpRequest.BodyPublishers.ofString("{}"));
+            assertThat(stack.send(request).status()).isEqualTo(400);
+        }
+        assertThat(stack.get("gateway", "/api/user/auth/captcha", null).status()).isEqualTo(429);
+    }
+
+    private TicketStack.HttpResult put(TicketStack stack, String path, String token, Map<String, ?> body) throws Exception {
+        return stack.send(stack.request("gateway", path, token).
+                header("Content-Type", "application/json").
+                PUT(HttpRequest.BodyPublishers.ofString(stack.json.writeValueAsString(body))));
+    }
+
+    private String token(TicketStack stack, Map<String, String> login) throws Exception {
+        return stack.post("gateway", "/api/user/auth/login", null, login).data().path("token").asText();
     }
 
     private String serviceToken(Algorithm signer, String issuer, Instant issuedAt, Instant expiresAt) {

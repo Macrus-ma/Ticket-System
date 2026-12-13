@@ -4,12 +4,14 @@ import com.ticket.order.application.reconcile.ReconcileApplicationService;
 import com.ticket.order.application.reconcile.ReconcileCommand;
 import com.ticket.order.application.reconcile.ReconcileFindingView;
 import com.ticket.order.application.reconcile.ReconcileReport;
+import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 
 /**
@@ -26,6 +28,9 @@ import java.time.LocalDateTime;
 @Component
 public class ReconcileJob {
 
+    private final RedisLock redisLock;
+    private final long intervalMs;
+
     private static final Logger log = LoggerFactory.getLogger(ReconcileJob.class);
 
     /** 单条日志里最多打印的发现项数量，避免一轮几千条 finding 打爆日志 */
@@ -39,7 +44,10 @@ public class ReconcileJob {
     public ReconcileJob(ReconcileApplicationService reconcileApplicationService,
                         @Value("${ticket.reconcile.window-minutes:60}") long windowMinutes,
                         @Value("${ticket.reconcile.max-scan:500}") int maxScan,
-                        @Value("${ticket.reconcile.page-size:100}") int pageSize) {
+                        @Value("${ticket.reconcile.page-size:100}") int pageSize, RedisLock redisLock,
+                        @Value("${ticket.reconcile.interval-ms:1800000}") long intervalMs) {
+        this.redisLock = redisLock;
+        this.intervalMs = intervalMs;
         this.reconcileApplicationService = reconcileApplicationService;
         this.windowMinutes = windowMinutes;
         this.maxScan = maxScan;
@@ -51,6 +59,11 @@ public class ReconcileJob {
      */
     @Scheduled(fixedDelayString = "${ticket.reconcile.interval-ms:1800000}")
     public void run() {
+        redisLock.runScheduled("ticket:jobs:order-reconcile", Duration.ofMinutes(2),
+                Duration.ofMillis(intervalMs), this::execute);
+    }
+
+    private void execute() {
         LocalDateTime to = LocalDateTime.now();
         LocalDateTime from = to.minusMinutes(windowMinutes);
         try {

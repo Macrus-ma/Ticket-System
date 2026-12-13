@@ -63,6 +63,23 @@ public final class AlertStateMachine {
         this.absenceTolerance = Math.max(absenceTolerance, 1);
     }
 
+    AlertStateMachine(int absenceTolerance, State previous) {
+        this(absenceTolerance);
+        lastStatus.putAll(previous.lastStatus());
+        missedRounds.putAll(previous.missedRounds());
+        downSince.putAll(previous.downSince());
+    }
+
+    public record State(Map<String, String> lastStatus, Map<String, Integer> missedRounds, Map<String, Long> downSince) {
+        static State empty() {
+            return new State(Map.of(), Map.of(), Map.of());
+        }
+    }
+
+    State state() {
+        return new State(Map.copyOf(lastStatus), Map.copyOf(missedRounds), Map.copyOf(downSince));
+    }
+
     /**
      * 处理一轮巡检结果。
      *

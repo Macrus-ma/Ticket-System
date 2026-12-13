@@ -1,6 +1,10 @@
 package com.ticket.admin;
 
+import com.ticket.common.security.identity.ServiceIdentity;
+import com.ticket.common.redis.lock.RedisLock;
+import com.ticket.common.web.filter.TicketRequestContextFilter;
 import org.springframework.boot.SpringApplication;
+import org.springframework.context.annotation.Import;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.client.discovery.EnableDiscoveryClient;
 import org.springframework.scheduling.annotation.EnableScheduling;
@@ -15,6 +19,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @EnableDiscoveryClient
 @EnableScheduling
+@Import({ServiceIdentity.class, TicketRequestContextFilter.class, RedisLock.class})
 @SpringBootApplication(scanBasePackages = "com.ticket.admin")
 public class AdminServiceApplication {
 

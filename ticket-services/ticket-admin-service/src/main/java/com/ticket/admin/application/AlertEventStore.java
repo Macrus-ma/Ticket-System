@@ -1,73 +1,118 @@
 package com.ticket.admin.application;
 
-import org.springframework.stereotype.Component;
+import com.ticket.admin.infrastructure.config.AdminProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.RedisScript;
+import org.springframework.stereotype.Repository;
+import tools.jackson.databind.json.JsonMapper;
 
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
-/**
- * 告警事件内存存储：既给页面提供“最近告警列表”，也给巡检任务提供“待推送事件”。
- * <p>
- * 为什么分两个队列：页面刷新（读快照过期时也会触发巡检）和定时巡检都可能产生事件，
- * 只把事件记到列表里会让定时任务拿不到“这一轮新产生的事件”，从而漏推 webhook。
- * 因此新事件先进入 pending，由巡检任务原子取走并推送；recent 则保留最近
- * {@link #MAX_RETAINED_EVENTS} 条供 /alerts 查询。重启即失，属可接受的取舍。
- * </p>
- */
-@Component
+/** 所有监控实例共用状态机快照、告警历史和待推送队列。 */
+@Repository
 public class AlertEventStore {
 
-    /** 内存里最多保留的告警条数（页面展示与待推送共用同一上限） */
+    private static final Logger log = LoggerFactory.getLogger(AlertEventStore.class);
+
     public static final int MAX_RETAINED_EVENTS = 200;
+    private static final int PENDING_LIMIT = 2000;
+    private static final int DELIVERY_BATCH = 20;
+    private static final String STATE = "ticket:monitor:{alerts}:state";
+    private static final String RECENT = "ticket:monitor:{alerts}:recent";
+    private static final String PENDING = "ticket:monitor:{alerts}:pending";
+    private static final RedisScript<Long> RECORD = RedisScript.of("""
+            if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then
+                return 0
+            end
+            redis.call('SET', KEYS[1], ARGV[2])
+            for i = 5, #ARGV do
+                redis.call('LPUSH', KEYS[2], ARGV[i])
+                redis.call('RPUSH', KEYS[3], ARGV[i])
+            end
+            redis.call('LTRIM', KEYS[2], 0, tonumber(ARGV[3]) - 1)
+            local overflow = math.max(0, redis.call('LLEN', KEYS[3]) - tonumber(ARGV[4]))
+            redis.call('LTRIM', KEYS[3], -tonumber(ARGV[4]), -1)
+            return overflow + 1
+            """, Long.class);
+    private static final RedisScript<Long> ACKNOWLEDGE = RedisScript.of("""
+            for i = 1, #ARGV do
+                redis.call('LREM', KEYS[1], 1, ARGV[i])
+            end
+            return 1
+            """, Long.class);
 
-    /** 最近告警，最新的在最前面，供 /alerts 接口直接返回 */
-    private final ArrayDeque<AlertEvent> recent = new ArrayDeque<>();
+    private final StringRedisTemplate redis;
+    private final JsonMapper json;
+    private final AdminProperties properties;
 
-    /** 尚未被巡检任务取走推送的事件 */
-    private final ArrayDeque<AlertEvent> pending = new ArrayDeque<>();
+    public AlertEventStore(StringRedisTemplate redis, JsonMapper json, AdminProperties properties) {
+        this.redis = redis;
+        this.json = json;
+        this.properties = properties;
+    }
 
-    /** 记录本轮状态机产生的事件；没有事件时什么都不做 */
-    public synchronized void record(List<AlertEvent> events) {
-        if (events == null || events.isEmpty()) {
-            return;
-        }
-        for (AlertEvent event : events) {
-            if (event == null) {
+    public void observe(List<AlertStateMachine.InstanceSnapshot> snapshots, long timestamp) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            String raw = redis.opsForValue().get(STATE);
+            Snapshot previous = raw == null ? new Snapshot(0, AlertStateMachine.State.empty()) : json.readValue(raw, Snapshot.class);
+            if (previous.observedAt() >= timestamp) {
+                return;
+            }
+            var machine = new AlertStateMachine(properties.getAlertAbsenceTolerance(), previous.state());
+            List<AlertEvent> events = machine.evaluate(snapshots, timestamp);
+            var args = new ArrayList<String>();
+            args.add(raw == null ? "" : raw);
+            args.add(json.writeValueAsString(new Snapshot(timestamp, machine.state())));
+            args.add(Integer.toString(MAX_RETAINED_EVENTS));
+            args.add(Integer.toString(PENDING_LIMIT));
+            for (AlertEvent event : events) {
+                args.add(json.writeValueAsString(new StoredEvent(UUID.randomUUID().toString(), event)));
+            }
+            Long written = redis.execute(RECORD, List.of(STATE, RECENT, PENDING), args.toArray(String[]::new));
+            if (written == null || written == 0) {
                 continue;
             }
-            recent.addFirst(event);
-            while (recent.size() > MAX_RETAINED_EVENTS) {
-                recent.removeLast();
+            if (written > 1) {
+                log.error("监控待推送队列达到上限，丢弃 {} 条最旧事件", written - 1);
             }
-            pending.addLast(event);
-            // 极端情况下（长时间没有巡检任务消费）只保留最近的事件，宁可漏推也不无限占用内存
-            while (pending.size() > MAX_RETAINED_EVENTS) {
-                pending.removeFirst();
+            for (AlertEvent event : events) {
+                if (event.type() == AlertEvent.Type.DOWN) {
+                    log.warn(event.message());
+                } else {
+                    log.info(event.message());
+                }
             }
+            return;
         }
+        log.warn("监控告警状态写入竞争，等待下一次巡检");
     }
 
-    /** 取走并清空待推送事件；巡检任务每轮调用一次 */
-    public synchronized List<AlertEvent> drainPending() {
-        if (pending.isEmpty()) {
-            return List.of();
-        }
-        List<AlertEvent> drained = new ArrayList<>(pending);
-        pending.clear();
-        return drained;
+    List<String> pending() {
+        return redis.opsForList().range(PENDING, 0, DELIVERY_BATCH - 1);
     }
 
-    /** 最近告警（最新在前），limit 会被限制在 1 ~ MAX_RETAINED_EVENTS */
-    public synchronized List<AlertEvent> recent(int limit) {
+    void acknowledge(List<String> batch) {
+        redis.execute(ACKNOWLEDGE, List.of(PENDING), batch.toArray(String[]::new));
+    }
+
+    List<AlertEvent> events(List<String> encoded) {
+        return encoded.stream().
+                map(value -> json.readValue(value, StoredEvent.class).event()).
+                toList();
+    }
+
+    public List<AlertEvent> recent(int limit) {
         int max = Math.max(1, Math.min(limit, MAX_RETAINED_EVENTS));
-        List<AlertEvent> result = new ArrayList<>(Math.min(max, recent.size()));
-        for (AlertEvent event : recent) {
-            if (result.size() >= max) {
-                break;
-            }
-            result.add(event);
-        }
-        return result;
+        return events(redis.opsForList().range(RECENT, 0, max - 1));
+    }
+
+    public record Snapshot(long observedAt, AlertStateMachine.State state) {
+    }
+
+    public record StoredEvent(String id, AlertEvent event) {
     }
 }

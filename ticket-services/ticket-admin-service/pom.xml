@@ -14,7 +14,11 @@
     <dependencies>
         <dependency>
             <groupId>com.ticket</groupId>
-            <artifactId>ticket-common-core</artifactId>
+            <artifactId>ticket-common-web</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-common-redis</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

@@ -1,6 +1,9 @@
 package com.ticket.gateway.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
+import com.ticket.common.core.context.CurrentUser;
+import io.netty.util.NetUtil;
+import org.springframework.beans.factory.annotation.Value;
 import com.ticket.gateway.config.RateLimitDimension;
 import com.ticket.gateway.config.RateLimitProperties;
 import com.ticket.gateway.config.RateLimitRuleProvider;
@@ -21,6 +24,10 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 import java.net.InetSocketAddress;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -45,6 +52,8 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     private final GatewayRateLimiter rateLimiter;
 
+    private final Set<String> trustedProxies;
+
     private final MeterRegistry meterRegistry;
 
     /** 动态规则来源（定制化规则服务），没有该实现时使用 yml 静态规则 */
@@ -53,11 +62,18 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
     public RateLimitGlobalFilter(RateLimitProperties properties,
                                  GatewayRateLimiter rateLimiter,
                                  MeterRegistry meterRegistry,
-                                 ObjectProvider<RateLimitRuleProvider> ruleProvider) {
+                                 ObjectProvider<RateLimitRuleProvider> ruleProvider,
+                                 @Value("${ticket.gateway.trusted-ip-proxies:}")
+                                 String configuredProxies) {
         this.properties = properties;
         this.rateLimiter = rateLimiter;
         this.meterRegistry = meterRegistry;
         this.ruleProvider = ruleProvider;
+        this.trustedProxies = Arrays.stream(configuredProxies.split(",")).
+                map(String::trim).
+                filter(address -> !address.isEmpty()).
+                map(RateLimitGlobalFilter::canonicalAddress).
+                collect(Collectors.toUnmodifiableSet());
     }
 
     @Override
@@ -66,16 +82,27 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
         String path = exchange.getRequest().getURI().getPath();
-        String userId = exchange.getRequest().getHeaders().getFirst(CommonConstants.HEADER_USER_ID);
+        CurrentUser user = exchange.getAttribute(JwtAuthGlobalFilter.USER_ATTRIBUTE);
+        String rulePath = path.equals(JwtAuthGlobalFilter.BROWSER_LOGIN) ? "/api/user/auth/login" : path;
         RateLimitProperties effective = effectiveProperties();
-        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, path, userId != null);
-        String identity = decision.dimension() == RateLimitDimension.USER
-                ? "user:" + userId
+        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, rulePath, user != null);
+        String identity = user != null && decision.dimension() == RateLimitDimension.USER
+                ? "user:" + user.userId()
                 : "ip:" + resolveIp(exchange);
         String key = LIMIT_KEY_PREFIX + decision.ruleName() + ":" + identity;
 
-        return rateLimiter.acquire(key, decision.limit(), decision.windowSeconds())
-                .flatMap(result -> {
+        return rateLimiter.acquire(key, decision.limit(), decision.windowSeconds()).
+                onErrorResume(error -> {
+                    log.warn("限流 Redis 异常 path={}", rulePath, error);
+                    return Mono.empty();
+                }).
+                switchIfEmpty(Mono.defer(() -> {
+                    if (properties.isFailOpen()) {
+                        return chain.filter(exchange).then(Mono.empty());
+                    }
+                    return tooManyRequests(exchange, decision.windowSeconds(), "redis-error").then(Mono.empty());
+                })).
+                flatMap(result -> {
                     ServerHttpResponse response = exchange.getResponse();
                     response.getHeaders().set("X-RateLimit-Limit", String.valueOf(decision.limit()));
                     response.getHeaders().set("X-RateLimit-Remaining", String.valueOf(
@@ -85,16 +112,8 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
                     }
                     meterRegistry.counter(METRIC_BLOCKED, "rule", decision.ruleName()).increment();
                     log.warn("网关限流命中 rule={} path={} identity={} retryAfter={}s",
-                            decision.ruleName(), path, identity, result.retryAfterSeconds());
+                            decision.ruleName(), rulePath, identity, result.retryAfterSeconds());
                     return tooManyRequests(exchange, result.retryAfterSeconds(), decision.ruleName());
-                })
-                .onErrorResume(error -> {
-                    if (properties.isFailOpen()) {
-                        log.warn("限流 Redis 异常，按 fail-open 放行 path={} error={}", path, error.getMessage());
-                        return chain.filter(exchange);
-                    }
-                    log.error("限流 Redis 异常，按 fail-closed 拒绝 path={}", path, error);
-                    return tooManyRequests(exchange, decision.windowSeconds(), "redis-error");
                 });
     }
 
@@ -116,17 +135,36 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
         effective.setFailOpen(properties.isFailOpen());
         effective.setDefaultLimit(properties.getDefaultLimit());
         effective.setDefaultWindowSeconds(properties.getDefaultWindowSeconds());
-        effective.setRules(dynamicRules);
+        var rules = new ArrayList<>(dynamicRules);
+        rules.addAll(properties.getRules());
+        effective.setRules(rules);
         return effective;
     }
 
     private String resolveIp(ServerWebExchange exchange) {
-        String forwarded = exchange.getRequest().getHeaders().getFirst("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
-        }
         InetSocketAddress remote = exchange.getRequest().getRemoteAddress();
-        return remote == null ? "unknown" : remote.getAddress().getHostAddress();
+        if (remote == null || remote.isUnresolved()) {
+            return "unknown";
+        }
+        String source = remote.getAddress().getHostAddress();
+        if (trustedProxies.contains(NetUtil.bytesToIpAddress(remote.getAddress().getAddress()))) {
+            var values = exchange.getRequest().getHeaders().get("X-Forwarded-For");
+            if (values != null && values.size() == 1) {
+                byte[] address = NetUtil.createByteArrayFromIpAddressString(values.getFirst().trim());
+                if (address != null) {
+                    return NetUtil.bytesToIpAddress(address);
+                }
+            }
+        }
+        return source;
+    }
+
+    private static String canonicalAddress(String configured) {
+        byte[] address = NetUtil.createByteArrayFromIpAddressString(configured);
+        if (address == null) {
+            throw new IllegalArgumentException("可信代理配置只接受 IP 地址");
+        }
+        return NetUtil.bytesToIpAddress(address);
     }
 
     private Mono<Void> tooManyRequests(ServerWebExchange exchange, long retryAfterSeconds, String ruleName) {

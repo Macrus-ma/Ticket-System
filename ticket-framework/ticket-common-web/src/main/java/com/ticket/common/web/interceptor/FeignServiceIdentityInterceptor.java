@@ -1,7 +1,7 @@
 package com.ticket.common.web.interceptor;
 
 import com.ticket.common.core.constant.CommonConstants;
-import com.ticket.common.web.security.ServiceIdentity;
+import com.ticket.common.security.identity.ServiceIdentity;
 import feign.RequestInterceptor;
 import feign.RequestTemplate;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;

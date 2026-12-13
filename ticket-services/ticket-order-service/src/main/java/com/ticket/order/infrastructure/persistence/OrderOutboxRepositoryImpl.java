@@ -64,13 +64,18 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     }
 
     @Override
-    public boolean markSent(String orderNumber, LocalDateTime nextRetryTime) {
-        return outboxEventMapper.markSent(orderNumber, nextRetryTime) > 0;
+    public boolean claim(String orderNumber, String token, LocalDateTime now, LocalDateTime until) {
+        return outboxEventMapper.claim(orderNumber, token, now, until) > 0;
     }
 
     @Override
-    public boolean markRetry(String orderNumber, LocalDateTime nextRetryTime, String error) {
-        return outboxEventMapper.markRetry(orderNumber, nextRetryTime, abbreviate(error)) > 0;
+    public boolean markSent(String orderNumber, String token, LocalDateTime nextRetryTime) {
+        return outboxEventMapper.markSent(orderNumber, token, nextRetryTime) > 0;
+    }
+
+    @Override
+    public boolean markRetry(String orderNumber, String token, LocalDateTime nextRetryTime, String error) {
+        return outboxEventMapper.markRetry(orderNumber, token, nextRetryTime, abbreviate(error)) > 0;
     }
 
     @Override
@@ -79,8 +84,8 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     }
 
     @Override
-    public boolean markDead(String orderNumber, String error) {
-        return outboxEventMapper.markDead(orderNumber, abbreviate(error)) > 0;
+    public boolean markDead(String orderNumber, String token, String error) {
+        return outboxEventMapper.markDead(orderNumber, token, abbreviate(error)) > 0;
     }
 
     @Override

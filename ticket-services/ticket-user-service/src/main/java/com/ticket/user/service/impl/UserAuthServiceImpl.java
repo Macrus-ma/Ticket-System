@@ -1,4 +1,11 @@
-package com.ticket.user.application;
+package com.ticket.user.service.impl;
+
+import com.ticket.common.core.exception.ForbiddenException;
+import com.ticket.common.core.exception.NotFoundException;
+import com.ticket.common.core.exception.UnauthorizedException;
+import com.ticket.user.application.CaptchaResult;
+import com.ticket.user.application.LoginResult;
+import com.ticket.user.service.UserAuthService;
 
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
@@ -25,29 +32,15 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
-/**
- * 注册 / 登录 / 登出用例编排。
- * <p>
- * 事务边界只放在应用层；Redis 操作不参与数据库事务，失败顺序上先校验验证码、后写库，
- * 避免验证码被消费但用户没落库的“半成功”状态被利用。
- * </p>
- * <p>
- * 登录账号支持手机号与邮箱两种（d_user.mobile 与 d_user.email 各自唯一，邮箱注册的用户 mobile 为 NULL）。
- * 渠道登录是简化版：只校验渠道存在且启用，JWT 仍走项目统一契约，渠道编码只记入登录日志，
- * 这样不必修改公共 JWT 的 claim 结构，后续需要“渠道身份参与鉴权”时再扩展公共模块。
- * </p>
- * <p>
- * 参数格式校验由接口层 Bean Validation 完成，trim/空白转 null/邮箱小写等归一化已在请求 DTO
- * 紧凑构造器中完成；本类只保留跨字段约束与业务不变式，不再重复校验格式。
- * </p>
- */
+/** 注册、登录与账号凭证变更。登录和凭证变更共用用户行锁，避免并发签发出已被撤销的会话。 */
 @Service
-public class UserAuthApplicationService {
+public class UserAuthServiceImpl implements UserAuthService {
 
-    private static final Logger log = LoggerFactory.getLogger(UserAuthApplicationService.class);
+    private static final Logger log = LoggerFactory.getLogger(UserAuthServiceImpl.class);
 
     /** 连续失败达到该次数后锁定，窗口由 Redis 计数键 TTL 控制（15 分钟） */
     private static final int MAX_LOGIN_FAILURES = 5;
@@ -74,7 +67,7 @@ public class UserAuthApplicationService {
     private final JwtProperties jwtProperties;
     private final CaptchaGenerator captchaGenerator;
 
-    public UserAuthApplicationService(UserRepository userRepository,
+    public UserAuthServiceImpl(UserRepository userRepository,
                                       CaptchaRepository captchaRepository,
                                       LoginSessionRepository loginSessionRepository,
                                       ChannelCacheReader channelCacheReader,
@@ -92,6 +85,7 @@ public class UserAuthApplicationService {
         this.captchaGenerator = captchaGenerator;
     }
 
+    @Override
     public CaptchaResult issueCaptcha() {
         String captchaId = SnowflakeIdGenerator.getInstance().nextIdString();
         String code = captchaGenerator.randomCode(CAPTCHA_LENGTH);
@@ -99,6 +93,7 @@ public class UserAuthApplicationService {
         return new CaptchaResult(captchaId, captchaGenerator.renderBase64(code));
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public User register(RegisterCommand command) {
         String mobile = command.mobile();
@@ -137,10 +132,12 @@ public class UserAuthApplicationService {
                 CommonConstants.ROLE_USER,
                 1);
         userRepository.save(user);
-        log.info("用户注册成功 userId={} mobile={} email={}", user.id(), mobile, email);
+        log.info("用户注册成功 userId={}", user.id());
         return user;
     }
 
+    @Override
+    @Transactional
     public LoginResult login(LoginCommand command) {
         String account = resolveAccount(command);
         String channelCode = command.channelCode();
@@ -152,14 +149,15 @@ public class UserAuthApplicationService {
         }
 
         // 账号不存在与密码错误走同一分支（userNotFound 计数并抛同一提示），避免用户枚举
-        User user = findUserByAccount(account).orElseGet(() -> userNotFound(account));
+        User candidate = findUserByAccount(account).orElseGet(() -> userNotFound(account));
+        User user = userRepository.lockById(candidate.id()).orElseGet(() -> userNotFound(account));
         if (!user.isEnabled()) {
             throw new BusinessException(ResultCode.ACCOUNT_DISABLED, "账号已被禁用，请联系管理员");
         }
         if (!passwordEncoder.matches(command.password(), user.password())) {
             int failures = loginSessionRepository.incrementFailure(account);
             if (failures >= MAX_LOGIN_FAILURES) {
-                log.warn("登录失败次数达到上限，账号锁定 15 分钟 account={}", account);
+                log.warn("登录失败次数达到上限，账号锁定 15 分钟 account={}", maskedAccount(account));
                 throw new BusinessException(ResultCode.LOGIN_LOCKED, "登录失败次数过多，账号已锁定 15 分钟");
             }
             throw new BusinessException(ResultCode.PASSWORD_ERROR,
@@ -167,18 +165,68 @@ public class UserAuthApplicationService {
         }
 
         loginSessionRepository.clearFailure(account);
-        String token = jwtTokenProvider.createToken(user.id(), user.role());
-        // 会话 TTL 与 JWT 保持一致，网关可据此实现强制下线；这里不存密码等敏感信息
-        loginSessionRepository.saveSession(user.id(), token, Duration.ofMinutes(jwtProperties.getExpireMinutes()));
-        log.info("用户登录成功 userId={} account={} channelCode={}", user.id(), account,
-                channelCode == null ? "-" : channelCode);
+        String sessionId = UUID.randomUUID().toString();
+        String token = jwtTokenProvider.createToken(user.id(), user.role(), sessionId);
+        loginSessionRepository.saveSession(user.id(), sessionId, Duration.ofMinutes(jwtProperties.getExpireMinutes()));
+        log.info("用户登录成功 userId={} channelCode={}", user.id(), channelCode == null ? "-" : channelCode);
         return new LoginResult(token, user);
     }
 
+    @Override
     public void logout() {
         Long userId = UserContext.requireUserId();
-        loginSessionRepository.deleteSession(userId);
+        String sessionId = UserContext.get().sessionId();
+        if (sessionId == null) {
+            throw new UnauthorizedException(ResultCode.UNAUTHORIZED.getMessage());
+        }
+        loginSessionRepository.deleteSession(userId, sessionId);
         log.info("用户登出 userId={}", userId);
+    }
+
+    @Override
+    @Transactional
+    public void changePassword(String oldPassword, String newPassword) {
+        User user = lockUser(UserContext.requireUserId());
+        if (!user.isEnabled()) {
+            throw new BusinessException(ResultCode.ACCOUNT_DISABLED, "账号已被禁用，请联系管理员");
+        }
+        if (!passwordEncoder.matches(oldPassword, user.password())) {
+            throw new BusinessException(ResultCode.PASSWORD_ERROR, "原密码错误");
+        }
+        if (!PasswordPolicy.isValid(newPassword)) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, PasswordPolicy.invalidMessage());
+        }
+        userRepository.updatePassword(user.id(), passwordEncoder.encode(newPassword));
+        loginSessionRepository.revokeAll(user.id());
+        log.info("用户密码已修改 userId={}", user.id());
+    }
+
+    @Override
+    @Transactional
+    public void changeStatus(Long userId, boolean enabled) {
+        if (!UserContext.isAdmin()) {
+            throw new ForbiddenException();
+        }
+        User user = lockUser(userId);
+        if (!CommonConstants.ROLE_USER.equals(user.role())) {
+            throw new ForbiddenException("仅支持管理普通用户");
+        }
+        userRepository.updateStatus(userId, enabled ? 1 : 0);
+        if (!enabled) {
+            loginSessionRepository.revokeAll(userId);
+        }
+        log.info("用户状态已更新 userId={} enabled={} operator={}", userId, enabled, UserContext.getUserId());
+    }
+
+    private User lockUser(Long userId) {
+        return userRepository.lockById(userId).orElseThrow(() -> new NotFoundException(ResultCode.USER_NOT_FOUND));
+    }
+
+    private String maskedAccount(String account) {
+        if (isEmail(account)) {
+            return "***@" + account.substring(account.indexOf('@') + 1);
+        }
+        return account.substring(0, 3) + "****" + account.substring(account.length() - 4);
     }
 
     /**

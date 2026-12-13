@@ -1,5 +1,6 @@
 server:
   port: 8080
+  forward-headers-strategy: none
 
 spring:
   reactor:
@@ -72,6 +73,19 @@ spring:
                 - Path=/api/customize/**
               filters:
                 - StripPrefix=1
+            - id: admin-monitor-page
+              uri: lb://ticket-admin-service
+              predicates:
+                - Path=/api/admin/monitor/index.html
+                - Method=GET
+              filters:
+                - SetPath=/index.html
+            - id: admin-monitor-api
+              uri: lb://ticket-admin-service
+              predicates:
+                - Path=/api/admin/monitor/summary,/api/admin/monitor/services,/api/admin/monitor/history,/api/admin/monitor/alerts,/api/admin/monitor/business,/api/admin/monitor/refresh
+              filters:
+                - StripPrefix=1
             # ---------- 聚合接口文档 ----------
             # /api-docs/{服务}/v3/api-docs → 去掉两级前缀后转发到该服务的 /v3/api-docs。
             # 统一入口是网关的 /swagger-ui.html（static 目录托管），spec 同源拉取，无跨域。
@@ -79,54 +93,52 @@ spring:
             - id: api-docs-user
               uri: lb://ticket-user-service
               predicates:
-                - Path=/api-docs/user/**
+                - Path=/api-docs/user/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-base-data
               uri: lb://ticket-base-data-service
               predicates:
-                - Path=/api-docs/base-data/**
+                - Path=/api-docs/base-data/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-program
               uri: lb://ticket-program-service
               predicates:
-                - Path=/api-docs/program/**
+                - Path=/api-docs/program/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-order
               uri: lb://ticket-order-service
               predicates:
-                - Path=/api-docs/order/**
+                - Path=/api-docs/order/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-pay
               uri: lb://ticket-pay-service
               predicates:
-                - Path=/api-docs/pay/**
+                - Path=/api-docs/pay/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-agent
               uri: lb://ticket-agent-service
               predicates:
-                - Path=/api-docs/agent/**
+                - Path=/api-docs/agent/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
             - id: api-docs-customize
               uri: lb://ticket-customize-service
               predicates:
-                - Path=/api-docs/customize/**
+                - Path=/api-docs/customize/v3/api-docs
+                - Method=GET
               filters:
                 - StripPrefix=2
-          globalcors:
-            add-to-simple-url-handler-mapping: true
-            cors-configurations:
-              '[/**]':
-                allowedOriginPatterns: "*"
-                allowedMethods: "*"
-                allowedHeaders: "*"
-                allowCredentials: true
-                maxAge: 3600
   data:
     redis:
       host: ${REDIS_HOST:localhost}
@@ -142,6 +154,8 @@ ticket:
   # 规则按声明顺序匹配，第一条命中生效；都没命中用默认规则。
   # 维度：USER=按登录用户，IP=按客户端 IP，AUTO=已登录按用户、未登录按 IP。
   gateway:
+    browser-origins: ${BROWSER_ORIGINS:}
+    trusted-ip-proxies: ${TRUSTED_IP_PROXIES:}
     rate-limit:
       enabled: ${GATEWAY_RATE_LIMIT_ENABLED:true}
       # Redis 异常时是否放行：默认放行，可用性优先
@@ -158,6 +172,7 @@ ticket:
         - name: auth
           paths:
             - /api/user/auth/login
+            - /api/user/auth/browser-login
             - /api/user/auth/register
             - /api/user/auth/captcha
           dimension: IP
@@ -165,6 +180,7 @@ ticket:
           window-seconds: 60
         - name: admin
           paths:
+            - /api/admin/monitor/**
             - /api/*/admin/**
           dimension: USER
           limit: ${GATEWAY_RATE_LIMIT_ADMIN:30}

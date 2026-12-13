@@ -3,7 +3,15 @@ package com.ticket.user.interfaces.rest;
 import com.ticket.common.core.api.Result;
 import com.ticket.user.application.CaptchaResult;
 import com.ticket.user.application.LoginResult;
-import com.ticket.user.application.UserAuthApplicationService;
+import com.ticket.user.service.UserAuthService;
+import com.ticket.common.security.jwt.JwtProperties;
+import com.ticket.common.security.jwt.LoginSessions;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
+import org.springframework.http.ResponseEntity;
+
+import java.time.Duration;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.CaptchaResponse;
@@ -28,37 +36,75 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/user/auth")
 public class UserAuthController {
 
-    private final UserAuthApplicationService userAuthApplicationService;
+    private final UserAuthService authService;
+    private final JwtProperties jwtProperties;
+    private final boolean secureCookie;
 
-    public UserAuthController(UserAuthApplicationService userAuthApplicationService) {
-        this.userAuthApplicationService = userAuthApplicationService;
+    public UserAuthController(UserAuthService authService, JwtProperties jwtProperties,
+                              @Value("${ticket.security.session-cookie-secure:true}")
+                              boolean secureCookie) {
+        this.authService = authService;
+        this.jwtProperties = jwtProperties;
+        this.secureCookie = secureCookie;
     }
 
     @Operation(summary = "获取图形验证码", description = "返回 captchaId 与 PNG Base64，验证码在 Redis 保存 60 秒")
     @GetMapping("/captcha")
     public Result<CaptchaResponse> captcha() {
-        CaptchaResult captcha = userAuthApplicationService.issueCaptcha();
+        CaptchaResult captcha = authService.issueCaptcha();
         return Result.ok(UserAssembler.toCaptchaResponse(captcha));
     }
 
     @Operation(summary = "注册", description = "手机号或邮箱至少填一个（两者都可以作为登录账号，均全局唯一）；校验密码强度")
     @PostMapping("/register")
-    public Result<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
-        User user = userAuthApplicationService.register(UserAssembler.toRegisterCommand(request));
+    public Result<UserResponse> register(
+            @Valid
+            @RequestBody
+            RegisterRequest request) {
+        User user = authService.register(UserAssembler.toRegisterCommand(request));
         return Result.ok(UserAssembler.toUserResponse(user));
     }
 
     @Operation(summary = "登录", description = "account 支持手机号或邮箱（兼容旧字段 mobile）；连续失败 5 次锁定 15 分钟；可带 channelCode 做渠道登录")
     @PostMapping("/login")
-    public Result<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
-        LoginResult loginResult = userAuthApplicationService.login(UserAssembler.toLoginCommand(request));
+    public Result<LoginResponse> login(
+            @Valid
+            @RequestBody
+            LoginRequest request) {
+        LoginResult loginResult = authService.login(UserAssembler.toLoginCommand(request));
         return Result.ok(UserAssembler.toLoginResponse(loginResult));
     }
 
-    @Operation(summary = "登出", description = "删除 Redis 登录会话，JWT 由网关按会话是否有效决定是否放行")
+    @Operation(summary = "浏览器登录", description = "登录凭证由 HttpOnly Cookie 承载")
+    @PostMapping("/browser-login")
+    public ResponseEntity<Result<UserResponse>> browserLogin(
+            @Valid
+            @RequestBody
+            LoginRequest request) {
+        LoginResult login = authService.login(UserAssembler.toLoginCommand(request));
+        return ResponseEntity.ok().
+                header(HttpHeaders.SET_COOKIE,
+                        sessionCookie(login.token(), Duration.ofMinutes(jwtProperties.getExpireMinutes())).toString()).
+                header(HttpHeaders.CACHE_CONTROL, "no-store").
+                body(Result.ok(UserAssembler.toUserResponse(login.user())));
+    }
+
+    @Operation(summary = "登出", description = "撤销当前登录会话，同账号其他会话继续有效")
     @PostMapping("/logout")
-    public Result<Void> logout() {
-        userAuthApplicationService.logout();
-        return Result.ok();
+    public ResponseEntity<Result<Void>> logout() {
+        authService.logout();
+        return ResponseEntity.ok().
+                header(HttpHeaders.SET_COOKIE, sessionCookie("", Duration.ZERO).toString()).
+                body(Result.ok());
+    }
+
+    private ResponseCookie sessionCookie(String token, Duration maxAge) {
+        return ResponseCookie.from(LoginSessions.COOKIE, token).
+                httpOnly(true).
+                secure(secureCookie).
+                sameSite("Lax").
+                path("/api").
+                maxAge(maxAge).
+                build();
     }
 }

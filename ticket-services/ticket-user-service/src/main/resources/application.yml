@@ -47,7 +47,8 @@ ticket:
     secret: ${JWT_SECRET:}
     expire-minutes: ${JWT_EXPIRE_MINUTES:120}
   security:
-    # AES-GCM 密钥，Base64 编码的 32 字节；未配置时启动日志报错并使用随机临时密钥（仅本地调试）
+    session-cookie-secure: ${SESSION_COOKIE_SECURE:true}
+    # AES-GCM 密钥，Base64 编码的 32 字节，缺失或无效时拒绝启动
     data-key: ${DATA_KEY:}
 
 eureka:

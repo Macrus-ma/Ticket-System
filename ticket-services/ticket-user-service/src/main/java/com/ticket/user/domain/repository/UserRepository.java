@@ -15,6 +15,12 @@ public interface UserRepository {
 
     Optional<User> findById(Long id);
 
+    Optional<User> lockById(Long id);
+
+    void updatePassword(Long id, String encodedPassword);
+
+    void updateStatus(Long id, int status);
+
     /** 按手机号查询；邮箱注册的用户没有手机号，不会命中 */
     Optional<User> findByMobile(String mobile);
 

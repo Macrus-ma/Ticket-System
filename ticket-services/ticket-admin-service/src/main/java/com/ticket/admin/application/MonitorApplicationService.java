@@ -63,9 +63,6 @@ public class MonitorApplicationService {
 
     private final AlertEventStore alertEventStore;
 
-    /** 告警状态机是纯逻辑类，配置只影响“实例消失后保留几轮状态” */
-    private final AlertStateMachine alertStateMachine;
-
     private final AtomicReference<Summary> snapshot = new AtomicReference<>(Summary.empty());
 
     private volatile long lastRefreshAt;
@@ -80,7 +77,6 @@ public class MonitorApplicationService {
         this.metricHistoryStore = metricHistoryStore;
         this.businessMetricHistoryStore = businessMetricHistoryStore;
         this.alertEventStore = alertEventStore;
-        this.alertStateMachine = new AlertStateMachine(properties.getAlertAbsenceTolerance());
     }
 
     /** 读快照；缓存过期或 forceRefresh 时重新拉取 */
@@ -168,8 +164,7 @@ public class MonitorApplicationService {
         if (registryAvailable) {
             // 只在拿到完整实例列表时判定告警：否则“实例消失”会被状态机当成普通缺席，
             // 恢复后可能触发错误的 RECOVERY；历史清理同理，等注册中心恢复后再做。
-            List<AlertEvent> events = alertStateMachine.evaluate(alertInput, now);
-            alertEventStore.record(events);
+            alertEventStore.observe(alertInput, now);
             metricHistoryStore.pruneExpired(now, MetricHistoryStore.RETENTION_GRACE_MS);
             businessMetricHistoryStore.pruneExpired(now, MetricHistoryStore.RETENTION_GRACE_MS);
         }

@@ -57,10 +57,10 @@ http://localhost:8090/swagger-ui.html   customize
 新增服务时三步：
 
 1. **网关路由**（`ticket-services/ticket-gateway/src/main/resources/application.yml`）：
-   复制一条 `api-docs-xxx`，`uri` 指向新服务、`Path=/api-docs/xxx/**`、`StripPrefix=2`。
+   复制一条 `api-docs-xxx`，`uri` 指向新服务、`Path=/api-docs/xxx/v3/api-docs` 和 `Method=GET`、`StripPrefix=2`。
 2. **页面下拉框**（`ticket-gateway/src/main/resources/static/swagger-ui.html`）：
    在 `urls` 数组里追加一项 `{name, url: "/api-docs/xxx/v3/api-docs"}`。
-3. **白名单**：`/api-docs/**` 已在 `JwtAuthGlobalFilter` 里放行，新服务不需要再改。
+3. **白名单**：`GET /api-docs/*/v3/api-docs` 已在 `JwtAuthGlobalFilter` 里放行，新服务不需要再改。
 
 新增接口时，只要 controller 上有 `@Tag` / `@Operation` 就会自动出现在文档里；
 没有注解也能看到路径和方法，但只有方法名，没有中文说明。
@@ -71,14 +71,12 @@ http://localhost:8090/swagger-ui.html   customize
 |---|---|
 | 页面空白、下拉框转圈 | 对应服务没启动，或没注册到 Eureka；看网关日志 `/api-docs/xxx` 是否 503 |
 | 下拉框能选，但所有请求 404 | 用了旧的 `http://localhost:8083` 这种直连地址，路径缺 `/api` 前缀 |
-| 内部接口（`/internal/**`）404 | 网关只路由 `/api/**`；把 server 切到「直连本服务」 |
+| 内部接口（`/internal/**`）404 | 内部调用方须提供对应服务凭证；普通文档调试经网关 |
 | 全部 401 | 没点 Authorize，或 token 过期（默认 120 分钟） |
 | 请求 429 | 命中网关限流规则，响应头 `Retry-After` 是等待秒数 |
 
 ## 还没做的（后续可选）
 
-- `ticket-admin-service`（:10082，监控中心）和 `ticket-mcp-server`（:8087）没有走网关路由，
-  目前不在统一页面里。要给它们加，按上面三步加路由 + 数组项即可；注意它们的 controller 前缀
-  （`/admin/monitor`、`/mcp`）和网关路由要对齐。
+- 监控中心通过 `/api/admin/monitor/` 对管理员开放。MCP 保留为容器网络内部调用。
 - 没有在 CI 里导出 `openapi.json` 做接口变更 diff。要做的话在 `tools/ci/` 加一个
   `springdoc-openapi-maven-plugin` 的导出步骤，把每个服务的 `target/openapi.json` 汇总到 `docs/api/`。

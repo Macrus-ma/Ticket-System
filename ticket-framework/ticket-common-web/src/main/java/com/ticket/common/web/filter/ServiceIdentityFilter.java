@@ -1,7 +1,7 @@
 package com.ticket.common.web.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
-import com.ticket.common.web.security.ServiceIdentity;
+import com.ticket.common.security.identity.ServiceIdentity;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

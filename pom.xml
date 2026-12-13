@@ -45,6 +45,11 @@
              Boot 4.2 已迁移/删除这些包；本地仓库也没有与 Boot 4.2 对齐的 SCA 版本。
              2.3.2 与 Nacos 服务端 2.x（当前部署 2.5.2）兼容，且配置读写/监听实测可用。 -->
         <nacos-client.version>2.3.2</nacos-client.version>
+        <!-- okio：MCP 官方 SDK 2.2.0 传递进来的 okhttp 5.5.1 编译期要求 okio-jvm 3.18.1，
+             而 Boot 4.2 的 BOM 把 okio 收敛到 3.6.0。3.6.0 没有 Okio.socket(Socket)，
+             运行期抛 NoSuchMethodError，表现为 AI 助手聊天直接 500（规则助手不受影响）。
+             这里把 okio 抬到 okhttp 声明的版本，保证方法签名与调用方一致。 -->
+        <okio.version>3.18.1</okio.version>
 
         <!-- 与上述框架兼容的配套版本 -->
         <mybatis-plus.version>3.5.19</mybatis-plus.version>
@@ -178,6 +183,19 @@
                 <groupId>com.alibaba.nacos</groupId>
                 <artifactId>nacos-client</artifactId>
                 <version>${nacos-client.version}</version>
+            </dependency>
+
+            <!-- okhttp 5.x 的 okio 契约：必须和 okhttp-jvm 5.5.1 声明的 3.18.1 对齐，
+                 否则运行期 Okio.socket 缺方法（NoSuchMethodError），AI 聊天必然 500 -->
+            <dependency>
+                <groupId>com.squareup.okio</groupId>
+                <artifactId>okio</artifactId>
+                <version>${okio.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.squareup.okio</groupId>
+                <artifactId>okio-jvm</artifactId>
+                <version>${okio.version}</version>
             </dependency>
 
             <!-- 本项目自研模块 -->

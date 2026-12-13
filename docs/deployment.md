@@ -49,7 +49,7 @@ notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASS
 - `sql/` 目录挂载到 MySQL 的 `/docker-entrypoint-initdb.d`，**第一次创建数据卷时自动执行**；
   修改 SQL 后如需重新初始化：`docker compose -f docker/docker-compose.yml down -v`（会删除数据）。
 - 业务账号 `ticket` 由 MySQL 官方镜像根据 `.env` 创建，`sql/07_grants.sql` 负责授权。
-- 服务通过容器名 + Eureka 发现互相调用，只有网关与各服务调试端口暴露到宿主机。
+- 业务服务通过容器网络访问。默认只有网关对外监听，基础设施调试端口绑定 `127.0.0.1`。需要从宿主机调试服务时，叠加 `docker-compose.verify.yml` 使用回环端口。
 - `build-and-run.ps1` 在 Nacos 就绪后会自动执行 `tools/nacos/seed-config.ps1`，
   把 `docker/nacos/config/` 下的默认配置发布到 Nacos（group=`ticket-system`）；
   Nacos 控制台：http://localhost:8848/nacos （演示环境未开鉴权，直接进入）。
@@ -75,9 +75,15 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
 | 分片 | `20261212-program-reservations.sql` → `20261212-order-sharded.sql` → `20261212-pay-sharded.sql` → `20261212-trace-sharded.sql` |
 | 单库 | `20261212-program-reservations.sql` → `20261212-order-single-db.sql` → `20261212-pay-single-db.sql` → `20261212-trace-single-db.sql` |
 
-文件位于 [sql/migrations](../sql/migrations/)。每个脚本对已有表执行一次。节目迁移把旧票档和座位归入主场次，历史订单仍按原开演时间快照显示。已有待支付订单按创建后 10 分钟回填到期时间。旧支付、退款和库存确认会通过持久任务重放。按节目、订单、支付的顺序启动新实例后，从订单状态和任务表检查积压。需要回滚时，应根据升级前备份和升级后产生的新订单决定数据恢复方案。
+文件位于 [sql/migrations](../sql/migrations/)。每个脚本对已有表执行一次。发件箱迁移在发布订单服务之前执行，按部署模式选择 `20261213-order-outbox-sharded.sql` 或 `20261213-order-outbox-single-db.sql`。节目迁移把旧票档和座位归入主场次，历史订单仍按原开演时间快照显示。已有待支付订单按创建后 10 分钟回填到期时间。旧支付、退款和库存确认会通过持久任务重放。按节目、订单、支付的顺序启动新实例后，从订单状态和任务表检查积压。需要回滚时，应根据升级前备份和升级后产生的新订单决定数据恢复方案。
 
 本地容器通过 `PAY_PROFILES=local` 启用 Mock 回调。部署到对外环境时为支付服务设置环境对应的 profile，Mock 路由仅在 `local` 或 `test` 注册。支付宝渠道仍需真实沙箱接入。
+
+## 浏览器会话和监控
+
+浏览器使用 `POST /api/user/auth/browser-login`，刷新时读取 `GET /api/user/me`。通过 `POST /api/user/auth/logout` 撤销当前会话。本人可用 `PUT /api/user/me/password`（`oldPassword`、`newPassword`）改密。管理员可用 `PUT /api/user/admin/users/{userId}/status`（`enabled`）禁用或恢复普通用户。改密和禁用会撤销该用户的全部会话。
+
+前端和网关推荐同源部署。管理员可从前端监控入口进入，页面与监控 API 均在 `/api/admin/monitor/`。Webhook 失败批次会重试。如果发送结果未知，接收方可能收到重复通知。
 
 ## 4. 本地开发部署（不使用 Docker）
 
@@ -199,7 +205,7 @@ Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
 
 ### 4.3 服务身份与链路追踪
 
-项目通过 RSA 签名的服务 JWT 验证 `/internal/**` 和 `/channel/internal/**`。接收端按签发服务选择公钥，并校验目标服务、签发时间及最长 60 秒有效期。网关和对外渠道沿用各自的认证入口。
+项目使用 RSA 服务凭证。内部 Feign 调用验证服务签名和接收方，网关转发凭证额外绑定方法和下游路径。业务服务从网关凭证恢复用户和会话信息。浏览器通过 HttpOnly Cookie 登录，自动化工具继续使用 Bearer。
 
 `docker/build-and-run.ps1` 和 `docker/start-local.ps1` 会在 `.service-identities/` 生成本地密钥。手动启动时在仓库根目录执行以下命令。
 
@@ -210,7 +216,7 @@ $env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/pub
 $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-order-service.key).Path
 ```
 
-用户、基础数据、节目、订单和支付服务加载公钥目录。订单、支付和 Agent 服务只挂载本服务私钥。生产环境可按接收方配置受信任的公钥子集，私钥由部署环境按服务注入。迁移时先准备各服务的公钥和私钥，再统一升级内部调用双方。
+用户、基础数据、节目、订单、支付、Agent、限流配置和监控服务加载公钥目录。网关、订单、支付和 Agent 只挂载各自的私钥。部署时先生成网关密钥对并分发公钥，随后协调发布网关、业务服务和前端。切换后已有 JWT 需要重新登录。
 
 网关和业务服务通过 HTTP `traceparent` 传播上下文，Kafka 也携带该上下文。下单发件箱、库存确认与释放任务、支付和退款通知会保存上下文，重试时恢复原链路。拿到响应头 `X-Trace-Id` 后，可在 Jaeger 按 trace ID 查看。
 
@@ -236,9 +242,12 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | JWT_SECRET | 是 | ≥32 位随机串 |
 | JWT_EXPIRE_MINUTES | 否 | 默认 120 |
 | TICKET_SERVICE_IDENTITY_PUBLIC_KEYS | 内部接口接收服务 | 可信服务的 RSA 公钥目录 |
-| TICKET_SERVICE_IDENTITY_PRIVATE_KEY | order、pay、agent | 本服务 RSA 私钥文件 |
+| TICKET_SERVICE_IDENTITY_PRIVATE_KEY | gateway、order、pay、agent | 本服务 RSA 私钥文件 |
 | TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
-| DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节 |
+| DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节，缺失时拒绝启动。升级使用原密钥 |
+| BROWSER_ORIGINS | 浏览器部署 |逗号分隔的完整来源，用于 CORS 和 Cookie 写请求校验。本地示例为 `http://localhost:5173`，生产填前端的 HTTPS 来源 |
+| SESSION_COOKIE_SECURE | 否 | 默认 `true`。本机调试 HTTP 时可设 `false` |
+| TRUSTED_IP_PROXIES | 否 | 默认为空，直接使用连接对端 IP。反向代理部署时填直接代理 IP，代理必须覆盖 `X-Forwarded-For` 并只写入单个客户端地址 |
 | AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时 AI 降级 |
 | AI_DEFAULT_MODEL | 否 | 默认模型 id，默认 `deepseek-chat` |
 | QWEN_BASE_URL / QWEN_API_KEY / QWEN_MODEL | 否 | 第二个可切换模型（千问），不配 Key 时该模型标记为不可用 |

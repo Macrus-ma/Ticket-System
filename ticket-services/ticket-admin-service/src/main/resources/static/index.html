@@ -205,17 +205,17 @@
         try {
             if (manual) {
                 try {
-                    await fetch('/admin/monitor/refresh', { method: 'POST' });
+                    await fetch('/api/admin/monitor/refresh', { method: 'POST' });
                 } catch (e) {
                     // 刷新失败时继续读缓存，下面的 summary 会给出错误提示
                 }
             }
             const minutes = document.getElementById('windowSelect').value;
             const results = await Promise.all([
-                getJson('/admin/monitor/summary'),
-                getJson('/admin/monitor/history?minutes=' + encodeURIComponent(minutes)),
-                getJson('/admin/monitor/alerts?limit=20'),
-                getJson('/admin/monitor/business?minutes=' + encodeURIComponent(minutes))
+                getJson('/api/admin/monitor/summary'),
+                getJson('/api/admin/monitor/history?minutes=' + encodeURIComponent(minutes)),
+                getJson('/api/admin/monitor/alerts?limit=20'),
+                getJson('/api/admin/monitor/business?minutes=' + encodeURIComponent(minutes))
             ]);
             const summary = results[0];
             renderStats(summary);
@@ -308,7 +308,7 @@
         const body = document.getElementById('alertBody');
         const list = alerts || [];
         if (list.length === 0) {
-            body.innerHTML = '<tr><td colspan="5" class="muted">暂无告警事件（仅在实例状态变化时记录，重启后清空）</td></tr>';
+            body.innerHTML = '<tr><td colspan="5" class="muted">暂无告警事件（仅在实例状态变化时记录）</td></tr>';
             return;
         }
         body.innerHTML = list.map(item => {

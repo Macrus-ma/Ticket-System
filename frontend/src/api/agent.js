@@ -2,7 +2,6 @@ import {
   API_BASE_URL,
   ApiRequestError,
   buildQueryString,
-  getAuthHeaders,
   handleAuthFailure,
   http
 } from './http'
@@ -231,10 +230,11 @@ export async function streamAgentChat({
   try {
     response = await fetch(`${API_BASE_URL}/agent/chat`, {
       method: 'POST',
-      headers: getAuthHeaders({
+      credentials: 'include',
+      headers: {
         Accept: 'text/event-stream',
         'Content-Type': 'application/json'
-      }),
+      },
       body: JSON.stringify({
         type: ASSISTANT_TYPE_NAMES[type] || 'assistant',
         chatId: chatId || null,

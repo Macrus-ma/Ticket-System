@@ -120,9 +120,6 @@ ticket:
       base-url: ${EMBEDDING_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
       api-key: ${EMBEDDING_API_KEY:}
       model: ${EMBEDDING_MODEL:text-embedding-v3}
-  jwt:
-    secret: ${JWT_SECRET:}
-    expire-minutes: ${JWT_EXPIRE_MINUTES:120}
 
 eureka:
   client:

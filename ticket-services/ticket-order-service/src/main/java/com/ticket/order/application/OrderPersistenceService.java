@@ -84,7 +84,12 @@ public class OrderPersistenceService {
 
     @Transactional
     public void compensate(OrderCreateEvent event, int failureCode, String reason) {
-        if (!outbox.markDead(event.orderNumber(), reason)) {
+        compensate(event, failureCode, reason, null);
+    }
+
+    @Transactional
+    public void compensate(OrderCreateEvent event, int failureCode, String reason, String claimToken) {
+        if (!outbox.markDead(event.orderNumber(), claimToken, reason)) {
             return;
         }
         if (requests.transition(event.orderNumber(), OrderRequest.READY, OrderRequest.COMPENSATING, failureCode, LocalDateTime.now()) == 0
@@ -95,8 +100,8 @@ public class OrderPersistenceService {
     }
 
     @Transactional
-    public void compensateCorruptEvent(String orderNumber, int code) {
-        if (outbox.markDead(orderNumber, "无法反序列化下单事件")) {
+    public void compensateCorruptEvent(String orderNumber, int code, String claimToken) {
+        if (outbox.markDead(orderNumber, claimToken, "无法反序列化下单事件")) {
             requests.transition(orderNumber, OrderRequest.READY, OrderRequest.COMPENSATING, code, LocalDateTime.now());
         }
     }

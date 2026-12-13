@@ -75,6 +75,7 @@ CREATE TABLE `d_order_event` (
   `retry_count`     INT          NOT NULL DEFAULT 0 COMMENT '投递失败次数',
   `next_retry_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下一次巡检/重投时间',
   `last_error`      VARCHAR(500) NULL DEFAULT NULL COMMENT '最近一次失败原因',
+  `claim_token`     CHAR(36) NULL COMMENT '当前投递认领凭证',
   `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`         TINYINT      NOT NULL DEFAULT 0,

@@ -16,6 +16,7 @@ public interface OrderOutboxEventConverter {
     @Mapping(target = "deleted", ignore = true)
     @Mapping(target = "id", ignore = true)
     @Mapping(target = "status", expression = "java(orderOutboxEvent.status().getCode())")
+    @Mapping(target = "claimToken", ignore = true)
     OrderOutboxEventPO toPO(OrderOutboxEvent orderOutboxEvent);
 
     @Mapping(target = "status", expression = "java(toStatus(po.getStatus()))")

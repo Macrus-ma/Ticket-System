@@ -1,13 +1,14 @@
 package com.ticket.common.web.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
-import com.ticket.common.core.context.CurrentUser;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.util.TraceUtils;
+import com.ticket.common.security.identity.ServiceIdentity;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,15 @@ import java.io.IOException;
 @Order(Ordered.HIGHEST_PRECEDENCE + 6)
 public class TicketRequestContextFilter extends OncePerRequestFilter {
 
+    private final ServiceIdentity identity;
+
+    private final boolean mcp;
+
+    public TicketRequestContextFilter(ServiceIdentity identity, @Value("${spring.application.name:}") String service) {
+        this.identity = identity;
+        this.mcp = service.equals("ticket-mcp-server");
+    }
+
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -28,13 +38,20 @@ public class TicketRequestContextFilter extends OncePerRequestFilter {
             response.setHeader(CommonConstants.HEADER_TRACE_ID, traceId);
         }
 
-        String userIdHeader = request.getHeader(CommonConstants.HEADER_USER_ID);
-        String role = request.getHeader(CommonConstants.HEADER_USER_ROLE);
-        if (userIdHeader != null && !userIdHeader.isBlank()) {
-            try {
-                UserContext.set(new CurrentUser(Long.valueOf(userIdHeader), role == null ? CommonConstants.ROLE_USER : role, traceId));
-            } catch (NumberFormatException ignored) {
-                // 非法用户头按匿名处理，真正的拦截交给网关
+        String path = request.getRequestURI();
+        String servletPath = request.getServletPath();
+        if (!ServiceIdentity.protects(servletPath) && !isActuator(servletPath)
+                && !(mcp && servletPath.equals("/mcp"))) {
+            var gateway = identity.verifyGateway(request.getHeader(CommonConstants.HEADER_GATEWAY_TOKEN),
+                    request.getMethod(), path, traceId);
+            if (gateway.isEmpty()) {
+                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"code\":40300,\"message\":\"无权访问该资源\",\"data\":null}");
+                return;
+            }
+            if (gateway.get().user() != null) {
+                UserContext.set(gateway.get().user());
             }
         }
         try {
@@ -42,5 +59,8 @@ public class TicketRequestContextFilter extends OncePerRequestFilter {
         } finally {
             UserContext.clear();
         }
+    }
+    private boolean isActuator(String path) {
+        return path.equals("/actuator") || path.startsWith("/actuator/");
     }
 }

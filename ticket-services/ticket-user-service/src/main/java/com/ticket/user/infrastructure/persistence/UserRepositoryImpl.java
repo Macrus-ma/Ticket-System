@@ -30,6 +30,27 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
+    public Optional<User> lockById(Long id) {
+        return Optional.ofNullable(userMapper.lockById(id)).map(userConverter::toDomain);
+    }
+
+    @Override
+    public void updatePassword(Long id, String encodedPassword) {
+        UserPO change = new UserPO();
+        change.setId(id);
+        change.setPassword(encodedPassword);
+        userMapper.updateById(change);
+    }
+
+    @Override
+    public void updateStatus(Long id, int status) {
+        UserPO change = new UserPO();
+        change.setId(id);
+        change.setStatus(status);
+        userMapper.updateById(change);
+    }
+
+    @Override
     public Optional<User> findByMobile(String mobile) {
         LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
                 .eq(UserPO::getMobile, mobile);

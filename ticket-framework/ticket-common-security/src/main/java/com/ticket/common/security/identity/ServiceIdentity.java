@@ -1,4 +1,6 @@
-package com.ticket.common.web.security;
+package com.ticket.common.security.identity;
+
+import com.ticket.common.core.context.CurrentUser;
 
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
@@ -30,6 +32,9 @@ public class ServiceIdentity {
 
     public static final String CALLER_ATTRIBUTE = ServiceIdentity.class.getName() + ".caller";
 
+    public static final String GATEWAY = "ticket-gateway";
+
+    private static final String GATEWAY_REQUEST = "gateway-request";
     private static final Duration TOKEN_LIFETIME = Duration.ofSeconds(60);
     private static final Duration REFRESH_MARGIN = Duration.ofSeconds(20);
 
@@ -51,15 +56,51 @@ public class ServiceIdentity {
         }
     }
 
+    public void requireSigner() {
+        if (signer == null || service.isBlank()) {
+            throw new IllegalStateException("未配置服务签名私钥：" + service);
+        }
+    }
+
+    public String gatewayToken(String audience, String method, String path, CurrentUser user) {
+        Instant now = Instant.now();
+        var builder = JWT.create().
+                withIssuer(service).
+                withAudience(audience).
+                withIssuedAt(now).
+                withExpiresAt(now.plusSeconds(15)).
+                withClaim("use", GATEWAY_REQUEST).
+                withClaim("method", method).
+                withClaim("path", path);
+        if (user != null) {
+            builder.withSubject(user.userId().toString()).
+                    withClaim("role", user.role()).
+                    withJWTId(user.sessionId());
+        }
+        return builder.sign(signer);
+    }
+
+    public Optional<GatewayRequest> verifyGateway(String token, String method, String path, String traceId) {
+        return verify(token).
+                filter(jwt -> GATEWAY.equals(jwt.getIssuer())
+                        && GATEWAY_REQUEST.equals(jwt.getClaim("use").asString())
+                        && method.equals(jwt.getClaim("method").asString())
+                        && path.equals(jwt.getClaim("path").asString())).
+                map(jwt -> new GatewayRequest(jwt.getSubject() == null ? null
+                        : new CurrentUser(Long.valueOf(jwt.getSubject()), jwt.getClaim("role").asString(),
+                                traceId, jwt.getId())));
+    }
+
+    public record GatewayRequest(CurrentUser user) {
+    }
+
     public static boolean protects(String path) {
         return path.equals("/internal") || path.startsWith("/internal/")
                 || path.equals("/channel/internal") || path.startsWith("/channel/internal/");
     }
 
     public String tokenFor(String audience) {
-        if (signer == null || service.isBlank()) {
-            throw new IllegalStateException("未配置服务签名私钥：" + service);
-        }
+        requireSigner();
         Instant now = Instant.now();
         return outgoing.compute(audience, (target, previous) -> {
             if (previous != null && now.isBefore(previous.refreshAt())) {
@@ -74,6 +115,12 @@ public class ServiceIdentity {
 
     /** 校验内部调用令牌；无法确认调用方身份时返回空，由调用方统一拒绝请求 */
     public Optional<String> verifyCaller(String token) {
+        return verify(token).
+                filter(jwt -> jwt.getClaim("use").isMissing() && !GATEWAY.equals(jwt.getIssuer())).
+                map(DecodedJWT::getIssuer);
+    }
+
+    private Optional<DecodedJWT> verify(String token) {
         if (token == null || token.isBlank()) {
             return Optional.empty();
         }
@@ -91,7 +138,7 @@ public class ServiceIdentity {
             }
             Duration lifetime = Duration.between(issuedAt, expiresAt);
             if (lifetime.isPositive() && lifetime.compareTo(TOKEN_LIFETIME) <= 0) {
-                return Optional.of(verified.getIssuer());
+                return Optional.of(verified);
             }
             return Optional.empty();
         } catch (JWTVerificationException e) {

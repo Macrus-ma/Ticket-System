@@ -1,7 +1,7 @@
 /**
  * 统一 HTTP 入口。
  *
- * 所有页面都通过这里拼 /api 前缀、带 JWT、拆统一响应体，避免每个接口层各写一遍
+ * 所有页面都通过这里拼 /api 前缀、通过 Cookie 携带会话、拆统一响应体，避免每个接口层各写一遍
  * 401 处理与错误提示格式。
  */
 
@@ -22,23 +22,6 @@ export class ApiRequestError extends Error {
     this.traceId = options.traceId ?? null
     this.cause = options.cause
   }
-}
-
-export function getAuthToken() {
-  try {
-    return localStorage.getItem(TOKEN_KEY) || ''
-  } catch {
-    return ''
-  }
-}
-
-export function getAuthHeaders(extraHeaders = {}) {
-  const headers = { ...extraHeaders }
-  const token = getAuthToken()
-  if (token) {
-    headers.Authorization = `Bearer ${token}`
-  }
-  return headers
 }
 
 export function clearAuthStorage() {
@@ -217,16 +200,17 @@ function statusFallbackMessage(status) {
  * @param {{method?: string, body?: any, query?: object, signal?: AbortSignal}} options
  */
 export async function request(path, options = {}) {
-  const { method = 'GET', body, query, signal } = options
-  const headers = getAuthHeaders({
+  const { method = 'GET', body, query, signal, redirectOnUnauthorized = true } = options
+  const headers = {
     Accept: 'application/json',
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
-  })
+  }
 
   let response
   try {
     response = await fetch(buildUrl(path, query), {
       method,
+      credentials: 'include',
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
       signal
@@ -247,7 +231,9 @@ export async function request(path, options = {}) {
   } catch (error) {
     // 401 的响应体也可能被代理换成 HTML，这时仍然必须先清登录态，不能因为解析失败而留在页面上。
     if (response.status === 401) {
-      handleAuthFailure()
+      if (redirectOnUnauthorized) {
+        handleAuthFailure()
+      }
       throw new ApiRequestError('登录已过期，请重新登录。', { status: 401, code: 40100 })
     }
     throw error
@@ -255,7 +241,9 @@ export async function request(path, options = {}) {
 
   // 网关在鉴权失败时直接返回 HTTP 401，业务服务也可能以 200 返回 40100，两种都要处理。
   if (response.status === 401 || payload?.code === 40100 || payload?.code === 40101) {
-    handleAuthFailure()
+    if (redirectOnUnauthorized) {
+      handleAuthFailure()
+    }
     throw new ApiRequestError(payload?.message || '登录已过期，请重新登录。', {
       status: response.status,
       code: payload?.code,

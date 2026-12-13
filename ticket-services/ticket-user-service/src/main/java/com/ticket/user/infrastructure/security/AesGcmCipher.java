@@ -1,8 +1,5 @@
 package com.ticket.user.infrastructure.security;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -20,8 +17,6 @@ import java.util.Base64;
  */
 public final class AesGcmCipher {
 
-    private static final Logger log = LoggerFactory.getLogger(AesGcmCipher.class);
-
     private static final String TRANSFORMATION = "AES/GCM/NoPadding";
     private static final int IV_LENGTH = 12;
     private static final int TAG_LENGTH_BITS = 128;
@@ -36,15 +31,10 @@ public final class AesGcmCipher {
 
     /**
      * 从 Base64 密钥创建实例。
-     * <p>
-     * 未配置时使用随机临时密钥启动并打印 ERROR：本地可能只调试登录，不应因为缺少 DATA_KEY 而完全起不来；
-     * 但重启后旧密文无法解密，生产必须配置固定密钥。
      */
     public static AesGcmCipher fromBase64(String base64Key) {
         if (base64Key == null || base64Key.isBlank()) {
-            log.error("ticket.security.data-key 未配置（环境变量 DATA_KEY）：本次启动使用随机临时密钥，"
-                    + "重启后已加密的证件号将无法解密，仅限本地调试；生产环境必须配置固定密钥");
-            return new AesGcmCipher(randomKey());
+            throw new IllegalStateException("ticket.security.data-key（DATA_KEY）必须配置为 Base64 编码的 32 字节密钥");
         }
         byte[] keyBytes;
         try {
@@ -97,11 +87,5 @@ public final class AesGcmCipher {
         } catch (GeneralSecurityException | IllegalArgumentException e) {
             throw new IllegalStateException("证件号解密失败，请确认 DATA_KEY 与写入时一致", e);
         }
-    }
-
-    private static SecretKey randomKey() {
-        byte[] randomBytes = new byte[KEY_LENGTH];
-        new SecureRandom().nextBytes(randomBytes);
-        return new SecretKeySpec(randomBytes, "AES");
     }
 }

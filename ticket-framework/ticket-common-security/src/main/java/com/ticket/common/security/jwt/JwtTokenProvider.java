@@ -11,6 +11,7 @@ import com.ticket.common.core.exception.UnauthorizedException;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.UUID;
 
 /**
  * JWT 签发与校验。网关负责校验并向下游传 Header，业务服务只在需要时解析。
@@ -33,10 +34,15 @@ public class JwtTokenProvider {
     }
 
     public String createToken(Long userId, String role) {
+        return createToken(userId, role, UUID.randomUUID().toString());
+    }
+
+    public String createToken(Long userId, String role, String sessionId) {
         Instant now = Instant.now();
         return JWT.create()
                 .withIssuer(properties.getIssuer())
                 .withSubject(String.valueOf(userId))
+                .withJWTId(sessionId)
                 .withClaim(CLAIM_ROLE, role)
                 .withIssuedAt(now)
                 .withExpiresAt(now.plus(properties.getExpireMinutes(), ChronoUnit.MINUTES))
@@ -51,7 +57,7 @@ public class JwtTokenProvider {
             DecodedJWT jwt = verifier.verify(token);
             Long userId = Long.valueOf(jwt.getSubject());
             String role = jwt.getClaim(CLAIM_ROLE).asString();
-            return new CurrentUser(userId, role == null ? "USER" : role, null);
+            return new CurrentUser(userId, role == null ? "USER" : role, null, jwt.getId());
         } catch (JWTVerificationException | NumberFormatException e) {
             throw new UnauthorizedException(ResultCode.TOKEN_INVALID.getMessage());
         }

@@ -1,7 +1,7 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
-const monitorUrl = import.meta.env.VITE_MONITOR_URL || 'http://localhost:10082/index.html'
+const monitorUrl = '/api/admin/monitor/index.html'
 
 const iframeKey = ref(0)
 const frameLoading = ref(true)
@@ -61,7 +61,7 @@ function openInNewWindow() {
 
     <div class="monitor-meta">
       <span class="monitor-url">{{ monitorUrl }}</span>
-      <span class="monitor-hint">若内嵌页面空白，通常是监控服务未启动或浏览器阻止了第三方 iframe，请尝试新窗口打开。</span>
+      <span class="monitor-hint">如果监控页面未加载，可在新窗口查看网关响应。</span>
     </div>
 
     <div class="monitor-frame-wrap">
@@ -82,8 +82,7 @@ function openInNewWindow() {
     </div>
 
     <p class="monitor-footnote">
-      监控中心地址默认 http://localhost:10082/index.html，可在构建时通过
-      <code>VITE_MONITOR_URL</code> 覆盖。
+      监控中心通过网关校验当前管理员会话。
     </p>
   </section>
 </template>

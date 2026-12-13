@@ -11,7 +11,7 @@ npm install
 npm run dev
 ```
 
-打开 http://localhost:5173 。构建命令：`npm run build`。
+打开 http://localhost:5173 。在后端为该来源设置 `BROWSER_ORIGINS`，本地 HTTP 可设置 `SESSION_COOKIE_SECURE=false`。构建命令为 `npm run build`。
 
 ## 已实现页面
 
@@ -23,7 +23,7 @@ npm run dev
 | `/orders` | 我的订单 | 状态筛选、详情、取消、Mock 支付演示 |
 | `/ai-chat` | AI 助手 | 贴心/规则/运维三个 tab、SSE、模型选择、MCP 状态 |
 | `/admin` | 管理后台 | 节目 CRUD 与上下架、ES 重建/状态、限流规则 CRUD、渠道 CRUD |
-| `/monitor` | 监控中心 | iframe 内嵌 http://localhost:10082/index.html，并支持新窗口 |
+| `/monitor` | 监控中心 | 管理员通过网关同源访问，支持内嵌和新窗口 |
 
 ## 关键约定
 

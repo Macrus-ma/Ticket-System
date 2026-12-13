@@ -4,6 +4,12 @@ server:
 spring:
   application:
     name: ticket-admin-service
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3s
   # ---------- Nacos 配置中心 ----------
   # 本地 yml 只保留默认值，环境相关的可调参数放 Nacos（dataId=服务名.yml，group=ticket-system）。
   # optional: 前缀保证 Nacos 不可用时服务仍能用本地配置启动：配置中心故障不应让服务起不来。

@@ -4,37 +4,37 @@
 services:
   mysql:
     ports: !override
-      - "13306:3306"
+      - "127.0.0.1:13306:3306"
   redis:
     ports: !override
-      - "26379:6379"
+      - "127.0.0.1:26379:6379"
   elasticsearch:
     ports: !override
-      - "19200:9200"
+      - "127.0.0.1:19200:9200"
   eureka:
     ports: !override
-      - "18761:8761"
+      - "127.0.0.1:18761:8761"
   gateway:
     ports: !override
-      - "28080:8080"
+      - "127.0.0.1:28080:8080"
   user-service:
     ports: !override
-      - "18091:8091"
+      - "127.0.0.1:18091:8091"
   base-data-service:
     ports: !override
-      - "18082:8082"
+      - "127.0.0.1:18082:8082"
   program-service:
     ports: !override
-      - "18083:8083"
+      - "127.0.0.1:18083:8083"
   order-service:
     ports: !override
-      - "18084:8084"
+      - "127.0.0.1:18084:8084"
   pay-service:
     ports: !override
-      - "18085:8085"
+      - "127.0.0.1:18085:8085"
   agent-service:
     ports: !override
-      - "18086:8086"
+      - "127.0.0.1:18086:8086"
   mcp-server:
     ports: !override
-      - "18087:8087"
+      - "127.0.0.1:18087:8087"

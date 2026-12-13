@@ -2,7 +2,7 @@ package com.ticket.common.core.constant;
 
 /**
  * 全局常量：请求头、角色、Redis 前缀。
- * 网关与业务服务通过 Header 传递登录态，业务服务之间通过内部令牌校验来源。
+ * 网关与业务服务通过签名凭证传递登录态，业务服务之间通过内部令牌校验来源。
  */
 public final class CommonConstants {
 
@@ -11,9 +11,12 @@ public final class CommonConstants {
 
     /** 链路追踪 ID */
     public static final String HEADER_TRACE_ID = "X-Trace-Id";
-    /** 网关鉴权通过后写入的用户 ID */
+    /** 网关到业务服务的请求签名 */
+    public static final String HEADER_GATEWAY_TOKEN = "X-Ticket-Gateway-Token";
+
+    /** 在网关清理的外部用户标识头 */
     public static final String HEADER_USER_ID = "X-User-Id";
-    /** 网关鉴权通过后写入的用户角色 */
+    /** 在网关清理的外部用户角色头 */
     public static final String HEADER_USER_ROLE = "X-User-Role";
     /** 内部服务调用令牌（Feign 拦截器写入） */
     public static final String HEADER_SERVICE_TOKEN = "X-Service-Token";

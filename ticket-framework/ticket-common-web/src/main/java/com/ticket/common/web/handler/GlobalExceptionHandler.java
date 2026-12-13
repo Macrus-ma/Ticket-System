@@ -4,6 +4,7 @@ import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.exception.ForbiddenException;
+import com.ticket.common.core.exception.ServiceUnavailableException;
 import com.ticket.common.core.exception.UnauthorizedException;
 import com.ticket.common.core.util.TraceUtils;
 import jakarta.validation.ConstraintViolationException;
@@ -37,6 +38,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleBusinessException(BusinessException e) {
         HttpStatus status = e instanceof UnauthorizedException ? HttpStatus.UNAUTHORIZED
                 : e instanceof ForbiddenException ? HttpStatus.FORBIDDEN
+                : e instanceof ServiceUnavailableException ? HttpStatus.SERVICE_UNAVAILABLE
                 : HttpStatus.OK;
         return ResponseEntity.status(status)
                 .body(Result.fail(e.getCode(), e.getMessage(), TraceUtils.getTraceId()));

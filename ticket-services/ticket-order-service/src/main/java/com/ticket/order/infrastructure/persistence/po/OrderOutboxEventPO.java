@@ -30,4 +30,6 @@ public class OrderOutboxEventPO extends BasePO {
     private LocalDateTime nextRetryTime;
 
     private String lastError;
+
+    private String claimToken;
 }
