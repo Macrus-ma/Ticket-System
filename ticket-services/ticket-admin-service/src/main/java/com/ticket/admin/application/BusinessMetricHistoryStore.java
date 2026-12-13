@@ -62,11 +62,11 @@ public class BusinessMetricHistoryStore {
         if (instances == null) {
             return result;
         }
-        instances.entrySet().stream()
-                .sorted(Comparator.comparing((Map.Entry<MetricHistoryStore.InstanceKey, ArrayDeque<BusinessPoint>> entry) ->
-                                entry.getKey().serviceId())
-                        .thenComparing(entry -> entry.getKey().instanceId()))
-                .forEach(entry -> result.put(entry.getKey(), since(entry.getValue(), sinceMillis)));
+        instances.entrySet().stream().
+                sorted(Comparator.comparing((Map.Entry<MetricHistoryStore.InstanceKey, ArrayDeque<BusinessPoint>> entry) ->
+                                entry.getKey().serviceId()).
+                        thenComparing(entry -> entry.getKey().instanceId())).
+                forEach(entry -> result.put(entry.getKey(), since(entry.getValue(), sinceMillis)));
         return result;
     }
 

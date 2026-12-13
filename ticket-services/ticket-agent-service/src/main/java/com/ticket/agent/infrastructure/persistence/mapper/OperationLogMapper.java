@@ -19,15 +19,15 @@ public interface OperationLogMapper extends BaseMapper<OperationLogPO> {
         String messageKeyword = normalize(keyword);
         String normalizedLevel = normalize(level);
         String normalizedTraceId = normalize(traceId);
-        return selectList(Wrappers.<OperationLogPO>lambdaQuery()
-                .select(OperationLogPO::getId, OperationLogPO::getServiceName, OperationLogPO::getLevel,
+        return selectList(Wrappers.<OperationLogPO>lambdaQuery().
+                select(OperationLogPO::getId, OperationLogPO::getServiceName, OperationLogPO::getLevel,
                         OperationLogPO::getLogger, OperationLogPO::getTraceId, OperationLogPO::getUserId,
-                        OperationLogPO::getMessage, OperationLogPO::getCreateTime)
-                .like(messageKeyword != null, OperationLogPO::getMessage, messageKeyword)
-                .eq(normalizedLevel != null, OperationLogPO::getLevel, normalizedLevel)
-                .eq(normalizedTraceId != null, OperationLogPO::getTraceId, normalizedTraceId)
-                .orderByDesc(OperationLogPO::getCreateTime)
-                .last("LIMIT " + limit));
+                        OperationLogPO::getMessage, OperationLogPO::getCreateTime).
+                like(messageKeyword != null, OperationLogPO::getMessage, messageKeyword).
+                eq(normalizedLevel != null, OperationLogPO::getLevel, normalizedLevel).
+                eq(normalizedTraceId != null, OperationLogPO::getTraceId, normalizedTraceId).
+                orderByDesc(OperationLogPO::getCreateTime).
+                last("LIMIT " + limit));
     }
 
     /** 空白过滤条件归一化为 null，避免把「一串空格」当成真实的模糊匹配词 */

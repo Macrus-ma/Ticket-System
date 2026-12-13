@@ -27,10 +27,10 @@ public class OperationLogRepositoryImpl implements OperationLogRepository {
     public List<OperationLog> search(String keyword, String level, String traceId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
         // 空白条件的归一化（trim / 空串视为不过滤）已收敛在 Mapper 的 eq(condition, ...) 内
-        return operationLogMapper.searchLogs(keyword, level, traceId, safeLimit)
-                .stream()
-                .map(operationLogConverter::toDomain)
-                .toList();
+        return operationLogMapper.searchLogs(keyword, level, traceId, safeLimit).
+                stream().
+                map(operationLogConverter::toDomain).
+                toList();
     }
 
     @Override

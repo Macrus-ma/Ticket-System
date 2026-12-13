@@ -8,19 +8,18 @@ import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
-import com.ticket.common.core.exception.ForbiddenException;
-import com.ticket.program.application.ProgramAdminApplicationService;
-import com.ticket.program.application.ProgramGroupApplicationService;
-import com.ticket.program.application.ProgramQueryService;
-import com.ticket.program.application.ProgramSearchApplicationService;
-import com.ticket.program.application.ProgramShowTimeApplicationService;
-import com.ticket.program.application.SeatApplicationService;
 import com.ticket.program.interfaces.assembler.ProgramAssembler;
 import com.ticket.program.interfaces.dto.ProgramCardDTO;
 import com.ticket.program.interfaces.dto.ProgramCategoryDTO;
 import com.ticket.program.interfaces.dto.ProgramGroupSaveRequest;
 import com.ticket.program.interfaces.dto.ProgramSaveRequest;
 import com.ticket.program.interfaces.dto.ProgramShowTimeSaveRequest;
+import com.ticket.program.service.ProgramAdminService;
+import com.ticket.program.service.ProgramGroupService;
+import com.ticket.program.service.ProgramQueryService;
+import com.ticket.program.service.ProgramSearchService;
+import com.ticket.program.service.ProgramShowTimeService;
+import com.ticket.program.service.SeatService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -47,26 +46,26 @@ import java.util.Map;
 public class ProgramController {
 
     private final ProgramQueryService programQueryService;
-    private final ProgramAdminApplicationService programAdminApplicationService;
-    private final SeatApplicationService seatApplicationService;
-    private final ProgramSearchApplicationService programSearchApplicationService;
-    private final ProgramGroupApplicationService programGroupApplicationService;
-    private final ProgramShowTimeApplicationService programShowTimeApplicationService;
+    private final ProgramAdminService programAdminService;
+    private final SeatService seatService;
+    private final ProgramSearchService programSearchService;
+    private final ProgramGroupService programGroupService;
+    private final ProgramShowTimeService programShowTimeService;
     private final ProgramAssembler programAssembler;
 
     public ProgramController(ProgramQueryService programQueryService,
-                             ProgramAdminApplicationService programAdminApplicationService,
-                             SeatApplicationService seatApplicationService,
-                             ProgramSearchApplicationService programSearchApplicationService,
-                             ProgramGroupApplicationService programGroupApplicationService,
-                             ProgramShowTimeApplicationService programShowTimeApplicationService,
+                             ProgramAdminService programAdminService,
+                             SeatService seatService,
+                             ProgramSearchService programSearchService,
+                             ProgramGroupService programGroupService,
+                             ProgramShowTimeService programShowTimeService,
                              ProgramAssembler programAssembler) {
         this.programQueryService = programQueryService;
-        this.programAdminApplicationService = programAdminApplicationService;
-        this.seatApplicationService = seatApplicationService;
-        this.programSearchApplicationService = programSearchApplicationService;
-        this.programGroupApplicationService = programGroupApplicationService;
-        this.programShowTimeApplicationService = programShowTimeApplicationService;
+        this.programAdminService = programAdminService;
+        this.seatService = seatService;
+        this.programSearchService = programSearchService;
+        this.programGroupService = programGroupService;
+        this.programShowTimeService = programShowTimeService;
         this.programAssembler = programAssembler;
     }
 
@@ -80,9 +79,9 @@ public class ProgramController {
             @RequestParam(value = "size", defaultValue = "10") Integer size,
             @RequestParam(value = "sort", defaultValue = "showTime") String sort) {
         PageResult<ProgramDTO> result = programQueryService.pagePrograms(cityId, categoryId, keyword, page, size, sort);
-        List<ProgramCardDTO> cards = result.records().stream()
-                .map(programAssembler::toCard)
-                .toList();
+        List<ProgramCardDTO> cards = result.records().stream().
+                map(programAssembler::toCard).
+                toList();
         return Result.ok(PageResult.of(cards, result.total(), result.page(), result.size()));
     }
 
@@ -108,15 +107,15 @@ public class ProgramController {
     public Result<SeatMapDTO> getSeatMap(@PathVariable("id") Long id,
                                          @RequestParam("categoryId") Long categoryId,
                                          @RequestParam(value = "showTimeId", required = false) Long showTimeId) {
-        return Result.ok(seatApplicationService.getSeatMap(id, categoryId, showTimeId));
+        return Result.ok(seatService.getSeatMap(id, categoryId, showTimeId));
     }
 
     @Operation(summary = "节目分类列表", description = "用于筛选栏，数据来自 d_program_category")
     @GetMapping("/categories")
     public Result<List<ProgramCategoryDTO>> listProgramCategories() {
-        List<ProgramCategoryDTO> categories = programQueryService.listProgramCategories().stream()
-                .map(programAssembler::toCategoryDTO)
-                .toList();
+        List<ProgramCategoryDTO> categories = programQueryService.listProgramCategories().stream().
+                map(programAssembler::toCategoryDTO).
+                toList();
         return Result.ok(categories);
     }
 
@@ -126,7 +125,7 @@ public class ProgramController {
     @Operation(summary = "启用中的节目分组", description = "按 sort 升序，运营配置直接读库")
     @GetMapping("/groups")
     public Result<List<ProgramGroupDTO>> listProgramGroups() {
-        return Result.ok(programGroupApplicationService.listEnabledGroups());
+        return Result.ok(programGroupService.listEnabledGroups());
     }
 
     /**
@@ -136,22 +135,25 @@ public class ProgramController {
     @Operation(summary = "查询节目的演出场次", description = "只返回启用中的场次，按开演时间升序")
     @GetMapping("/programs/{id}/show-times")
     public Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id) {
-        return Result.ok(programShowTimeApplicationService.listEnabledShowTimes(id));
+        return Result.ok(programShowTimeService.listEnabledShowTimes(id));
     }
 
     @Operation(summary = "[管理端] 新增节目", description = "需要 ADMIN 角色；写库后同步 Elasticsearch 索引")
     @PostMapping("/admin/programs")
-    public Result<Long> createProgram(@Valid @RequestBody ProgramSaveRequest request) {
-        requireAdmin();
-        return Result.ok(programAdminApplicationService.create(programAssembler.toCommand(request)));
+    public Result<Long> createProgram(
+            @Valid
+            @RequestBody ProgramSaveRequest request) {
+        UserContext.requireAdmin();
+        return Result.ok(programAdminService.create(programAssembler.toCommand(request)));
     }
 
     @Operation(summary = "[管理端] 编辑节目", description = "需要 ADMIN 角色；写库后让本机 L1 缓存失效并广播")
     @PutMapping("/admin/programs/{id}")
     public Result<Void> updateProgram(@PathVariable("id") Long id,
-                                      @Valid @RequestBody ProgramSaveRequest request) {
-        requireAdmin();
-        programAdminApplicationService.update(id, programAssembler.toCommand(request));
+                                      @Valid
+                                      @RequestBody ProgramSaveRequest request) {
+        UserContext.requireAdmin();
+        programAdminService.update(id, programAssembler.toCommand(request));
         return Result.ok();
     }
 
@@ -159,24 +161,27 @@ public class ProgramController {
     @PostMapping("/admin/programs/{id}/status")
     public Result<Void> changeStatus(@PathVariable("id") Long id,
                                      @RequestParam("status") Integer status) {
-        requireAdmin();
-        programAdminApplicationService.changeStatus(id, status);
+        UserContext.requireAdmin();
+        programAdminService.changeStatus(id, status);
         return Result.ok();
     }
 
     @Operation(summary = "[管理端] 新增节目分组", description = "需要 ADMIN 角色")
     @PostMapping("/admin/groups")
-    public Result<Long> createGroup(@Valid @RequestBody ProgramGroupSaveRequest request) {
-        requireAdmin();
-        return Result.ok(programGroupApplicationService.create(programAssembler.toCommand(request)));
+    public Result<Long> createGroup(
+            @Valid
+            @RequestBody ProgramGroupSaveRequest request) {
+        UserContext.requireAdmin();
+        return Result.ok(programGroupService.create(programAssembler.toCommand(request)));
     }
 
     @Operation(summary = "[管理端] 编辑节目分组", description = "需要 ADMIN 角色")
     @PutMapping("/admin/groups/{id}")
     public Result<Void> updateGroup(@PathVariable("id") Long id,
-                                    @Valid @RequestBody ProgramGroupSaveRequest request) {
-        requireAdmin();
-        programGroupApplicationService.update(id, programAssembler.toCommand(request));
+                                    @Valid
+                                    @RequestBody ProgramGroupSaveRequest request) {
+        UserContext.requireAdmin();
+        programGroupService.update(id, programAssembler.toCommand(request));
         return Result.ok();
     }
 
@@ -184,41 +189,43 @@ public class ProgramController {
     @PostMapping("/admin/groups/{id}/status")
     public Result<Void> changeGroupStatus(@PathVariable("id") Long id,
                                           @RequestParam("status") Integer status) {
-        requireAdmin();
-        programGroupApplicationService.changeStatus(id, status);
+        UserContext.requireAdmin();
+        programGroupService.changeStatus(id, status);
         return Result.ok();
     }
 
     @Operation(summary = "[管理端] 删除节目分组", description = "逻辑删除；需要 ADMIN 角色")
     @DeleteMapping("/admin/groups/{id}")
     public Result<Void> deleteGroup(@PathVariable("id") Long id) {
-        requireAdmin();
-        programGroupApplicationService.delete(id);
+        UserContext.requireAdmin();
+        programGroupService.delete(id);
         return Result.ok();
     }
 
     @Operation(summary = "[管理端] 新增演出场次", description = "需要 ADMIN 角色")
     @PostMapping("/admin/programs/{id}/show-times")
     public Result<Long> createShowTime(@PathVariable("id") Long id,
-                                       @Valid @RequestBody ProgramShowTimeSaveRequest request) {
-        requireAdmin();
-        return Result.ok(programShowTimeApplicationService.create(id, programAssembler.toCommand(request)));
+                                       @Valid
+                                       @RequestBody ProgramShowTimeSaveRequest request) {
+        UserContext.requireAdmin();
+        return Result.ok(programShowTimeService.create(id, programAssembler.toCommand(request)));
     }
 
     @Operation(summary = "[管理端] 编辑演出场次", description = "需要 ADMIN 角色")
     @PutMapping("/admin/show-times/{id}")
     public Result<Void> updateShowTime(@PathVariable("id") Long id,
-                                       @Valid @RequestBody ProgramShowTimeSaveRequest request) {
-        requireAdmin();
-        programShowTimeApplicationService.update(id, programAssembler.toCommand(request));
+                                       @Valid
+                                       @RequestBody ProgramShowTimeSaveRequest request) {
+        UserContext.requireAdmin();
+        programShowTimeService.update(id, programAssembler.toCommand(request));
         return Result.ok();
     }
 
     @Operation(summary = "[管理端] 删除演出场次", description = "逻辑删除；需要 ADMIN 角色")
     @DeleteMapping("/admin/show-times/{id}")
     public Result<Void> deleteShowTime(@PathVariable("id") Long id) {
-        requireAdmin();
-        programShowTimeApplicationService.delete(id);
+        UserContext.requireAdmin();
+        programShowTimeService.delete(id);
         return Result.ok();
     }
 
@@ -228,8 +235,8 @@ public class ProgramController {
     @Operation(summary = "[管理端] 全量重建 ES 索引", description = "首次接入或数据修复时使用，返回索引文档数")
     @PostMapping("/admin/es/reindex")
     public Result<Integer> reindexElasticsearch() {
-        requireAdmin();
-        return Result.ok(programSearchApplicationService.reindexAll());
+        UserContext.requireAdmin();
+        return Result.ok(programSearchService.reindexAll());
     }
 
     /**
@@ -238,16 +245,8 @@ public class ProgramController {
     @Operation(summary = "[管理端] 查询 ES 搜索状态", description = "返回 enabled / available / indexName / documentCount")
     @GetMapping("/admin/es/status")
     public Result<Map<String, Object>> elasticsearchStatus() {
-        requireAdmin();
-        return Result.ok(programSearchApplicationService.status());
+        UserContext.requireAdmin();
+        return Result.ok(programSearchService.status());
     }
 
-    /**
-     * 网关负责 JWT 校验并注入角色；服务内再校验一次，避免绕过网关直连时管理接口裸奔。
-     */
-    private void requireAdmin() {
-        if (!UserContext.isAdmin()) {
-            throw new ForbiddenException("管理端接口需要 ADMIN 角色");
-        }
-    }
 }

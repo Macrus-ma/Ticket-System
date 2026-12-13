@@ -35,9 +35,9 @@ public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository 
     @Override
     public List<ProgramShowTime> findByProgramId(Long programId) {
         LambdaQueryWrapper<ProgramShowTimePO> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(ProgramShowTimePO::getProgramId, programId)
-                .orderByAsc(ProgramShowTimePO::getShowTime)
-                .orderByAsc(ProgramShowTimePO::getId);
+        wrapper.eq(ProgramShowTimePO::getProgramId, programId).
+                orderByAsc(ProgramShowTimePO::getShowTime).
+                orderByAsc(ProgramShowTimePO::getId);
         return programShowTimeMapper.selectList(wrapper).stream().map(programShowTimeConverter::toDomain).toList();
     }
 

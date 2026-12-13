@@ -44,12 +44,12 @@ public record OrderCreateEvent(
     }
 
     public static OrderCreateEvent from(Order order, OrderCreateCommand command, String traceparent) {
-        List<Item> items = order.getItems().stream()
-                .map(OrderCreateEvent::toItem)
-                .toList();
-        List<Ticket> tickets = order.getTickets().stream()
-                .map(OrderCreateEvent::toTicket)
-                .toList();
+        List<Item> items = order.getItems().stream().
+                map(OrderCreateEvent::toItem).
+                toList();
+        List<Ticket> tickets = order.getTickets().stream().
+                map(OrderCreateEvent::toTicket).
+                toList();
         OrderItem first = order.getItems().isEmpty() ? null : order.getItems().get(0);
         return new OrderCreateEvent(
                 java.util.UUID.randomUUID().toString(),

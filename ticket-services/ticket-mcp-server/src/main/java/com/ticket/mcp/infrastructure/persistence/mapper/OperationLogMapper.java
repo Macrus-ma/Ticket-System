@@ -14,14 +14,14 @@ import java.util.List;
 public interface OperationLogMapper extends BaseMapper<OperationLogPO> {
 
     default List<OperationLogPO> searchLogs(String keyword, String level, String traceId, int limit) {
-        return selectList(Wrappers.<OperationLogPO>lambdaQuery()
-                .select(OperationLogPO::getId, OperationLogPO::getServiceName, OperationLogPO::getLevel,
+        return selectList(Wrappers.<OperationLogPO>lambdaQuery().
+                select(OperationLogPO::getId, OperationLogPO::getServiceName, OperationLogPO::getLevel,
                         OperationLogPO::getLogger, OperationLogPO::getTraceId, OperationLogPO::getUserId,
-                        OperationLogPO::getMessage, OperationLogPO::getCreateTime)
-                .like(keyword != null && !keyword.isEmpty(), OperationLogPO::getMessage, keyword)
-                .eq(level != null && !level.isEmpty(), OperationLogPO::getLevel, level)
-                .eq(traceId != null && !traceId.isEmpty(), OperationLogPO::getTraceId, traceId)
-                .orderByDesc(OperationLogPO::getCreateTime)
-                .last("LIMIT " + limit));
+                        OperationLogPO::getMessage, OperationLogPO::getCreateTime).
+                like(keyword != null && !keyword.isEmpty(), OperationLogPO::getMessage, keyword).
+                eq(level != null && !level.isEmpty(), OperationLogPO::getLevel, level).
+                eq(traceId != null && !traceId.isEmpty(), OperationLogPO::getTraceId, traceId).
+                orderByDesc(OperationLogPO::getCreateTime).
+                last("LIMIT " + limit));
     }
 }

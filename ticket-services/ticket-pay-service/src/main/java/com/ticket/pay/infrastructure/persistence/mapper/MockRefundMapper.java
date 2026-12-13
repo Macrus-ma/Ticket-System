@@ -16,12 +16,16 @@ public interface MockRefundMapper {
             VALUES (#{orderNumber}, #{refundNumber}, #{amount})
             ON DUPLICATE KEY UPDATE amount = amount
             """)
-    void record(@Param("orderNumber") String orderNumber, @Param("refundNumber") String refundNumber,
+    void record(
+            @Param("orderNumber") String orderNumber,
+            @Param("refundNumber") String refundNumber,
                 @Param("amount") BigDecimal amount);
 
     @Select("""
             SELECT amount FROM d_mock_refund
             WHERE order_number = #{orderNumber} AND refund_number = #{refundNumber}
             """)
-    Optional<BigDecimal> find(@Param("orderNumber") String orderNumber, @Param("refundNumber") String refundNumber);
+    Optional<BigDecimal> find(
+            @Param("orderNumber") String orderNumber,
+            @Param("refundNumber") String refundNumber);
 }

@@ -40,12 +40,12 @@ public class RateLimitRuleRepositoryImpl implements RateLimitRuleRepository {
     }
 
     private List<RateLimitRule> findRules(boolean enabledOnly) {
-        LambdaQueryWrapper<RateLimitRulePO> query = Wrappers.<RateLimitRulePO>lambdaQuery()
-                .eq(enabledOnly, RateLimitRulePO::getEnabled, ENABLED_VALUE)
-                .orderByAsc(RateLimitRulePO::getPriority, RateLimitRulePO::getId);
-        return rateLimitRuleMapper.selectList(query).stream()
-                .map(rateLimitRuleConverter::toDomain)
-                .toList();
+        LambdaQueryWrapper<RateLimitRulePO> query = Wrappers.<RateLimitRulePO>lambdaQuery().
+                eq(enabledOnly, RateLimitRulePO::getEnabled, ENABLED_VALUE).
+                orderByAsc(RateLimitRulePO::getPriority, RateLimitRulePO::getId);
+        return rateLimitRuleMapper.selectList(query).stream().
+                map(rateLimitRuleConverter::toDomain).
+                toList();
     }
 
     @Override
@@ -65,9 +65,9 @@ public class RateLimitRuleRepositoryImpl implements RateLimitRuleRepository {
 
     @Override
     public boolean updateEnabled(Long id, boolean enabled) {
-        LambdaUpdateWrapper<RateLimitRulePO> wrapper = Wrappers.<RateLimitRulePO>lambdaUpdate()
-                .eq(RateLimitRulePO::getId, id)
-                .set(RateLimitRulePO::getEnabled, enabled ? ENABLED_VALUE : 0);
+        LambdaUpdateWrapper<RateLimitRulePO> wrapper = Wrappers.<RateLimitRulePO>lambdaUpdate().
+                eq(RateLimitRulePO::getId, id).
+                set(RateLimitRulePO::getEnabled, enabled ? ENABLED_VALUE : 0);
         return rateLimitRuleMapper.update(null, wrapper) > 0;
     }
 

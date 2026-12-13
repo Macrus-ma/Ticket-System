@@ -32,29 +32,29 @@ public class AreaRepositoryImpl implements AreaRepository {
 
     @Override
     public List<Area> listByType(Integer type) {
-        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>()
-                .eq(AreaPO::getType, type)
-                .orderByAsc(AreaPO::getSort)
-                .orderByAsc(AreaPO::getId);
+        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>().
+                eq(AreaPO::getType, type).
+                orderByAsc(AreaPO::getSort).
+                orderByAsc(AreaPO::getId);
         return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 
     @Override
     public List<Area> listHotCities() {
-        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>()
-                .eq(AreaPO::getHot, 1)
-                .eq(AreaPO::getType, 2)
-                .orderByAsc(AreaPO::getSort)
-                .orderByAsc(AreaPO::getId);
+        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>().
+                eq(AreaPO::getHot, 1).
+                eq(AreaPO::getType, 2).
+                orderByAsc(AreaPO::getSort).
+                orderByAsc(AreaPO::getId);
         return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 
     @Override
     public List<Area> listByParentId(Long parentId) {
-        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>()
-                .eq(AreaPO::getParentId, parentId)
-                .orderByAsc(AreaPO::getSort)
-                .orderByAsc(AreaPO::getId);
+        LambdaQueryWrapper<AreaPO> wrapper = new LambdaQueryWrapper<AreaPO>().
+                eq(AreaPO::getParentId, parentId).
+                orderByAsc(AreaPO::getSort).
+                orderByAsc(AreaPO::getId);
         return areaMapper.selectList(wrapper).stream().map(areaConverter::toDomain).toList();
     }
 }

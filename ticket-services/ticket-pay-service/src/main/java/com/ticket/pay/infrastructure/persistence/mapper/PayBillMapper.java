@@ -16,9 +16,9 @@ import java.time.LocalDateTime;
 public interface PayBillMapper extends BaseMapper<PayBillPO> {
 
     default int payByOutOrderNo(String outOrderNo, String tradeNumber, LocalDateTime payTime) {
-        return update(transition(outOrderNo, PayStatus.NO_PAY, PayStatus.PAID)
-                .set(PayBillPO::getTradeNumber, tradeNumber)
-                .set(PayBillPO::getPayTime, payTime));
+        return update(transition(outOrderNo, PayStatus.NO_PAY, PayStatus.PAID).
+                set(PayBillPO::getTradeNumber, tradeNumber).
+                set(PayBillPO::getPayTime, payTime));
     }
 
     default int refundByOutOrderNo(String outOrderNo) {
@@ -26,10 +26,10 @@ public interface PayBillMapper extends BaseMapper<PayBillPO> {
     }
 
     private LambdaUpdateWrapper<PayBillPO> transition(String outOrderNo, PayStatus expected, PayStatus target) {
-        return Wrappers.<PayBillPO>lambdaUpdate()
-                .eq(PayBillPO::getOutOrderNo, outOrderNo)
-                .eq(PayBillPO::getStatus, expected.getCode())
-                .set(PayBillPO::getStatus, target.getCode())
-                .setIncrBy(PayBillPO::getVersion, 1);
+        return Wrappers.<PayBillPO>lambdaUpdate().
+                eq(PayBillPO::getOutOrderNo, outOrderNo).
+                eq(PayBillPO::getStatus, expected.getCode()).
+                set(PayBillPO::getStatus, target.getCode()).
+                setIncrBy(PayBillPO::getVersion, 1);
     }
 }

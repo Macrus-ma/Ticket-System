@@ -27,10 +27,10 @@ public class LocalLockRegistry {
     private final Cache<String, ReentrantLock> locks;
 
     public LocalLockRegistry() {
-        this.locks = Caffeine.newBuilder()
-                .maximumSize(MAX_LOCKS)
-                .expireAfterAccess(Duration.ofMinutes(5))
-                .build();
+        this.locks = Caffeine.newBuilder().
+                maximumSize(MAX_LOCKS).
+                expireAfterAccess(Duration.ofMinutes(5)).
+                build();
     }
 
     public ReentrantLock of(String key) {

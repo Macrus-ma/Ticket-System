@@ -37,8 +37,8 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
 
     @Override
     public Optional<RefundBill> findByOrderNumber(String orderNumber) {
-        RefundBillPO po = refundBillMapper.selectOne(new LambdaQueryWrapper<RefundBillPO>()
-                .eq(RefundBillPO::getOrderNumber, orderNumber));
+        RefundBillPO po = refundBillMapper.selectOne(new LambdaQueryWrapper<RefundBillPO>().
+                eq(RefundBillPO::getOrderNumber, orderNumber));
         return Optional.ofNullable(refundBillConverter.toDomain(po));
     }
 

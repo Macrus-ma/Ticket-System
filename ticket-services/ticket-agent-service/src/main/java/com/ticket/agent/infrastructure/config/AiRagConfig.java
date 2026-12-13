@@ -30,11 +30,11 @@ public class AiRagConfig {
         AgentAiProperties.EmbeddingSpec spec = properties.getEmbedding();
         if ("openai".equalsIgnoreCase(spec.getProvider()) && StringUtils.hasText(spec.getApiKey())) {
             try {
-                OpenAiEmbeddingOptions options = OpenAiEmbeddingOptions.builder()
-                        .model(spec.getModel())
-                        .baseUrl(spec.getBaseUrl())
-                        .apiKey(spec.getApiKey().trim())
-                        .build();
+                OpenAiEmbeddingOptions options = OpenAiEmbeddingOptions.builder().
+                        model(spec.getModel()).
+                        baseUrl(spec.getBaseUrl()).
+                        apiKey(spec.getApiKey().trim()).
+                        build();
                 log.info("使用远程 embedding：baseUrl={} model={}", spec.getBaseUrl(), spec.getModel());
                 return new OpenAiEmbeddingModel(options);
             } catch (RuntimeException e) {

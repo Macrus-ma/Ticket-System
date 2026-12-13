@@ -83,24 +83,24 @@ public class AnswerQualityEvaluator {
     private AnswerQualityReport.VerdictDetail verdict(String question, List<String> expectedKeywords,
                                                        boolean noAnswer, Optional<ChatClient> client) {
         List<KnowledgeChunk> chunks = retriever.retrieve(question, TOP_K).knowledgeChunks();
-        String answer = client.map(chatClient -> generate(chatClient, question, chunks))
-                .orElseGet(() -> knowledgeBase.formatOfflineAnswer(question, chunks));
+        String answer = client.map(chatClient -> generate(chatClient, question, chunks)).
+                orElseGet(() -> knowledgeBase.formatOfflineAnswer(question, chunks));
         AnswerQuality quality = AnswerQualityClassifier.classify(answer, expectedKeywords);
         return new AnswerQualityReport.VerdictDetail(question, noAnswer, quality, preview(answer));
     }
 
     private String generate(ChatClient client, String question, List<KnowledgeChunk> chunks) {
-        return client.prompt()
-                .system(AssistantPrompts.systemPrompt(AssistantType.RULE, knowledgeBase.formatContext(chunks)))
-                .user(question)
-                .call()
-                .content();
+        return client.prompt().
+                system(AssistantPrompts.systemPrompt(AssistantType.RULE, knowledgeBase.formatContext(chunks))).
+                user(question).
+                call().
+                content();
     }
 
     private List<String> loadNoAnswer() {
         try {
-            return new ClassPathResource(NO_ANSWER_RESOURCE).getContentAsString(StandardCharsets.UTF_8)
-                    .lines().filter(line -> !line.isBlank()).toList();
+            return new ClassPathResource(NO_ANSWER_RESOURCE).getContentAsString(StandardCharsets.UTF_8).
+                    lines().filter(line -> !line.isBlank()).toList();
         } catch (IOException e) {
             log.warn("无答案题集读取失败：{}", NO_ANSWER_RESOURCE, e);
             return List.of();

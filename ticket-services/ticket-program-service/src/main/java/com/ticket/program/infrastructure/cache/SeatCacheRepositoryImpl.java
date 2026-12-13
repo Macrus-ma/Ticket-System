@@ -10,7 +10,6 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -61,10 +60,10 @@ public class SeatCacheRepositoryImpl implements SeatCacheRepository {
         for (Seat seat : seats) {
             String info = seat.toRedisInfo();
             switch (seat.status()) {
-                case Seat.LOCKED -> stringRedisTemplate.opsForHash()
-                        .putIfAbsent(locked, seat.seatNo(), seat.orderNumber() + "|" + info);
-                case Seat.SOLD -> stringRedisTemplate.opsForHash()
-                        .putIfAbsent(sold, seat.seatNo(), seat.orderNumber() + "|" + info);
+                case Seat.LOCKED -> stringRedisTemplate.opsForHash().
+                        putIfAbsent(locked, seat.seatNo(), seat.orderNumber() + "|" + info);
+                case Seat.SOLD -> stringRedisTemplate.opsForHash().
+                        putIfAbsent(sold, seat.seatNo(), seat.orderNumber() + "|" + info);
                 default -> stringRedisTemplate.opsForHash().putIfAbsent(unsold, seat.seatNo(), info);
             }
         }
@@ -77,12 +76,12 @@ public class SeatCacheRepositoryImpl implements SeatCacheRepository {
     public Map<String, Integer> readStatus(Long programId, Long categoryId) {
         Map<String, Integer> status = new HashMap<>();
         try {
-            stringRedisTemplate.opsForHash().keys(soldKey(programId, categoryId))
-                    .forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.SOLD));
-            stringRedisTemplate.opsForHash().keys(lockedKey(programId, categoryId))
-                    .forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.LOCKED));
-            stringRedisTemplate.opsForHash().keys(unsoldKey(programId, categoryId))
-                    .forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.UNSOLD));
+            stringRedisTemplate.opsForHash().keys(soldKey(programId, categoryId)).
+                    forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.SOLD));
+            stringRedisTemplate.opsForHash().keys(lockedKey(programId, categoryId)).
+                    forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.LOCKED));
+            stringRedisTemplate.opsForHash().keys(unsoldKey(programId, categoryId)).
+                    forEach(seatNo -> status.put(String.valueOf(seatNo), Seat.UNSOLD));
         } catch (RuntimeException e) {
             log.warn("读取座位缓存失败，降级使用数据库状态 programId={} categoryId={}", programId, categoryId, e);
         }
@@ -91,8 +90,8 @@ public class SeatCacheRepositoryImpl implements SeatCacheRepository {
 
     @Override
     public int readRemain(Long programId, Long categoryId) {
-        Object value = stringRedisTemplate.opsForHash()
-                .get(STOCK_KEY_PREFIX + programId, String.valueOf(categoryId));
+        Object value = stringRedisTemplate.opsForHash().
+                get(STOCK_KEY_PREFIX + programId, String.valueOf(categoryId));
         if (value == null) {
             return -1;
         }

@@ -26,11 +26,11 @@ public class McpServerStartupLogger implements ApplicationRunner {
 
     @Override
     public void run(ApplicationArguments args) {
-        List<String> toolNames = toolCallbackProviders.stream()
-                .flatMap(provider -> Arrays.stream(provider.getToolCallbacks()))
-                .map(callback -> callback.getToolDefinition().name())
-                .sorted()
-                .toList();
+        List<String> toolNames = toolCallbackProviders.stream().
+                flatMap(provider -> Arrays.stream(provider.getToolCallbacks())).
+                map(callback -> callback.getToolDefinition().name()).
+                sorted().
+                toList();
         log.info("MCP server started, transport=streamable-http, endpoint=/mcp, tools={}", toolNames);
     }
 }

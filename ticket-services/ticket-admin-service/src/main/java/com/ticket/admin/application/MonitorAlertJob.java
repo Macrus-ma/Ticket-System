@@ -1,6 +1,7 @@
 package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
+import com.ticket.admin.service.MonitorService;
 import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,7 +20,7 @@ public class MonitorAlertJob {
 
     private static final Logger log = LoggerFactory.getLogger(MonitorAlertJob.class);
 
-    private final MonitorApplicationService monitorApplicationService;
+    private final MonitorService monitorService;
 
     private final AlertEventStore alertEventStore;
 
@@ -29,11 +30,11 @@ public class MonitorAlertJob {
 
     private final RedisLock redisLock;
 
-    public MonitorAlertJob(MonitorApplicationService monitorApplicationService,
+    public MonitorAlertJob(MonitorService monitorService,
                            AlertEventStore alertEventStore,
                            AdminProperties properties,
                            RestClient restClient, RedisLock redisLock) {
-        this.monitorApplicationService = monitorApplicationService;
+        this.monitorService = monitorService;
         this.alertEventStore = alertEventStore;
         this.properties = properties;
         this.restClient = restClient;
@@ -42,7 +43,7 @@ public class MonitorAlertJob {
 
     @Scheduled(fixedDelayString = "${ticket.admin.check-interval-ms:60000}")
     public void check() {
-        monitorApplicationService.refresh();
+        monitorService.refresh();
         redisLock.runScheduled("ticket:monitor:alert-delivery", Duration.ofMinutes(1), Duration.ZERO,
                 this::deliver);
     }
@@ -58,9 +59,9 @@ public class MonitorAlertJob {
     }
 
     private String buildContent(List<AlertEvent> events) {
-        String details = events.stream()
-                .map(event -> String.format("[%s] %s", event.type(), event.message()))
-                .collect(Collectors.joining("\n"));
+        String details = events.stream().
+                map(event -> String.format("[%s] %s", event.type(), event.message())).
+                collect(Collectors.joining("\n"));
         return String.format("Ticket-System 监控告警：本轮 %d 条状态变化\n%s", events.size(), details);
     }
 

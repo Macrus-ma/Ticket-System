@@ -28,7 +28,9 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategoryPO> {
                AND status = 1
                AND deleted = 0
             """)
-    int deductStock(@Param("id") Long id, @Param("quantity") int quantity);
+    int deductStock(
+            @Param("id") Long id,
+            @Param("quantity") int quantity);
 
     @Update("""
             UPDATE d_ticket_category
@@ -45,8 +47,11 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategoryPO> {
                             WHERE s.id = #{showTimeId} AND s.program_id = #{programId}
                               AND s.status = 1 AND s.deleted = 0 AND s.show_time > #{now})
             """)
-    int deductAvailableStock(@Param("id") Long id, @Param("programId") Long programId,
-                             @Param("showTimeId") Long showTimeId, @Param("quantity") int quantity,
+    int deductAvailableStock(
+            @Param("id") Long id,
+            @Param("programId") Long programId,
+                             @Param("showTimeId") Long showTimeId,
+                             @Param("quantity") int quantity,
                              @Param("now") LocalDateTime now);
 
     @Update("""
@@ -57,5 +62,7 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategoryPO> {
                AND remain_stock + #{quantity} <= total_stock
                AND deleted = 0
             """)
-    int increaseStock(@Param("id") Long id, @Param("quantity") int quantity);
+    int increaseStock(
+            @Param("id") Long id,
+            @Param("quantity") int quantity);
 }

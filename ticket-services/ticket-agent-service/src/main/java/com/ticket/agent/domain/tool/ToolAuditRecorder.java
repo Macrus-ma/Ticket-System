@@ -63,12 +63,12 @@ public class ToolAuditRecorder {
                     : (traceId.isBlank() ? SYSTEM_ACTOR : "trace:" + traceId);
             boolean failed = error != null || (result != null && result.contains(FAILURE_MARK));
             String level = error != null ? "ERROR" : (failed ? "WARN" : "INFO");
-            StringBuilder message = new StringBuilder()
-                    .append("AI工具调用 tool=").append(toolName)
-                    .append(" actor=").append(actor)
-                    .append(" chatId=").append(chatId == null || chatId.isBlank() ? "-" : chatId)
-                    .append(" 耗时=").append(Math.max(0L, costMs)).append("ms")
-                    .append(" 结果=").append(failed ? "失败" : "成功");
+            StringBuilder message = new StringBuilder().
+                    append("AI工具调用 tool=").append(toolName).
+                    append(" actor=").append(actor).
+                    append(" chatId=").append(chatId == null || chatId.isBlank() ? "-" : chatId).
+                    append(" 耗时=").append(Math.max(0L, costMs)).append("ms").
+                    append(" 结果=").append(failed ? "失败" : "成功");
             if (error != null) {
                 message.append(" 异常=").append(shorten(error.getMessage()));
             }

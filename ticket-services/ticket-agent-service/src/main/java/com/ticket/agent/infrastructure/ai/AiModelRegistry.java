@@ -54,11 +54,11 @@ public class AiModelRegistry {
         if (StringUtils.hasText(configured)) {
             return configured.trim();
         }
-        return properties.getModels().stream()
-                .map(AgentAiProperties.ModelSpec::idOrModel)
-                .filter(StringUtils::hasText)
-                .findFirst()
-                .orElse("unknown");
+        return properties.getModels().stream().
+                map(AgentAiProperties.ModelSpec::idOrModel).
+                filter(StringUtils::hasText).
+                findFirst().
+                orElse("unknown");
     }
 
     public boolean hasAvailableModel() {
@@ -122,10 +122,10 @@ public class AiModelRegistry {
 
     private ChatClient build(AgentAiProperties.ModelSpec spec) {
         // Spring AI 2.x：端点与 Key 放在 ChatOptions 上，模型 Builder 会据此创建独立的客户端
-        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder()
-                .model(spec.getModel())
-                .baseUrl(spec.getBaseUrl())
-                .apiKey(spec.getApiKey().trim());
+        OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().
+                model(spec.getModel()).
+                baseUrl(spec.getBaseUrl()).
+                apiKey(spec.getApiKey().trim());
         if (spec.getTemperature() != null) {
             options.temperature(spec.getTemperature());
         }
@@ -135,9 +135,9 @@ public class AiModelRegistry {
         // Spring AI 2.x 起，ChatModel 内置的工具执行已废弃（forRemoval），
         // 工具统一由 ChatClient 侧的 ToolCallingAdvisor 执行；
         // ChatClient.builder(...) 会自动注册该 Advisor，因此这里不再向 ChatModel 传 ToolCallingManager。
-        OpenAiChatModel chatModel = OpenAiChatModel.builder()
-                .options(options.build())
-                .build();
+        OpenAiChatModel chatModel = OpenAiChatModel.builder().
+                options(options.build()).
+                build();
         return ChatClient.builder(chatModel).build();
     }
 

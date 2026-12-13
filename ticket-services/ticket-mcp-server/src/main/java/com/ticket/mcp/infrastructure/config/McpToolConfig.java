@@ -15,8 +15,8 @@ public class McpToolConfig {
 
     @Bean
     public ToolCallbackProvider ticketMcpToolCallbackProvider(OpsMcpTools opsMcpTools) {
-        return MethodToolCallbackProvider.builder()
-                .toolObjects(opsMcpTools)
-                .build();
+        return MethodToolCallbackProvider.builder().
+                toolObjects(opsMcpTools).
+                build();
     }
 }

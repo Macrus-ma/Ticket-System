@@ -61,8 +61,8 @@ class AnswerQualityEvalTest {
         sb.append("\n### 明细（无答案题 + 被误分类的可答题）\n\n");
         for (AnswerQualityReport.VerdictDetail detail : report.details()) {
             if (detail.noAnswer() || detail.quality() != AnswerQuality.GROUNDED) {
-                sb.append("- [").append(detail.quality()).append("] ")
-                        .append(detail.question()).append("  → ").append(detail.answerPreview()).append('\n');
+                sb.append("- [").append(detail.quality()).append("] ").
+                        append(detail.question()).append("  → ").append(detail.answerPreview()).append('\n');
             }
         }
         return sb.toString();
@@ -70,8 +70,8 @@ class AnswerQualityEvalTest {
 
     /** 结果 JSON 直接序列化报告对象，手拼字符串容易漏引号/逗号 */
     private String renderJson(AnswerQualityReport report) {
-        return OBJECT_MAPPER.writerWithDefaultPrettyPrinter()
-                .writeValueAsString(new AnswerQualityJson("AnswerQualityEvalTest", report.model(),
+        return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().
+                writeValueAsString(new AnswerQualityJson("AnswerQualityEvalTest", report.model(),
                         report.answerableQuestions(), report.noAnswerQuestions(), report.hallucinated(),
                         report.refusedNoAnswer(), report.misRefused(),
                         report.hallucinationRate(), report.refusalRate()));

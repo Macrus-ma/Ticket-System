@@ -2,15 +2,14 @@ package com.ticket.order.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.order.application.event.OrderCreateEvent;
-import com.ticket.common.core.api.ResultCode;
-import com.ticket.order.domain.model.Order;
-import com.ticket.order.domain.repository.OrderDelayQueueRepository;
-import java.time.Duration;
 import com.ticket.order.application.port.OrderEventPublisher;
 import com.ticket.order.application.support.OutboxRetryPolicy;
+import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderOutboxEvent;
+import com.ticket.order.domain.repository.OrderDelayQueueRepository;
 import com.ticket.order.domain.repository.OrderOutboxRepository;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -19,6 +18,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -104,9 +104,9 @@ public class OrderOutboxService {
     }
 
     public void complete(OrderCreateEvent event) {
-        persistence.complete(event)
-                .filter(order -> order.getExpireAt() != null)
-                .ifPresent(this::scheduleTimeout);
+        persistence.complete(event).
+                filter(order -> order.getExpireAt() != null).
+                ifPresent(this::scheduleTimeout);
     }
 
     /** 落库订单安排超时关单；Redis 延迟队列写入失败只降级（数据库到期扫描兜底），不打断消费确认 */
@@ -201,7 +201,7 @@ public class OrderOutboxService {
             return Optional.empty();
         }
         try {
-            return Optional.of(objectMapper.readValue(payload, OrderCreateEvent.class));
+            return Optional.ofNullable(objectMapper.readValue(payload, OrderCreateEvent.class));
         } catch (JsonProcessingException e) {
             log.error("发件箱事件反序列化失败，事件将判死补偿", e);
             return Optional.empty();
@@ -209,9 +209,9 @@ public class OrderOutboxService {
     }
 
     private int currentRetryCount(String orderNumber) {
-        return outboxRepository.findByOrderNumber(orderNumber)
-                .map(OrderOutboxEvent::retryCount)
-                .orElse(0);
+        return outboxRepository.findByOrderNumber(orderNumber).
+                map(OrderOutboxEvent::retryCount).
+                orElse(0);
     }
 
     private String message(RuntimeException e) {

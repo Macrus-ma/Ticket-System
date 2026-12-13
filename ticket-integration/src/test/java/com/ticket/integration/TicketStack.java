@@ -2,9 +2,9 @@ package com.ticket.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.ticket.common.core.util.ServiceIdentityKeys;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import com.ticket.common.core.util.ServiceIdentityKeys;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.lifecycle.Startables;
@@ -19,7 +19,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.sql.Connection;
@@ -32,9 +31,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,13 +50,13 @@ final class TicketStack implements AutoCloseable {
     private final String mysqlPassword = UUID.randomUUID().toString();
     private final String jwtSecret = UUID.randomUUID() + ":" + UUID.randomUUID();
     private final String dataKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
-    final MySQLContainer mysql = new MySQLContainer("mysql:8.4")
-            .withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword)
-            .withEnv("MYSQL_ROOT_HOST", "%");
+    final MySQLContainer mysql = new MySQLContainer("mysql:8.4").
+            withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword).
+            withEnv("MYSQL_ROOT_HOST", "%");
     final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
     final KafkaContainer kafka = new KafkaContainer("apache/kafka:3.9.1");
-    private final GenericContainer<?> tracing = new GenericContainer<>("jaegertracing/all-in-one:1.66.0")
-            .withEnv("COLLECTOR_OTLP_ENABLED", "true").withExposedPorts(4318, 16686);
+    private final GenericContainer<?> tracing = new GenericContainer<>("jaegertracing/all-in-one:1.66.0").
+            withEnv("COLLECTOR_OTLP_ENABLED", "true").withExposedPorts(4318, 16686);
 
     private final Map<String, Integer> ports = new LinkedHashMap<>();
     private final Map<String, Process> applications = new LinkedHashMap<>();
@@ -123,17 +122,30 @@ final class TicketStack implements AutoCloseable {
             startService(app, benchmark, rateLimit, serviceArguments.getOrDefault(app, List.of()));
         }
         for (String app : applicationsToStart) {
-            await("服务就绪 " + app + "，日志：" + logs.resolve(app + ".log"), Duration.ofSeconds(120), () -> {
-                if (!applications.get(app).isAlive()) {
-                    throw new IllegalStateException(app + " 启动退出，日志：" + logs.resolve(app + ".log"));
-                }
-                try {
-                    return get(app, "/actuator/health", null).json().path("status").asText().equals("UP");
-                } catch (IOException | InterruptedException e) {
-                    return false;
-                }
-            });
+            awaitHealthy(app);
         }
+    }
+
+    void restartBenchmarkService(String app) throws Exception {
+        stop(app);
+        startService(app, true, true, List.of());
+        awaitHealthy(app);
+    }
+
+    private void awaitHealthy(String app) throws InterruptedException {
+        await("服务就绪 " + app + "，日志：" + logs.resolve(app + ".log"), Duration.ofSeconds(120), () -> {
+            if (!applications.get(app).isAlive()) {
+                throw new IllegalStateException(app + " 启动退出，日志：" + logs.resolve(app + ".log"));
+            }
+            try {
+                return get(app, "/actuator/health", null).json().path("status").asText().equals("UP");
+            } catch (IOException e) {
+                return false;
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return false;
+            }
+        });
     }
 
     private void startService(String app, boolean benchmark, boolean rateLimit, List<String> serviceArguments) throws IOException {
@@ -171,8 +183,8 @@ final class TicketStack implements AutoCloseable {
         if (!benchmark) {
             command.add("--management.opentelemetry.tracing.export.otlp.endpoint=" + traceUrl(4318) + "/v1/traces");
         }
-        ProcessBuilder process = new ProcessBuilder(command).directory(logs.toFile())
-                .redirectErrorStream(true).redirectOutput(logs.resolve(app + ".log").toFile());
+        ProcessBuilder process = new ProcessBuilder(command).directory(logs.toFile()).
+                redirectErrorStream(true).redirectOutput(logs.resolve(app + ".log").toFile());
         Map<String, String> env = process.environment();
         env.put("MYSQL_HOST", mysql.getHost());
         env.put("MYSQL_PORT", String.valueOf(mysql.getMappedPort(3306)));
@@ -255,8 +267,8 @@ final class TicketStack implements AutoCloseable {
     }
 
     JsonNode trace(String traceId) throws IOException, InterruptedException {
-        return send(HttpRequest.newBuilder(URI.create(traceUrl(16686) + "/api/traces/" + traceId)).GET()).json()
-                .path("data").path(0);
+        return send(HttpRequest.newBuilder(URI.create(traceUrl(16686) + "/api/traces/" + traceId)).GET()).json().
+                path("data").path(0);
     }
 
     HttpResult get(String app, String path, String jwt) throws IOException, InterruptedException {
@@ -264,8 +276,8 @@ final class TicketStack implements AutoCloseable {
     }
 
     HttpResult post(String app, String path, String jwt, Object body) throws IOException, InterruptedException {
-        return send(request(app, path, jwt).header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))));
+        return send(request(app, path, jwt).header("Content-Type", "application/json").
+                POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body))));
     }
 
     HttpRequest.Builder request(String app, String path, String jwt) {

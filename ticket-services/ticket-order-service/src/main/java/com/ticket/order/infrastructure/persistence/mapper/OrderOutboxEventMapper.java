@@ -24,20 +24,20 @@ public interface OrderOutboxEventMapper extends BaseMapper<OrderOutboxEventPO> {
     }
 
     default int markSent(String orderNumber, String token, LocalDateTime nextRetryTime) {
-        return update(activeEvent(orderNumber)
-                .eq(OrderOutboxEventPO::getClaimToken, token)
-                .set(OrderOutboxEventPO::getClaimToken, null)
-                .set(OrderOutboxEventPO::getStatus, OutboxStatus.SENT.getCode())
-                .set(OrderOutboxEventPO::getNextRetryTime, nextRetryTime));
+        return update(activeEvent(orderNumber).
+                eq(OrderOutboxEventPO::getClaimToken, token).
+                set(OrderOutboxEventPO::getClaimToken, null).
+                set(OrderOutboxEventPO::getStatus, OutboxStatus.SENT.getCode()).
+                set(OrderOutboxEventPO::getNextRetryTime, nextRetryTime));
     }
 
     default int markRetry(String orderNumber, String token, LocalDateTime nextRetryTime, String error) {
-        return update(activeEvent(orderNumber)
-                .eq(OrderOutboxEventPO::getClaimToken, token)
-                .set(OrderOutboxEventPO::getClaimToken, null)
-                .setIncrBy(OrderOutboxEventPO::getRetryCount, 1)
-                .set(OrderOutboxEventPO::getNextRetryTime, nextRetryTime)
-                .set(OrderOutboxEventPO::getLastError, error));
+        return update(activeEvent(orderNumber).
+                eq(OrderOutboxEventPO::getClaimToken, token).
+                set(OrderOutboxEventPO::getClaimToken, null).
+                setIncrBy(OrderOutboxEventPO::getRetryCount, 1).
+                set(OrderOutboxEventPO::getNextRetryTime, nextRetryTime).
+                set(OrderOutboxEventPO::getLastError, error));
     }
 
     default int markConsumed(String orderNumber) {
@@ -47,17 +47,17 @@ public interface OrderOutboxEventMapper extends BaseMapper<OrderOutboxEventPO> {
     }
 
     default int markDead(String orderNumber, String token, String error) {
-        return update(activeEvent(orderNumber)
-                .eq(token != null, OrderOutboxEventPO::getClaimToken, token)
-                .set(OrderOutboxEventPO::getClaimToken, null)
-                .set(OrderOutboxEventPO::getStatus, OutboxStatus.DEAD.getCode())
-                .set(OrderOutboxEventPO::getLastError, error));
+        return update(activeEvent(orderNumber).
+                eq(token != null, OrderOutboxEventPO::getClaimToken, token).
+                set(OrderOutboxEventPO::getClaimToken, null).
+                set(OrderOutboxEventPO::getStatus, OutboxStatus.DEAD.getCode()).
+                set(OrderOutboxEventPO::getLastError, error));
     }
 
     private LambdaUpdateWrapper<OrderOutboxEventPO> activeEvent(String orderNumber) {
-        return Wrappers.<OrderOutboxEventPO>lambdaUpdate()
-                .eq(OrderOutboxEventPO::getOrderNumber, orderNumber)
-                .in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode())
-                .setSql("update_time = NOW()");
+        return Wrappers.<OrderOutboxEventPO>lambdaUpdate().
+                eq(OrderOutboxEventPO::getOrderNumber, orderNumber).
+                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode()).
+                setSql("update_time = NOW()");
     }
 }

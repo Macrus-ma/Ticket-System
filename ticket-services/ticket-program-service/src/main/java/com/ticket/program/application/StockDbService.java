@@ -74,9 +74,9 @@ public class StockDbService {
             throw new BusinessException(ResultCode.CONFLICT, "该订单的库存已经释放");
         }
         // 幂等：同订单已有扣减流水时直接重放，不再重复扣库存
-        return logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT)
-                .map(previous -> replay(previous, request, mode))
-                .orElseGet(() -> deductFirstTime(request, mode, number));
+        return logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT).
+                map(previous -> replay(previous, request, mode)).
+                orElseGet(() -> deductFirstTime(request, mode, number));
     }
 
     private StockDeductResult deductFirstTime(StockDeductRequest request, SeatMode mode, String number) {
@@ -147,9 +147,9 @@ public class StockDbService {
             return;
         }
         // 只有「有扣减流水且尚未释放」才回补；两条流水都缺失说明订单从未扣过库存，直接跳过
-        logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT)
-                .filter(original -> logs.findByOrderNumberAndType(number, StockLog.TYPE_RELEASE).isEmpty())
-                .ifPresent(original -> {
+        logs.findByOrderNumberAndType(number, StockLog.TYPE_DEDUCT).
+                filter(original -> logs.findByOrderNumberAndType(number, StockLog.TYPE_RELEASE).isEmpty()).
+                ifPresent(original -> {
                     if (categories.increaseStock(original.categoryId(), original.quantity()) == 0) {
                         throw new BusinessException(ResultCode.CONFLICT, "回补余票将超出总库存或票档不存在");
                     }
@@ -168,10 +168,10 @@ public class StockDbService {
     public void confirm(String orderNumber) {
         reservations.lock(orderNumber);
         // 无扣减流水/无选座信息/已释放的订单都没有可确认的座位，直接跳过
-        logs.findByOrderNumberAndType(orderNumber, StockLog.TYPE_DEDUCT)
-                .filter(log -> !log.seatInfo().isBlank())
-                .filter(log -> !reservations.isReleased(orderNumber))
-                .ifPresent(log -> {
+        logs.findByOrderNumberAndType(orderNumber, StockLog.TYPE_DEDUCT).
+                filter(log -> !log.seatInfo().isBlank()).
+                filter(log -> !reservations.isReleased(orderNumber)).
+                ifPresent(log -> {
                     if (seats.confirmSeats(orderNumber) > 0) {
                         TicketCategory category = requireCategory(log.categoryId());
                         cacheTasks.enqueue(category.id(), category.showTimeId());
@@ -202,8 +202,8 @@ public class StockDbService {
     }
 
     private List<Seat> select(List<Seat> layout, StockDeductRequest request, SeatMode mode) {
-        List<Seat> unsold = layout.stream().filter(seat -> seat.status() == Seat.UNSOLD)
-                .sorted(Comparator.comparing(Seat::rowNo).thenComparing(Seat::colNo)).toList();
+        List<Seat> unsold = layout.stream().filter(seat -> seat.status() == Seat.UNSOLD).
+                sorted(Comparator.comparing(Seat::rowNo).thenComparing(Seat::colNo)).toList();
         if (mode == SeatMode.SPECIFIC) {
             return selectSpecific(unsold, request.seatNos());
         }
@@ -222,8 +222,8 @@ public class StockDbService {
     }
 
     private List<Seat> selectSpecific(List<Seat> layout, List<String> numbers) {
-        return numbers.stream().map(number -> layout.stream().filter(seat -> seat.seatNo().equals(number))
-                .findFirst().orElseThrow(() -> new BusinessException(ResultCode.CONFLICT, "所选座位不可用"))).toList();
+        return numbers.stream().map(number -> layout.stream().filter(seat -> seat.seatNo().equals(number)).
+                findFirst().orElseThrow(() -> new BusinessException(ResultCode.CONFLICT, "所选座位不可用"))).toList();
     }
 
     private StockDeductResult result(StockLog log, SeatMode mode, List<Seat> selected) {
@@ -235,13 +235,13 @@ public class StockDbService {
     }
 
     private TicketCategory requireCategory(Long categoryId) {
-        return categories.findById(categoryId)
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
+        return categories.findById(categoryId).
+                orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
     }
 
     private Program requireProgram(Long programId) {
-        return programs.findById(programId)
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
+        return programs.findById(programId).
+                orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
     }
 
     private long nextId() {

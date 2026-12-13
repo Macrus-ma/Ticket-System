@@ -39,11 +39,11 @@ class RagEvalDatasetTest {
         assertThat(cases).hasSizeGreaterThanOrEqualTo(30);
         for (RagEvalCase evalCase : cases) {
             assertThat(evalCase.question()).as("问题不能为空").isNotBlank();
-            assertThat(evalCase.expectedKeywords()).as("每题至少 2 个期望关键词：%s", evalCase.question())
-                    .hasSizeGreaterThanOrEqualTo(2);
+            assertThat(evalCase.expectedKeywords()).as("每题至少 2 个期望关键词：%s", evalCase.question()).
+                    hasSizeGreaterThanOrEqualTo(2);
             assertThat(evalCase.expectedKeywords()).allMatch(keyword -> keyword != null && !keyword.isBlank());
-            assertThat(KNOWLEDGE_SOURCES).as("来源必须是现有知识文件：%s", evalCase.sourceHint())
-                    .contains(evalCase.sourceHint());
+            assertThat(KNOWLEDGE_SOURCES).as("来源必须是现有知识文件：%s", evalCase.sourceHint()).
+                    contains(evalCase.sourceHint());
         }
     }
 
@@ -52,13 +52,13 @@ class RagEvalDatasetTest {
     void shouldGroundKeywordsInKnowledgeFiles() {
         for (RagEvalCase evalCase : new RagEvalDataset().cases()) {
             for (String keyword : evalCase.expectedKeywords()) {
-                boolean found = chunks.stream()
-                        .filter(chunk -> evalCase.sourceHint().equals(chunk.source()))
-                        .anyMatch(chunk -> normalize(chunk.title() + "\n" + chunk.content())
-                                .contains(normalize(keyword)));
-                assertThat(found)
-                        .as("关键词「%s」不在 %s 中（题目：%s）", keyword, evalCase.sourceHint(), evalCase.question())
-                        .isTrue();
+                boolean found = chunks.stream().
+                        filter(chunk -> evalCase.sourceHint().equals(chunk.source())).
+                        anyMatch(chunk -> normalize(chunk.title() + "\n" + chunk.content()).
+                                contains(normalize(keyword)));
+                assertThat(found).
+                        as("关键词「%s」不在 %s 中（题目：%s）", keyword, evalCase.sourceHint(), evalCase.question()).
+                        isTrue();
             }
         }
     }

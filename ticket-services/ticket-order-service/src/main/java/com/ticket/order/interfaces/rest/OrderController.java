@@ -6,14 +6,14 @@ import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
-import com.ticket.order.application.OrderApplicationService;
-import com.ticket.order.application.OrderQueryService;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderPage;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
 import com.ticket.order.interfaces.dto.CreateOrderRequest;
 import com.ticket.order.interfaces.dto.OrderStatusResponse;
 import com.ticket.order.interfaces.dto.PayInfoResponse;
+import com.ticket.order.service.OrderQueryService;
+import com.ticket.order.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,19 +33,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/order/orders")
 public class OrderController {
 
-    private final OrderApplicationService orderApplicationService;
+    private final OrderService orderService;
     private final OrderQueryService orderQueryService;
 
-    public OrderController(OrderApplicationService orderApplicationService, OrderQueryService orderQueryService) {
-        this.orderApplicationService = orderApplicationService;
+    public OrderController(OrderService orderService, OrderQueryService orderQueryService) {
+        this.orderService = orderService;
         this.orderQueryService = orderQueryService;
     }
 
     @Operation(summary = "创建订单",
             description = "clientToken 幂等去重；扣减库存（可选指定座位/自动配座）后返回订单，异步落单时 pending=true 需轮询详情")
     @PostMapping
-    public Result<OrderDTO> create(@Valid @RequestBody CreateOrderRequest request) {
-        // userId 传 null，由应用服务强制从网关 Header 取，避免对外接口被请求体伪造
+    public Result<OrderDTO> create(
+            @Valid
+            @RequestBody CreateOrderRequest request) {
+        // 对外下单由服务使用认证上下文中的用户 ID。
         OrderCreateCommand command = new OrderCreateCommand(
                 null,
                 request.programId(),
@@ -55,7 +57,8 @@ public class OrderController {
                 request.clientToken(),
                 request.seatNos(),
                 request.seatMode(), request.showTimeId());
-        return Result.ok(OrderAssembler.toDTO(orderApplicationService.create(command)));
+        Order order = orderService.create(command);
+        return Result.ok(OrderAssembler.toDTO(order));
     }
 
     @Operation(summary = "我的订单分页", description = "按状态筛选，size 最大 100")
@@ -65,7 +68,7 @@ public class OrderController {
                                              @RequestParam(value = "size", defaultValue = "10") int size) {
         Long userId = UserContext.requireUserId();
         OrderPage orderPage = orderQueryService.pageMine(userId, status, page, size);
-        return Result.ok(OrderAssembler.toPageResult(orderPage, Math.max(page, 1), Math.min(Math.max(size, 1), 100)));
+        return Result.ok(OrderAssembler.toPageResult(orderPage));
     }
 
     @Operation(summary = "订单详情", description = "只能查自己的订单，异步落单未完成时 pending=true")
@@ -79,14 +82,14 @@ public class OrderController {
     @Operation(summary = "取消订单", description = "释放库存与锁定座位，已支付订单需走退款")
     @PostMapping("/{orderNumber}/cancel")
     public Result<Void> cancel(@PathVariable("orderNumber") String orderNumber) {
-        orderApplicationService.cancel(orderNumber);
+        orderService.cancel(orderNumber);
         return Result.ok();
     }
 
     @Operation(summary = "发起支付", description = "创建（或复用）支付单，返回支付渠道与跳转参数")
     @PostMapping("/{orderNumber}/pay")
     public Result<PayInfoResponse> pay(@PathVariable("orderNumber") String orderNumber) {
-        PayBillDTO payBill = orderApplicationService.createPayment(orderNumber);
+        PayBillDTO payBill = orderService.createPayment(orderNumber);
         return Result.ok(OrderAssembler.toPayInfo(payBill));
     }
 

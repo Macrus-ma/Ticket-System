@@ -39,14 +39,14 @@ public class JwtTokenProvider {
 
     public String createToken(Long userId, String role, String sessionId) {
         Instant now = Instant.now();
-        return JWT.create()
-                .withIssuer(properties.getIssuer())
-                .withSubject(String.valueOf(userId))
-                .withJWTId(sessionId)
-                .withClaim(CLAIM_ROLE, role)
-                .withIssuedAt(now)
-                .withExpiresAt(now.plus(properties.getExpireMinutes(), ChronoUnit.MINUTES))
-                .sign(algorithm);
+        return JWT.create().
+                withIssuer(properties.getIssuer()).
+                withSubject(String.valueOf(userId)).
+                withJWTId(sessionId).
+                withClaim(CLAIM_ROLE, role).
+                withIssuedAt(now).
+                withExpiresAt(now.plus(properties.getExpireMinutes(), ChronoUnit.MINUTES)).
+                sign(algorithm);
     }
 
     /**

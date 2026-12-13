@@ -27,18 +27,18 @@ public class ProgramConfig {
 
     @Bean
     public Cache<Long, ProgramDTO> programDetailLocalCache(ProgramProperties properties) {
-        return Caffeine.newBuilder()
-                .maximumSize(properties.getLocalCacheMaxSize())
-                .expireAfterWrite(Duration.ofMinutes(Math.max(properties.getLocalCacheMinutes(), 1)))
-                .build();
+        return Caffeine.newBuilder().
+                maximumSize(properties.getLocalCacheMaxSize()).
+                expireAfterWrite(Duration.ofMinutes(Math.max(properties.getLocalCacheMinutes(), 1))).
+                build();
     }
 
     @Bean
     public Cache<Long, List<TicketCategoryDTO>> programCategoriesLocalCache(ProgramProperties properties) {
-        return Caffeine.newBuilder()
-                .maximumSize(properties.getLocalCacheMaxSize())
-                .expireAfterWrite(Duration.ofMinutes(Math.max(properties.getCategoriesLocalCacheMinutes(), 1)))
-                .build();
+        return Caffeine.newBuilder().
+                maximumSize(properties.getLocalCacheMaxSize()).
+                expireAfterWrite(Duration.ofMinutes(Math.max(properties.getCategoriesLocalCacheMinutes(), 1))).
+                build();
     }
 
     /**

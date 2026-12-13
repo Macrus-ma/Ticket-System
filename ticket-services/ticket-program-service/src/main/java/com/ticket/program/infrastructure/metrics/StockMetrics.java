@@ -49,8 +49,8 @@ public class StockMetrics {
     private Counter counter(String name, String result) {
         String normalised = result == null ? RESULT_ERROR : result.toLowerCase(Locale.ROOT);
         String key = name + ':' + normalised;
-        return counters.computeIfAbsent(key, ignored -> Counter.builder(name)
-                .tag("result", normalised)
-                .register(meterRegistry));
+        return counters.computeIfAbsent(key, ignored -> Counter.builder(name).
+                tag("result", normalised).
+                register(meterRegistry));
     }
 }

@@ -9,6 +9,7 @@ import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.PayOrderNotificationMapper;
+import com.ticket.pay.service.RefundService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -27,12 +28,12 @@ public class PayOrderNotificationService {
     private final PayOrderNotificationMapper notifications;
     private final PayBillRepository payments;
     private final OrderClient orders;
-    private final RefundApplicationService refunds;
+    private final RefundService refunds;
     private final RefundPersistenceService persistence;
     private final TaskTracing tracing;
 
     public PayOrderNotificationService(PayOrderNotificationMapper notifications, PayBillRepository payments,
-                                       OrderClient orders, RefundApplicationService refunds,
+                                       OrderClient orders, RefundService refunds,
                                        RefundPersistenceService persistence, TaskTracing tracing) {
         this.notifications = notifications;
         this.payments = payments;

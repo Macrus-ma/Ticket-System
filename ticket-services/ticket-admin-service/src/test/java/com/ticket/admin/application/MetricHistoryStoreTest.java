@@ -36,8 +36,8 @@ class MetricHistoryStoreTest {
         assertThat(points).hasSize(MetricHistoryStore.MAX_POINTS_PER_INSTANCE);
         // 最旧的 overflow 个点已被丢弃
         assertThat(points.get(0).timestamp()).isEqualTo(T0 + overflow);
-        assertThat(points.get(points.size() - 1).timestamp())
-                .isEqualTo(T0 + MetricHistoryStore.MAX_POINTS_PER_INSTANCE + overflow - 1);
+        assertThat(points.get(points.size() - 1).timestamp()).
+                isEqualTo(T0 + MetricHistoryStore.MAX_POINTS_PER_INSTANCE + overflow - 1);
     }
 
     @Test
@@ -99,15 +99,15 @@ class MetricHistoryStoreTest {
         // 指标名缺失应忽略，不能产生“空指标”条目
         businessStore.append(null, orderInstance, new BusinessMetricHistoryStore.BusinessPoint(T0, 3.0));
 
-        assertThat(businessStore.knownMetricNames())
-                .containsExactly("ticket.order.create", "ticket.stock.deduct");
+        assertThat(businessStore.knownMetricNames()).
+                containsExactly("ticket.order.create", "ticket.stock.deduct");
 
         Map<MetricHistoryStore.InstanceKey, List<BusinessMetricHistoryStore.BusinessPoint>> byInstance =
                 businessStore.history("ticket.order.create", 0L);
         assertThat(byInstance).hasSize(2);
-        assertThat(byInstance.get(orderInstance)).singleElement()
-                .satisfies(point -> assertThat(point.value()).isEqualTo(1.0));
-        assertThat(byInstance.get(payInstance)).singleElement()
-                .satisfies(point -> assertThat(point.value()).isEqualTo(2.0));
+        assertThat(byInstance.get(orderInstance)).singleElement().
+                satisfies(point -> assertThat(point.value()).isEqualTo(1.0));
+        assertThat(byInstance.get(payInstance)).singleElement().
+                satisfies(point -> assertThat(point.value()).isEqualTo(2.0));
     }
 }

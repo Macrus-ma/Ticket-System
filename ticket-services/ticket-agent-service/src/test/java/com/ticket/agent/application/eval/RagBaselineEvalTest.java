@@ -45,12 +45,12 @@ class RagBaselineEvalTest {
                 evaluator.evaluate(3, 3),
                 evaluator.evaluate(5, 5));
 
-        assertThat(reports.get(0).totalQuestions())
-                .as("评测集题数应与 docs/ai-eval.md 记录的 35 题一致")
-                .isEqualTo(35);
-        assertThat(assembly.knowledgeBase().allChunks())
-                .as("规则知识库")
-                .isNotEmpty();
+        assertThat(reports.get(0).totalQuestions()).
+                as("评测集题数应与 docs/ai-eval.md 记录的 35 题一致").
+                isEqualTo(35);
+        assertThat(assembly.knowledgeBase().allChunks()).
+                as("规则知识库").
+                isNotEmpty();
 
         String markdown = renderMarkdown(reports, assembly.knowledgeBase().allChunks().size());
         System.out.println(markdown);
@@ -88,12 +88,12 @@ class RagBaselineEvalTest {
             if (report.failures().isEmpty()) {
                 continue;
             }
-            sb.append("\n### k=").append(report.k()).append(" 未完全召回的题目（")
-                    .append(report.failures().size()).append(" 题）\n\n");
+            sb.append("\n### k=").append(report.k()).append(" 未完全召回的题目（").
+                    append(report.failures().size()).append(" 题）\n\n");
             for (EvalReport.CaseFailure failure : report.failures()) {
-                sb.append("- ").append(failure.question())
-                        .append("  期望=").append(failure.expectedKeywords())
-                        .append("  召回=").append(failure.retrieved()).append('\n');
+                sb.append("- ").append(failure.question()).
+                        append("  期望=").append(failure.expectedKeywords()).
+                        append("  召回=").append(failure.retrieved()).append('\n');
             }
         }
         return sb.toString();
@@ -110,12 +110,12 @@ class RagBaselineEvalTest {
 
     /** 结果 JSON 直接序列化报告对象（字段名与 docs/ai-eval.md 引用一致），手拼字符串容易漏引号/逗号 */
     private String renderJson(List<EvalReport> reports, int chunkCount) {
-        List<MetricJson> metrics = reports.stream()
-                .map(report -> new MetricJson(report.k(), report.topK(), report.recallAtK(), report.mrr(),
-                        report.hitRate(), report.failures().size()))
-                .toList();
-        return OBJECT_MAPPER.writerWithDefaultPrettyPrinter()
-                .writeValueAsString(new BaselineJson("RagBaselineEvalTest", "src/main/resources/eval/rag-qa.jsonl",
+        List<MetricJson> metrics = reports.stream().
+                map(report -> new MetricJson(report.k(), report.topK(), report.recallAtK(), report.mrr(),
+                        report.hitRate(), report.failures().size())).
+                toList();
+        return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().
+                writeValueAsString(new BaselineJson("RagBaselineEvalTest", "src/main/resources/eval/rag-qa.jsonl",
                         "local-hash", chunkCount, reports.get(0).totalQuestions(), metrics));
     }
 

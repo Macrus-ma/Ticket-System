@@ -57,15 +57,15 @@ class GuardrailServiceTest {
     @Test
     @DisplayName("PII 脱敏：手机号保留前 3 后 4")
     void shouldMaskPhoneNumber() {
-        assertThat(guardrailService.maskPii("我的手机号是13812345678，请联系我"))
-                .isEqualTo("我的手机号是138****5678，请联系我");
+        assertThat(guardrailService.maskPii("我的手机号是13812345678，请联系我")).
+                isEqualTo("我的手机号是138****5678，请联系我");
     }
 
     @Test
     @DisplayName("PII 脱敏：18 位身份证保留前 6 后 4")
     void shouldMaskIdCard() {
-        assertThat(guardrailService.maskPii("身份证 110101199003071234 已实名"))
-                .isEqualTo("身份证 110101********1234 已实名");
+        assertThat(guardrailService.maskPii("身份证 110101199003071234 已实名")).
+                isEqualTo("身份证 110101********1234 已实名");
     }
 
     @Test

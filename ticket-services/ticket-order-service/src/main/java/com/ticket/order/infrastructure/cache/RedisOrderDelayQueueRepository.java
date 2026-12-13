@@ -31,8 +31,8 @@ public class RedisOrderDelayQueueRepository implements OrderDelayQueueRepository
 
     @Override
     public List<String> findExpired(long nowEpochMilli, int limit) {
-        Set<String> members = stringRedisTemplate.opsForZSet()
-                .rangeByScore(DELAY_QUEUE_KEY, 0, nowEpochMilli, 0, limit);
+        Set<String> members = stringRedisTemplate.opsForZSet().
+                rangeByScore(DELAY_QUEUE_KEY, 0, nowEpochMilli, 0, limit);
         return members == null ? List.of() : List.copyOf(members);
     }
 

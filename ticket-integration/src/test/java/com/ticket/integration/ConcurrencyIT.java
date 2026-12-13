@@ -7,6 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.net.http.HttpRequest;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -14,6 +15,8 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static com.ticket.integration.CommerceIT.awaitRow;
 import static com.ticket.integration.CommerceIT.register;
@@ -37,21 +40,32 @@ class ConcurrencyIT {
                     "program", List.of("--ticket.program.stock.conditional-deduct-enabled=true")));
             var buyers = new ArrayList<CommerceIT.Buyer>();
             for (int index = 0; index < 8; index++) {
-                buyers.add(register(stack, index));
+                buyers.add(register(stack, index, "TEST0" + index));
             }
             checkRateLimitBudgets(stack, buyers.get(0), buyers.get(1));
             seedStock(stack);
+            checkOrderValidation(stack, buyers.getFirst());
             checkStockContention(stack, buyers);
             checkSeatContention(stack, buyers.subList(0, 2));
+            checkDependencyFailureAndRetry(stack, buyers.getFirst());
+            checkNullOutboxPayload(stack);
         }
+    }
+
+    private void checkOrderValidation(TicketStack stack, CommerceIT.Buyer buyer) throws Exception {
+        var invalid = stack.post("gateway", ORDERS, buyer.token(), Map.of(
+                "programId", "1001", "showTimeId", "3001", "categoryId", "9101", "quantity", 1,
+                "ticketUserIds", Collections.singletonList(null), "clientToken", UUID.randomUUID().toString()));
+        assertThat(invalid.status()).isEqualTo(400);
+        assertThat(invalid.json().path("message").asText()).contains("购票人 ID 不能为空");
     }
 
     private void checkRateLimitBudgets(TicketStack stack, CommerceIT.Buyer first, CommerceIT.Buyer second)
             throws Exception {
         stack.get("gateway", PROGRAMS, null).data();
         stack.get("gateway", PROGRAMS, "invalid-token").data();
-        assertThat(stack.send(stack.request("gateway", PROGRAMS, null).header("X-User-Id", "123").GET()).status())
-                .isEqualTo(429);
+        assertThat(stack.send(stack.request("gateway", PROGRAMS, null).header("X-User-Id", "123").GET()).status()).
+                isEqualTo(429);
         for (int index = 0; index < 2; index++) {
             stack.get("gateway", PROGRAMS, first.token()).data();
         }
@@ -116,8 +130,8 @@ class ConcurrencyIT {
         update(stack, "UPDATE ticket_program.d_ticket_category SET status=1 WHERE id=9101");
         var attempts = buyers.stream().map(buyer -> new Attempt(buyer, 9101, "NONE", List.of(), UUID.randomUUID().toString())).toList();
         var results = race(stack, attempts);
-        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
-                .containsExactlyInAnyOrder(0, 0, 0, 40903, 40903, 40903, 40903, 40903);
+        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList()).
+                containsExactlyInAnyOrder(0, 0, 0, 40903, 40903, 40903, 40903, 40903);
         assertThat(scalar(stack, """
                 SELECT GROUP_CONCAT(remain_after ORDER BY remain_after)
                 FROM ticket_program.d_stock_log WHERE category_id=9101 AND type=1
@@ -151,16 +165,67 @@ class ConcurrencyIT {
         assertThat(successes).hasSize(1);
         String order = successes.getFirst().data().path("orderNumber").asText();
         awaitOrder(stack, order);
-        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE category_id=9102 AND type=1"))
-                .isEqualTo("1");
+        int winner = results.indexOf(successes.getFirst());
+        verifyRefundOwnership(stack, order, buyers.get(winner), buyers.get(1 - winner));
+        String snapshotTable = orderTable(order, "d_order_ticket_user");
+        assertThat(scalar(stack, "SELECT id_number FROM " + snapshotTable + " WHERE order_number='" + order + "'")).
+                isEqualTo("******");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE category_id=9102 AND type=1")).
+                isEqualTo("1");
         assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9102")).isEqualTo("1");
         assertThat(scalar(stack, "SELECT order_number FROM ticket_program.d_seat WHERE id=910201")).isEqualTo(order);
     }
 
+    private void verifyRefundOwnership(TicketStack stack, String order, CommerceIT.Buyer owner,
+                                       CommerceIT.Buyer other) throws Exception {
+        stack.post("gateway", ORDERS + "/" + order + "/pay", owner.token(), Map.of()).data();
+        var rejected = stack.post("gateway", "/api/pay/refunds", other.token(),
+                Map.of("orderNumber", order, "reason", "ownership regression"));
+        assertThat(rejected.json().path("code").asInt()).isEqualTo(40300);
+    }
+
+    private void checkDependencyFailureAndRetry(TicketStack stack, CommerceIT.Buyer buyer) throws Exception {
+        var attempt = new Attempt(buyer, 9101, "NONE", List.of(), UUID.randomUUID().toString());
+        stack.stop("user");
+        var failed = attempt.send(stack);
+        assertThat(failed.status()).isEqualTo(500);
+        assertThat(failed.json().path("code").asInt()).isEqualTo(50001);
+
+        String requests = IntStream.range(0, 8).
+                mapToObj(shard -> "SELECT order_number FROM ticket_order_%d.d_order_request_%d".
+                        formatted(shard / 4, shard % 4) + " WHERE client_token = '" + attempt.token() + "'").
+                collect(Collectors.joining(" UNION ALL "));
+        String order = scalar(stack, requests);
+        assertThat(order).isNotBlank();
+        assertThat(scalar(stack, "SELECT state FROM " + orderTable(order, "d_order_request") + " WHERE order_number='" + order + "'")).
+                isEqualTo("REQUESTED");
+        assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9101")).isEqualTo("1");
+
+        stack.restartBenchmarkService("user");
+        awaitOrder(stack, order);
+        assertThat(attempt.send(stack).data().path("orderNumber").asText()).isEqualTo(order);
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE order_number='" + order
+                + "' AND type=1")).isEqualTo("1");
+    }
+
     private void awaitOrder(TicketStack stack, String order) throws Exception {
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable(order, "d_order") + " WHERE order_number='" + order + "'");
+    }
+
+    private void checkNullOutboxPayload(TicketStack stack) throws Exception {
+        update(stack, """
+                INSERT INTO ticket_order_0.d_order_event_0 (id, order_number, event_id, payload)
+                VALUES (910001, '10000000000000000000', 'null-payload-regression', 'null')
+                """);
+        awaitRow(stack, "3", """
+                SELECT status FROM ticket_order_0.d_order_event_0
+                WHERE event_id = 'null-payload-regression' AND claim_token IS NULL AND last_error IS NOT NULL
+                """);
+    }
+
+    private String orderTable(String order, String table) {
         int gene = Integer.parseInt(order.substring(order.length() - 4));
-        awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_order_" + (gene / 4 % 2) + ".d_order_"
-                + (gene % 4) + " WHERE order_number='" + order + "'");
+        return "ticket_order_%d.%s_%d".formatted(gene / 4 % 2, table, gene % 4);
     }
 
     private List<TicketStack.HttpResult> race(TicketStack stack, List<Attempt> attempts) throws Exception {

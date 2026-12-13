@@ -17,7 +17,6 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
-import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -143,12 +142,12 @@ public class OpsTools {
             String endpoint = instance.getUri() + "/actuator/health";
             try {
                 String body = restClient.get().uri(endpoint).retrieve().body(String.class);
-                builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort())
-                        .append(" → ").append(shorten(body, 300)).append("\n");
+                builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort()).
+                        append(" → ").append(shorten(body, 300)).append("\n");
             } catch (RestClientException e) {
                 // 单个实例健康检查失败不影响其他实例：就地降级为失败行，整体仍返回可用信息
-                builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort())
-                        .append(" → 健康检查调用失败：").append(shorten(e.getMessage(), 120)).append("\n");
+                builder.append("● ").append(instance.getHost()).append(":").append(instance.getPort()).
+                        append(" → 健康检查调用失败：").append(shorten(e.getMessage(), 120)).append("\n");
             }
         }
         return builder.toString().trim();
@@ -163,11 +162,11 @@ public class OpsTools {
             }
             StringBuilder builder = new StringBuilder("操作日志（" + logs.size() + " 条）：\n");
             for (OperationLog log : logs) {
-                builder.append("● [").append(log.level()).append("] ")
-                        .append(formatTime(log.createTime())).append(" ")
-                        .append(log.serviceName() == null ? "" : log.serviceName()).append(" ")
-                        .append("traceId=").append(log.traceId() == null ? "" : log.traceId()).append(" ")
-                        .append(shorten(log.message(), 200)).append("\n");
+                builder.append("● [").append(log.level()).append("] ").
+                        append(formatTime(log.createTime())).append(" ").
+                        append(log.serviceName() == null ? "" : log.serviceName()).append(" ").
+                        append("traceId=").append(log.traceId() == null ? "" : log.traceId()).append(" ").
+                        append(shorten(log.message(), 200)).append("\n");
             }
             return builder.toString().trim();
         } catch (DataAccessException e) {
@@ -186,12 +185,12 @@ public class OpsTools {
             }
             StringBuilder builder = new StringBuilder("最近 AI 调用（" + traces.size() + " 条）：\n");
             for (AiTrace trace : traces) {
-                builder.append("● ").append(formatTime(trace.createTime()))
-                        .append(" model=").append(trace.model())
-                        .append(" type=").append(trace.requestType())
-                        .append(" tokens=").append(trace.totalTokens())
-                        .append(" 耗时=").append(trace.latencyMs()).append("ms")
-                        .append(" 结果=").append(trace.success() == 1 ? "成功" : "失败");
+                builder.append("● ").append(formatTime(trace.createTime())).
+                        append(" model=").append(trace.model()).
+                        append(" type=").append(trace.requestType()).
+                        append(" tokens=").append(trace.totalTokens()).
+                        append(" 耗时=").append(trace.latencyMs()).append("ms").
+                        append(" 结果=").append(trace.success() == 1 ? "成功" : "失败");
                 if (trace.success() != 1 && trace.errorMessage() != null && !trace.errorMessage().isBlank()) {
                     builder.append(" 原因=").append(shorten(trace.errorMessage(), 120));
                 }
@@ -226,8 +225,8 @@ public class OpsTools {
         ServiceInstance instance = instances.get(0);
         String endpoint = instance.getUri() + "/actuator/metrics/" + metricName;
         try {
-            Map<String, Object> body = restClient.get().uri(endpoint).retrieve()
-                    .body(new ParameterizedTypeReference<Map<String, Object>>() {
+            Map<String, Object> body = restClient.get().uri(endpoint).retrieve().
+                    body(new ParameterizedTypeReference<Map<String, Object>>() {
                     });
             // body 为空与 measurements 缺失同样视为「没有返回测量值」，一条判断表达完
             if (body == null || !(body.get("measurements") instanceof List<?> list) || list.isEmpty()) {

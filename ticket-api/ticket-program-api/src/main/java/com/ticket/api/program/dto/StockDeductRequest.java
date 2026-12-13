@@ -9,8 +9,8 @@ import jakarta.validation.constraints.NotNull;
 import java.util.List;
 
 /**
- * 扣减库存请求。orderNumber 作为 Redis 预扣记录的业务主键，便于对账与回滚幂等。
- * seatMode=NONE 时走票档余票扣减；SPECIFIC/AUTO 时同时锁定座位（三 Hash + Lua）。
+ * 扣减库存请求。数据库库存事务按 orderNumber 保证扣减与回补幂等。
+ * NONE 只扣减票档余票，SPECIFIC 和 AUTO 同时锁定座位。
  * <p>字段级约束在这里声明，服务端入口用 {@code @Valid} 触发；
  * 选座数量与购票数量一致等跨字段规则由库存应用服务一次性校验。</p>
  */

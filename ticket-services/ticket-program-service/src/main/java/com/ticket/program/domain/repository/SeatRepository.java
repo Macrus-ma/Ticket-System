@@ -5,7 +5,7 @@ import com.ticket.program.domain.model.Seat;
 import java.util.List;
 
 /**
- * 座位仓储（数据库对账基准）。Redis 三 Hash 是选座权威，DB 用于持久化与对账恢复。
+ * 数据库座位仓储，负责座位锁定、确认和释放。
  */
 public interface SeatRepository {
 

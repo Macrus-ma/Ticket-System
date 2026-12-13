@@ -1,19 +1,17 @@
 package com.ticket.user.service.impl;
 
-import com.ticket.common.core.exception.ForbiddenException;
-import com.ticket.common.core.exception.NotFoundException;
-import com.ticket.common.core.exception.UnauthorizedException;
-import com.ticket.user.application.CaptchaResult;
-import com.ticket.user.application.LoginResult;
-import com.ticket.user.service.UserAuthService;
-
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
+import com.ticket.common.core.exception.ForbiddenException;
+import com.ticket.common.core.exception.NotFoundException;
+import com.ticket.common.core.exception.UnauthorizedException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.common.security.jwt.JwtProperties;
 import com.ticket.common.security.jwt.JwtTokenProvider;
+import com.ticket.user.application.CaptchaResult;
+import com.ticket.user.application.LoginResult;
 import com.ticket.user.application.command.LoginCommand;
 import com.ticket.user.application.command.RegisterCommand;
 import com.ticket.user.domain.model.User;
@@ -23,6 +21,7 @@ import com.ticket.user.domain.repository.LoginSessionRepository;
 import com.ticket.user.domain.repository.UserRepository;
 import com.ticket.user.domain.service.CaptchaGenerator;
 import com.ticket.user.domain.service.PasswordPolicy;
+import com.ticket.user.service.UserAuthService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,8 +31,8 @@ import org.springframework.util.StringUtils;
 
 import java.time.Duration;
 import java.util.Locale;
-import java.util.UUID;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /** 注册、登录与账号凭证变更。登录和凭证变更共用用户行锁，避免并发签发出已被撤销的会话。 */
@@ -275,8 +274,8 @@ public class UserAuthServiceImpl implements UserAuthService {
         if (channelCode == null) {
             return;
         }
-        channelCacheReader.findEnabled(channelCode)
-                .orElseThrow(() -> new BusinessException(ResultCode.FORBIDDEN, "渠道不可用"));
+        channelCacheReader.findEnabled(channelCode).
+                orElseThrow(() -> new BusinessException(ResultCode.FORBIDDEN, "渠道不可用"));
     }
 
     /** 按账号类型查询用户：手机号与邮箱各自唯一，两种查询都要保留 */

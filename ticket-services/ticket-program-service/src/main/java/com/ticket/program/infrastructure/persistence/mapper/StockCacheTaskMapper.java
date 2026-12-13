@@ -16,7 +16,9 @@ public interface StockCacheTaskMapper {
             VALUES (#{categoryId}, #{showTimeId}, 1, 0)
             ON DUPLICATE KEY UPDATE revision = revision + 1
             """)
-    void enqueue(@Param("categoryId") Long categoryId, @Param("showTimeId") Long showTimeId);
+    void enqueue(
+            @Param("categoryId") Long categoryId,
+            @Param("showTimeId") Long showTimeId);
 
     @Select("""
             SELECT category_id, show_time_id, revision FROM d_stock_cache_task
@@ -28,7 +30,9 @@ public interface StockCacheTaskMapper {
             UPDATE d_stock_cache_task SET applied_revision = #{revision}
             WHERE category_id = #{categoryId} AND revision = #{revision}
             """)
-    void acknowledge(@Param("categoryId") Long categoryId, @Param("revision") long revision);
+    void acknowledge(
+            @Param("categoryId") Long categoryId,
+            @Param("revision") long revision);
 
     record Task(Long categoryId, Long showTimeId, long revision) {
     }

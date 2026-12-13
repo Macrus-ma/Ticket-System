@@ -1,10 +1,10 @@
 package com.ticket.order.application.job;
 
-import com.ticket.order.application.reconcile.ReconcileApplicationService;
+import com.ticket.common.redis.lock.RedisLock;
 import com.ticket.order.application.reconcile.ReconcileCommand;
 import com.ticket.order.application.reconcile.ReconcileFindingView;
 import com.ticket.order.application.reconcile.ReconcileReport;
-import com.ticket.common.redis.lock.RedisLock;
+import com.ticket.order.service.ReconcileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,19 +36,19 @@ public class ReconcileJob {
     /** 单条日志里最多打印的发现项数量，避免一轮几千条 finding 打爆日志 */
     private static final int MAX_LOGGED_FINDINGS = 20;
 
-    private final ReconcileApplicationService reconcileApplicationService;
+    private final ReconcileService reconcileService;
     private final long windowMinutes;
     private final int maxScan;
     private final int pageSize;
 
-    public ReconcileJob(ReconcileApplicationService reconcileApplicationService,
+    public ReconcileJob(ReconcileService reconcileService,
                         @Value("${ticket.reconcile.window-minutes:60}") long windowMinutes,
                         @Value("${ticket.reconcile.max-scan:500}") int maxScan,
                         @Value("${ticket.reconcile.page-size:100}") int pageSize, RedisLock redisLock,
                         @Value("${ticket.reconcile.interval-ms:1800000}") long intervalMs) {
         this.redisLock = redisLock;
         this.intervalMs = intervalMs;
-        this.reconcileApplicationService = reconcileApplicationService;
+        this.reconcileService = reconcileService;
         this.windowMinutes = windowMinutes;
         this.maxScan = maxScan;
         this.pageSize = pageSize;
@@ -67,7 +67,7 @@ public class ReconcileJob {
         LocalDateTime to = LocalDateTime.now();
         LocalDateTime from = to.minusMinutes(windowMinutes);
         try {
-            ReconcileReport report = reconcileApplicationService.reconcile(
+            ReconcileReport report = reconcileService.reconcile(
                     new ReconcileCommand(from, to, maxScan, pageSize, true));
             if (report.findingCount() == 0) {
                 log.info("定时对账完成，未发现异常 from={} to={} scanned={}", from, to, report.scanned());

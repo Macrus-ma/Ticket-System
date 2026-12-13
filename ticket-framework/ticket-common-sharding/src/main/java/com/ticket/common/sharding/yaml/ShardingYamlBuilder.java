@@ -73,8 +73,8 @@ public final class ShardingYamlBuilder {
 
             yaml.append("      ").append(logicalTable).append(":\n");
             yaml.append("        actualDataNodes: ").append(quote(properties.getDatabasePrefix() + "${0.."
-                    + (properties.getDatabaseCount() - 1) + "}." + tablePrefix + "${0.." + (tableCount - 1) + "}"))
-                    .append('\n');
+                    + (properties.getDatabaseCount() - 1) + "}." + tablePrefix + "${0.." + (tableCount - 1) + "}")).
+                    append('\n');
             appendStrategy(yaml, "databaseStrategy", logicalTable, shardingColumns, true);
             appendStrategy(yaml, "tableStrategy", logicalTable, shardingColumns, false);
         }

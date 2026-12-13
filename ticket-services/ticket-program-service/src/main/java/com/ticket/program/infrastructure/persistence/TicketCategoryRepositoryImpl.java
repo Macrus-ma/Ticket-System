@@ -36,10 +36,10 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
     @Override
     public List<TicketCategory> findByProgramId(Long programId, Long showTimeId) {
         LambdaQueryWrapper<TicketCategoryPO> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(TicketCategoryPO::getProgramId, programId)
-                .eq(showTimeId != null, TicketCategoryPO::getShowTimeId, showTimeId)
-                .orderByAsc(TicketCategoryPO::getPrice)
-                .orderByAsc(TicketCategoryPO::getId);
+        wrapper.eq(TicketCategoryPO::getProgramId, programId).
+                eq(showTimeId != null, TicketCategoryPO::getShowTimeId, showTimeId).
+                orderByAsc(TicketCategoryPO::getPrice).
+                orderByAsc(TicketCategoryPO::getId);
         return ticketCategoryMapper.selectList(wrapper).stream().map(ticketCategoryConverter::toDomain).toList();
     }
 
@@ -49,10 +49,10 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
         long current = offset < size ? 1L : (offset / (long) size) + 1;
         LambdaQueryWrapper<TicketCategoryPO> wrapper = Wrappers.lambdaQuery();
         wrapper.orderByAsc(TicketCategoryPO::getId);
-        return ticketCategoryMapper.selectPage(new Page<>(current, size), wrapper)
-                .getRecords().stream()
-                .map(ticketCategoryConverter::toDomain)
-                .toList();
+        return ticketCategoryMapper.selectPage(new Page<>(current, size), wrapper).
+                getRecords().stream().
+                map(ticketCategoryConverter::toDomain).
+                toList();
     }
 
     @Override

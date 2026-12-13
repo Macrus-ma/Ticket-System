@@ -24,14 +24,14 @@ public class ShowTimeResolver {
 
     public ProgramShowTime resolve(Long programId, Long showTimeId) {
         if (showTimeId != null) {
-            return showTimes.findById(showTimeId)
-                    .filter(show -> Objects.equals(show.programId(), programId))
-                    .filter(this::isOnSale)
-                    .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_OFF_SALE, "场次不存在或已停售"));
+            return showTimes.findById(showTimeId).
+                    filter(show -> Objects.equals(show.programId(), programId)).
+                    filter(this::isOnSale).
+                    orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_OFF_SALE, "场次不存在或已停售"));
         }
-        List<ProgramShowTime> available = showTimes.findByProgramId(programId).stream()
-                .filter(this::isOnSale)
-                .toList();
+        List<ProgramShowTime> available = showTimes.findByProgramId(programId).stream().
+                filter(this::isOnSale).
+                toList();
         if (available.isEmpty()) {
             throw new BusinessException(ResultCode.PROGRAM_OFF_SALE, "节目没有可售场次");
         }

@@ -97,13 +97,13 @@ public class OpsMcpTools {
                 String endpoint = instance.getUri() + "/actuator/health";
                 try {
                     String body = restClient.get().uri(endpoint).retrieve().body(String.class);
-                    builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":")
-                            .append(instance.getPort()).append(") → ").append(extractStatus(body)).append("\n");
+                    builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":").
+                            append(instance.getPort()).append(") → ").append(extractStatus(body)).append("\n");
                 } catch (RuntimeException e) {
                     // 单个实例的健康检查失败只影响一行结果，不中断其他实例的汇总
-                    builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":")
-                            .append(instance.getPort()).append(") → 健康检查失败：")
-                            .append(shorten(e.getMessage(), 120)).append("\n");
+                    builder.append("● ").append(service).append(" (").append(instance.getHost()).append(":").
+                            append(instance.getPort()).append(") → 健康检查失败：").
+                            append(shorten(e.getMessage(), 120)).append("\n");
                 }
             }
         }
@@ -163,11 +163,11 @@ public class OpsMcpTools {
             }
             StringBuilder builder = new StringBuilder("操作日志（" + logs.size() + " 条）：\n");
             for (OperationLogPO log : logs) {
-                builder.append("● [").append(log.getLevel()).append("] ")
-                        .append(formatTime(log.getCreateTime())).append(" ")
-                        .append(log.getServiceName() == null ? "" : log.getServiceName()).append(" ")
-                        .append("traceId=").append(log.getTraceId() == null ? "" : log.getTraceId()).append(" ")
-                        .append(shorten(log.getMessage(), 200)).append("\n");
+                builder.append("● [").append(log.getLevel()).append("] ").
+                        append(formatTime(log.getCreateTime())).append(" ").
+                        append(log.getServiceName() == null ? "" : log.getServiceName()).append(" ").
+                        append("traceId=").append(log.getTraceId() == null ? "" : log.getTraceId()).append(" ").
+                        append(shorten(log.getMessage(), 200)).append("\n");
             }
             return builder.toString().trim();
         } catch (RuntimeException e) {
@@ -192,8 +192,8 @@ public class OpsMcpTools {
             ServiceInstance instance = instances.get(0);
             String endpoint = instance.getUri() + "/actuator/metrics/" + metricName;
             try {
-                Map<String, Object> body = restClient.get().uri(endpoint).retrieve()
-                        .body(new ParameterizedTypeReference<Map<String, Object>>() {
+                Map<String, Object> body = restClient.get().uri(endpoint).retrieve().
+                        body(new ParameterizedTypeReference<Map<String, Object>>() {
                         });
                 Object measurements = body == null ? null : body.get("measurements");
                 if (!(measurements instanceof List<?> list) || list.isEmpty()) {
@@ -218,8 +218,8 @@ public class OpsMcpTools {
                 builder.append("\n");
             } catch (RuntimeException e) {
                 // 单个实例读取指标失败只影响一行结果，不中断其他实例的汇总
-                builder.append("● ").append(service).append("：读取指标失败：")
-                        .append(shorten(e.getMessage(), 120)).append("\n");
+                builder.append("● ").append(service).append("：读取指标失败：").
+                        append(shorten(e.getMessage(), 120)).append("\n");
             }
         }
         return builder.toString().trim();

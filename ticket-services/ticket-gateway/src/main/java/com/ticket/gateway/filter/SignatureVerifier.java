@@ -89,10 +89,10 @@ public final class SignatureVerifier {
 
     /** 解析 PEM 公钥：去掉首尾标记与所有空白后按 X.509 SubjectPublicKeyInfo 解码 */
     static PublicKey parsePublicKey(String publicKeyPem) throws GeneralSecurityException {
-        String base64 = publicKeyPem
-                .replace(PEM_BEGIN, "")
-                .replace(PEM_END, "")
-                .replaceAll("\\s", "");
+        String base64 = publicKeyPem.
+                replace(PEM_BEGIN, "").
+                replace(PEM_END, "").
+                replaceAll("\\s", "");
         byte[] encoded = Base64.getDecoder().decode(base64);
         return KeyFactory.getInstance(KEY_ALGORITHM).generatePublic(new X509EncodedKeySpec(encoded));
     }

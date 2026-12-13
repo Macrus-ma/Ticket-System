@@ -81,8 +81,8 @@ public class StockCacheRepositoryImpl implements StockCacheRepository {
 
     @Override
     public boolean tryAcquireDeductKey(String orderNumber, String payload, Duration ttl) {
-        Boolean acquired = stringRedisTemplate.opsForValue()
-                .setIfAbsent(DEDUCT_KEY_PREFIX + orderNumber, payload, ttl);
+        Boolean acquired = stringRedisTemplate.opsForValue().
+                setIfAbsent(DEDUCT_KEY_PREFIX + orderNumber, payload, ttl);
         return Boolean.TRUE.equals(acquired);
     }
 

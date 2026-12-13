@@ -4,10 +4,10 @@ import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.common.core.api.Result;
-import com.ticket.order.application.OrderApplicationService;
-import com.ticket.order.application.OrderQueryService;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
+import com.ticket.order.service.OrderQueryService;
+import com.ticket.order.service.OrderService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -27,11 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal/orders")
 public class OrderInternalController {
 
-    private final OrderApplicationService orderApplicationService;
+    private final OrderService orderService;
     private final OrderQueryService orderQueryService;
 
-    public OrderInternalController(OrderApplicationService orderApplicationService, OrderQueryService orderQueryService) {
-        this.orderApplicationService = orderApplicationService;
+    public OrderInternalController(OrderService orderService, OrderQueryService orderQueryService) {
+        this.orderService = orderService;
         this.orderQueryService = orderQueryService;
     }
 
@@ -43,8 +43,10 @@ public class OrderInternalController {
 
     @Operation(summary = "创建订单（内部）", description = "带 userId 直接下单，供支付/AI 工具调用，同样走幂等与库存扣减")
     @PostMapping
-    public Result<OrderDTO> createOrder(@Valid @RequestBody OrderCreateCommand command) {
-        Order order = orderApplicationService.create(command);
+    public Result<OrderDTO> createOrder(
+            @Valid
+            @RequestBody OrderCreateCommand command) {
+        Order order = orderService.create(command);
         return Result.ok(OrderAssembler.toDTO(order));
     }
 
@@ -52,14 +54,14 @@ public class OrderInternalController {
     @PostMapping("/{orderNumber}/paid")
     public Result<Void> markPaid(@PathVariable("orderNumber") String orderNumber,
                                  @RequestBody(required = false) OrderPaidCommand command) {
-        orderApplicationService.markPaid(orderNumber, command == null ? null : command.payTime());
+        orderService.markPaid(orderNumber, command == null ? null : command.payTime());
         return Result.ok();
     }
 
     @Operation(summary = "标记订单已退款（内部）", description = "退款成功回写，同时释放库存")
     @PostMapping("/{orderNumber}/refunded")
     public Result<Void> markRefunded(@PathVariable("orderNumber") String orderNumber) {
-        orderApplicationService.markRefunded(orderNumber);
+        orderService.markRefunded(orderNumber);
         return Result.ok();
     }
 

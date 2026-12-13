@@ -29,16 +29,16 @@ public class StockLogRepositoryImpl implements StockLogRepository {
 
     @Override
     public Optional<StockLog> findByOrderNumberAndType(String orderNumber, int type) {
-        LambdaQueryWrapper<StockLogPO> query = queryByOrderNumber(orderNumber)
-                .eq(StockLogPO::getType, type);
-        return Optional.ofNullable(stockLogMapper.selectOne(query))
-                .map(stockLogConverter::toDomain);
+        LambdaQueryWrapper<StockLogPO> query = queryByOrderNumber(orderNumber).
+                eq(StockLogPO::getType, type);
+        return Optional.ofNullable(stockLogMapper.selectOne(query)).
+                map(stockLogConverter::toDomain);
     }
 
     @Override
     public List<StockLog> findByOrderNumber(String orderNumber) {
-        LambdaQueryWrapper<StockLogPO> query = queryByOrderNumber(orderNumber)
-                .orderByAsc(StockLogPO::getCreateTime);
+        LambdaQueryWrapper<StockLogPO> query = queryByOrderNumber(orderNumber).
+                orderByAsc(StockLogPO::getCreateTime);
         return toDomainList(stockLogMapper.selectList(query));
     }
 
@@ -53,13 +53,13 @@ public class StockLogRepositoryImpl implements StockLogRepository {
     }
 
     private LambdaQueryWrapper<StockLogPO> queryByOrderNumber(String orderNumber) {
-        return Wrappers.<StockLogPO>lambdaQuery()
-                .eq(StockLogPO::getOrderNumber, orderNumber);
+        return Wrappers.<StockLogPO>lambdaQuery().
+                eq(StockLogPO::getOrderNumber, orderNumber);
     }
 
     private List<StockLog> toDomainList(List<StockLogPO> rows) {
-        return rows.stream()
-                .map(stockLogConverter::toDomain)
-                .toList();
+        return rows.stream().
+                map(stockLogConverter::toDomain).
+                toList();
     }
 }

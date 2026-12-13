@@ -1,12 +1,10 @@
 package com.ticket.mcp.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
-import org.springframework.ai.tool.ToolCallback;
-import org.springframework.ai.tool.ToolCallbackProvider;
+import com.ticket.mcp.service.McpToolService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,20 +16,15 @@ import java.util.Map;
 @RestController
 public class McpDebugController {
 
-    private final List<ToolCallbackProvider> toolCallbackProviders;
+    private final McpToolService toolService;
 
-    public McpDebugController(List<ToolCallbackProvider> toolCallbackProviders) {
-        this.toolCallbackProviders = toolCallbackProviders;
+    public McpDebugController(McpToolService toolService) {
+        this.toolService = toolService;
     }
 
     @GetMapping("/internal/mcp/tools")
     public Result<Map<String, Object>> listTools() {
-        List<Map<String, String>> tools = toolCallbackProviders.stream()
-                .flatMap(provider -> Arrays.stream(provider.getToolCallbacks()))
-                .sorted((left, right) -> left.getToolDefinition().name()
-                        .compareTo(right.getToolDefinition().name()))
-                .map(this::toToolInfo)
-                .toList();
+        List<Map<String, String>> tools = toolService.listTools();
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("transport", "streamable-http");
         data.put("endpoint", "/mcp");
@@ -40,10 +33,4 @@ public class McpDebugController {
         return Result.ok(data);
     }
 
-    private Map<String, String> toToolInfo(ToolCallback callback) {
-        Map<String, String> tool = new LinkedHashMap<>();
-        tool.put("name", callback.getToolDefinition().name());
-        tool.put("description", callback.getToolDefinition().description());
-        return tool;
-    }
 }

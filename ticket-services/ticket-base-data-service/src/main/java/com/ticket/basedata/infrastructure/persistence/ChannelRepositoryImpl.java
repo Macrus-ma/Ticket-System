@@ -35,23 +35,23 @@ public class ChannelRepositoryImpl implements ChannelRepository {
 
     @Override
     public Optional<Channel> findByCode(String code) {
-        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>()
-                .eq(ChannelPO::getCode, code);
+        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>().
+                eq(ChannelPO::getCode, code);
         return Optional.ofNullable(channelMapper.selectOne(wrapper)).map(channelConverter::toDomain);
     }
 
     @Override
     public List<Channel> listAll() {
-        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>()
-                .orderByAsc(ChannelPO::getCode);
+        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>().
+                orderByAsc(ChannelPO::getCode);
         return channelMapper.selectList(wrapper).stream().map(channelConverter::toDomain).toList();
     }
 
     @Override
     public List<Channel> listEnabled() {
-        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>()
-                .eq(ChannelPO::getStatus, STATUS_ENABLED)
-                .orderByAsc(ChannelPO::getCode);
+        LambdaQueryWrapper<ChannelPO> wrapper = new LambdaQueryWrapper<ChannelPO>().
+                eq(ChannelPO::getStatus, STATUS_ENABLED).
+                orderByAsc(ChannelPO::getCode);
         return channelMapper.selectList(wrapper).stream().map(channelConverter::toDomain).toList();
     }
 

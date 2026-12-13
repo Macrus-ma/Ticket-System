@@ -49,10 +49,10 @@ public class QueryRewriter {
             "我们", "你们", "它们", "他们", "需要", "应该", "可以", "一下",
             "吗", "呢", "吧", "啊", "呀", "的", "了", "我", "你", "他", "她", "它");
 
-    private static final List<String> SORTED_STOP_WORDS = STOP_WORDS.stream()
+    private static final List<String> SORTED_STOP_WORDS = STOP_WORDS.stream().
             // 长词先替换，否则「为什么」会被「什么」拆坏
-            .sorted(Comparator.comparingInt(String::length).reversed())
-            .toList();
+            sorted(Comparator.comparingInt(String::length).reversed()).
+            toList();
 
     private static final int MIN_KEYWORD_LENGTH = 2;
 

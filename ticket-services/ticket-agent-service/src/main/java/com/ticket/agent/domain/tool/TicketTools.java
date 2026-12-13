@@ -24,8 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.stream.Collectors;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * 贴心助手的本地工具（Spring AI {@code @Tool}）。
@@ -122,13 +122,13 @@ public class TicketTools {
                     ? (cityName == null ? "" : cityName.trim())
                     : keyword.trim();
             List<ProgramDTO> programs = Optional.ofNullable(
-                            RemoteResults.requireSuccess(programClient.searchPrograms(null, searchKeyword, 1, 5)))
-                    .orElse(List.of());
+                            RemoteResults.requireSuccess(programClient.searchPrograms(null, searchKeyword, 1, 5))).
+                    orElse(List.of());
             if (categoryName != null && !categoryName.isBlank()) {
                 String expected = categoryName.trim();
-                programs = programs.stream()
-                        .filter(program -> program.categoryName() != null && program.categoryName().contains(expected))
-                        .toList();
+                programs = programs.stream().
+                        filter(program -> program.categoryName() != null && program.categoryName().contains(expected)).
+                        toList();
             }
             return formatProgramList(programs);
         } catch (BusinessException e) {
@@ -145,9 +145,9 @@ public class TicketTools {
             return "查询节目详情失败：缺少节目 ID。";
         }
         try {
-            return Optional.ofNullable(RemoteResults.requireSuccess(programClient.getProgram(programId)))
-                    .map(this::formatProgramDetail)
-                    .orElse("查询节目详情失败：节目服务返回数据为空。");
+            return Optional.ofNullable(RemoteResults.requireSuccess(programClient.getProgram(programId))).
+                    map(this::formatProgramDetail).
+                    orElse("查询节目详情失败：节目服务返回数据为空。");
         } catch (BusinessException e) {
             return "查询节目详情失败：" + e.getMessage();
         } catch (FeignException e) {
@@ -161,26 +161,26 @@ public class TicketTools {
         }
         try {
             List<TicketCategoryDTO> categories = Optional.ofNullable(
-                            RemoteResults.requireSuccess(programClient.listCategories(programId)))
-                    .orElse(List.of());
+                            RemoteResults.requireSuccess(programClient.listCategories(programId))).
+                    orElse(List.of());
             if (categories.isEmpty()) {
                 return "该节目暂无可用票档。";
             }
             // 场次只是票档行的展示增强：查询失败时降级为「待定」，不让整个票档查询失败
-            Map<Long, LocalDateTime> openShows = Optional.ofNullable(programClient.listShowTimes(programId))
-                    .filter(Result::isSuccess)
-                    .map(Result::data)
-                    .filter(Objects::nonNull)
-                    .map(times -> times.stream().collect(Collectors.toMap(ShowTimeDTO::id, ShowTimeDTO::showTime)))
-                    .orElse(Map.of());
+            Map<Long, LocalDateTime> openShows = Optional.ofNullable(programClient.listShowTimes(programId)).
+                    filter(Result::isSuccess).
+                    map(Result::data).
+                    filter(Objects::nonNull).
+                    map(times -> times.stream().collect(Collectors.toMap(ShowTimeDTO::id, ShowTimeDTO::showTime))).
+                    orElse(Map.of());
             StringBuilder builder = new StringBuilder("票档信息：\n");
             for (TicketCategoryDTO category : categories) {
-                builder.append("● ").append(category.name())
-                        .append("，场次 ").append(formatTime(openShows.get(category.showTimeId())))
-                        .append("，票价 ").append(formatAmount(category.price())).append(" 元")
-                        .append("，余票 ").append(Objects.requireNonNullElse(category.remainStock(), 0))
-                        .append("，showTimeId=").append(category.showTimeId())
-                        .append("，categoryId=").append(category.id()).append("\n");
+                builder.append("● ").append(category.name()).
+                        append("，场次 ").append(formatTime(openShows.get(category.showTimeId()))).
+                        append("，票价 ").append(formatAmount(category.price())).append(" 元").
+                        append("，余票 ").append(Objects.requireNonNullElse(category.remainStock(), 0)).
+                        append("，showTimeId=").append(category.showTimeId()).
+                        append("，categoryId=").append(category.id()).append("\n");
             }
             return builder.toString().trim();
         } catch (BusinessException e) {
@@ -200,24 +200,24 @@ public class TicketTools {
         }
         try {
             List<TicketUserDTO> ticketUsers = Optional.ofNullable(
-                            RemoteResults.requireSuccess(userClient.listTicketUsers(userId)))
-                    .orElse(List.of());
+                            RemoteResults.requireSuccess(userClient.listTicketUsers(userId))).
+                    orElse(List.of());
             if (ticketUsers.isEmpty()) {
                 return "下单失败：您还没有购票人信息，请先在「我的购票人」中添加实名信息。";
             }
             // 「购票人未命中 / 票档不存在」用异常表达业务失败，与远端失败共用同一句中文文案组装
-            TicketUserDTO selected = selectTicketUser(ticketUsers, ticketUserName)
-                    .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND,
+            TicketUserDTO selected = selectTicketUser(ticketUsers, ticketUserName).
+                    orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND,
                             "未找到购票人「" + (ticketUserName == null ? "" : ticketUserName)
                                     + "」，当前可用购票人：" + ticketUsers.stream().map(TicketUserDTO::name).toList()));
             List<TicketCategoryDTO> categories = RemoteResults.requireSuccess(programClient.listCategories(programId));
             if (categories == null) {
                 return "下单失败：无法确认该票档所属场次。";
             }
-            TicketCategoryDTO category = categories.stream()
-                    .filter(item -> item.id().equals(categoryId))
-                    .findFirst()
-                    .orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "该节目没有这个票档。"));
+            TicketCategoryDTO category = categories.stream().
+                    filter(item -> item.id().equals(categoryId)).
+                    findFirst().
+                    orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "该节目没有这个票档。"));
             String clientToken = "ai-" + chatId + "-" + System.currentTimeMillis();
             OrderDTO order = RemoteResults.requireSuccess(orderClient.createOrder(new OrderCreateCommand(userId, programId,
                     categoryId, count, List.of(selected.id()), clientToken, List.of(), "NONE", category.showTimeId())));
@@ -250,13 +250,13 @@ public class TicketTools {
             if (order == null) {
                 return "查询订单失败：订单服务无响应。";
             }
-            StringBuilder builder = new StringBuilder("最近一笔订单：\n")
-                    .append("● 订单号：").append(order.orderNumber()).append("\n")
-                    .append("● 节目：").append(order.programTitle()).append("\n")
-                    .append("● 金额：").append(formatAmount(order.totalAmount())).append(" 元\n")
-                    .append("● 状态：").append(order.statusDesc() == null ? order.status() : order.statusDesc())
-                    .append("\n")
-                    .append("● 下单时间：").append(formatTime(order.createTime()));
+            StringBuilder builder = new StringBuilder("最近一笔订单：\n").
+                    append("● 订单号：").append(order.orderNumber()).append("\n").
+                    append("● 节目：").append(order.programTitle()).append("\n").
+                    append("● 金额：").append(formatAmount(order.totalAmount())).append(" 元\n").
+                    append("● 状态：").append(order.statusDesc() == null ? order.status() : order.statusDesc()).
+                    append("\n").
+                    append("● 下单时间：").append(formatTime(order.createTime()));
             return builder.toString();
         } catch (BusinessException e) {
             return "查询订单失败：" + e.getMessage();
@@ -270,12 +270,12 @@ public class TicketTools {
             return ticketUsers.size() == 1 ? Optional.of(ticketUsers.get(0)) : Optional.empty();
         }
         String expected = ticketUserName.trim();
-        return ticketUsers.stream()
-                .filter(user -> user.name() != null && user.name().equals(expected))
-                .findFirst()
-                .or(() -> ticketUsers.stream()
-                        .filter(user -> user.name() != null && user.name().contains(expected))
-                        .findFirst());
+        return ticketUsers.stream().
+                filter(user -> user.name() != null && user.name().equals(expected)).
+                findFirst().
+                or(() -> ticketUsers.stream().
+                        filter(user -> user.name() != null && user.name().contains(expected)).
+                        findFirst());
     }
 
     private String formatProgramList(List<ProgramDTO> programs) {
@@ -284,13 +284,13 @@ public class TicketTools {
         }
         StringBuilder builder = new StringBuilder("为您找到以下节目：\n");
         for (ProgramDTO program : programs) {
-            builder.append("● ").append(program.title())
-                    .append("（").append(program.cityName() == null ? "未知城市" : program.cityName())
-                    .append(" ").append(program.venueName() == null ? "" : program.venueName()).append("）")
-                    .append("，开演时间 ").append(formatTime(program.showTime()))
-                    .append("，票价 ").append(formatAmount(program.minPrice())).append("~")
-                    .append(formatAmount(program.maxPrice())).append(" 元")
-                    .append("，programId=").append(program.id()).append("\n");
+            builder.append("● ").append(program.title()).
+                    append("（").append(program.cityName() == null ? "未知城市" : program.cityName()).
+                    append(" ").append(program.venueName() == null ? "" : program.venueName()).append("）").
+                    append("，开演时间 ").append(formatTime(program.showTime())).
+                    append("，票价 ").append(formatAmount(program.minPrice())).append("~").
+                    append(formatAmount(program.maxPrice())).append(" 元").
+                    append("，programId=").append(program.id()).append("\n");
         }
         return builder.toString().trim();
     }

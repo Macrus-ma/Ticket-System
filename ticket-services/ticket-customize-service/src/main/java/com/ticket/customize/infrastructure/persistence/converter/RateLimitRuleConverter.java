@@ -2,12 +2,13 @@ package com.ticket.customize.infrastructure.persistence.converter;
 
 import com.ticket.customize.domain.model.RateLimitRule;
 import com.ticket.customize.infrastructure.persistence.po.RateLimitRulePO;
-import java.util.Arrays;
-import java.util.List;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingConstants;
 import org.mapstruct.ReportingPolicy;
+
+import java.util.Arrays;
+import java.util.List;
 
 @Mapper(componentModel = MappingConstants.ComponentModel.SPRING, unmappedTargetPolicy = ReportingPolicy.ERROR)
 public interface RateLimitRuleConverter {
@@ -35,9 +36,9 @@ public interface RateLimitRuleConverter {
         if (paths == null || paths.isBlank()) {
             return List.of();
         }
-        return Arrays.stream(paths.split("[,\\n]"))
-                .map(String::trim)
-                .filter(path -> !path.isEmpty())
-                .toList();
+        return Arrays.stream(paths.split("[,\\n]")).
+                map(String::trim).
+                filter(path -> !path.isEmpty()).
+                toList();
     }
 }

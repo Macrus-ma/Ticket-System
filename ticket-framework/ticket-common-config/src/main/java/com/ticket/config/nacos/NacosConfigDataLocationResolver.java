@@ -1,11 +1,7 @@
 package com.ticket.config.nacos;
 
-import java.util.Collections;
-import java.util.List;
-
 import com.alibaba.nacos.api.config.ConfigService;
 import org.apache.commons.logging.Log;
-
 import org.springframework.boot.bootstrap.BootstrapRegistry.InstanceSupplier;
 import org.springframework.boot.context.config.ConfigDataLocation;
 import org.springframework.boot.context.config.ConfigDataLocationResolver;
@@ -15,6 +11,9 @@ import org.springframework.boot.context.properties.bind.Bindable;
 import org.springframework.boot.context.properties.bind.Binder;
 import org.springframework.boot.logging.DeferredLogFactory;
 import org.springframework.core.Ordered;
+
+import java.util.Collections;
+import java.util.List;
 
 /**
  * 解析 application.yml 里的 {@code spring.config.import: nacos:xxx.yml?group=yyy}。
@@ -92,8 +91,8 @@ public class NacosConfigDataLocationResolver
     }
 
     private NacosConfigProperties loadProperties(Binder binder) {
-        return binder.bind(NacosConfigProperties.PREFIX, Bindable.of(NacosConfigProperties.class))
-                .orElseGet(NacosConfigProperties::new);
+        return binder.bind(NacosConfigProperties.PREFIX, Bindable.of(NacosConfigProperties.class)).
+                orElseGet(NacosConfigProperties::new);
     }
 
     private NacosLocation parse(ConfigDataLocation location, NacosConfigProperties properties) {

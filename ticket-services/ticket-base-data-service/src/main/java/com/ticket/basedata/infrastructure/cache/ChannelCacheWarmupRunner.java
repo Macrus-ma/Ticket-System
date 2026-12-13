@@ -1,6 +1,6 @@
 package com.ticket.basedata.infrastructure.cache;
 
-import com.ticket.basedata.application.ChannelApplicationService;
+import com.ticket.basedata.service.ChannelService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -24,16 +24,16 @@ public class ChannelCacheWarmupRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelCacheWarmupRunner.class);
 
-    private final ChannelApplicationService channelApplicationService;
+    private final ChannelService channelService;
 
-    public ChannelCacheWarmupRunner(ChannelApplicationService channelApplicationService) {
-        this.channelApplicationService = channelApplicationService;
+    public ChannelCacheWarmupRunner(ChannelService channelService) {
+        this.channelService = channelService;
     }
 
     @Override
     public void run(ApplicationArguments args) {
         try {
-            channelApplicationService.refreshChannelCache();
+            channelService.refreshChannelCache();
         } catch (RuntimeException e) {
             log.warn("渠道验签缓存预热失败（检查 Redis 是否可用）；网关开放 API 验签在缓存恢复前会返回 503", e);
         }

@@ -46,12 +46,12 @@ public class ReconcileRecordRepositoryImpl implements ReconcileRecordRepository 
     @Override
     public List<ReconcileRecord> findRecent(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 500));
-        return reconcileRecordMapper.selectList(new LambdaQueryWrapper<ReconcileRecordPO>()
-                        .orderByDesc(ReconcileRecordPO::getCheckedAt)
-                        .orderByDesc(ReconcileRecordPO::getCreateTime)
-                        .last("LIMIT " + safeLimit))
-                .stream()
-                .map(reconcileRecordConverter::toDomain)
-                .toList();
+        return reconcileRecordMapper.selectList(new LambdaQueryWrapper<ReconcileRecordPO>().
+                        orderByDesc(ReconcileRecordPO::getCheckedAt).
+                        orderByDesc(ReconcileRecordPO::getCreateTime).
+                        last("LIMIT " + safeLimit)).
+                stream().
+                map(reconcileRecordConverter::toDomain).
+                toList();
     }
 }

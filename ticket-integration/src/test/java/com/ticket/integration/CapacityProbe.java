@@ -78,8 +78,8 @@ final class CapacityProbe implements AutoCloseable {
                     partition -> new TopicPartition("order-create", partition.partition()), partition -> OffsetSpec.latest()));
             kafkaPartitions = offsets.size();
             var end = kafka.listOffsets(offsets).all().get(2, TimeUnit.SECONDS);
-            var group = kafka.listConsumerGroupOffsets("ticket-order-create").partitionsToOffsetAndMetadata()
-                    .get(2, TimeUnit.SECONDS);
+            var group = kafka.listConsumerGroupOffsets("ticket-order-create").partitionsToOffsetAndMetadata().
+                    get(2, TimeUnit.SECONDS);
             long lag = end.entrySet().stream().mapToLong(entry -> {
                 var committed = group.get(entry.getKey());
                 return Math.max(0, entry.getValue().offset() - (committed == null ? 0 : committed.offset()));
@@ -106,8 +106,8 @@ final class CapacityProbe implements AutoCloseable {
             long orders = last.orders() - first.orders();
             report.put("activeWindowSeconds", seconds).put("activeWindowOrders", orders).put("settledQps", orders / seconds);
         }
-        commits.stream().filter(sample -> sample.orders() >= accepted).findFirst()
-                .ifPresent(sample -> report.put("acceptedOrdersObservedAfterMillis", sample.millis() - startedAt));
+        commits.stream().filter(sample -> sample.orders() >= accepted).findFirst().
+                ifPresent(sample -> report.put("acceptedOrdersObservedAfterMillis", sample.millis() - startedAt));
     }
 
     @Override
@@ -117,12 +117,12 @@ final class CapacityProbe implements AutoCloseable {
             if (!sampler.awaitTermination(15, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("容量采样器未停止");
             }
-            report.put("mysqlGlobalRowLockWaits", mysqlStatus("Innodb_row_lock_waits") - lockWaitsAtStart)
-                    .put("mysqlGlobalRowLockWaitMillis", mysqlStatus("Innodb_row_lock_time") - lockTimeAtStart)
-                    .put("programPoolPeakPending", programPoolPending)
-                    .put("orderPoolPeakPending", orderPoolPending)
-                    .put("kafkaPartitions", kafkaPartitions).put("kafkaPeakLag", kafkaLag)
-                    .put("failedCommitSamples", sampleFailures);
+            report.put("mysqlGlobalRowLockWaits", mysqlStatus("Innodb_row_lock_waits") - lockWaitsAtStart).
+                    put("mysqlGlobalRowLockWaitMillis", mysqlStatus("Innodb_row_lock_time") - lockTimeAtStart).
+                    put("programPoolPeakPending", programPoolPending).
+                    put("orderPoolPeakPending", orderPoolPending).
+                    put("kafkaPartitions", kafkaPartitions).put("kafkaPeakLag", kafkaLag).
+                    put("failedCommitSamples", sampleFailures);
         } finally {
             kafka.close(Duration.ofSeconds(2));
         }

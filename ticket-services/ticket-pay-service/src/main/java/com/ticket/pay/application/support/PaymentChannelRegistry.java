@@ -25,8 +25,8 @@ public class PaymentChannelRegistry {
 
     public PaymentChannelRegistry(List<PaymentChannel> paymentChannels,
                                   @Value("${ticket.pay.default-channel:MOCK}") String defaultChannelCode) {
-        this.channels = paymentChannels.stream()
-                .collect(Collectors.toUnmodifiableMap(channel -> normalize(channel.code()), Function.identity()));
+        this.channels = paymentChannels.stream().
+                collect(Collectors.toUnmodifiableMap(channel -> normalize(channel.code()), Function.identity()));
         this.defaultChannelCode = normalize(defaultChannelCode);
     }
 

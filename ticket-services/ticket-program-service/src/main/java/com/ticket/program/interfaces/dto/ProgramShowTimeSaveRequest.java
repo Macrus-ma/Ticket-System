@@ -17,6 +17,7 @@ public record ProgramShowTimeSaveRequest(
         LocalDateTime showTime,
 
         Integer status,
-        List<@NotNull(message = "票档信息不能为空") @Valid TicketCategorySaveRequest> categories
+        List<@NotNull(message = "票档信息不能为空")
+             @Valid TicketCategorySaveRequest> categories
 ) {
 }

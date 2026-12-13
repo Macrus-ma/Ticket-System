@@ -103,10 +103,10 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
 
         long interval = Math.max(MIN_REFRESH_INTERVAL_MS, refreshIntervalMs);
         // onBackpressureDrop + concatMap：上一轮还没加载完就跳过本轮 tick，避免慢 Redis 时任务堆积
-        this.polling = Flux.interval(Duration.ofMillis(interval))
-                .onBackpressureDrop(tick -> log.warn("动态限流规则重载慢于轮询间隔，跳过本轮 tick"))
-                .concatMap(tick -> reload())
-                .subscribe();
+        this.polling = Flux.interval(Duration.ofMillis(interval)).
+                onBackpressureDrop(tick -> log.warn("动态限流规则重载慢于轮询间隔，跳过本轮 tick")).
+                concatMap(tick -> reload()).
+                subscribe();
         log.info("动态限流规则轮询已启动 interval={}ms hashKey={} versionKey={}", interval, ruleHashKey, versionKey);
     }
 
@@ -122,10 +122,10 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
      * 一轮加载。错误全部在此收敛：保留旧 cache，交给下一轮轮询重试。
      */
     private Mono<Void> reload() {
-        return redisTemplate.opsForValue().get(versionKey)
-                .defaultIfEmpty(DEFAULT_VERSION)
-                .flatMap(this::reloadIfVersionChanged)
-                .onErrorResume(error -> {
+        return redisTemplate.opsForValue().get(versionKey).
+                defaultIfEmpty(DEFAULT_VERSION).
+                flatMap(this::reloadIfVersionChanged).
+                onErrorResume(error -> {
                     // Redis 异常时不清空 cache：宁可短暂用旧规则，也不要让网关失去限流规则
                     log.warn("动态限流规则加载失败，继续使用旧规则（当前 {} 条）：{}", cache.size(), error.getMessage());
                     return Mono.empty();
@@ -138,10 +138,10 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
         if (version == lastVersion && !cache.isEmpty()) {
             return Mono.empty();
         }
-        return redisTemplate.<String, String>opsForHash().entries(ruleHashKey)
-                .collectList()
-                .doOnNext(entries -> applyEntries(entries, version))
-                .then();
+        return redisTemplate.<String, String>opsForHash().entries(ruleHashKey).
+                collectList().
+                doOnNext(entries -> applyEntries(entries, version)).
+                then();
     }
 
     /**
@@ -149,16 +149,16 @@ public class DynamicRateLimitRuleSource implements RateLimitRuleProvider, Initia
      * 不能因为一条规则配置错误让整批规则失效。
      */
     private void applyEntries(List<Map.Entry<String, String>> entries, long version) {
-        List<ParsedRule> parsedRules = entries.stream()
-                .map(this::parseRule)
-                .flatMap(Optional::stream)
+        List<ParsedRule> parsedRules = entries.stream().
+                map(this::parseRule).
+                flatMap(Optional::stream).
                 // priority 升序：网关按列表顺序匹配，第一条命中的规则生效；priority 相同按规则名保证顺序稳定
-                .sorted(Comparator.comparingInt(ParsedRule::priority)
-                        .thenComparing(parsedRule -> parsedRule.rule().getName()))
-                .toList();
-        List<RateLimitProperties.Rule> loaded = parsedRules.stream()
-                .map(ParsedRule::rule)
-                .toList();
+                sorted(Comparator.comparingInt(ParsedRule::priority).
+                        thenComparing(parsedRule -> parsedRule.rule().getName())).
+                toList();
+        List<RateLimitProperties.Rule> loaded = parsedRules.stream().
+                map(ParsedRule::rule).
+                toList();
         this.cache = loaded;
         this.lastVersion = version;
         if (loaded.isEmpty()) {

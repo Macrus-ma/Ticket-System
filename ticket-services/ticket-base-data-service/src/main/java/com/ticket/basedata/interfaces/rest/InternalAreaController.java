@@ -1,8 +1,8 @@
 package com.ticket.basedata.interfaces.rest;
 
 import com.ticket.api.basedata.dto.AreaDTO;
-import com.ticket.basedata.application.AreaQueryApplicationService;
 import com.ticket.basedata.interfaces.assembler.AreaAssembler;
+import com.ticket.basedata.service.AreaQueryService;
 import com.ticket.common.core.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,33 +23,33 @@ import java.util.List;
 @RequestMapping("/internal")
 public class InternalAreaController {
 
-    private final AreaQueryApplicationService areaQueryApplicationService;
+    private final AreaQueryService areaQueryService;
 
-    public InternalAreaController(AreaQueryApplicationService areaQueryApplicationService) {
-        this.areaQueryApplicationService = areaQueryApplicationService;
+    public InternalAreaController(AreaQueryService areaQueryService) {
+        this.areaQueryService = areaQueryService;
     }
 
     @Operation(summary = "地区详情（内部）")
     @GetMapping("/areas/{id}")
     public Result<AreaDTO> getArea(@PathVariable("id") Long id) {
-        return Result.ok(AreaAssembler.toDTO(areaQueryApplicationService.getById(id)));
+        return Result.ok(AreaAssembler.toDTO(areaQueryService.getById(id)));
     }
 
     @Operation(summary = "按父级查询地区（内部）")
     @GetMapping("/areas")
     public Result<List<AreaDTO>> listAreas(@RequestParam("parentId") Long parentId) {
-        List<AreaDTO> areas = areaQueryApplicationService.listByParentId(parentId).stream()
-                .map(AreaAssembler::toDTO)
-                .toList();
+        List<AreaDTO> areas = areaQueryService.listByParentId(parentId).stream().
+                map(AreaAssembler::toDTO).
+                toList();
         return Result.ok(areas);
     }
 
     @Operation(summary = "热门城市（内部）")
     @GetMapping("/areas/hot-cities")
     public Result<List<AreaDTO>> listHotCities() {
-        List<AreaDTO> hotCities = areaQueryApplicationService.listHotCities().stream()
-                .map(AreaAssembler::toDTO)
-                .toList();
+        List<AreaDTO> hotCities = areaQueryService.listHotCities().stream().
+                map(AreaAssembler::toDTO).
+                toList();
         return Result.ok(hotCities);
     }
 }

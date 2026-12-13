@@ -2,6 +2,7 @@ package com.ticket.common.core.context;
 
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
+import com.ticket.common.core.exception.ForbiddenException;
 import com.ticket.common.core.exception.UnauthorizedException;
 import org.slf4j.MDC;
 
@@ -42,6 +43,12 @@ public final class UserContext {
     public static boolean isAdmin() {
         CurrentUser user = HOLDER.get();
         return user != null && user.isAdmin();
+    }
+
+    public static void requireAdmin() {
+        if (!isAdmin()) {
+            throw new ForbiddenException("管理端接口需要 ADMIN 角色");
+        }
     }
 
     public static String getTraceId() {

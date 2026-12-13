@@ -121,22 +121,22 @@ public class KnowledgeBase {
                 scored.add(new ScoredDocument(document, score));
             }
         }
-        return scored.stream()
-                .sorted(Comparator.comparingDouble(ScoredDocument::score).reversed())
-                .limit(Math.max(1, topK))
-                .map(item -> new KnowledgeChunk(item.document.title, item.document.content,
-                        item.document.keywords, item.document.source))
-                .toList();
+        return scored.stream().
+                sorted(Comparator.comparingDouble(ScoredDocument::score).reversed()).
+                limit(Math.max(1, topK)).
+                map(item -> new KnowledgeChunk(item.document.title, item.document.content,
+                        item.document.keywords, item.document.source)).
+                toList();
     }
 
     /**
      * 全量规则片段，供向量索引在启动时灌库使用。
      */
     public List<KnowledgeChunk> allChunks() {
-        return documents.stream()
-                .map(document -> new KnowledgeChunk(document.title, document.content,
-                        document.keywords, document.source))
-                .toList();
+        return documents.stream().
+                map(document -> new KnowledgeChunk(document.title, document.content,
+                        document.keywords, document.source)).
+                toList();
     }
 
     /**
@@ -146,8 +146,8 @@ public class KnowledgeBase {
         StringBuilder builder = new StringBuilder();
         for (int i = 0; i < chunks.size(); i++) {
             KnowledgeChunk chunk = chunks.get(i);
-            builder.append("【片段").append(i + 1).append("：").append(chunk.title()).append("】\n")
-                    .append(chunk.content()).append("\n\n");
+            builder.append("【片段").append(i + 1).append("：").append(chunk.title()).append("】\n").
+                    append(chunk.content()).append("\n\n");
         }
         return builder.toString().trim();
     }
@@ -161,8 +161,8 @@ public class KnowledgeBase {
         }
         StringBuilder builder = new StringBuilder("（当前未配置 AI 模型，以下为规则库命中的原文）\n\n");
         for (KnowledgeChunk chunk : chunks) {
-            builder.append("### ").append(chunk.title()).append("\n")
-                    .append(chunk.content()).append("\n\n");
+            builder.append("### ").append(chunk.title()).append("\n").
+                    append(chunk.content()).append("\n\n");
         }
         return builder.toString().trim();
     }

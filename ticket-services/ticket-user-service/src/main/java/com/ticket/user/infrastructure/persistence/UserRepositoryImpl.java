@@ -52,15 +52,15 @@ public class UserRepositoryImpl implements UserRepository {
 
     @Override
     public Optional<User> findByMobile(String mobile) {
-        LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
-                .eq(UserPO::getMobile, mobile);
+        LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>().
+                eq(UserPO::getMobile, mobile);
         return Optional.ofNullable(userMapper.selectOne(wrapper)).map(userConverter::toDomain);
     }
 
     @Override
     public Optional<User> findByEmail(String email) {
-        LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>()
-                .eq(UserPO::getEmail, email);
+        LambdaQueryWrapper<UserPO> wrapper = new LambdaQueryWrapper<UserPO>().
+                eq(UserPO::getEmail, email);
         return Optional.ofNullable(userMapper.selectOne(wrapper)).map(userConverter::toDomain);
     }
 

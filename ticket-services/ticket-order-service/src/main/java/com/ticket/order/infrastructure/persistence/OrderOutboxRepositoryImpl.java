@@ -58,8 +58,8 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
 
     @Override
     public Optional<OrderOutboxEvent> findByOrderNumber(String orderNumber) {
-        OrderOutboxEventPO po = outboxEventMapper.selectOne(new LambdaQueryWrapper<OrderOutboxEventPO>()
-                .eq(OrderOutboxEventPO::getOrderNumber, orderNumber));
+        OrderOutboxEventPO po = outboxEventMapper.selectOne(new LambdaQueryWrapper<OrderOutboxEventPO>().
+                eq(OrderOutboxEventPO::getOrderNumber, orderNumber));
         return Optional.ofNullable(orderOutboxEventConverter.toDomain(po));
     }
 
@@ -91,11 +91,11 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     @Override
     public List<OrderOutboxEvent> findDue(LocalDateTime now, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, MAX_SCAN_LIMIT));
-        List<OrderOutboxEventPO> rows = outboxEventMapper.selectList(new LambdaQueryWrapper<OrderOutboxEventPO>()
-                .in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode())
-                .le(OrderOutboxEventPO::getNextRetryTime, now)
-                .orderByAsc(OrderOutboxEventPO::getNextRetryTime)
-                .last("LIMIT " + safeLimit));
+        List<OrderOutboxEventPO> rows = outboxEventMapper.selectList(new LambdaQueryWrapper<OrderOutboxEventPO>().
+                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode()).
+                le(OrderOutboxEventPO::getNextRetryTime, now).
+                orderByAsc(OrderOutboxEventPO::getNextRetryTime).
+                last("LIMIT " + safeLimit));
         List<OrderOutboxEvent> events = new ArrayList<>(rows.size());
         for (OrderOutboxEventPO row : rows) {
             events.add(orderOutboxEventConverter.toDomain(row));

@@ -26,7 +26,9 @@ public interface OrderClient {
 
     /** 支付成功回写订单状态 */
     @PostMapping("/internal/orders/{orderNumber}/paid")
-    Result<Void> markPaid(@PathVariable("orderNumber") String orderNumber, @RequestBody OrderPaidCommand command);
+    Result<Void> markPaid(
+            @PathVariable("orderNumber") String orderNumber,
+            @RequestBody OrderPaidCommand command);
 
     /** 退款完成回写订单状态 */
     @PostMapping("/internal/orders/{orderNumber}/refunded")

@@ -40,10 +40,10 @@ public class OpenApiConfig {
             @Value("${server.port:8080}") String serverPort,
             @Value("${ticket.api-docs.gateway-server:/api}") String gatewayServerUrl) {
         return openApi -> {
-            openApi.setInfo(new Info()
-                    .title(applicationName + " 接口文档")
-                    .version("1.0.0")
-                    .description("""
+            openApi.setInfo(new Info().
+                    title(applicationName + " 接口文档").
+                    version("1.0.0").
+                    description("""
                             - **统一网关**：`http://localhost:8080/api`，公共接口走这里（默认）。
                             - **直连服务**：`http://localhost:%s`，内部接口 `/internal/**` 没有网关路由，只能选这个。
                             - 鉴权：点右上角 Authorize，粘贴登录接口返回的 token 即可。
@@ -65,13 +65,13 @@ public class OpenApiConfig {
         Components components = existing == null ? new Components() : existing;
         if (components.getSecuritySchemes() == null
                 || !components.getSecuritySchemes().containsKey(BEARER_SCHEME)) {
-            components.addSecuritySchemes(BEARER_SCHEME, new SecurityScheme()
-                    .type(SecurityScheme.Type.HTTP)
-                    .scheme("bearer")
-                    .bearerFormat("JWT")
-                    .in(SecurityScheme.In.HEADER)
-                    .name("Authorization")
-                    .description("网关签发的 JWT，只粘贴 token 本身，不要带 Bearer 前缀"));
+            components.addSecuritySchemes(BEARER_SCHEME, new SecurityScheme().
+                    type(SecurityScheme.Type.HTTP).
+                    scheme("bearer").
+                    bearerFormat("JWT").
+                    in(SecurityScheme.In.HEADER).
+                    name("Authorization").
+                    description("网关签发的 JWT，只粘贴 token 本身，不要带 Bearer 前缀"));
         }
         return components;
     }

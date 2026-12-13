@@ -127,12 +127,12 @@ public final class LoadTest {
         System.out.println("[配置] " + config.describe());
 
         ExecutorService httpExecutor = Executors.newVirtualThreadPerTaskExecutor();
-        HttpClient client = HttpClient.newBuilder()
-                .connectTimeout(Duration.ofMillis(config.timeoutMillis()))
-                .version(HttpClient.Version.HTTP_1_1)
-                .executor(httpExecutor)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
+        HttpClient client = HttpClient.newBuilder().
+                connectTimeout(Duration.ofMillis(config.timeoutMillis())).
+                version(HttpClient.Version.HTTP_1_1).
+                executor(httpExecutor).
+                followRedirects(HttpClient.Redirect.NORMAL).
+                build();
 
         try {
             if (!preflight(config, client)) {
@@ -413,11 +413,11 @@ public final class LoadTest {
 
     private static boolean preflight(Config config, HttpClient client) {
         String url = config.baseUrl() + "/api/program/programs?page=1&size=1";
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofMillis(config.timeoutMillis()))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).
+                timeout(Duration.ofMillis(config.timeoutMillis())).
+                header("Accept", "application/json").
+                GET().
+                build();
         try {
             HttpResponse<String> response = client.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -457,11 +457,11 @@ public final class LoadTest {
     private static long discoverCategoryId(Config config, HttpClient client) {
         String url = config.baseUrl() + "/api/program/programs/" + config.programId() + "/categories"
                 + (config.showTimeId() > 0 ? "?showTimeId=" + config.showTimeId() : "");
-        HttpRequest request = HttpRequest.newBuilder(URI.create(url))
-                .timeout(Duration.ofMillis(config.timeoutMillis()))
-                .header("Accept", "application/json")
-                .GET()
-                .build();
+        HttpRequest request = HttpRequest.newBuilder(URI.create(url)).
+                timeout(Duration.ofMillis(config.timeoutMillis())).
+                header("Accept", "application/json").
+                GET().
+                build();
         try {
             HttpResponse<String> response = client.send(request,
                     HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
@@ -661,15 +661,15 @@ public final class LoadTest {
     private static HttpRequest buildReadRequest(Config config) {
         int page = ThreadLocalRandom.current().nextInt(1, 6);
         String keyword = READ_KEYWORDS[ThreadLocalRandom.current().nextInt(READ_KEYWORDS.length)];
-        StringBuilder url = new StringBuilder(config.baseUrl())
-                .append("/api/program/programs?page=").append(page).append("&size=10");
+        StringBuilder url = new StringBuilder(config.baseUrl()).
+                append("/api/program/programs?page=").append(page).append("&size=10");
         if (!keyword.isEmpty()) {
             url.append("&keyword=").append(URLEncoder.encode(keyword, StandardCharsets.UTF_8));
         }
-        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url.toString()))
-                .timeout(Duration.ofMillis(config.timeoutMillis()))
-                .header("Accept", "application/json")
-                .GET();
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create(url.toString())).
+                timeout(Duration.ofMillis(config.timeoutMillis())).
+                header("Accept", "application/json").
+                GET();
         if (config.token() != null) {
             // 读接口在网关白名单里，token 可选；带上可以顺带覆盖“已登录读”的路径
             builder.header("Authorization", "Bearer " + config.token());
@@ -688,13 +688,13 @@ public final class LoadTest {
                 + ",\"ticketUserIds\":[" + buyer.ticketUserId() + "]"
                 + ",\"clientToken\":\"" + clientToken + "\""
                 + ",\"seatMode\":\"NONE\"}";
-        return HttpRequest.newBuilder(URI.create(config.baseUrl() + "/api/order/orders"))
-                .timeout(Duration.ofMillis(config.timeoutMillis()))
-                .header("Content-Type", "application/json; charset=utf-8")
-                .header("Accept", "application/json")
-                .header("Authorization", "Bearer " + buyer.token())
-                .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8))
-                .build();
+        return HttpRequest.newBuilder(URI.create(config.baseUrl() + "/api/order/orders")).
+                timeout(Duration.ofMillis(config.timeoutMillis())).
+                header("Content-Type", "application/json; charset=utf-8").
+                header("Accept", "application/json").
+                header("Authorization", "Bearer " + buyer.token()).
+                POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).
+                build();
     }
 
     /**
@@ -736,10 +736,10 @@ public final class LoadTest {
         if (!matcher.find()) {
             return truncate(body, 160);
         }
-        return matcher.group(1)
-                .replace("\\\"", "\"")
-                .replace("\\n", " ")
-                .replace("\\t", " ");
+        return matcher.group(1).
+                replace("\\\"", "\"").
+                replace("\\n", " ").
+                replace("\\t", " ");
     }
 
     private static String describeBusinessCode(int code) {
@@ -938,12 +938,12 @@ public final class LoadTest {
         sb.append("      \"max\": ").append(formatJsonDecimal(report.maxMillis())).append("\n");
         sb.append("    },\n");
         Settlement settlement = report.settlement();
-        sb.append("    \"settlement\": {\"sampled\":").append(settlement.sampled())
-                .append(",\"created\":").append(settlement.created())
-                .append(",\"failed\":").append(settlement.failed())
-                .append(",\"timedOut\":").append(settlement.timedOut())
-                .append(",\"acceptedP95Millis\":").append(formatJsonDecimal(settlement.acceptedP95Millis()))
-                .append(",\"p95Millis\":").append(formatJsonDecimal(settlement.p95Millis())).append("},\n");
+        sb.append("    \"settlement\": {\"sampled\":").append(settlement.sampled()).
+                append(",\"created\":").append(settlement.created()).
+                append(",\"failed\":").append(settlement.failed()).
+                append(",\"timedOut\":").append(settlement.timedOut()).
+                append(",\"acceptedP95Millis\":").append(formatJsonDecimal(settlement.acceptedP95Millis())).
+                append(",\"p95Millis\":").append(formatJsonDecimal(settlement.p95Millis())).append("},\n");
         sb.append("    \"httpStatusCounts\": ").append(toJsonMap(report.httpStatusCounts())).append(",\n");
         sb.append("    \"businessCodeCounts\": ").append(toJsonMap(report.businessCodeCounts())).append(",\n");
         sb.append("    \"failureCategories\": ").append(toJsonMap(report.failureCategories())).append(",\n");
@@ -994,8 +994,8 @@ public final class LoadTest {
             if (index++ > 0) {
                 sb.append(", ");
             }
-            sb.append('"').append(escapeJson(String.valueOf(entry.getKey()))).append("\": ")
-                    .append(entry.getValue());
+            sb.append('"').append(escapeJson(String.valueOf(entry.getKey()))).append("\": ").
+                    append(entry.getValue());
         }
         return sb.append('}').toString();
     }
@@ -1313,10 +1313,10 @@ public final class LoadTest {
 
         private void poll(Buyer buyer, String orderNumber, long startedAt) {
             HttpRequest status = HttpRequest.newBuilder(
-                            URI.create(config.baseUrl() + "/api/order/orders/" + orderNumber + "/status"))
-                    .header("Authorization", "Bearer " + buyer.token())
-                    .timeout(Duration.ofMillis(config.timeoutMillis()))
-                    .GET().build();
+                            URI.create(config.baseUrl() + "/api/order/orders/" + orderNumber + "/status")).
+                    header("Authorization", "Bearer " + buyer.token()).
+                    timeout(Duration.ofMillis(config.timeoutMillis())).
+                    GET().build();
             long deadline = System.nanoTime() + Duration.ofMillis(config.settlementTimeoutMs()).toNanos();
             while (System.nanoTime() < deadline) {
                 try {

@@ -33,10 +33,10 @@ public class AiMetrics {
         this.meterRegistry = meterRegistry;
         try {
             // micrometer 的 Gauge 默认只持弱引用：这里 lambda 只被 gauge 引用，不加强引用会随时被 GC 回收导致指标变成 NaN
-            Gauge.builder(CIRCUIT_METRIC, () -> stateValue(circuitBreaker.state()))
-                    .description("AI 熔断器状态：0=关闭 1=半开 2=打开")
-                    .strongReference(true)
-                    .register(meterRegistry);
+            Gauge.builder(CIRCUIT_METRIC, () -> stateValue(circuitBreaker.state())).
+                    description("AI 熔断器状态：0=关闭 1=半开 2=打开").
+                    strongReference(true).
+                    register(meterRegistry);
         } catch (RuntimeException e) {
             log.warn("注册熔断状态指标失败", e);
         }

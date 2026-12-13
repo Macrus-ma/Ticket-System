@@ -5,11 +5,11 @@ import com.ticket.api.pay.dto.PayCreateCommand;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
-import com.ticket.pay.application.PaymentApplicationService;
-import com.ticket.pay.application.RefundApplicationService;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.model.RefundBill;
 import com.ticket.pay.interfaces.assembler.PayAssembler;
+import com.ticket.pay.service.PaymentService;
+import com.ticket.pay.service.RefundService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,33 +28,37 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/internal")
 public class PayInternalController {
 
-    private final PaymentApplicationService paymentApplicationService;
-    private final RefundApplicationService refundApplicationService;
+    private final PaymentService paymentService;
+    private final RefundService refundService;
 
-    public PayInternalController(PaymentApplicationService paymentApplicationService,
-                                 RefundApplicationService refundApplicationService) {
-        this.paymentApplicationService = paymentApplicationService;
-        this.refundApplicationService = refundApplicationService;
+    public PayInternalController(PaymentService paymentService,
+                                 RefundService refundService) {
+        this.paymentService = paymentService;
+        this.refundService = refundService;
     }
 
     @Operation(summary = "创建支付单（内部）")
     @PostMapping("/payments")
-    public Result<PayBillDTO> createPayment(@Valid @RequestBody PayCreateCommand command) {
-        PayBill payBill = paymentApplicationService.createPayment(command);
+    public Result<PayBillDTO> createPayment(
+            @Valid
+            @RequestBody PayCreateCommand command) {
+        PayBill payBill = paymentService.createPayment(command);
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
     }
 
     @Operation(summary = "按订单号查支付单（内部）", description = "不做归属校验，调用方为订单服务")
     @GetMapping("/payments/orders/{orderNumber}")
     public Result<PayBillDTO> getByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
-        PayBill payBill = paymentApplicationService.getByOrderNumber(orderNumber);
+        PayBill payBill = paymentService.getByOrderNumber(orderNumber);
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
     }
 
     @Operation(summary = "发起退款（内部）")
     @PostMapping("/refunds")
-    public Result<RefundBillDTO> refund(@Valid @RequestBody RefundCommand command) {
-        RefundBill refundBill = refundApplicationService.refund(command);
+    public Result<RefundBillDTO> refund(
+            @Valid
+            @RequestBody RefundCommand command) {
+        RefundBill refundBill = refundService.refund(command);
         return Result.ok(PayAssembler.toRefundBillDTO(refundBill));
     }
 
@@ -66,9 +70,9 @@ public class PayInternalController {
     @GetMapping("/bills/{orderNumber}")
     public Result<PayBillDTO> getBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
         // 对账契约：没有支付单时 data=null 且 HTTP 200，把“没有”与“查询失败”区分开
-        return Result.ok(paymentApplicationService.findByOrderNumber(orderNumber)
-                .map(PayAssembler::toPayBillDTO)
-                .orElse(null));
+        return Result.ok(paymentService.findByOrderNumber(orderNumber).
+                map(PayAssembler::toPayBillDTO).
+                orElse(null));
     }
 
     /**
@@ -78,8 +82,8 @@ public class PayInternalController {
     @Operation(summary = "对账用：查退款单（内部）", description = "没有退款单时 data 为 null 且 HTTP 200")
     @GetMapping("/refunds/orders/{orderNumber}")
     public Result<RefundBillDTO> getRefundBillByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
-        return Result.ok(refundApplicationService.findByOrderNumber(orderNumber)
-                .map(PayAssembler::toRefundBillDTO)
-                .orElse(null));
+        return Result.ok(refundService.findByOrderNumber(orderNumber).
+                map(PayAssembler::toRefundBillDTO).
+                orElse(null));
     }
 }

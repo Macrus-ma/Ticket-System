@@ -19,10 +19,11 @@ public record CreateOrderRequest(
         @NotNull(message = "购票数量不能为空")
         @Min(value = 1, message = "购票数量至少为 1")
         @Max(value = 6, message = "单次最多购买 6 张") Integer quantity,
-        @NotEmpty(message = "购票人不能为空") List<Long> ticketUserIds,
+        @NotEmpty(message = "购票人不能为空")
+        List<@NotNull(message = "购票人 ID 不能为空") Long> ticketUserIds,
         @NotBlank(message = "clientToken 不能为空")
         @Size(max = 64, message = "clientToken 长度不能超过 64") String clientToken,
-        List<String> seatNos,
+        List<@NotBlank(message = "座位号不能为空") String> seatNos,
         String seatMode,
         Long showTimeId
 ) {

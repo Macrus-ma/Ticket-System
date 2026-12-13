@@ -2,11 +2,10 @@ package com.ticket.customize.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
-import com.ticket.common.core.exception.ForbiddenException;
-import com.ticket.customize.application.RateLimitRuleApplicationService;
 import com.ticket.customize.interfaces.assembler.RateLimitRuleAssembler;
 import com.ticket.customize.interfaces.dto.RateLimitRuleResponse;
 import com.ticket.customize.interfaces.dto.RateLimitRuleSaveRequest;
+import com.ticket.customize.service.RateLimitRuleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,46 +36,49 @@ import java.util.List;
 @RequestMapping("/customize/admin/rules")
 public class RateLimitRuleController {
 
-    private final RateLimitRuleApplicationService rateLimitRuleApplicationService;
+    private final RateLimitRuleService rateLimitRuleService;
     private final RateLimitRuleAssembler rateLimitRuleAssembler;
 
-    public RateLimitRuleController(RateLimitRuleApplicationService rateLimitRuleApplicationService,
+    public RateLimitRuleController(RateLimitRuleService rateLimitRuleService,
                                    RateLimitRuleAssembler rateLimitRuleAssembler) {
-        this.rateLimitRuleApplicationService = rateLimitRuleApplicationService;
+        this.rateLimitRuleService = rateLimitRuleService;
         this.rateLimitRuleAssembler = rateLimitRuleAssembler;
     }
 
     @Operation(summary = "[管理端] 限流规则列表", description = "按优先级返回全部规则，未启用的一并返回")
     @GetMapping
     public Result<List<RateLimitRuleResponse>> listRules() {
-        requireAdmin();
-        List<RateLimitRuleResponse> responses = rateLimitRuleApplicationService.listRules().stream()
-                .map(rateLimitRuleAssembler::toResponse)
-                .toList();
+        UserContext.requireAdmin();
+        List<RateLimitRuleResponse> responses = rateLimitRuleService.listRules().stream().
+                map(rateLimitRuleAssembler::toResponse).
+                toList();
         return Result.ok(responses);
     }
 
     @Operation(summary = "[管理端] 新增限流规则", description = "写库后同步 Redis Hash 并递增版本号，网关最长 5s 内生效")
     @PostMapping
-    public Result<Long> createRule(@Valid @RequestBody RateLimitRuleSaveRequest request) {
-        requireAdmin();
-        return Result.ok(rateLimitRuleApplicationService.create(rateLimitRuleAssembler.toCommand(request)));
+    public Result<Long> createRule(
+            @Valid
+            @RequestBody RateLimitRuleSaveRequest request) {
+        UserContext.requireAdmin();
+        return Result.ok(rateLimitRuleService.create(rateLimitRuleAssembler.toCommand(request)));
     }
 
     @Operation(summary = "[管理端] 编辑限流规则")
     @PutMapping("/{id}")
     public Result<Void> updateRule(@PathVariable("id") Long id,
-                                   @Valid @RequestBody RateLimitRuleSaveRequest request) {
-        requireAdmin();
-        rateLimitRuleApplicationService.update(id, rateLimitRuleAssembler.toCommand(request));
+                                   @Valid
+                                   @RequestBody RateLimitRuleSaveRequest request) {
+        UserContext.requireAdmin();
+        rateLimitRuleService.update(id, rateLimitRuleAssembler.toCommand(request));
         return Result.ok();
     }
 
     @Operation(summary = "[管理端] 删除限流规则")
     @DeleteMapping("/{id}")
     public Result<Void> deleteRule(@PathVariable("id") Long id) {
-        requireAdmin();
-        rateLimitRuleApplicationService.delete(id);
+        UserContext.requireAdmin();
+        rateLimitRuleService.delete(id);
         return Result.ok();
     }
 
@@ -88,17 +90,9 @@ public class RateLimitRuleController {
     @PutMapping("/{id}/enabled")
     public Result<Void> changeEnabled(@PathVariable("id") Long id,
                                       @RequestParam("enabled") boolean enabled) {
-        requireAdmin();
-        rateLimitRuleApplicationService.changeEnabled(id, enabled);
+        UserContext.requireAdmin();
+        rateLimitRuleService.changeEnabled(id, enabled);
         return Result.ok();
     }
 
-    /**
-     * 网关负责 JWT 校验并注入角色；服务内再校验一次，避免绕过网关直连时管理接口裸奔。
-     */
-    private void requireAdmin() {
-        if (!UserContext.isAdmin()) {
-            throw new ForbiddenException("管理端接口需要 ADMIN 角色");
-        }
-    }
 }

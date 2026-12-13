@@ -36,9 +36,9 @@ public class AiTraceRepositoryImpl implements AiTraceRepository {
     @Override
     public List<AiTrace> listLatest(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
-        List<AiTracePO> rows = aiTraceMapper.selectList(new LambdaQueryWrapper<AiTracePO>()
-                .orderByDesc(AiTracePO::getCreateTime)
-                .last("LIMIT " + safeLimit));
+        List<AiTracePO> rows = aiTraceMapper.selectList(new LambdaQueryWrapper<AiTracePO>().
+                orderByDesc(AiTracePO::getCreateTime).
+                last("LIMIT " + safeLimit));
         return rows.stream().map(aiTraceConverter::toDomain).toList();
     }
 

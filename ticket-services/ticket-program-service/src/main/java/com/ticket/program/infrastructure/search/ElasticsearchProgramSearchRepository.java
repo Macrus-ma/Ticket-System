@@ -96,8 +96,8 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
             if (exists) {
                 return;
             }
-            client.indices().create(c -> c.index(indexName)
-                    .withJson(new ByteArrayInputStream(INDEX_MAPPING.getBytes(StandardCharsets.UTF_8))));
+            client.indices().create(c -> c.index(indexName).
+                    withJson(new ByteArrayInputStream(INDEX_MAPPING.getBytes(StandardCharsets.UTF_8))));
             log.info("已创建 Elasticsearch 索引 {}", indexName);
         } catch (IOException e) {
             throw new IllegalStateException("Elasticsearch 索引初始化失败：" + e.getMessage(), e);
@@ -121,18 +121,18 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
         try {
             ElasticsearchClient client = requireClient();
             String indexName = properties.getIndexName();
-            List<BulkOperation> operations = documents.stream()
-                    .map(document -> BulkOperation.of(op -> op.index(idx -> idx
-                            .index(indexName)
-                            .id(String.valueOf(document.id()))
-                            .document(toMap(document)))))
-                    .toList();
+            List<BulkOperation> operations = documents.stream().
+                    map(document -> BulkOperation.of(op -> op.index(idx -> idx.
+                            index(indexName).
+                            id(String.valueOf(document.id())).
+                            document(toMap(document))))).
+                    toList();
             BulkResponse response = client.bulk(BulkRequest.of(b -> b.operations(operations).refresh(Refresh.True)));
             if (response.errors()) {
-                response.items().stream()
-                        .filter(item -> item.error() != null)
-                        .limit(5)
-                        .forEach(item -> log.error("ES 索引文档失败 id={} error={}",
+                response.items().stream().
+                        filter(item -> item.error() != null).
+                        limit(5).
+                        forEach(item -> log.error("ES 索引文档失败 id={} error={}",
                                 item.id(), item.error().reason()));
                 throw new IllegalStateException("ES 批量索引存在失败文档");
             }
@@ -145,11 +145,11 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
     @Override
     public void index(ProgramSearchDocument document) {
         try {
-            requireClient().index(i -> i
-                    .index(properties.getIndexName())
-                    .id(String.valueOf(document.id()))
-                    .document(toMap(document))
-                    .refresh(Refresh.WaitFor));
+            requireClient().index(i -> i.
+                    index(properties.getIndexName()).
+                    id(String.valueOf(document.id())).
+                    document(toMap(document)).
+                    refresh(Refresh.WaitFor));
         } catch (IOException e) {
             throw new IllegalStateException("Elasticsearch 单条索引失败：" + e.getMessage(), e);
         }
@@ -162,16 +162,16 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
             String indexName = properties.getIndexName();
             List<SortOptions> sorts = buildSorts(query.sort());
             SearchResponse<Map> response = client.search(s -> {
-                s.index(indexName)
-                        .from((int) query.offset())
-                        .size(query.pageSize())
-                        .query(q -> q.bool(b -> {
+                s.index(indexName).
+                        from((int) query.offset()).
+                        size(query.pageSize()).
+                        query(q -> q.bool(b -> {
                             if (query.keyword() != null && !query.keyword().isBlank()) {
-                                b.must(m -> m.multiMatch(mm -> mm
-                                        .query(query.keyword().trim())
-                                        .fields("title^4", "subtitle^2", "venueName^2", "cityName", "description")
-                                        .operator(Operator.And)
-                                        .type(TextQueryType.BestFields)));
+                                b.must(m -> m.multiMatch(mm -> mm.
+                                        query(query.keyword().trim()).
+                                        fields("title^4", "subtitle^2", "venueName^2", "cityName", "description").
+                                        operator(Operator.And).
+                                        type(TextQueryType.BestFields)));
                             }
                             if (query.categoryId() != null) {
                                 b.filter(f -> f.term(t -> t.field("categoryId").value(query.categoryId())));
@@ -182,13 +182,13 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
                             b.filter(f -> f.term(t -> t.field("status").value(1)));
                             if (query.onlyOnSaleAndUpcoming()) {
                                 long now = System.currentTimeMillis();
-                                b.filter(f -> f.range(r -> r.number(n -> n
-                                        .field("showTimeEpoch")
-                                        .gt((double) now))));
+                                b.filter(f -> f.range(r -> r.number(n -> n.
+                                        field("showTimeEpoch").
+                                        gt((double) now))));
                             }
                             return b;
-                        }))
-                        .sort(sorts);
+                        })).
+                        sort(sorts);
                 return s;
             }, Map.class);
 
@@ -209,12 +209,12 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
     private List<SortOptions> buildSorts(String sort) {
         List<SortOptions> sorts = new ArrayList<>(2);
         switch (sort == null ? "showTime" : sort) {
-            case "priceAsc" -> sorts.add(SortOptions.of(s -> s.field(f -> f
-                    .field("minPrice").order(SortOrder.Asc).missing("_last"))));
-            case "priceDesc" -> sorts.add(SortOptions.of(s -> s.field(f -> f
-                    .field("maxPrice").order(SortOrder.Desc).missing("_last"))));
-            default -> sorts.add(SortOptions.of(s -> s.field(f -> f
-                    .field("showTime").order(SortOrder.Asc))));
+            case "priceAsc" -> sorts.add(SortOptions.of(s -> s.field(f -> f.
+                    field("minPrice").order(SortOrder.Asc).missing("_last"))));
+            case "priceDesc" -> sorts.add(SortOptions.of(s -> s.field(f -> f.
+                    field("maxPrice").order(SortOrder.Desc).missing("_last"))));
+            default -> sorts.add(SortOptions.of(s -> s.field(f -> f.
+                    field("showTime").order(SortOrder.Asc))));
         }
         if (!"showTime".equals(sort)) {
             sorts.add(SortOptions.of(s -> s.field(f -> f.field("showTime").order(SortOrder.Asc))));

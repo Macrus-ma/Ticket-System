@@ -49,11 +49,11 @@ class RagEmbeddingEvalTest {
     }
 
     private EmbeddingModel realEmbedding(String apiKey) {
-        return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder()
-                .model(envOrDefault("TICKET_AI_EMBEDDING_MODEL", "text-embedding-v3"))
-                .baseUrl(envOrDefault("TICKET_AI_EMBEDDING_BASE_URL", ""))
-                .apiKey(apiKey.trim())
-                .build());
+        return new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().
+                model(envOrDefault("TICKET_AI_EMBEDDING_MODEL", "text-embedding-v3")).
+                baseUrl(envOrDefault("TICKET_AI_EMBEDDING_BASE_URL", "")).
+                apiKey(apiKey.trim()).
+                build());
     }
 
     private static String envOrDefault(String name, String fallback) {

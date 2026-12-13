@@ -1,8 +1,8 @@
 package com.ticket.basedata.interfaces.rest;
 
-import com.ticket.basedata.application.ChannelApplicationService;
 import com.ticket.basedata.interfaces.assembler.ChannelAssembler;
 import com.ticket.basedata.interfaces.dto.ChannelPublicResponse;
+import com.ticket.basedata.service.ChannelService;
 import com.ticket.common.core.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -23,15 +23,15 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/channel/internal")
 public class ChannelInternalController {
 
-    private final ChannelApplicationService channelApplicationService;
+    private final ChannelService channelService;
 
-    public ChannelInternalController(ChannelApplicationService channelApplicationService) {
-        this.channelApplicationService = channelApplicationService;
+    public ChannelInternalController(ChannelService channelService) {
+        this.channelService = channelService;
     }
 
     @Operation(summary = "按编码查询渠道（内部）", description = "供网关排障/其他服务核对渠道配置，不含 tokenSecret")
     @GetMapping("/{code}")
     public Result<ChannelPublicResponse> getByCode(@PathVariable("code") String code) {
-        return Result.ok(ChannelAssembler.toPublicResponse(channelApplicationService.getByCode(code)));
+        return Result.ok(ChannelAssembler.toPublicResponse(channelService.getByCode(code)));
     }
 }

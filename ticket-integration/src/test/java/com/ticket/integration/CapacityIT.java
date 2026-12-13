@@ -121,11 +121,11 @@ class CapacityIT {
             assertThat(successLatencies).isNotEmpty();
             successLatencies.sort(Long::compareTo);
             double p95 = successLatencies.get((int) Math.ceil(successLatencies.size() * .95) - 1) / 1_000_000.0;
-            var output = stack.json.createObjectNode()
-                    .put("configuredLimit", limit).put("seconds", seconds).put("offered", offered)
-                    .put("success", successLatencies.size()).put("limited", limited)
-                    .put("unexpected", offered - successLatencies.size() - limited)
-                    .put("successQps", successLatencies.size() / (double) seconds).put("successP95Millis", p95);
+            var output = stack.json.createObjectNode().
+                    put("configuredLimit", limit).put("seconds", seconds).put("offered", offered).
+                    put("success", successLatencies.size()).put("limited", limited).
+                    put("unexpected", offered - successLatencies.size() - limited).
+                    put("successQps", successLatencies.size() / (double) seconds).put("successP95Millis", p95);
             stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve("browse-one-exit.json").toFile(), output);
             assertThat(output.path("unexpected").asInt()).isZero();
         }
@@ -161,8 +161,8 @@ class CapacityIT {
                 """.formatted(shard / 4, shard % 4, category)).collect(Collectors.joining(" UNION ALL "));
         var probe = new CapacityProbe(stack, "SELECT COUNT(*) FROM (" + items + ") orders", confirmation);
         try (probe) {
-            Process load = new ProcessBuilder(command).redirectErrorStream(true)
-                    .redirectOutput(reports.resolve(stage + ".log").toFile()).start();
+            Process load = new ProcessBuilder(command).redirectErrorStream(true).
+                    redirectOutput(reports.resolve(stage + ".log").toFile()).start();
             try {
                 assertThat(load.waitFor(seconds + 45L, TimeUnit.SECONDS)).as("压测超时 %s", stage).isTrue();
                 assertThat(load.exitValue()).as("压测启动失败 %s，日志见 %s", stage, reports).isLessThanOrEqualTo(1);
@@ -200,8 +200,8 @@ class CapacityIT {
         long orders = Long.parseLong(orderCounts.split(":")[0]);
         long start = result.path("startedAtEpochMillis").asLong();
         probe.reportWindow(start, start + seconds * 1_000L, accepted);
-        confirmation.put("accepted", accepted).put("orders", orders).put("deducted", deducted)
-                .put("released", released).put("remaining", Long.parseLong(values[2]));
+        confirmation.put("accepted", accepted).put("orders", orders).put("deducted", deducted).
+                put("released", released).put("remaining", Long.parseLong(values[2]));
         stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve(stage + "-db.json").toFile(), confirmation);
     }
 

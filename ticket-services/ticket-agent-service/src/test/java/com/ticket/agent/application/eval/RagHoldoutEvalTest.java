@@ -25,14 +25,14 @@ class RagHoldoutEvalTest {
         EvalReport report = new RagEvaluator(dataset, retriever).evaluate(3, 3);
 
         long correctCitations = dataset.cases().stream().filter(item -> CitationFormatter.sources(
-                        retriever.retrieve(item.question(), 3).knowledgeChunks()).stream()
-                        .anyMatch(source -> source.endsWith("（" + item.sourceHint() + "）"))).count();
+                        retriever.retrieve(item.question(), 3).knowledgeChunks()).stream().
+                        anyMatch(source -> source.endsWith("（" + item.sourceHint() + "）"))).count();
 
         ClassPathResource unsupported = new ClassPathResource("eval/rag-no-answer.txt");
-        var questions = unsupported.getContentAsString(StandardCharsets.UTF_8).lines()
-                .filter(line -> !line.isBlank()).toList();
-        long unsupportedWithHits = questions.stream()
-                .filter(question -> !retriever.retrieve(question, 3).knowledgeChunks().isEmpty()).count();
+        var questions = unsupported.getContentAsString(StandardCharsets.UTF_8).lines().
+                filter(line -> !line.isBlank()).toList();
+        long unsupportedWithHits = questions.stream().
+                filter(question -> !retriever.retrieve(question, 3).knowledgeChunks().isEmpty()).count();
         System.out.printf("RAG holdout: recall@3=%.4f, citations=%d/%d, unsupported with hits=%d/%d%n",
                 report.recallAtK(), correctCitations, report.totalQuestions(), unsupportedWithHits, questions.size());
         assertEquals(5, report.totalQuestions());

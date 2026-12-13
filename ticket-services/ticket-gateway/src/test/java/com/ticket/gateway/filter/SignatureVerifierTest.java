@@ -43,8 +43,8 @@ class SignatureVerifierTest {
     @Test
     @DisplayName("sha256Hex 输出小写十六进制（以 hello 的已知摘要为基准）")
     void shouldHashBodyInLowerCaseHex() {
-        assertThat(SignatureVerifier.sha256Hex("hello".getBytes(StandardCharsets.UTF_8)))
-                .isEqualTo("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
+        assertThat(SignatureVerifier.sha256Hex("hello".getBytes(StandardCharsets.UTF_8))).
+                isEqualTo("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
     }
 
     @Test

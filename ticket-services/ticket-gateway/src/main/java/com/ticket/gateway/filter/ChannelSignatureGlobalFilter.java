@@ -156,20 +156,20 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
 
         String nonceKey = properties.getNonceKeyPrefix() + nonce;
         Duration nonceTtl = Duration.ofSeconds(Math.max(1L, properties.getNonceTtlSeconds()));
-        return redisTemplate.opsForValue()
-                .setIfAbsent(nonceKey, "1", nonceTtl)
+        return redisTemplate.opsForValue().
+                setIfAbsent(nonceKey, "1", nonceTtl).
                 // 只把 nonce 写入失败映射成“依赖不可用”，避免把下游路由异常也误判成 Redis 故障
-                .onErrorMap(SignatureDependencyException::new)
-                .flatMap(acquired -> {
+                onErrorMap(SignatureDependencyException::new).
+                flatMap(acquired -> {
                     if (!Boolean.TRUE.equals(acquired)) {
                         log.warn("渠道请求 nonce 已被使用（疑似重放）channelCode={} nonce={} path={}",
                                 channelCode, nonce, path);
                         return unauthorized(exchange, "请求 nonce 已被使用，请勿重复提交");
                     }
-                    return loadChannelJson(channelCode)
-                            .map(Optional::of)
-                            .defaultIfEmpty(Optional.<String>empty())
-                            .flatMap(channelJson -> {
+                    return loadChannelJson(channelCode).
+                            map(Optional::of).
+                            defaultIfEmpty(Optional.<String>empty()).
+                            flatMap(channelJson -> {
                                 if (channelJson.isEmpty()) {
                                     log.warn("渠道不存在或未启用 channelCode={} path={}", channelCode, path);
                                     return forbidden(exchange, "渠道不存在或已禁用");
@@ -177,12 +177,12 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
                                 return verifyAndContinue(exchange, chain, channelJson.get(), channelCode,
                                         timestampValue, nonce, sign);
                             });
-                })
-                .onErrorResume(SignatureDependencyException.class, error -> {
+                }).
+                onErrorResume(SignatureDependencyException.class, error -> {
                     log.error("渠道签名依赖的 Redis 不可用，拒绝放行 path={}", path, error);
                     return serviceUnavailable(exchange, "渠道签名校验暂不可用，请稍后重试");
-                })
-                .onErrorResume(BodyTooLargeException.class, error -> {
+                }).
+                onErrorResume(BodyTooLargeException.class, error -> {
                     log.warn("请求体超过签名缓存上限 path={} limit={}bytes", path, MAX_CACHED_BODY_BYTES);
                     return writeJson(exchange, HttpStatus.CONTENT_TOO_LARGE, CODE_REQUEST_BODY_ERROR,
                             "请求体过大，签名校验最多支持 1MB");
@@ -214,9 +214,9 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
         ServerHttpRequest request = exchange.getRequest();
         String method = request.getMethod().name();
         String path = request.getURI().getPath();
-        return readBody(exchange)
-                .onErrorMap(DataBufferLimitException.class, BodyTooLargeException::new)
-                .flatMap(body -> {
+        return readBody(exchange).
+                onErrorMap(DataBufferLimitException.class, BodyTooLargeException::new).
+                flatMap(body -> {
                     String signContent = SignatureVerifier.buildSignContent(method, path, timestampValue, nonce, body);
                     if (!SignatureVerifier.verify(publicKey, signContent, sign)) {
                         log.warn("渠道签名校验失败 channelCode={} method={} path={}", channelCode, method, path);
@@ -232,9 +232,9 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
      * 把读到的字节重新包装给下游，既不丢 body 也不允许超限请求占用过多内存。
      */
     private Mono<byte[]> readBody(ServerWebExchange exchange) {
-        return DataBufferUtils.join(exchange.getRequest().getBody(), MAX_CACHED_BODY_BYTES)
-                .map(this::toBytes)
-                .defaultIfEmpty(new byte[0]);
+        return DataBufferUtils.join(exchange.getRequest().getBody(), MAX_CACHED_BODY_BYTES).
+                map(this::toBytes).
+                defaultIfEmpty(new byte[0]);
     }
 
     private byte[] toBytes(DataBuffer buffer) {
@@ -266,15 +266,15 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
     /** 只从 Redis Hash 读渠道配置；查询本身出错映射成依赖不可用，而不是当作“渠道不存在” */
     private Mono<String> loadChannelJson(String channelCode) {
         // 显式指定 Hash 的 key/value 泛型，否则 onErrorMap 的链式推断会把 value 推成 Object
-        return redisTemplate.<String, String>opsForHash()
-                .get(properties.getChannelCacheKey(), channelCode)
-                .onErrorMap(SignatureDependencyException::new);
+        return redisTemplate.<String, String>opsForHash().
+                get(properties.getChannelCacheKey(), channelCode).
+                onErrorMap(SignatureDependencyException::new);
     }
 
     private boolean requiresSignature(String path) {
         List<String> requiredPaths = properties.getRequiredPaths();
-        return requiredPaths != null && requiredPaths.stream()
-                .anyMatch(pattern -> pattern != null && PATH_MATCHER.match(pattern, path));
+        return requiredPaths != null && requiredPaths.stream().
+                anyMatch(pattern -> pattern != null && PATH_MATCHER.match(pattern, path));
     }
 
     /** 读签名请求头；头名未配置或请求缺失时返回空串，统一交给调用方 isBlank 判断，避免 null 流入业务逻辑 */
@@ -321,8 +321,8 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
             bytes = OBJECT_MAPPER.writeValueAsBytes(payload);
         } catch (JsonProcessingException e) {
             // 兜底：保证错误响应本身不会再抛出 500
-            bytes = ("{\"code\":" + code + ",\"message\":\"渠道签名校验失败\",\"data\":null}")
-                    .getBytes(StandardCharsets.UTF_8);
+            bytes = ("{\"code\":" + code + ",\"message\":\"渠道签名校验失败\",\"data\":null}").
+                    getBytes(StandardCharsets.UTF_8);
         }
         return response.writeWith(Mono.just(response.bufferFactory().wrap(bytes)));
     }

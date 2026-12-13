@@ -18,8 +18,11 @@ public interface PayOrderNotificationMapper {
             VALUES (#{orderNumber}, #{operation}, #{now}, #{traceparent})
             ON DUPLICATE KEY UPDATE next_attempt_at = next_attempt_at
             """)
-    void enqueue(@Param("orderNumber") String orderNumber, @Param("operation") String operation,
-                 @Param("now") LocalDateTime now, @Param("traceparent") String traceparent);
+    void enqueue(
+            @Param("orderNumber") String orderNumber,
+            @Param("operation") String operation,
+                 @Param("now") LocalDateTime now,
+                 @Param("traceparent") String traceparent);
 
     @Select("""
             SELECT order_number, operation, traceparent FROM d_pay_order_notification
@@ -31,11 +34,16 @@ public interface PayOrderNotificationMapper {
             UPDATE d_pay_order_notification SET next_attempt_at = #{next}
             WHERE order_number = #{orderNumber} AND operation = #{operation} AND next_attempt_at <= #{now}
             """)
-    int claim(@Param("orderNumber") String orderNumber, @Param("operation") String operation,
-              @Param("now") LocalDateTime now, @Param("next") LocalDateTime next);
+    int claim(
+            @Param("orderNumber") String orderNumber,
+            @Param("operation") String operation,
+              @Param("now") LocalDateTime now,
+              @Param("next") LocalDateTime next);
 
     @Delete("DELETE FROM d_pay_order_notification WHERE order_number = #{orderNumber} AND operation = #{operation}")
-    void acknowledge(@Param("orderNumber") String orderNumber, @Param("operation") String operation);
+    void acknowledge(
+            @Param("orderNumber") String orderNumber,
+            @Param("operation") String operation);
 
     record Notification(String orderNumber, String operation, String traceparent) {
     }

@@ -29,9 +29,9 @@ public final class RetrievalMetrics {
         if (matchedRanks == null || matchedRanks.isEmpty() || k < 1) {
             return 0D;
         }
-        long hits = matchedRanks.stream()
-                .filter(rank -> rank != null && rank > 0 && rank <= k)
-                .count();
+        long hits = matchedRanks.stream().
+                filter(rank -> rank != null && rank > 0 && rank <= k).
+                count();
         return (double) hits / matchedRanks.size();
     }
 
@@ -59,11 +59,11 @@ public final class RetrievalMetrics {
         if (matchedRanks == null || matchedRanks.isEmpty()) {
             return -1;
         }
-        return matchedRanks.stream()
-                .filter(rank -> rank != null && rank > 0)
-                .mapToInt(Integer::intValue)
-                .min()
-                .orElse(-1);
+        return matchedRanks.stream().
+                filter(rank -> rank != null && rank > 0).
+                mapToInt(Integer::intValue).
+                min().
+                orElse(-1);
     }
 
     /**

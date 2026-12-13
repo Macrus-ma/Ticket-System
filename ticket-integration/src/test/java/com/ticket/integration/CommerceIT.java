@@ -8,8 +8,8 @@ import org.apache.kafka.clients.consumer.ConsumerConfig;
 import org.apache.kafka.clients.consumer.KafkaConsumer;
 import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.CleanupMode;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
@@ -86,8 +86,8 @@ class CommerceIT {
             awaitRow(stack, "2:1", "SELECT CONCAT(status,':',order_synchronized) FROM ticket_pay_"
                     + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2) + " WHERE order_number='" + order + "'");
             assertThat(scalar(stack, "SELECT CONCAT(status,':',version) FROM ticket_order_"
-                    + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'"))
-                    .isEqualTo("4:2");
+                    + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'")).
+                    isEqualTo("4:2");
 
             awaitTrace(stack, create.traceId(), Set.of("ticket-gateway", "ticket-order-service",
                     "ticket-program-service", "ticket-user-service"));
@@ -116,8 +116,8 @@ class CommerceIT {
             var request = stack.request("program", route, null).header("X-Service-Token", invalid).GET();
             assertThat(stack.send(request).status()).isEqualTo(403);
         }
-        var signed = stack.request("program", route, null)
-                .header("X-Service-Token", caller.tokenFor("ticket-program-service")).GET();
+        var signed = stack.request("program", route, null).
+                header("X-Service-Token", caller.tokenFor("ticket-program-service")).GET();
         assertThat(stack.send(signed).data().path("id").asText()).isEqualTo("1001");
     }
 
@@ -143,8 +143,8 @@ class CommerceIT {
         assertThat(stack.get("gateway", "/api-docs/user/invalid", null).status()).isEqualTo(404);
         assertThat(stack.get("gateway", "/api/admin/monitor/summary", first).status()).isEqualTo(403);
         assertThat(stack.get("gateway", "/api/admin/monitor/summary", admin).status()).isEqualTo(200);
-        assertThat(stack.sendRaw(stack.request("gateway", "/api/admin/monitor/index.html", admin).GET()).body())
-                .contains("/api/admin/monitor/summary");
+        assertThat(stack.sendRaw(stack.request("gateway", "/api/admin/monitor/index.html", admin).GET()).body()).
+                contains("/api/admin/monitor/summary");
         assertThat(stack.get("admin", "/admin/monitor/summary", admin).status()).isEqualTo(403);
         verifyMonitorFailover(stack, admin);
 
@@ -170,8 +170,8 @@ class CommerceIT {
         String setCookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         assertThat(setCookie).contains("HttpOnly", "SameSite=Lax", "Path=/api");
         String cookie = setCookie.split(";", 2)[0];
-        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status())
-                .isEqualTo(200);
+        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status()).
+                isEqualTo(200);
         var stream = stack.sendRaw(stack.request("gateway", "/api/agent/chat", null).
                 header("Cookie", cookie).
                 header("Origin", "http://localhost:5173").
@@ -188,8 +188,8 @@ class CommerceIT {
         assertThat(put(stack, statusPath, second, Map.of("enabled", false)).status()).isEqualTo(403);
         put(stack, "/api/user/me/password", second, Map.of("oldPassword", original, "newPassword", changed)).data();
         assertThat(stack.get("gateway", "/api/user/me", second).status()).isEqualTo(401);
-        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status())
-                .isEqualTo(401);
+        assertThat(stack.send(stack.request("gateway", "/api/user/me", null).header("Cookie", cookie).GET()).status()).
+                isEqualTo(401);
         String active = token(stack, Map.of("account", email, "password", changed));
         put(stack, statusPath, admin, Map.of("enabled", false)).data();
         assertThat(stack.get("gateway", "/api/user/me", active).status()).isEqualTo(401);
@@ -254,18 +254,22 @@ class CommerceIT {
     }
 
     private String serviceToken(Algorithm signer, String issuer, Instant issuedAt, Instant expiresAt) {
-        return JWT.create().withIssuer(issuer).withAudience("ticket-program-service")
-                .withIssuedAt(issuedAt).withExpiresAt(expiresAt).sign(signer);
+        return JWT.create().withIssuer(issuer).withAudience("ticket-program-service").
+                withIssuedAt(issuedAt).withExpiresAt(expiresAt).sign(signer);
     }
 
     static Buyer register(TicketStack stack, int index) throws Exception {
+        return register(stack, index, "IT" + UUID.randomUUID().toString().substring(0, 8));
+    }
+
+    static Buyer register(TicketStack stack, int index, String idNumber) throws Exception {
         String email = "buyer" + index + "@example.test";
         String password = UUID.randomUUID().toString().substring(0, 16) + "a1";
         stack.post("gateway", "/api/user/auth/register", null, Map.of("email", email, "password", password)).data();
-        String token = stack.post("gateway", "/api/user/auth/login", null, Map.of("account", email, "password", password))
-                .data().path("token").asText();
+        String token = stack.post("gateway", "/api/user/auth/login", null, Map.of("account", email, "password", password)).
+                data().path("token").asText();
         var ticket = stack.post("gateway", "/api/user/ticket-users", token, Map.of(
-                "name", "Fixture " + index, "idType", 2, "idNumber", "IT" + UUID.randomUUID().toString().substring(0, 8)));
+                "name", "Fixture " + index, "idType", 2, "idNumber", idNumber));
         return new Buyer(token, ticket.data().path("id").asText());
     }
 

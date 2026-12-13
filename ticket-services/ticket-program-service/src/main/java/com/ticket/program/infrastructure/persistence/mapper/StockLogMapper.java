@@ -24,5 +24,6 @@ public interface StockLogMapper extends BaseMapper<StockLogPO> {
             ORDER BY l.create_time, l.id LIMIT 100
             """)
     List<StockLogPO> findUnreleased(@Param("through") LocalDateTime through,
-                                   @Param("afterTime") LocalDateTime afterTime, @Param("afterId") long afterId);
+                                   @Param("afterTime") LocalDateTime afterTime,
+                                   @Param("afterId") long afterId);
 }

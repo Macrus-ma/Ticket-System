@@ -62,8 +62,8 @@ class AlertStateMachineTest {
 
         List<AlertEvent> events = machine.evaluate(List.of(down("ticket-program-service", "program-1")), T0);
 
-        assertThat(events).singleElement()
-                .satisfies(event -> assertThat(event.type()).isEqualTo(AlertEvent.Type.DOWN));
+        assertThat(events).singleElement().
+                satisfies(event -> assertThat(event.type()).isEqualTo(AlertEvent.Type.DOWN));
     }
 
     @Test
@@ -132,15 +132,15 @@ class AlertStateMachineTest {
         List<AlertEvent> events = machine.evaluate(List.of(
                 down("ticket-pay-service", "pay-1"),
                 down("ticket-order-service", "order-1")), T0 + MINUTE);
-        assertThat(events).extracting(AlertEvent::serviceId)
-                .containsExactly("ticket-order-service", "ticket-pay-service");
+        assertThat(events).extracting(AlertEvent::serviceId).
+                containsExactly("ticket-order-service", "ticket-pay-service");
 
         // 只有 pay 恢复：只发 pay 的 RECOVERY
         assertThat(machine.evaluate(List.of(
                 up("ticket-pay-service", "pay-1"),
-                down("ticket-order-service", "order-1")), T0 + 2 * MINUTE))
-                .singleElement()
-                .satisfies(event -> {
+                down("ticket-order-service", "order-1")), T0 + 2 * MINUTE)).
+                singleElement().
+                satisfies(event -> {
                     assertThat(event.type()).isEqualTo(AlertEvent.Type.RECOVERY);
                     assertThat(event.serviceId()).isEqualTo("ticket-pay-service");
                 });
@@ -153,8 +153,8 @@ class AlertStateMachineTest {
         machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0);
         assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + MINUTE)).hasSize(1);
 
-        assertThat(machine.evaluate(List.of(status("ticket-order-service", "order-1", "UNKNOWN", "")), T0 + 2 * MINUTE))
-                .isEmpty();
+        assertThat(machine.evaluate(List.of(status("ticket-order-service", "order-1", "UNKNOWN", "")), T0 + 2 * MINUTE)).
+                isEmpty();
     }
 
     @Test

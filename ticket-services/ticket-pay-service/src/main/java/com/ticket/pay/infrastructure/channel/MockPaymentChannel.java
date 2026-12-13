@@ -1,6 +1,5 @@
 package com.ticket.pay.infrastructure.channel;
 
-import com.ticket.common.core.api.ResultCode;
 import com.ticket.pay.domain.channel.PayCallbackRequest;
 import com.ticket.pay.domain.channel.PayCreateResult;
 import com.ticket.pay.domain.channel.PaymentChannel;
@@ -51,19 +50,19 @@ public class MockPaymentChannel implements PaymentChannel {
                 || request.amount() == null || request.amount().signum() <= 0) {
             return false;
         }
-        return payBillRepository.findByOutOrderNo(request.outOrderNo())
-                .map(PayBill::getAmount)
-                .filter(Objects::nonNull)
-                .filter(amount -> amount.compareTo(request.amount()) == 0)
-                .isPresent();
+        return payBillRepository.findByOutOrderNo(request.outOrderNo()).
+                map(PayBill::getAmount).
+                filter(Objects::nonNull).
+                filter(amount -> amount.compareTo(request.amount()) == 0).
+                isPresent();
     }
 
     @Override
     public RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount) {
         refunds.record(bill.getOrderNumber(), refundNumber, amount);
         // record 是幂等 upsert：同一退款号已记录过不同金额时取回历史金额，比较失败即拒绝
-        BigDecimal refunded = refunds.find(bill.getOrderNumber(), refundNumber)
-                .orElseThrow(() -> new IllegalStateException("MOCK 退款记录缺失"));
+        BigDecimal refunded = refunds.find(bill.getOrderNumber(), refundNumber).
+                orElseThrow(() -> new IllegalStateException("MOCK 退款记录缺失"));
         return refunded.compareTo(amount) == 0
                 ? new RefundResult(true, "MOCK 渠道退款成功")
                 : new RefundResult(false, "同一退款号不能更换金额");
@@ -71,8 +70,8 @@ public class MockPaymentChannel implements PaymentChannel {
 
     @Override
     public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
-        return refunds.find(bill.getOrderNumber(), refundNumber)
-                .map(ignored -> RefundQueryStatus.SUCCEEDED)
-                .orElse(RefundQueryStatus.NOT_FOUND);
+        return refunds.find(bill.getOrderNumber(), refundNumber).
+                map(ignored -> RefundQueryStatus.SUCCEEDED).
+                orElse(RefundQueryStatus.NOT_FOUND);
     }
 }

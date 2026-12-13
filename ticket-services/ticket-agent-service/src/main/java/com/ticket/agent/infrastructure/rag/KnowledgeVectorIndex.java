@@ -89,11 +89,11 @@ public class KnowledgeVectorIndex {
             return List.of();
         }
         try {
-            SearchRequest request = SearchRequest.builder()
-                    .query(query)
-                    .topK(Math.max(1, topK))
-                    .similarityThreshold(properties.getRag().getSimilarityThreshold())
-                    .build();
+            SearchRequest request = SearchRequest.builder().
+                    query(query).
+                    topK(Math.max(1, topK)).
+                    similarityThreshold(properties.getRag().getSimilarityThreshold()).
+                    build();
             List<Document> documents = vectorStore.similaritySearch(request);
             if (documents.isEmpty()) {
                 return List.of();

@@ -35,7 +35,7 @@ import static com.ticket.order.domain.reconcile.ReconcileSeverity.WARN;
  * 待支付订单额外检查「支付单是否已支付/已退款」（钱收了但订单没推进）。
  * </p>
  * <p>
- * 本轮不处理反向丢单（有扣减流水但没有订单），见 ReconcileApplicationService 中的 TODO。
+ * 本轮不处理反向丢单（有扣减流水但没有订单），见 ReconcileService 中的 TODO。
  * </p>
  */
 public final class ReconcileClassifier {
@@ -128,10 +128,10 @@ public final class ReconcileClassifier {
                                     List<ReconcileFinding> findings) {
         // 成功的退款单是「钱确实退回去了」的直接证据；支付单状态兜底（异步更新时可能暂时查不到退款单）
         boolean refundBillSuccess = snapshot.refundBillAvailable()
-                && Optional.ofNullable(snapshot.refundBill())
-                        .map(RefundBillDTO::status)
-                        .filter(status -> Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(status))
-                        .isPresent();
+                && Optional.ofNullable(snapshot.refundBill()).
+                        map(RefundBillDTO::status).
+                        filter(status -> Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(status)).
+                        isPresent();
         if (refundBillSuccess || isPayStatus(payBill, PayStatus.REFUNDED)) {
             return;
         }

@@ -47,14 +47,14 @@ public class RedisAreaCacheRepository implements AreaCacheRepository {
 
     public RedisAreaCacheRepository(StringRedisTemplate redisTemplate) {
         this.redisTemplate = redisTemplate;
-        this.listLocalCache = Caffeine.newBuilder()
-                .maximumSize(2_000L)
-                .expireAfterWrite(LOCAL_TTL)
-                .build();
-        this.areaLocalCache = Caffeine.newBuilder()
-                .maximumSize(20_000L)
-                .expireAfterWrite(LOCAL_TTL)
-                .build();
+        this.listLocalCache = Caffeine.newBuilder().
+                maximumSize(2_000L).
+                expireAfterWrite(LOCAL_TTL).
+                build();
+        this.areaLocalCache = Caffeine.newBuilder().
+                maximumSize(20_000L).
+                expireAfterWrite(LOCAL_TTL).
+                build();
     }
 
     @Override

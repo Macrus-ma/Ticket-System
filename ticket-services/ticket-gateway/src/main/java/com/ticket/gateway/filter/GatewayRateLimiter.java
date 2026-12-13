@@ -66,9 +66,9 @@ public class GatewayRateLimiter {
                 String.valueOf(windowMillis),
                 String.valueOf(Math.max(1, limit)),
                 member);
-        return redisTemplate.execute(SLIDING_WINDOW_SCRIPT, List.of(key), args)
-                .next()
-                .map(values -> new Decision(
+        return redisTemplate.execute(SLIDING_WINDOW_SCRIPT, List.of(key), args).
+                next().
+                map(values -> new Decision(
                         toLong(values, 0) == 1L,
                         toLong(values, 1),
                         toLong(values, 2)));

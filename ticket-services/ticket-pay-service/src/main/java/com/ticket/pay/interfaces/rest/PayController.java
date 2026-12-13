@@ -4,18 +4,15 @@ import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
-import com.ticket.common.core.api.ResultCode;
-import com.ticket.common.core.context.UserContext;
-import com.ticket.common.core.exception.BusinessException;
-import com.ticket.pay.application.PaymentApplicationService;
 import com.ticket.pay.application.PaymentCreation;
-import com.ticket.pay.application.RefundApplicationService;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.model.RefundBill;
 import com.ticket.pay.interfaces.assembler.PayAssembler;
 import com.ticket.pay.interfaces.dto.CreatePaymentRequest;
 import com.ticket.pay.interfaces.dto.PayInfoResponse;
 import com.ticket.pay.interfaces.dto.RefundRequest;
+import com.ticket.pay.service.PaymentService;
+import com.ticket.pay.service.RefundService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,19 +31,21 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/pay")
 public class PayController {
 
-    private final PaymentApplicationService paymentApplicationService;
-    private final RefundApplicationService refundApplicationService;
+    private final PaymentService paymentService;
+    private final RefundService refundService;
 
-    public PayController(PaymentApplicationService paymentApplicationService,
-                         RefundApplicationService refundApplicationService) {
-        this.paymentApplicationService = paymentApplicationService;
-        this.refundApplicationService = refundApplicationService;
+    public PayController(PaymentService paymentService,
+                         RefundService refundService) {
+        this.paymentService = paymentService;
+        this.refundService = refundService;
     }
 
     @Operation(summary = "创建支付单", description = "支付单幂等：同一订单重复调用复用已有支付单；channel=mock 时直接返回模拟收银台地址")
     @PostMapping("/payments")
-    public Result<PayInfoResponse> createPayment(@Valid @RequestBody CreatePaymentRequest request) {
-        PaymentCreation creation = paymentApplicationService.createForUser(request.orderNumber(), request.channel());
+    public Result<PayInfoResponse> createPayment(
+            @Valid
+            @RequestBody CreatePaymentRequest request) {
+        PaymentCreation creation = paymentService.createForUser(request.orderNumber(), request.channel());
         PayBill payBill = creation.payBill();
         return Result.ok(new PayInfoResponse(
                 payBill.getOutOrderNo(), creation.payUrl(), payBill.getChannel(), payBill.getAmount()));
@@ -55,19 +54,16 @@ public class PayController {
     @Operation(summary = "按订单号查询支付单", description = "只能查自己订单的支付单")
     @GetMapping("/payments/orders/{orderNumber}")
     public Result<PayBillDTO> getPayment(@PathVariable("orderNumber") String orderNumber) {
-        PayBill payBill = paymentApplicationService.getOwnedByOrderNumber(orderNumber);
+        PayBill payBill = paymentService.getOwnedByOrderNumber(orderNumber);
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
     }
 
     @Operation(summary = "发起退款", description = "只能退自己的订单；退款成功回写订单状态并释放库存")
     @PostMapping("/refunds")
-    public Result<RefundBillDTO> refund(@Valid @RequestBody RefundRequest request) {
-        Long userId = UserContext.requireUserId();
-        PayBill payBill = paymentApplicationService.getByOrderNumber(request.orderNumber());
-        if (!userId.equals(payBill.getUserId())) {
-            throw new BusinessException(ResultCode.FORBIDDEN, "无权退还他人的订单");
-        }
-        RefundBill refundBill = refundApplicationService.refund(
+    public Result<RefundBillDTO> refund(
+            @Valid
+            @RequestBody RefundRequest request) {
+        RefundBill refundBill = refundService.refundOwned(
                 new RefundCommand(request.orderNumber(), request.amount(), request.reason()));
         return Result.ok(PayAssembler.toRefundBillDTO(refundBill));
     }

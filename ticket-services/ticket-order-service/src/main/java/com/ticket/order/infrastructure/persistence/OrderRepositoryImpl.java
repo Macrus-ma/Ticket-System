@@ -21,7 +21,6 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -67,8 +66,8 @@ public class OrderRepositoryImpl implements OrderRepository {
 
     @Override
     public Optional<Order> findByOrderNumber(String orderNumber) {
-        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
-                .eq(OrderPO::getOrderNumber, orderNumber));
+        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
+                eq(OrderPO::getOrderNumber, orderNumber));
         return attachChildren(po);
     }
 
@@ -78,27 +77,27 @@ public class OrderRepositoryImpl implements OrderRepository {
             // 缺分片键会把查询广播到全部物理分片，属于调用错误，直接失败而不是静默返回“查不到”
             throw new BusinessException(ResultCode.PARAM_ERROR, "按幂等键查询订单必须携带 userId 与 clientToken");
         }
-        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
-                .eq(OrderPO::getUserId, userId)
-                .eq(OrderPO::getClientToken, clientToken));
+        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
+                eq(OrderPO::getUserId, userId).
+                eq(OrderPO::getClientToken, clientToken));
         return attachChildren(po);
     }
 
     @Override
     public Optional<Order> findLatestByUserId(Long userId) {
-        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>()
-                .eq(OrderPO::getUserId, userId)
-                .orderByDesc(OrderPO::getCreateTime)
-                .last("LIMIT 1"));
+        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
+                eq(OrderPO::getUserId, userId).
+                orderByDesc(OrderPO::getCreateTime).
+                last("LIMIT 1"));
         return attachChildren(po);
     }
 
     @Override
     public OrderPage pageByUserId(Long userId, Integer status, int page, int size) {
-        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
-                .eq(OrderPO::getUserId, userId)
-                .eq(status != null, OrderPO::getStatus, status)
-                .orderByDesc(OrderPO::getCreateTime);
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>().
+                eq(OrderPO::getUserId, userId).
+                eq(status != null, OrderPO::getStatus, status).
+                orderByDesc(OrderPO::getCreateTime);
 
         Page<OrderPO> pageResult = orderMapper.selectPage(new Page<>(page, size), wrapper);
         List<Order> orders = new ArrayList<>(pageResult.getRecords().size());
@@ -106,7 +105,7 @@ public class OrderRepositoryImpl implements OrderRepository {
             orders.add(orderConverter.toDomain(po));
         }
         attachChildren(orders);
-        return new OrderPage(orders, pageResult.getTotal());
+        return new OrderPage(orders, pageResult.getTotal(), page, size);
     }
 
     /**
@@ -120,16 +119,16 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public List<Order> findCreatedBetween(LocalDateTime from, LocalDateTime to,
                                           LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit) {
-        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>()
-                .ge(OrderPO::getCreateTime, from)
-                .lt(OrderPO::getCreateTime, to)
-                .and(cursorCreateTime != null, condition -> condition
-                        .gt(OrderPO::getCreateTime, cursorCreateTime)
-                        .or(sameTime -> sameTime
-                                .eq(OrderPO::getCreateTime, cursorCreateTime)
-                                .gt(OrderPO::getOrderNumber, cursorOrderNumber)))
-                .orderByAsc(OrderPO::getCreateTime, OrderPO::getOrderNumber)
-                .last("LIMIT " + Math.max(1, limit));
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>().
+                ge(OrderPO::getCreateTime, from).
+                lt(OrderPO::getCreateTime, to).
+                and(cursorCreateTime != null, condition -> condition.
+                        gt(OrderPO::getCreateTime, cursorCreateTime).
+                        or(sameTime -> sameTime.
+                                eq(OrderPO::getCreateTime, cursorCreateTime).
+                                gt(OrderPO::getOrderNumber, cursorOrderNumber))).
+                orderByAsc(OrderPO::getCreateTime, OrderPO::getOrderNumber).
+                last("LIMIT " + Math.max(1, limit));
 
         List<Order> orders = new ArrayList<>();
         for (OrderPO po : orderMapper.selectList(wrapper)) {
@@ -179,17 +178,17 @@ public class OrderRepositoryImpl implements OrderRepository {
         List<String> orderNumbers = orders.stream().map(Order::getOrderNumber).toList();
 
         Map<String, List<OrderItem>> itemMap = new HashMap<>();
-        for (OrderItemPO po : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemPO>()
-                .in(OrderItemPO::getOrderNumber, orderNumbers))) {
-            itemMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>())
-                    .add(orderConverter.toDomain(po));
+        for (OrderItemPO po : orderItemMapper.selectList(new LambdaQueryWrapper<OrderItemPO>().
+                in(OrderItemPO::getOrderNumber, orderNumbers))) {
+            itemMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>()).
+                    add(orderConverter.toDomain(po));
         }
 
         Map<String, List<OrderTicketUser>> ticketMap = new HashMap<>();
-        for (OrderTicketUserPO po : orderTicketUserMapper.selectList(new LambdaQueryWrapper<OrderTicketUserPO>()
-                .in(OrderTicketUserPO::getOrderNumber, orderNumbers))) {
-            ticketMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>())
-                    .add(orderConverter.toDomain(po));
+        for (OrderTicketUserPO po : orderTicketUserMapper.selectList(new LambdaQueryWrapper<OrderTicketUserPO>().
+                in(OrderTicketUserPO::getOrderNumber, orderNumbers))) {
+            ticketMap.computeIfAbsent(po.getOrderNumber(), key -> new ArrayList<>()).
+                    add(orderConverter.toDomain(po));
         }
 
         for (Order order : orders) {

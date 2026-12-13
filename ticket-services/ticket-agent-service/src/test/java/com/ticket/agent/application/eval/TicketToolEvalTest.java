@@ -1,12 +1,12 @@
 package com.ticket.agent.application.eval;
 
+import com.ticket.agent.domain.tool.TicketTools;
+import com.ticket.agent.domain.tool.ToolAuditRecorder;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
-import com.ticket.agent.domain.tool.TicketTools;
-import com.ticket.agent.domain.tool.ToolAuditRecorder;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -34,8 +34,8 @@ class TicketToolEvalTest {
 
     @Test
     void dependencyFailureDoesNotInventStock() {
-        assertTrue(tools(client(Result.fail(ResultCode.SERVICE_UNAVAILABLE)))
-                .listTicketCategories(7L).startsWith("查询票档失败"));
+        assertTrue(tools(client(Result.fail(ResultCode.SERVICE_UNAVAILABLE))).
+                listTicketCategories(7L).startsWith("查询票档失败"));
     }
 
     private TicketTools tools(ProgramClient program) {

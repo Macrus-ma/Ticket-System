@@ -7,8 +7,8 @@ import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.Result;
-import com.ticket.program.application.ProgramQueryService;
-import com.ticket.program.application.StockApplicationService;
+import com.ticket.program.service.ProgramQueryService;
+import com.ticket.program.service.StockService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -32,12 +32,12 @@ import java.util.List;
 public class ProgramInternalController {
 
     private final ProgramQueryService programQueryService;
-    private final StockApplicationService stockApplicationService;
+    private final StockService stockService;
 
     public ProgramInternalController(ProgramQueryService programQueryService,
-                                     StockApplicationService stockApplicationService) {
+                                     StockService stockService) {
         this.programQueryService = programQueryService;
-        this.stockApplicationService = stockApplicationService;
+        this.stockService = stockService;
     }
 
     @Operation(summary = "节目详情（内部）")
@@ -64,21 +64,27 @@ public class ProgramInternalController {
 
     @Operation(summary = "扣减库存（内部）", description = "Lua 原子扣减；座位模式下校验并锁定座位，返回流水号")
     @PostMapping("/stock/deduct")
-    public Result<StockDeductResult> deductStock(@Valid @RequestBody StockDeductRequest request) {
-        return Result.ok(stockApplicationService.deduct(request));
+    public Result<StockDeductResult> deductStock(
+            @Valid
+            @RequestBody StockDeductRequest request) {
+        return Result.ok(stockService.deduct(request));
     }
 
     @Operation(summary = "释放库存（内部）", description = "取消/关单/退款时回补余票与座位，按订单号幂等")
     @PostMapping("/stock/release")
-    public Result<Void> releaseStock(@Valid @RequestBody StockReleaseRequest request) {
-        stockApplicationService.release(request);
+    public Result<Void> releaseStock(
+            @Valid
+            @RequestBody StockReleaseRequest request) {
+        stockService.release(request);
         return Result.ok();
     }
 
     @Operation(summary = "确认座位已售（内部）", description = "支付成功后把锁定座位迁移为已售")
     @PostMapping("/stock/confirm")
-    public Result<Void> confirmSeats(@Valid @RequestBody SeatConfirmRequest request) {
-        stockApplicationService.confirmSeats(request.orderNumber());
+    public Result<Void> confirmSeats(
+            @Valid
+            @RequestBody SeatConfirmRequest request) {
+        stockService.confirmSeats(request.orderNumber());
         return Result.ok();
     }
 }

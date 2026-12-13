@@ -37,19 +37,19 @@ public class ProgramRepositoryImpl implements ProgramRepository {
 
     @Override
     public List<Long> findAllIds() {
-        return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery().select(ProgramPO::getId)).stream()
-                .map(ProgramPO::getId)
-                .toList();
+        return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery().select(ProgramPO::getId)).stream().
+                map(ProgramPO::getId).
+                toList();
     }
 
     @Override
     public List<Program> findPage(Long cityId, Long categoryId, String keyword, String sort, int offset, int limit) {
         LambdaQueryWrapper<ProgramPO> wrapper = buildQuery(cityId, categoryId, keyword);
         applySort(wrapper, sort);
-        return programMapper.selectPage(paginate(offset, limit), wrapper)
-                .getRecords().stream()
-                .map(programConverter::toDomain)
-                .toList();
+        return programMapper.selectPage(paginate(offset, limit), wrapper).
+                getRecords().stream().
+                map(programConverter::toDomain).
+                toList();
     }
 
     @Override
@@ -61,22 +61,22 @@ public class ProgramRepositoryImpl implements ProgramRepository {
     public List<Program> searchOnSale(Long cityId, String keyword, int offset, int limit) {
         LambdaQueryWrapper<ProgramPO> wrapper = buildQuery(cityId, null, keyword);
         // AI 搜索只应看到“在售 + 未开演”的节目，否则会把过期节目推荐给用户
-        wrapper.eq(ProgramPO::getStatus, 1)
-                .gt(ProgramPO::getShowTime, LocalDateTime.now())
-                .orderByAsc(ProgramPO::getShowTime);
-        return programMapper.selectPage(paginate(offset, limit), wrapper)
-                .getRecords().stream()
-                .map(programConverter::toDomain)
-                .toList();
+        wrapper.eq(ProgramPO::getStatus, 1).
+                gt(ProgramPO::getShowTime, LocalDateTime.now()).
+                orderByAsc(ProgramPO::getShowTime);
+        return programMapper.selectPage(paginate(offset, limit), wrapper).
+                getRecords().stream().
+                map(programConverter::toDomain).
+                toList();
     }
 
     @Override
     public List<Program> findAll() {
-        return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery()
-                        .orderByAsc(ProgramPO::getShowTime))
-                .stream()
-                .map(programConverter::toDomain)
-                .toList();
+        return programMapper.selectList(Wrappers.<ProgramPO>lambdaQuery().
+                        orderByAsc(ProgramPO::getShowTime)).
+                stream().
+                map(programConverter::toDomain).
+                toList();
     }
 
     @Override
@@ -98,10 +98,10 @@ public class ProgramRepositoryImpl implements ProgramRepository {
 
     private LambdaQueryWrapper<ProgramPO> buildQuery(Long cityId, Long categoryId, String keyword) {
         LambdaQueryWrapper<ProgramPO> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(cityId != null, ProgramPO::getAreaId, cityId)
-                .eq(categoryId != null, ProgramPO::getCategoryId, categoryId)
+        wrapper.eq(cityId != null, ProgramPO::getAreaId, cityId).
+                eq(categoryId != null, ProgramPO::getCategoryId, categoryId).
                 // keyword 用 LIKE 走 MySQL，不引入 ES；格式串由 MyBatis-Plus 生成，避免拼接注入
-                .like(StringUtils.hasText(keyword), ProgramPO::getTitle, keyword);
+                like(StringUtils.hasText(keyword), ProgramPO::getTitle, keyword);
         return wrapper;
     }
 

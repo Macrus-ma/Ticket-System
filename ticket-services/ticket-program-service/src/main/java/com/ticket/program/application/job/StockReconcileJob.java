@@ -1,9 +1,9 @@
 package com.ticket.program.application.job;
 
+import com.ticket.common.redis.lock.RedisLock;
 import com.ticket.program.domain.model.TicketCategory;
 import com.ticket.program.domain.repository.StockCacheRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
-import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -55,8 +55,8 @@ public class StockReconcileJob {
                 if (batch.isEmpty()) {
                     break;
                 }
-                Map<Long, List<TicketCategory>> categoriesByProgram = batch.stream()
-                        .collect(Collectors.groupingBy(TicketCategory::programId));
+                Map<Long, List<TicketCategory>> categoriesByProgram = batch.stream().
+                        collect(Collectors.groupingBy(TicketCategory::programId));
                 for (Map.Entry<Long, List<TicketCategory>> entry : categoriesByProgram.entrySet()) {
                     Map<Long, Integer> redisRemain = stockCacheRepository.getRemainMap(entry.getKey());
                     if (redisRemain.isEmpty()) {

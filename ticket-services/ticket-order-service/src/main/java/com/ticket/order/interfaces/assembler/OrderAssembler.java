@@ -24,12 +24,8 @@ public final class OrderAssembler {
     }
 
     public static OrderDTO toDTO(Order order) {
-        List<OrderItemDTO> items = order.getItems() == null ? List.of() : order.getItems().stream()
-                .map(OrderAssembler::toItemDTO)
-                .toList();
-        List<OrderTicketDTO> tickets = order.getTickets() == null ? List.of() : order.getTickets().stream()
-                .map(OrderAssembler::toTicketDTO)
-                .toList();
+        List<OrderItemDTO> items = order.getItems().stream().map(OrderAssembler::toItemDTO).toList();
+        List<OrderTicketDTO> tickets = order.getTickets().stream().map(OrderAssembler::toTicketDTO).toList();
         return new OrderDTO(
                 order.getOrderNumber(),
                 order.getUserId(),
@@ -52,9 +48,9 @@ public final class OrderAssembler {
                 order.getExpireAt());
     }
 
-    public static PageResult<OrderDTO> toPageResult(OrderPage page, int pageNo, int size) {
+    public static PageResult<OrderDTO> toPageResult(OrderPage page) {
         List<OrderDTO> records = page.orders().stream().map(OrderAssembler::toDTO).toList();
-        return PageResult.of(records, page.total(), pageNo, size);
+        return PageResult.of(records, page.total(), page.page(), page.size());
     }
 
     public static OrderStatusResponse toStatusResponse(Order order) {

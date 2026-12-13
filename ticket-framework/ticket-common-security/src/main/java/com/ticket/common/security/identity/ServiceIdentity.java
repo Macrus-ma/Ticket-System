@@ -1,12 +1,11 @@
 package com.ticket.common.security.identity;
 
-import com.ticket.common.core.context.CurrentUser;
-
 import com.auth0.jwt.JWT;
 import com.auth0.jwt.JWTVerifier;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.auth0.jwt.exceptions.JWTVerificationException;
 import com.auth0.jwt.interfaces.DecodedJWT;
+import com.ticket.common.core.context.CurrentUser;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
@@ -107,8 +106,8 @@ public class ServiceIdentity {
                 return previous;
             }
             Instant expires = now.plus(TOKEN_LIFETIME);
-            String token = JWT.create().withIssuer(service).withAudience(target)
-                    .withIssuedAt(now).withExpiresAt(expires).sign(signer);
+            String token = JWT.create().withIssuer(service).withAudience(target).
+                    withIssuedAt(now).withExpiresAt(expires).sign(signer);
             return new ServiceToken(token, expires.minus(REFRESH_MARGIN));
         }).value();
     }
@@ -155,10 +154,10 @@ public class ServiceIdentity {
                 String name = file.getFileName().toString();
                 String issuer = name.substring(0, name.length() - ".pub".length());
                 RSAPublicKey publicKey = (RSAPublicKey) rsa.generatePublic(new X509EncodedKeySpec(keyBytes(file)));
-                JWTVerifier verifier = JWT.require(Algorithm.RSA256(publicKey, null))
-                        .withIssuer(issuer).withAudience(service)
-                        .withClaimPresence("iat").withClaimPresence("exp")
-                        .acceptIssuedAt(3).build();
+                JWTVerifier verifier = JWT.require(Algorithm.RSA256(publicKey, null)).
+                        withIssuer(issuer).withAudience(service).
+                        withClaimPresence("iat").withClaimPresence("exp").
+                        acceptIssuedAt(3).build();
                 trusted.put(issuer, verifier);
             }
         }

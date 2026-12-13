@@ -34,19 +34,19 @@ public class ChatMessageRepositoryImpl implements ChatMessageRepository {
 
     @Override
     public List<ChatMessage> listByChatId(String chatId) {
-        List<ChatMessagePO> rows = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessagePO>()
-                .eq(ChatMessagePO::getChatId, chatId)
-                .orderByAsc(ChatMessagePO::getCreateTime, ChatMessagePO::getId));
+        List<ChatMessagePO> rows = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessagePO>().
+                eq(ChatMessagePO::getChatId, chatId).
+                orderByAsc(ChatMessagePO::getCreateTime, ChatMessagePO::getId));
         return rows.stream().map(chatMessageConverter::toDomain).toList();
     }
 
     @Override
     public List<ChatMessage> listRecent(String chatId, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
-        List<ChatMessagePO> rows = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessagePO>()
-                .eq(ChatMessagePO::getChatId, chatId)
-                .orderByDesc(ChatMessagePO::getCreateTime, ChatMessagePO::getId)
-                .last("LIMIT " + safeLimit));
+        List<ChatMessagePO> rows = chatMessageMapper.selectList(new LambdaQueryWrapper<ChatMessagePO>().
+                eq(ChatMessagePO::getChatId, chatId).
+                orderByDesc(ChatMessagePO::getCreateTime, ChatMessagePO::getId).
+                last("LIMIT " + safeLimit));
         List<ChatMessagePO> ordered = new ArrayList<>(rows);
         Collections.reverse(ordered);
         return ordered.stream().map(chatMessageConverter::toDomain).toList();

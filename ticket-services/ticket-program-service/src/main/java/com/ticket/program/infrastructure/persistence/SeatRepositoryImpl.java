@@ -31,18 +31,18 @@ public class SeatRepositoryImpl implements SeatRepository {
     @Override
     public List<Seat> findByProgramAndCategory(Long programId, Long categoryId) {
         LambdaQueryWrapper<SeatPO> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(SeatPO::getProgramId, programId)
-                .eq(SeatPO::getCategoryId, categoryId)
-                .orderByAsc(SeatPO::getRowNo)
-                .orderByAsc(SeatPO::getColNo);
+        wrapper.eq(SeatPO::getProgramId, programId).
+                eq(SeatPO::getCategoryId, categoryId).
+                orderByAsc(SeatPO::getRowNo).
+                orderByAsc(SeatPO::getColNo);
         return seatMapper.selectList(wrapper).stream().map(seatConverter::toDomain).toList();
     }
 
     @Override
     public long countByProgramAndCategory(Long programId, Long categoryId) {
         LambdaQueryWrapper<SeatPO> wrapper = Wrappers.lambdaQuery();
-        wrapper.eq(SeatPO::getProgramId, programId)
-                .eq(SeatPO::getCategoryId, categoryId);
+        wrapper.eq(SeatPO::getProgramId, programId).
+                eq(SeatPO::getCategoryId, categoryId);
         return seatMapper.selectCount(wrapper);
     }
 

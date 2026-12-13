@@ -18,17 +18,17 @@ import java.util.List;
 public interface OrderMapper extends BaseMapper<OrderPO> {
 
     default List<String> findExpired(LocalDateTime now, int limit) {
-        return selectObjs(Wrappers.<OrderPO>lambdaQuery()
-                .select(OrderPO::getOrderNumber)
-                .eq(OrderPO::getStatus, OrderStatus.NO_PAY.getCode())
-                .le(OrderPO::getExpireAt, now)
-                .orderByAsc(OrderPO::getExpireAt, OrderPO::getOrderNumber)
-                .last("LIMIT " + limit));
+        return selectObjs(Wrappers.<OrderPO>lambdaQuery().
+                select(OrderPO::getOrderNumber).
+                eq(OrderPO::getStatus, OrderStatus.NO_PAY.getCode()).
+                le(OrderPO::getExpireAt, now).
+                orderByAsc(OrderPO::getExpireAt, OrderPO::getOrderNumber).
+                last("LIMIT " + limit));
     }
 
     default int cancelExpired(String orderNumber, LocalDateTime now) {
-        return update(cancelOrder(orderNumber, now)
-                .le(OrderPO::getExpireAt, now));
+        return update(cancelOrder(orderNumber, now).
+                le(OrderPO::getExpireAt, now));
     }
 
     default int cancelByOrderNumber(String orderNumber, LocalDateTime cancelTime) {
@@ -36,11 +36,11 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
     }
 
     default int payByOrderNumber(String orderNumber, LocalDateTime payTime) {
-        return update(transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.PAID)
-                .and(query -> query.isNull(OrderPO::getExpireAt)
-                        .or()
-                        .ge(OrderPO::getExpireAt, payTime))
-                .set(OrderPO::getPayTime, payTime));
+        return update(transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.PAID).
+                and(query -> query.isNull(OrderPO::getExpireAt).
+                        or().
+                        ge(OrderPO::getExpireAt, payTime)).
+                set(OrderPO::getPayTime, payTime));
     }
 
     default int refundByOrderNumber(String orderNumber) {
@@ -48,15 +48,15 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
     }
 
     private LambdaUpdateWrapper<OrderPO> cancelOrder(String orderNumber, LocalDateTime cancelTime) {
-        return transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.CANCEL)
-                .set(OrderPO::getCancelTime, cancelTime);
+        return transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.CANCEL).
+                set(OrderPO::getCancelTime, cancelTime);
     }
 
     private LambdaUpdateWrapper<OrderPO> transition(String orderNumber, OrderStatus expected, OrderStatus target) {
-        return Wrappers.<OrderPO>lambdaUpdate()
-                .eq(OrderPO::getOrderNumber, orderNumber)
-                .eq(OrderPO::getStatus, expected.getCode())
-                .set(OrderPO::getStatus, target.getCode())
-                .setIncrBy(OrderPO::getVersion, 1);
+        return Wrappers.<OrderPO>lambdaUpdate().
+                eq(OrderPO::getOrderNumber, orderNumber).
+                eq(OrderPO::getStatus, expected.getCode()).
+                set(OrderPO::getStatus, target.getCode()).
+                setIncrBy(OrderPO::getVersion, 1);
     }
 }

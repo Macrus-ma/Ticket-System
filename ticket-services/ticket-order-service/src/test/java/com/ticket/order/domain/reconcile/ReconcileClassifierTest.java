@@ -38,8 +38,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.MISSING_DEDUCT);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.MISSING_DEDUCT);
         assertThat(findings.get(0).severity()).isEqualTo(ReconcileSeverity.ERROR);
         assertThat(findings.get(0).detail()).contains("没有扣减流水");
     }
@@ -52,8 +52,8 @@ class ReconcileClassifierTest {
                 null, true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.MISSING_DEDUCT);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.MISSING_DEDUCT);
     }
 
     @Test
@@ -77,8 +77,8 @@ class ReconcileClassifierTest {
                 null, true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.MISSING_RELEASE);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.MISSING_RELEASE);
         assertThat(findings.get(0).severity()).isEqualTo(ReconcileSeverity.WARN);
         assertThat(findings.get(0).detail()).contains("没有释放流水");
     }
@@ -93,8 +93,8 @@ class ReconcileClassifierTest {
                 null, true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.PAY_BILL_MISSING);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.PAY_BILL_MISSING);
         assertThat(findings.get(0).severity()).isEqualTo(ReconcileSeverity.ERROR);
     }
 
@@ -106,8 +106,8 @@ class ReconcileClassifierTest {
                 bill(PayStatus.NO_PAY, "100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
         assertThat(findings.get(0).detail()).contains("支付单状态=待支付");
     }
 
@@ -119,8 +119,8 @@ class ReconcileClassifierTest {
                 paidBill("99.99"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.AMOUNT_MISMATCH);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.AMOUNT_MISMATCH);
         assertThat(findings.get(0).severity()).isEqualTo(ReconcileSeverity.ERROR);
     }
 
@@ -143,8 +143,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
         assertThat(findings.get(0).detail()).contains("需要确认是否发起退款");
     }
 
@@ -156,8 +156,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
     }
 
     // ---------- ④ 已退款：退款证据 ----------
@@ -170,8 +170,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, true);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.PAY_STATUS_MISMATCH);
         assertThat(findings.get(0).detail()).contains("没有成功的退款单");
     }
 
@@ -205,8 +205,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.UNKNOWN);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.UNKNOWN);
         assertThat(findings.get(0).severity()).isEqualTo(ReconcileSeverity.WARN);
     }
 
@@ -220,8 +220,8 @@ class ReconcileClassifierTest {
                 paidBill("100.00"), true,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.UNKNOWN);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.UNKNOWN);
         assertThat(findings.get(0).detail()).contains("库存流水查询失败");
     }
 
@@ -233,8 +233,8 @@ class ReconcileClassifierTest {
                 null, false,
                 null, false);
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.UNKNOWN);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.UNKNOWN);
         assertThat(findings.get(0).detail()).contains("支付单查询失败");
     }
 
@@ -245,8 +245,8 @@ class ReconcileClassifierTest {
                 ORDER_NUMBER, 99, ORDER_AMOUNT, List.of(deductLog()), true,
                 paidBill("100.00"), true, null, false));
 
-        assertThat(findings).extracting(ReconcileFinding::type)
-                .containsExactly(ReconcileFindingType.UNKNOWN);
+        assertThat(findings).extracting(ReconcileFinding::type).
+                containsExactly(ReconcileFindingType.UNKNOWN);
         assertThat(findings.get(0).detail()).contains("订单状态缺失或无法解析");
     }
 

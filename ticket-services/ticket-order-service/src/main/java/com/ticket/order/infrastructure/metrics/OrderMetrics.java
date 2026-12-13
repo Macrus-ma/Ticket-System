@@ -46,19 +46,19 @@ public class OrderMetrics {
     /** 下单结果计数：ticket.order.create{result=success|status_invalid|stock_short|duplicate|error} */
     public void countCreate(String result) {
         String normalised = result == null ? RESULT_ERROR : result.toLowerCase(Locale.ROOT);
-        createCounters.computeIfAbsent(normalised, key -> Counter.builder("ticket.order.create")
-                        .tag("result", normalised)
-                        .register(meterRegistry))
-                .increment();
+        createCounters.computeIfAbsent(normalised, key -> Counter.builder("ticket.order.create").
+                        tag("result", normalised).
+                        register(meterRegistry)).
+                increment();
     }
 
     /** 对账发现项计数：ticket.order.reconcile.findings{type,severity}，标签值统一小写 */
     public void countReconcileFinding(ReconcileFindingType type, ReconcileSeverity severity) {
         String key = type.name() + ':' + severity.name();
-        findingCounters.computeIfAbsent(key, ignored -> Counter.builder("ticket.order.reconcile.findings")
-                        .tag("type", type.name().toLowerCase(Locale.ROOT))
-                        .tag("severity", severity.name().toLowerCase(Locale.ROOT))
-                        .register(meterRegistry))
-                .increment();
+        findingCounters.computeIfAbsent(key, ignored -> Counter.builder("ticket.order.reconcile.findings").
+                        tag("type", type.name().toLowerCase(Locale.ROOT)).
+                        tag("severity", severity.name().toLowerCase(Locale.ROOT)).
+                        register(meterRegistry)).
+                increment();
     }
 }

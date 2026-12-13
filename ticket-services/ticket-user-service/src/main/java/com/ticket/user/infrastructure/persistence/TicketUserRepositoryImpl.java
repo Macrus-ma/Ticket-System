@@ -36,17 +36,17 @@ public class TicketUserRepositoryImpl implements TicketUserRepository {
 
     @Override
     public List<TicketUser> listByUserId(Long userId) {
-        LambdaQueryWrapper<TicketUserPO> wrapper = new LambdaQueryWrapper<TicketUserPO>()
-                .eq(TicketUserPO::getUserId, userId)
-                .orderByDesc(TicketUserPO::getCreateTime)
-                .orderByDesc(TicketUserPO::getId);
+        LambdaQueryWrapper<TicketUserPO> wrapper = new LambdaQueryWrapper<TicketUserPO>().
+                eq(TicketUserPO::getUserId, userId).
+                orderByDesc(TicketUserPO::getCreateTime).
+                orderByDesc(TicketUserPO::getId);
         return ticketUserMapper.selectList(wrapper).stream().map(po -> ticketUserConverter.toDomain(po, cipher)).toList();
     }
 
     @Override
     public int countByUserId(Long userId) {
-        return ticketUserMapper.selectCount(new LambdaQueryWrapper<TicketUserPO>()
-                .eq(TicketUserPO::getUserId, userId)).intValue();
+        return ticketUserMapper.selectCount(new LambdaQueryWrapper<TicketUserPO>().
+                eq(TicketUserPO::getUserId, userId)).intValue();
     }
 
     @Override
@@ -56,8 +56,8 @@ public class TicketUserRepositoryImpl implements TicketUserRepository {
 
     @Override
     public int deleteByIdAndUserId(Long id, Long userId) {
-        return ticketUserMapper.delete(new LambdaQueryWrapper<TicketUserPO>()
-                .eq(TicketUserPO::getId, id)
-                .eq(TicketUserPO::getUserId, userId));
+        return ticketUserMapper.delete(new LambdaQueryWrapper<TicketUserPO>().
+                eq(TicketUserPO::getId, id).
+                eq(TicketUserPO::getUserId, userId));
     }
 }
