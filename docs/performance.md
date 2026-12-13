@@ -34,10 +34,12 @@
 
 1. **网关限流**：创建订单和一般订单接口共享每用户 60 次/分钟，订单状态查询另计每用户 120 次/分钟。
    节目浏览默认每分钟 1,200 次，已验证会话按账户计数，匿名请求按 IP 计数。
-   Redis 动态规则优先，Docker 可使用 `GATEWAY_RATE_LIMIT_PROGRAM`、`GATEWAY_RATE_LIMIT_ORDER`、
-   `GATEWAY_RATE_LIMIT_ORDER_STATUS` 调节相应静态额度。
+   Redis 动态规则优先，启用时在管理端修改额度。使用静态规则时，可通过
+   `GATEWAY_RATE_LIMIT_PROGRAM`、`GATEWAY_RATE_LIMIT_ORDER`、`GATEWAY_RATE_LIMIT_ORDER_STATUS` 调节额度。
+   已初始化的定制化库可按需执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，
+   然后重启定制化服务发布规则。
    高并发下单会大量返回 `HTTP 429`（body `code=42900`），这是受控失败，不是系统故障。
-   做容量基线时要么调大 `GATEWAY_RATE_LIMIT_ORDER`，要么临时 `GATEWAY_RATE_LIMIT_ENABLED=false`，
+   做容量基线时可调大当前生效的订单限流额度，或在隔离环境临时设置 `GATEWAY_RATE_LIMIT_ENABLED=false`，
    并在结果表里记录该配置。
 2. **库存消耗**：`order-create` 每个请求都会真实扣 1 张票并生成订单。库存不足后失败码为 `40903`。
    压测前确认票档 `remain_stock` 足够，或接受"库存耗尽后的失败"并单独统计。
