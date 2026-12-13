@@ -20,11 +20,13 @@ import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.persistence.mapper.StockCacheTaskMapper;
 import com.ticket.program.infrastructure.persistence.mapper.StockReservationMapper;
 import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -45,11 +47,13 @@ public class StockDbService {
     private final StockCacheTaskMapper cacheTasks;
     private final ShowTimeResolver showTimes;
     private final SeatLayoutInitializer layout;
+    private final boolean conditionalDeductEnabled;
 
     public StockDbService(ProgramRepository programs, TicketCategoryRepository categories,
                           TicketCategoryMapper categoryMapper, StockLogRepository logs, SeatRepository seats,
                           StockReservationMapper reservations, StockCacheTaskMapper cacheTasks,
-                          ShowTimeResolver showTimes, SeatLayoutInitializer layout) {
+                          ShowTimeResolver showTimes, SeatLayoutInitializer layout,
+                          @Value("${ticket.program.stock.conditional-deduct-enabled:false}") boolean conditionalDeductEnabled) {
         this.programs = programs;
         this.categories = categories;
         this.categoryMapper = categoryMapper;
@@ -59,6 +63,7 @@ public class StockDbService {
         this.cacheTasks = cacheTasks;
         this.showTimes = showTimes;
         this.layout = layout;
+        this.conditionalDeductEnabled = conditionalDeductEnabled;
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -75,13 +80,41 @@ public class StockDbService {
     }
 
     private StockDeductResult deductFirstTime(StockDeductRequest request, SeatMode mode, String number) {
+        if (conditionalDeductEnabled && mode == SeatMode.NONE && request.showTimeId() != null) {
+            return deductWithoutSeats(request, number);
+        }
         if (categoryMapper.lockById(request.categoryId()) == null) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在");
         }
         TicketCategory category = requireCategory(request.categoryId());
-        Program program = programs.findById(request.programId())
-                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
+        Program program = requireProgram(request.programId());
         ProgramShowTime show = showTimes.resolve(program.id(), request.showTimeId());
+        verifySale(category, program, show);
+        if (categories.deductStock(category.id(), request.quantity()) == 0) {
+            throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
+        }
+
+        List<Seat> selected = mode == SeatMode.NONE ? List.of()
+                : select(layout.ensure(program, category), request, mode);
+        return recordDeduction(request, mode, number, category, show, category.remainStock() - request.quantity(), selected);
+    }
+
+    private StockDeductResult deductWithoutSeats(StockDeductRequest request, String number) {
+        int updated = categories.deductAvailableStock(request.categoryId(), request.programId(), request.showTimeId(),
+                request.quantity(), LocalDateTime.now());
+        TicketCategory category = requireCategory(request.categoryId());
+        if (updated == 0) {
+            Program program = requireProgram(request.programId());
+            ProgramShowTime show = showTimes.resolve(program.id(), request.showTimeId());
+            verifySale(category, program, show);
+            throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
+        }
+        // UPDATE 持有票档行锁直到提交，在事务内读取扣减后的余量。
+        ProgramShowTime show = showTimes.resolve(request.programId(), request.showTimeId());
+        return recordDeduction(request, SeatMode.NONE, number, category, show, category.remainStock(), List.of());
+    }
+
+    private void verifySale(TicketCategory category, Program program, ProgramShowTime show) {
         if (!Objects.equals(category.programId(), program.id()) || !Objects.equals(category.showTimeId(), show.id())) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "票档不属于该场次");
         }
@@ -89,18 +122,16 @@ public class StockDbService {
                 || !Integer.valueOf(STATUS_ON_SALE).equals(category.status())) {
             throw new BusinessException(ResultCode.PROGRAM_OFF_SALE, "节目或票档已停售");
         }
-        if (categories.deductStock(category.id(), request.quantity()) == 0) {
-            throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
-        }
+    }
 
-        List<Seat> selected = mode == SeatMode.NONE ? List.of()
-                : select(layout.ensure(program, category), request, mode);
+    private StockDeductResult recordDeduction(StockDeductRequest request, SeatMode mode, String number,
+                                              TicketCategory category, ProgramShowTime show, int remaining,
+                                              List<Seat> selected) {
         List<String> seatNos = selected.stream().map(Seat::seatNo).toList();
         if (!seatNos.isEmpty() && seats.lockSeats(category.id(), seatNos, number) != seatNos.size()) {
             throw new BusinessException(ResultCode.CONFLICT, "所选座位已被占用，请刷新后重新选座");
         }
-        int remaining = category.remainStock() - request.quantity();
-        StockLog log = new StockLog(nextId(), number, program.id(), category.id(), request.quantity(),
+        StockLog log = new StockLog(nextId(), number, show.programId(), category.id(), request.quantity(),
                 StockLog.TYPE_DEDUCT, remaining, mode.name(), String.join(",", seatNos), null,
                 show.id(), show.showTime(), category.name(), category.price());
         logs.insert(log);
@@ -206,6 +237,11 @@ public class StockDbService {
     private TicketCategory requireCategory(Long categoryId) {
         return categories.findById(categoryId)
                 .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
+    }
+
+    private Program requireProgram(Long programId) {
+        return programs.findById(programId)
+                .orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
     }
 
     private long nextId() {

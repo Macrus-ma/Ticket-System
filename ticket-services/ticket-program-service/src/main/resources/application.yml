@@ -49,6 +49,8 @@ spring:
 
 ticket:
   program:
+    stock:
+      conditional-deduct-enabled: ${PROGRAM_STOCK_CONDITIONAL_DEDUCT_ENABLED:false}
     detail-cache-minutes: ${PROGRAM_DETAIL_CACHE_MINUTES:30}
     detail-cache-jitter-seconds: ${PROGRAM_DETAIL_CACHE_JITTER_SECONDS:300}
     categories-cache-minutes: ${PROGRAM_CATEGORIES_CACHE_MINUTES:10}

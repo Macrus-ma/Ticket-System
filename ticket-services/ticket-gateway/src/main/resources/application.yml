@@ -185,6 +185,12 @@ ticket:
           dimension: USER
           limit: ${GATEWAY_RATE_LIMIT_ADMIN:30}
           window-seconds: 60
+        - name: order-status
+          paths:
+            - /api/order/orders/*/status
+          dimension: USER
+          limit: ${GATEWAY_RATE_LIMIT_ORDER_STATUS:120}
+          window-seconds: 60
         - name: order
           paths:
             - /api/order/**
@@ -200,8 +206,8 @@ ticket:
         - name: program-read
           paths:
             - /api/program/**
-          dimension: IP
-          limit: ${GATEWAY_RATE_LIMIT_PROGRAM:300}
+          dimension: AUTO
+          limit: ${GATEWAY_RATE_LIMIT_PROGRAM:1200}
           window-seconds: 60
     # ---------- 渠道签名（开放 API 防篡改/防重放）----------
     # 浏览器端走 JWT，不参与签名；签名只用于需要渠道密钥的开放接口 /api/open/**。

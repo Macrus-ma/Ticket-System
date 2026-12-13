@@ -141,8 +141,7 @@ public class ProgramQueryService {
         if (programRepository.findById(programId).isEmpty()) {
             throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND);
         }
-        return ticketCategoryRepository.findByProgramId(programId).stream()
-                .filter(category -> selected == null || selected.equals(category.showTimeId()))
+        return ticketCategoryRepository.findByProgramId(programId, selected).stream()
                 .map(programReadConverter::toDTO).toList();
     }
 

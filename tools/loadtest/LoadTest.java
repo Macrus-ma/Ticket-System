@@ -560,6 +560,7 @@ public final class LoadTest {
         return new Report(
                 config,
                 LocalDateTime.now(),
+                startMillis,
                 total,
                 success,
                 failure,
@@ -576,6 +577,7 @@ public final class LoadTest {
                 stats.businessCodeCountsSnapshot(),
                 stats.failureCategoriesSnapshot(),
                 stats.scenarioCountsSnapshot(),
+                stats.successesByScenarioSnapshot(),
                 stats.errorSamplesSnapshot(),
                 settled,
                 passed,
@@ -920,6 +922,7 @@ public final class LoadTest {
         sb.append("    \"readRatioPercent\": ").append(report.config().readRatioPercent()).append("\n");
         sb.append("  },\n");
         sb.append("  \"result\": {\n");
+        sb.append("    \"startedAtEpochMillis\": ").append(report.startedAtEpochMillis()).append(",\n");
         sb.append("    \"totalRequests\": ").append(report.total()).append(",\n");
         sb.append("    \"success\": ").append(report.success()).append(",\n");
         sb.append("    \"failure\": ").append(report.failure()).append(",\n");
@@ -945,6 +948,7 @@ public final class LoadTest {
         sb.append("    \"businessCodeCounts\": ").append(toJsonMap(report.businessCodeCounts())).append(",\n");
         sb.append("    \"failureCategories\": ").append(toJsonMap(report.failureCategories())).append(",\n");
         sb.append("    \"scenarioCounts\": ").append(toJsonMap(report.scenarioCounts())).append(",\n");
+        sb.append("    \"successesByScenario\": ").append(toJsonMap(report.successesByScenario())).append(",\n");
         sb.append("    \"errorSamples\": [");
         int index = 0;
         for (ErrorSample sample : report.errorSamples()) {
@@ -1138,6 +1142,7 @@ public final class LoadTest {
         private final Map<Integer, LongAdder> httpStatusCounts = new ConcurrentHashMap<>();
         private final Map<Integer, LongAdder> businessCodeCounts = new ConcurrentHashMap<>();
         private final Map<String, LongAdder> scenarioCounts = new ConcurrentHashMap<>();
+        private final Map<String, LongAdder> successesByScenario = new ConcurrentHashMap<>();
         private final List<ErrorSample> errorSamples = new ArrayList<>(10);
 
         void record(Outcome outcome, long latencyNanos, String scenarioName) {
@@ -1151,6 +1156,7 @@ public final class LoadTest {
             }
             if (outcome.success()) {
                 success.increment();
+                increment(successesByScenario, scenarioName);
             } else {
                 increment(failureCategories, outcome.category());
                 addErrorSample(new ErrorSample(scenarioName, outcome.httpStatus(), outcome.businessCode(),
@@ -1182,6 +1188,10 @@ public final class LoadTest {
 
         Map<String, Long> scenarioCountsSnapshot() {
             return sortedSnapshot(scenarioCounts);
+        }
+
+        Map<String, Long> successesByScenarioSnapshot() {
+            return sortedSnapshot(successesByScenario);
         }
 
         List<ErrorSample> errorSamplesSnapshot() {
@@ -1347,11 +1357,13 @@ public final class LoadTest {
         }
     }
 
-    private record Report(Config config, LocalDateTime generatedAt, long total, long success, long failure,
+    private record Report(Config config, LocalDateTime generatedAt, long startedAtEpochMillis,
+                          long total, long success, long failure,
                           long elapsedMillis, double successRate, double qps, double successQps,
                           double avgMillis, double p50Millis, double p95Millis, double p99Millis, double maxMillis,
                           Map<Integer, Long> httpStatusCounts, Map<Integer, Long> businessCodeCounts,
                           Map<String, Long> failureCategories, Map<String, Long> scenarioCounts,
+                          Map<String, Long> successesByScenario,
                           List<ErrorSample> errorSamples, Settlement settlement, boolean passed, double passThreshold) {
     }
 

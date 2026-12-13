@@ -32,6 +32,7 @@ import java.util.Map;
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
     public static final String USER_ATTRIBUTE = JwtAuthGlobalFilter.class.getName() + ".user";
+    static final String PROGRAM_RATE_LIMIT_USER = JwtAuthGlobalFilter.class.getName() + ".programRateLimitUser";
     public static final String BROWSER_LOGIN = "/api/user/auth/browser-login";
 
     private static final Logger log = LoggerFactory.getLogger(JwtAuthGlobalFilter.class);
@@ -88,6 +89,15 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             return reject(exchange, HttpStatus.FORBIDDEN, 40300, "请求来源不受信任");
         }
         if (isPublic(method, path) || path.startsWith("/api/open/")) {
+            if (path.startsWith("/api/program/")) {
+                String token = bearer(request);
+                HttpCookie cookie = request.getCookies().getFirst(LoginSessions.COOKIE);
+                if (token != null || cookie != null) {
+                    String credential = token == null ? cookie.getValue() : token;
+                    sanitized.getAttributes().put(PROGRAM_RATE_LIMIT_USER,
+                            Mono.defer(() -> programRateLimitUser(credential, path)));
+                }
+            }
             return chain.filter(sanitized);
         }
         String bearer = bearer(request);
@@ -105,17 +115,11 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         } catch (UnauthorizedException e) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, 40100, e.getMessage());
         }
-        if (user.sessionId() == null || user.sessionId().isBlank()) {
+        if (!hasSession(user)) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, 40100, "未登录或登录已过期");
         }
 
-        return redis.execute(CHECK_SESSION, LoginSessions.keys(user)).
-                next().
-                defaultIfEmpty(0L).
-                onErrorResume(error -> {
-                    log.warn("无法校验登录会话 path={}", path, error);
-                    return Mono.just(-1L);
-                }).
+        return checkSession(user, path).
                 flatMap(status -> {
                     if (status == -1L) {
                         return reject(exchange, HttpStatus.SERVICE_UNAVAILABLE, 50300, "会话服务暂不可用，请稍后重试");
@@ -129,6 +133,33 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                     sanitized.getAttributes().put(USER_ATTRIBUTE, user);
                     sanitized.getResponse().getHeaders().setCacheControl("no-store");
                     return chain.filter(sanitized);
+                });
+    }
+
+    private Mono<Long> programRateLimitUser(String credential, String path) {
+        CurrentUser user;
+        try {
+            user = jwtTokenProvider.parse(credential);
+        } catch (UnauthorizedException e) {
+            return Mono.empty();
+        }
+        if (!hasSession(user)) {
+            return Mono.empty();
+        }
+        return checkSession(user, path).filter(status -> status == 1).map(status -> user.userId());
+    }
+
+    private boolean hasSession(CurrentUser user) {
+        return user.sessionId() != null && !user.sessionId().isBlank();
+    }
+
+    private Mono<Long> checkSession(CurrentUser user, String path) {
+        return redis.execute(CHECK_SESSION, LoginSessions.keys(user)).
+                next().
+                defaultIfEmpty(0L).
+                onErrorResume(error -> {
+                    log.warn("无法校验登录会话 path={}", path, error);
+                    return Mono.just(-1L);
                 });
     }
 

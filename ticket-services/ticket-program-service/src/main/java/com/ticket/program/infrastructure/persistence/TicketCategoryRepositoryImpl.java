@@ -10,6 +10,7 @@ import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper
 import com.ticket.program.infrastructure.persistence.po.TicketCategoryPO;
 import org.springframework.stereotype.Repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,9 +34,10 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
     }
 
     @Override
-    public List<TicketCategory> findByProgramId(Long programId) {
+    public List<TicketCategory> findByProgramId(Long programId, Long showTimeId) {
         LambdaQueryWrapper<TicketCategoryPO> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(TicketCategoryPO::getProgramId, programId)
+                .eq(showTimeId != null, TicketCategoryPO::getShowTimeId, showTimeId)
                 .orderByAsc(TicketCategoryPO::getPrice)
                 .orderByAsc(TicketCategoryPO::getId);
         return ticketCategoryMapper.selectList(wrapper).stream().map(ticketCategoryConverter::toDomain).toList();
@@ -56,6 +58,11 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
     @Override
     public int deductStock(Long id, int quantity) {
         return ticketCategoryMapper.deductStock(id, quantity);
+    }
+
+    @Override
+    public int deductAvailableStock(Long id, Long programId, Long showTimeId, int quantity, LocalDateTime now) {
+        return ticketCategoryMapper.deductAvailableStock(id, programId, showTimeId, quantity, now);
     }
 
     @Override

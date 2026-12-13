@@ -76,6 +76,14 @@ final class TicketStack implements AutoCloseable {
     }
 
     void start(boolean benchmark) throws Exception {
+        start(benchmark, !benchmark, Map.of());
+    }
+
+    void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments) throws Exception {
+        Integer kafkaPartitions = Integer.getInteger("ticket.benchmark.kafkaPartitions");
+        if (benchmark && kafkaPartitions != null) {
+            kafka.withEnv("KAFKA_NUM_PARTITIONS", kafkaPartitions.toString());
+        }
         Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, kafka)
                 : Stream.of(mysql, redis, kafka, tracing);
         Startables.deepStart(containers).join();
@@ -112,7 +120,7 @@ final class TicketStack implements AutoCloseable {
             }
         }
         for (String app : applicationsToStart) {
-            startService(app, benchmark);
+            startService(app, benchmark, rateLimit, serviceArguments.getOrDefault(app, List.of()));
         }
         for (String app : applicationsToStart) {
             await("服务就绪 " + app + "，日志：" + logs.resolve(app + ".log"), Duration.ofSeconds(120), () -> {
@@ -128,17 +136,21 @@ final class TicketStack implements AutoCloseable {
         }
     }
 
-    private void startService(String app, boolean benchmark) throws IOException {
+    private void startService(String app, boolean benchmark, boolean rateLimit, List<String> serviceArguments) throws IOException {
         boolean gateway = app.equals("gateway");
         String instanceService = app.replace("-peer", "");
         boolean admin = instanceService.equals("admin");
         String name = gateway ? "ticket-gateway" : serviceName(instanceService);
-        Path jar = ROOT.resolve("ticket-services").resolve(name).resolve("target").resolve(name + "-1.0.0.jar");
+        String jarDirectory = System.getProperty("ticket.test.jarDirectory");
+        Path jar = (jarDirectory == null ? ROOT.resolve("ticket-services").resolve(name).resolve("target")
+                : ROOT.resolve(jarDirectory)).resolve(name + "-1.0.0.jar");
         List<String> command = new ArrayList<>(List.of(javaExecutable(), "-Xmx384m", "-XX:+UseSerialGC", "-jar", jar.toString(),
                 "--server.address=127.0.0.1", "--server.port=" + ports.get(app),
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",
                 "--management.tracing.sampling.probability=" + (benchmark ? "0" : "1")));
+        command.addAll(serviceArguments);
         if (gateway) {
+            command.add("--ticket.gateway.rate-limit.enabled=" + rateLimit);
             for (String service : ports.keySet()) {
                 if (!service.equals("gateway") && !service.endsWith("-peer")) {
                     command.add("--spring.cloud.discovery.client.simple.instances." + serviceName(service) + "[0].uri=" + url(service));
@@ -156,9 +168,7 @@ final class TicketStack implements AutoCloseable {
         if (app.equals("pay")) {
             command.add("--spring.profiles.active=local");
         }
-        if (benchmark) {
-            command.add("--ticket.gateway.rate-limit.enabled=false");
-        } else {
+        if (!benchmark) {
             command.add("--management.opentelemetry.tracing.export.otlp.endpoint=" + traceUrl(4318) + "/v1/traces");
         }
         ProcessBuilder process = new ProcessBuilder(command).directory(logs.toFile())

@@ -82,12 +82,21 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
             return chain.filter(exchange);
         }
         String path = exchange.getRequest().getURI().getPath();
-        CurrentUser user = exchange.getAttribute(JwtAuthGlobalFilter.USER_ATTRIBUTE);
         String rulePath = path.equals(JwtAuthGlobalFilter.BROWSER_LOGIN) ? "/api/user/auth/login" : path;
+        Mono<Long> programUser = exchange.getAttribute(JwtAuthGlobalFilter.PROGRAM_RATE_LIMIT_USER);
+        if (programUser != null) {
+            return programUser.singleOptional().
+                    flatMap(user -> acquire(exchange, chain, rulePath, user.orElse(null)));
+        }
+        CurrentUser user = exchange.getAttribute(JwtAuthGlobalFilter.USER_ATTRIBUTE);
+        return acquire(exchange, chain, rulePath, user == null ? null : user.userId());
+    }
+
+    private Mono<Void> acquire(ServerWebExchange exchange, GatewayFilterChain chain, String rulePath, Long userId) {
         RateLimitProperties effective = effectiveProperties();
-        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, rulePath, user != null);
-        String identity = user != null && decision.dimension() == RateLimitDimension.USER
-                ? "user:" + user.userId()
+        RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, rulePath, userId != null);
+        String identity = userId != null && decision.dimension() == RateLimitDimension.USER
+                ? "user:" + userId
                 : "ip:" + resolveIp(exchange);
         String key = LIMIT_KEY_PREFIX + decision.ruleName() + ":" + identity;
 

@@ -344,7 +344,7 @@ class CommerceIT {
         }
     }
 
-    private void awaitRow(TicketStack stack, String expected, String sql) throws InterruptedException {
+    static void awaitRow(TicketStack stack, String expected, String sql) throws InterruptedException {
         TicketStack.await(sql, Duration.ofSeconds(30), () -> {
             try {
                 return expected.equals(scalar(stack, sql));

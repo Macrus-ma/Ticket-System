@@ -2,6 +2,7 @@ package com.ticket.program.domain.repository;
 
 import com.ticket.program.domain.model.TicketCategory;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -12,7 +13,7 @@ public interface TicketCategoryRepository {
 
     Optional<TicketCategory> findById(Long id);
 
-    List<TicketCategory> findByProgramId(Long programId);
+    List<TicketCategory> findByProgramId(Long programId, Long showTimeId);
 
     /**
      * 全量分页读取，供对账任务分批扫描，避免一次性把票档表读进内存。
@@ -25,6 +26,8 @@ public interface TicketCategoryRepository {
      * @return 影响行数，0 表示余量不足或票档不存在
      */
     int deductStock(Long id, int quantity);
+
+    int deductAvailableStock(Long id, Long programId, Long showTimeId, int quantity, LocalDateTime now);
 
     /**
      * 回补数据库余量。
