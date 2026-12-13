@@ -1,10 +1,10 @@
 import { computed, reactive } from 'vue'
 import { authApi } from '../api/auth'
-import { clearAuthStorage } from '../api/http'
+import { clearAuthStorage, describeRequestError, isAuthenticationFailure } from '../api/http'
 
 clearAuthStorage()
 
-const state = reactive({ role: 'USER', user: null })
+const state = reactive({ role: 'USER', user: null, sessionError: '' })
 const isLoggedIn = computed(() => Boolean(state.user))
 const isAdmin = computed(() => isLoggedIn.value && state.role === 'ADMIN')
 const displayName = computed(() => state.user?.nickName || state.user?.nickname || '用户')
@@ -15,6 +15,7 @@ let restoring
 function setSession(user) {
   state.user = user
   state.role = user?.role || 'USER'
+  state.sessionError = ''
   initialized = true
 }
 
@@ -26,9 +27,12 @@ function restoreSession() {
     restoring = authApi.me()
       .then(setSession)
       .catch(error => {
-        if (error.status === 401 || error.code === 40100 || error.code === 40101) {
+        if (isAuthenticationFailure(error)) {
           setSession(null)
+          return
         }
+        state.sessionError = describeRequestError(error, '暂时无法核对登录状态，请稍后重试。')
+        throw error
       })
       .finally(() => { restoring = undefined })
   }
@@ -39,7 +43,7 @@ async function logout() {
   try {
     await authApi.logout()
   } catch (error) {
-    if (error.status !== 401 && error.code !== 40100 && error.code !== 40101) {
+    if (!isAuthenticationFailure(error)) {
       throw error
     }
   }

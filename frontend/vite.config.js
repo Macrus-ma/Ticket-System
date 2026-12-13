@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
-// 前端只通过 /api 访问网关，开发时由 Vite 代理到 8080，避免浏览器跨域。
+// 前端通过同源 /api 访问网关；验证环境可使用独立网关端口。
 export default defineConfig({
   plugins: [vue()],
   server: {
@@ -9,7 +9,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: process.env.TICKET_GATEWAY_URL || 'http://localhost:8080',
         changeOrigin: true
       }
     }

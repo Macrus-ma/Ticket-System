@@ -66,7 +66,12 @@ const router = createRouter({
 
 router.beforeEach(async (to) => {
   const { isLoggedIn, isAdmin, restoreSession } = useAuth()
-  await restoreSession()
+  try {
+    await restoreSession()
+  } catch {
+    // 会话服务异常时保留公开页面，由全局状态提示请求失败。
+    return to.meta.requiresAuth ? { name: 'programs' } : true
+  }
 
   if (to.meta.requiresAuth && !isLoggedIn.value) {
     return {

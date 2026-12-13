@@ -6,7 +6,7 @@ import { describeRequestError } from './api/http'
 
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn, isAdmin, displayName, logout } = useAuth()
+const { state, isLoggedIn, isAdmin, displayName, logout } = useAuth()
 
 const userInitial = computed(() => {
   const name = displayName.value || 'U'
@@ -71,6 +71,7 @@ async function handleLogout() {
     </header>
 
     <main id="main-content" class="app-main" tabindex="-1">
+      <p v-if="state.sessionError" class="app-notice alert alert-error" role="alert">{{ state.sessionError }}</p>
       <p v-if="logoutError" class="app-notice alert alert-error" role="alert">{{ logoutError }}</p>
       <RouterView />
     </main>

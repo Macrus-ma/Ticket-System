@@ -24,6 +24,10 @@ export class ApiRequestError extends Error {
   }
 }
 
+export function isAuthenticationFailure({ status, code }) {
+  return status === 401 || code === 40100 || code === 40101
+}
+
 export function clearAuthStorage() {
   try {
     localStorage.removeItem(TOKEN_KEY)
@@ -142,14 +146,7 @@ function quoteUnsafeJsonIntegers(jsonText) {
 
       const token = jsonText.slice(start, index)
       const digits = token.startsWith('-') ? token.slice(1) : token
-      let shouldQuote = false
-      if (!isFloatingPoint && digits) {
-        try {
-          shouldQuote = BigInt(digits) > maxSafeInteger
-        } catch {
-          shouldQuote = false
-        }
-      }
+      const shouldQuote = !isFloatingPoint && digits && BigInt(digits) > maxSafeInteger
       result += shouldQuote ? `"${token}"` : token
       index -= 1
       continue
@@ -171,10 +168,13 @@ async function parseResponseBody(response) {
   }
   try {
     return JSON.parse(quoteUnsafeJsonIntegers(text))
-  } catch {
+  } catch (cause) {
+    if (!response.ok) {
+      return null
+    }
     throw new ApiRequestError(
       `服务返回了无法解析的响应（HTTP ${response.status}），请检查网关路由与 Vite 代理配置。`,
-      { status: response.status }
+      { status: response.status, cause }
     )
   }
 }
@@ -225,28 +225,16 @@ export async function request(path, options = {}) {
     )
   }
 
-  let payload
-  try {
-    payload = await parseResponseBody(response)
-  } catch (error) {
-    // 401 的响应体也可能被代理换成 HTML，这时仍然必须先清登录态，不能因为解析失败而留在页面上。
-    if (response.status === 401) {
-      if (redirectOnUnauthorized) {
-        handleAuthFailure()
-      }
-      throw new ApiRequestError('登录已过期，请重新登录。', { status: 401, code: 40100 })
-    }
-    throw error
-  }
+  const payload = await parseResponseBody(response)
 
   // 网关在鉴权失败时直接返回 HTTP 401，业务服务也可能以 200 返回 40100，两种都要处理。
-  if (response.status === 401 || payload?.code === 40100 || payload?.code === 40101) {
+  if (isAuthenticationFailure({ status: response.status, code: payload?.code })) {
     if (redirectOnUnauthorized) {
       handleAuthFailure()
     }
     throw new ApiRequestError(payload?.message || '登录已过期，请重新登录。', {
       status: response.status,
-      code: payload?.code,
+      code: payload?.code ?? 40100,
       traceId: payload?.traceId
     })
   }
