@@ -89,6 +89,8 @@ Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    E
 
 前置：JDK 21、Maven 3.9+、Docker Desktop。Windows 本地脚本读取 `TICKET_JAVA_HOME` 或 `JAVA_HOME`。
 
+已有 Docker 部署更新代码时，按[已有部署更新](docs/deployment.md#已有部署更新)重新打包并替换应用容器。该流程保留中间件容器和数据卷，并提供已有数据库的限流规则升级命令。下面的一键脚本用于首次启动。
+
 ```powershell
 # 1. 准备环境变量（首次）
 copy docker\.env.example docker\.env
@@ -102,7 +104,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
 
 ```powershell
 copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和密钥
-.\docker\start-local.ps1                # 先增量 mvn install，再启动 9 个服务并轮询健康状态
+.\docker\start-local.ps1                # 先增量 mvn install，再启动 11 个后端进程并轮询健康状态
 ```
 
 `docker\start-local.ps1` 会先做一次 `mvn -B -DskipTests install`：服务是按模块

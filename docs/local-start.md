@@ -1,6 +1,8 @@
 # 本地启动指南（不使用 Docker）
 
 > 适用：Windows 本机已有 MySQL / Redis，不用 Docker Desktop。
+
+已经用 Compose 启动项目时，请使用[已有部署更新](deployment.md#已有部署更新)。
 > 所有命令都在项目根目录 `E:\code\Ticket-System` 执行（PowerShell）。
 > 只想快速跑起来：看 [0. 一分钟版本](#0-一分钟版本)；首次装环境看 [2. 首次准备](#2-首次准备)。
 
@@ -11,11 +13,11 @@
 copy docker\.env.example docker\.env
 notepad docker\.env
 
-# 每次启动（脚本会自动增量 mvn install，然后启动 9 个服务并轮询健康状态）
+# 每次启动（脚本会自动增量 mvn install，然后启动 11 个后端进程并轮询健康状态）
 .\docker\start-local.ps1
 ```
 
-看到 9 行 `=> UP` 即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
+看到 11 行 `=> UP` 即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
 `. .\tools\local-env.ps1` 把 `docker\.env` 注入当前窗口（详见 [2.1](#21-准备-dockerenv)）。
 
 访问：
@@ -105,7 +107,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 
 它做三件事：逐行读 `docker\.env` 并注入当前窗口、把密钥打成 `49***3d` 再回显（端口/账号照实显示）、
 按上面那张表校验 `JWT_SECRET` 长度和 `DATA_KEY` 的 32 字节——不通过就直接告诉你缺哪项、错在哪，
-不用等 9 个服务轮流启动失败。
+可以在启动服务前定位配置错误。
 
 两个容易踩的点：
 
@@ -169,12 +171,12 @@ Remove-Item Env:MYSQL_PWD
 
 脚本依次做这些事（任何一步失败都会打印原因并退出）：
 
-1. **Maven 路径检查** + **MySQL / Redis 端口预检**（连不上直接告诉你哪个没起，而不是等 9 个服务全挂）；
+1. **Maven 路径检查** + **MySQL / Redis 端口预检**；
 2. **增量 `mvn -B -DskipTests install`**：服务是按模块 `spring-boot:run` 单独启动的，框架/API 模块
    （`ticket-common-*`、`ticket-*-api`）必须先在本地仓库里；这一步就是治「依赖找不到 → 全部未就绪」的根因。
    源码没变时约 10~20 秒，首次或大改后可能 1~3 分钟；
 3. 启动 eureka，**轮询等待** `/actuator/health` UP（最多 90 秒）；
-4. 依次启动 8 个服务（每 3 秒一个）：gateway、user、base-data、program、order、pay、agent、mcp；
+4. 依次启动 gateway、user、base-data、program、order、pay、agent、mcp、customize、admin，每个间隔 3 秒；
 5. **逐个轮询健康状态**（最多 180 秒），成功的打印 `UP`，失败的打印 `未就绪` + 该服务日志里的首条 `[ERROR]`；
 6. 打印访问入口和日志目录。
 
@@ -194,6 +196,8 @@ Remove-Item Env:MYSQL_PWD
   pay-service      :8085 => UP
   agent-service    :8086 => UP
   mcp-server       :8087 => UP
+  customize-service :8090 => UP
+  admin-service   :10082 => UP
 ```
 
 想跳过第 2 步（确认这轮没改框架/API 模块、只重启服务）：
@@ -244,6 +248,8 @@ mvn -q -pl ticket-services/ticket-order-service spring-boot:run
 mvn -q -pl ticket-services/ticket-pay-service spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
+mvn -q -pl ticket-services/ticket-customize-service spring-boot:run
+mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 ```
 
 不想每个窗口都敲一遍，就在一个终端里用子进程启动，环境变量会被继承：
@@ -291,28 +297,24 @@ npm run dev      # 起 Vite，默认 http://localhost:5173
 
 ## 5. 停止与重启
 
-```powershell
-# 停掉本脚本起的全部服务（本机 Kafka/ES 不是 java 进程时这样最简单）
-Get-Process java | Stop-Process -Force
-```
+手动启动的服务在对应终端按 `Ctrl+C`，在 IDEA 启动的服务用对应 Run 配置的停止按钮。脚本启动的服务可按端口定位，下面以网关为例。核对进程命令行属于本项目后，再结束对应 PID。
 
-> ⚠️ 这条会杀掉**所有** java 进程。如果本机 Kafka / Elasticsearch 也是 java 起的，别用，
-> 改成按端口找进程后单独结束：
->
-> ```powershell
-> netstat -ano | findstr ":8080"
-> taskkill /PID <上面查到的PID> /F
-> ```
->
-> 脚本起的服务都是隐藏窗口，任务管理器里也能看到对应 `java.exe`。
+```powershell
+$ticketGatewayPid = (Get-NetTCPConnection -LocalPort 8080 -State Listen).OwningProcess | Select-Object -First 1
+Get-CimInstance Win32_Process -Filter "ProcessId=$ticketGatewayPid" | Select-Object ProcessId,CommandLine
+# 确认上面显示的是 Ticket-System 网关
+Stop-Process -Id $ticketGatewayPid
+```
 
 重启（改了代码之后）：
 
 | 改了什么 | 怎么重启 |
 |---|---|
-| 只改某个业务服务的代码 | `Get-Process java \| Stop-Process -Force` 后重跑 `.\docker\start-local.ps1`；或单独 `mvn -q -pl ticket-services/<模块> spring-boot:run` |
-| 改了 `ticket-framework` / `ticket-api` 里的模块 | **必须**重跑脚本（会重新 install），不要加 `-SkipBuild` |
-| 只改前端 | Vite 热更新，不用重启后端 |
+| 只改某个业务服务的代码 | 停止该服务，在注入项目环境变量的终端重新执行 `mvn -q -pl ticket-services/<模块> spring-boot:run` |
+| 改了 `ticket-framework` / `ticket-api` 里的模块 | 停止相关应用，先执行 `mvn -B -DskipTests install` 再重启这些应用。整组通过本地脚本启动时，结束本项目的后端进程再执行 `.\docker\start-local.ps1`，使用默认的依赖安装步骤 |
+| 只改前端 | 页面代码由 Vite 热更新。更新 `vite.config.js` 或代理环境变量后重启 Vite |
+
+本轮整改同时涉及公共模块和多个服务，使用上表的跨模块流程。已有定制化库需要采用新默认限流规则时，在 MySQL 客户端执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，然后启动定制化服务，将规则发布到 Redis。
 
 ## 6. 常见问题
 
@@ -332,7 +334,7 @@ Get-Process java | Stop-Process -Force
 | 浏览器打开 8080 是白页 | 当前版本已改为 302 跳 `/swagger-ui.html`；如果还是白页，说明网关没起来，按上面的日志排查 |
 | IDEA 里点链接弹出空白窗口 + 「GPU 进程(JCEF)重启次数过多」 | IDEA 内置浏览器（JCEF）自身渲染问题，和项目无关；换外部 Chrome 打开即可。也可以 IDEA 设置里禁用 GPU 加速 / 只用外部浏览器 |
 | 前端页面正常但接口 404 / 跨域 | 后端没起、或没通过 `npm run dev`（代理在 Vite 里）访问 |
-| 启动很慢 | 每个服务是独立 JVM，9 个一起起 1~2 分钟属正常；健康检查脚本会等到 180 秒 |
+| 启动很慢 | 每个服务是独立 JVM，健康检查脚本最多等待 180 秒 |
 | `mcp-server` 起不来，报 `No qualifying bean of type RestClient$Builder` | 缺 `spring-boot-starter-restclient`（Boot 4 把它拆成独立 starter 了）；当前仓库已补在 mcp 和 admin 的 pom 里 |
 
 ## 7. 日志与排查

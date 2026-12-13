@@ -7,7 +7,7 @@
 | JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
 | Maven | 3.9+ | 多模块构建 |
 | Docker Desktop | 24+ | 含 Docker Compose v2 |
-| 内存 | ≥ 8GB | 14 个容器（MySQL/Redis/Kafka/Elasticsearch/Nacos/Eureka/网关/7 业务服务） |
+| 内存 | ≥ 8GB | 默认 16 个容器，包含 11 个 Java 应用和 5 个中间件 |
 
 ## 2. 目录与端口
 
@@ -46,8 +46,7 @@ notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASS
 
 说明：
 
-- `sql/` 目录挂载到 MySQL 的 `/docker-entrypoint-initdb.d`，**第一次创建数据卷时自动执行**；
-  修改 SQL 后如需重新初始化：`docker compose -f docker/docker-compose.yml down -v`（会删除数据）。
+- MySQL 首次初始化时执行 `sql/` 根目录下的初始化文件。已有数据卷通过下方的增量迁移更新，保留订单、库存和配置。
 - 业务账号 `ticket` 由 MySQL 官方镜像根据 `.env` 创建，`sql/07_grants.sql` 负责授权。
 - 业务服务通过容器网络访问。默认只有网关对外监听，基础设施调试端口绑定 `127.0.0.1`。需要从宿主机调试服务时，叠加 `docker-compose.verify.yml` 使用回环端口。
 - `build-and-run.ps1` 在 Nacos 就绪后会自动执行 `tools/nacos/seed-config.ps1`，
@@ -63,7 +62,50 @@ docker compose -f docker/docker-compose.yml logs -f gateway
 docker compose -f docker/docker-compose.yml logs -f order-service
 docker compose -f docker/docker-compose.yml restart order-service
 docker compose -f docker/docker-compose.yml down          # 停止，保留数据
-docker compose -f docker/docker-compose.yml down -v       # 停止并清空数据
+```
+
+## 已有部署更新
+
+本次整改涉及公共模块和多个应用。已经通过 Docker Compose 运行的项目，在仓库根目录执行下面的步骤。MySQL、Redis、Kafka、Elasticsearch、Nacos 和 Eureka 可继续运行。更新期间相关应用会短暂不可用。
+
+### 1. 更新已有数据库中的默认限流规则
+
+动态限流启用时，Redis 里的规则优先于网关静态配置。已有库如果仍使用旧种子规则，先备份 `ticket_customize`，核对管理端是否已有自定义规则，再执行增量迁移。迁移会更新匹配旧种子的启用规则，并补齐缺失的订单状态和支付规则。已有自定义规则由管理端维护。首次安装由最新版初始化 SQL 提供这六条规则。
+
+```powershell
+Set-Location E:\code\Ticket-System
+docker compose --env-file docker/.env -f docker/docker-compose.yml exec -T mysql sh -c 'export MYSQL_PWD="$MYSQL_ROOT_PASSWORD"; exec mysql -uroot < /docker-entrypoint-initdb.d/migrations/20261213-gateway-rate-limit-defaults.sql'
+```
+
+如果从更早的交易版本升级，先确认本页[已有数据库升级](#已有数据库升级2026-12-12)中的节目、订单和支付迁移也已完成。
+
+### 2. 打包并替换应用容器
+
+Docker 镜像从每个应用的 `target/` 复制 JAR。仅执行 `docker compose restart` 会重新启动现有容器中的旧 JAR。沿用现有 `docker/.env` 和服务身份密钥，逐行执行并在命令成功后再继续。
+
+```powershell
+Set-Location E:\code\Ticket-System
+.\tools\use-java21.ps1
+mvn -B -ntp -DskipTests package
+$ticketApps = 'gateway','user-service','base-data-service','program-service','order-service','pay-service','agent-service','mcp-server','customize-service','admin-service'
+docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build --no-deps --force-recreate $ticketApps
+docker compose --env-file docker/.env -f docker/docker-compose.yml ps
+```
+
+定制化服务启动后会从 MySQL 重新发布规则，网关随后热加载。使用默认规则时，节目列表响应应包含 `X-RateLimit-Limit: 1200`。部署自定义额度时，以管理端配置为准。
+
+```powershell
+curl.exe -si "http://localhost:8080/api/program/programs?page=1&size=10" | Select-String 'HTTP/|X-RateLimit-Limit'
+```
+
+### 3. 刷新前端
+
+已运行 Vite 时，按 `Ctrl+C` 停止后重新运行，因为本次也改了 `vite.config.js`。在新终端执行以下命令，然后打开 <http://localhost:5173>。静态部署使用 `npm run build`，发布新生成的 `frontend/dist/`。
+
+```powershell
+Set-Location E:\code\Ticket-System\frontend
+npm install
+npm run dev
 ```
 
 ## 已有数据库升级（2026-12-12）
@@ -87,7 +129,7 @@ docker compose -f docker/docker-compose.yml down -v       # 停止并清空数�
 
 ## 4. 本地开发部署（不使用 Docker）
 
-1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例），执行 `sql/` 下全部脚本；
+1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例）。首次安装执行 `sql/` 根目录的初始化脚本，已有库按需执行本页的增量迁移；
    `04_ticket_order.sql` / `05_ticket_pay.sql` 会创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`，
    共 8 + 4 张物理表），单库版建表脚本放在 `sql/single-db/` 下、不会被 Docker 初始化执行；
 2. 启动 Nacos 配置中心（可选，但不启动时服务只能用本地配置运行）：

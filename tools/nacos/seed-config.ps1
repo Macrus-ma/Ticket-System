@@ -30,7 +30,7 @@ $base = $ServerAddr.TrimEnd('/')
 if ($base -notmatch '^https?://') { $base = "http://$base" }
 
 $token = ''
-if ($Username) {
+if ($Username -and -not $DryRun) {
     try {
         $login = Invoke-RestMethod -Method Post -Uri "$base/nacos/v1/auth/login" `
             -Body @{ username = $Username; password = $Password } -TimeoutSec 10
@@ -42,7 +42,7 @@ if ($Username) {
 }
 
 $publishUri = "$base/nacos/v1/cs/configs"
-if ($token) { $publishUri = "$publishUri?accessToken=$([uri]::EscapeDataString($token))" }
+if ($token) { $publishUri = "${publishUri}?accessToken=$([uri]::EscapeDataString($token))" }
 
 $files = @(Get-ChildItem -LiteralPath $ConfigDir -Filter '*.yml' | Sort-Object Name)
 if ($files.Count -eq 0) { throw "配置目录里没有 *.yml：$ConfigDir" }
@@ -57,7 +57,8 @@ foreach ($file in $files) {
     # 显式 UTF8：Windows PowerShell 5.1 默认按 ANSI 读无 BOM 的 UTF-8，会把中文注释读坏
     $content = Get-Content -LiteralPath $file.FullName -Raw -Encoding UTF8
     if ($DryRun) {
-        Write-Host ("[dry-run] {0}（{1} 字节）" -f $dataId, $content.Length) -ForegroundColor DarkGray
+        $byteCount = [Text.Encoding]::UTF8.GetByteCount($content)
+        Write-Host ("[dry-run] {0}（{1} 字节）" -f $dataId, $byteCount) -ForegroundColor DarkGray
         continue
     }
     $body = 'dataId=' + [uri]::EscapeDataString($dataId) +

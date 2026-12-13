@@ -783,25 +783,34 @@ function Invoke-ComponentChaos {
     }
     Add-StepResult -Name "$displayName 故障注入" -Status 'PASS'
 
-    Write-Step "2/3 引导压测（$displayName 已停止）..."
-    Show-LoadTestGuide -ComponentLabel $componentLabel
-    $loadStatus = Invoke-LoadTestIfRequested -ComponentLabel $componentLabel
-    if ($Auto) {
-        Write-Info "-Auto 模式：等待 $ObserveSeconds 秒作为故障窗口（如已手工/自动完成压测可忽略）。"
-        Start-Sleep -Seconds $ObserveSeconds
-    } elseif ($loadStatus -eq 'MANUAL') {
-        $null = Read-Host '压测完成后按回车恢复组件（Ctrl+C 可中止，组件需手动恢复）'
+    try {
+        Write-Step "2/3 引导压测（$displayName 已停止）..."
+        Show-LoadTestGuide -ComponentLabel $componentLabel
+        $loadStatus = Invoke-LoadTestIfRequested -ComponentLabel $componentLabel
+        if ($Auto) {
+            Write-Info "-Auto 模式：等待 $ObserveSeconds 秒作为故障窗口（如已手工/自动完成压测可忽略）。"
+            Start-Sleep -Seconds $ObserveSeconds
+        } elseif ($loadStatus -eq 'MANUAL') {
+            $null = Read-Host '压测完成后按回车恢复组件'
+        }
+        Add-StepResult -Name "$displayName 压测阶段" -Status $loadStatus
+    } catch {
+        Write-Fail "$displayName 压测阶段失败：$($_.Exception.Message)"
+        Add-StepResult -Name "$displayName 压测阶段" -Status 'FAIL'
+    } finally {
+        Write-Step "3/3 恢复 $displayName 容器并等待健康 ..."
+        $startCode = Invoke-ChildScript -ScriptPath $startScript -Parameters @{ Action = 'start' }
+        if ($startCode -ne 0) {
+            Write-Fail "$displayName 恢复失败！请立即手工恢复：.\tools\chaos\$componentLabel-down.ps1 -Action start"
+            Add-StepResult -Name "$displayName 恢复" -Status 'FAIL'
+        } else {
+            Add-StepResult -Name "$displayName 恢复" -Status 'PASS'
+        }
     }
-    Add-StepResult -Name "$displayName 压测阶段" -Status $loadStatus
 
-    Write-Step "3/3 恢复 $displayName 容器并等待健康 ..."
-    $startCode = Invoke-ChildScript -ScriptPath $startScript -Parameters @{ Action = 'start' }
     if ($startCode -ne 0) {
-        Write-Fail "$displayName 恢复失败！请立即手工恢复：.\tools\chaos\$componentLabel-down.ps1 -Action start"
-        Add-StepResult -Name "$displayName 恢复" -Status 'FAIL'
         return
     }
-    Add-StepResult -Name "$displayName 恢复" -Status 'PASS'
 
     if ($RecoveryWaitSeconds -gt 0) {
         Write-Info "等待 $RecoveryWaitSeconds 秒，让应用重连 / Outbox 重投 / 延迟队列恢复 ..."
