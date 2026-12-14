@@ -1,4 +1,5 @@
 <script setup>
+import { Activity } from '@lucide/vue'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 
 const monitorUrl = '/api/admin/monitor/index.html'
@@ -47,7 +48,7 @@ function openInNewWindow() {
   <section class="page-shell monitor-page">
     <div class="page-hero">
       <div>
-        <h1>监控中心</h1>
+        <h1><Activity :size="30" />监控中心</h1>
         <p class="page-lead">
           查看服务健康状态和运行指标。
         </p>

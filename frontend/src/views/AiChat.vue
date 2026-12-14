@@ -1,4 +1,5 @@
 <script setup>
+import { Activity, BookOpen, Sparkles, Ticket } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { agentApi } from '../api/agent'
 import { describeRequestError } from '../api/http'
@@ -9,6 +10,7 @@ const { isLoggedIn } = useAuth()
 const assistants = [
   {
     type: 1,
+    icon: Ticket,
     name: '贴心助手',
     tagline: '找演出 · 查票档 · 订单助手',
     description: '用自然语言找演出、查余票，也可以让它帮你创建或查询订单。',
@@ -16,6 +18,7 @@ const assistants = [
   },
   {
     type: 2,
+    icon: BookOpen,
     name: '规则助手',
     tagline: '购票规则 · 退改说明',
     description: '基于项目知识库回答实名购票、支付、取消与退款等规则问题。',
@@ -23,6 +26,7 @@ const assistants = [
   },
   {
     type: 3,
+    icon: Activity,
     name: '运维助手',
     tagline: '服务健康 · 指标 · 日志',
     description: '查看微服务健康状态、JVM 指标与日志摘要；MCP 不可用时自动回退本地工具。',
@@ -299,7 +303,7 @@ function modelOptionLabel(model) {
   <section class="page-shell page-shell-chat">
     <div class="page-hero">
       <div>
-        <h1>AI 助手</h1>
+        <h1><Sparkles :size="30" />AI 助手</h1>
         <p class="page-lead">
           查询演出与订单，了解购票规则，或查看服务运行状态。
         </p>
@@ -317,6 +321,7 @@ function modelOptionLabel(model) {
         :aria-selected="activeType === assistant.type"
         @click="switchAssistant(assistant.type)"
       >
+        <component :is="assistant.icon" :size="22" />
         <span class="assistant-tab-copy">
           <strong>{{ assistant.name }}</strong>
           <small>{{ assistant.tagline }}</small>
@@ -340,8 +345,8 @@ function modelOptionLabel(model) {
 
         <div ref="messageListRef" class="chat-messages" aria-live="polite">
           <div v-if="currentSession.messages.length === 0" class="chat-empty">
-            <h3>{{ currentAssistant.name }}可以帮你做什么？</h3>
-            <p>{{ currentAssistant.description }}</p>
+            <Sparkles class="empty-icon" :size="36" />
+            <h3>想问{{ currentAssistant.name }}什么？</h3>
             <div class="suggestion-list">
               <button
                 v-for="suggestion in currentAssistant.suggestions"

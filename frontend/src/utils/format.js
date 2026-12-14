@@ -29,27 +29,28 @@ function toFiniteNumber(value) {
   return Number.isFinite(number) ? number : null
 }
 
-export function formatMoney(value) {
+export function formatMoney(value, { compact = false } = {}) {
   const amount = toFiniteNumber(value)
   if (amount === null) {
     return '¥—'
   }
-  return `¥${amount.toFixed(2)}`
+  return `¥${compact && Number.isInteger(amount) ? amount : amount.toFixed(2)}`
 }
 
-export function formatPriceRange(minPrice, maxPrice) {
+export function formatPriceRange(minPrice, maxPrice, { compact = false } = {}) {
+  const money = amount => formatMoney(amount, { compact })
   const min = toFiniteNumber(minPrice)
   const max = toFiniteNumber(maxPrice)
   if (min === null && max === null) {
     return '价格待定'
   }
   if (min === null) {
-    return formatMoney(max)
+    return money(max)
   }
   if (max === null || Math.abs(max - min) < 0.001) {
-    return `${formatMoney(min)} 起`
+    return `${money(min)} 起`
   }
-  return `${formatMoney(min)} - ${formatMoney(max)}`
+  return `${money(min)} - ${money(max)}`
 }
 
 export const ORDER_STATUS_OPTIONS = [

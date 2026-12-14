@@ -1,5 +1,6 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { Search, Sparkles, UserRound, X } from '@lucide/vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
 import { describeRequestError } from './api/http'
@@ -12,6 +13,35 @@ const userInitial = computed(() => {
   const name = displayName.value || 'U'
   return name.slice(0, 1).toUpperCase()
 })
+
+const keyword = ref('')
+const searchOpen = ref(false)
+const searchInput = ref(null)
+
+async function toggleSearch() {
+  searchOpen.value = !searchOpen.value
+  if (searchOpen.value) {
+    await nextTick()
+    searchInput.value?.focus()
+  }
+}
+
+watch(() => route.fullPath, () => {
+  searchOpen.value = false
+  keyword.value = route.name === 'programs' && typeof route.query.keyword === 'string'
+    ? route.query.keyword.trim().slice(0, 100)
+    : ''
+}, { immediate: true })
+
+async function searchPrograms() {
+  const { categoryId, cityId, sort } = route.name === 'programs' ? route.query : {}
+  searchOpen.value = false
+  await router.push({
+    name: 'programs',
+    query: { categoryId, cityId, sort, keyword: keyword.value.trim() || undefined }
+  })
+  window.scrollTo({ top: 0 })
+}
 
 const logoutError = ref('')
 const loggingOut = ref(false)
@@ -37,24 +67,37 @@ async function handleLogout() {
     <header class="topbar">
       <div class="topbar-inner">
         <RouterLink class="brand" to="/programs" aria-label="票务中心首页">
-          <span class="brand-mark" aria-hidden="true"></span>
-          <span class="brand-copy">
-            <strong>票务中心</strong>
-            <small>Ticket System</small>
-          </span>
+          <img src="/ticket.svg" alt="" width="42" height="40" />
+          票务中心
         </RouterLink>
 
-        <nav v-if="isLoggedIn || route.name === 'login'" class="main-nav" aria-label="主导航">
+        <nav class="main-nav" aria-label="主导航">
           <RouterLink to="/programs" class="nav-link" :class="{ 'nav-current': route.name === 'program-detail' }">
-            演出
+            发现演出
           </RouterLink>
-          <RouterLink v-if="isLoggedIn" to="/orders" class="nav-link">我的订单</RouterLink>
-          <RouterLink v-if="isLoggedIn" to="/ai-chat" class="nav-link">AI 助手</RouterLink>
+          <RouterLink to="/orders" class="nav-link">我的订单</RouterLink>
+          <RouterLink to="/ai-chat" class="nav-link"><Sparkles :size="17" />AI 助手</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin" class="nav-link">管理后台</RouterLink>
           <RouterLink v-if="isAdmin" to="/monitor" class="nav-link">监控中心</RouterLink>
         </nav>
 
+        <form id="nav-search" class="nav-search" :class="{ expanded: searchOpen }" role="search" aria-label="搜索演出" @submit.prevent="searchPrograms">
+          <button type="submit" aria-label="搜索"><Search :size="19" /></button>
+          <input ref="searchInput" v-model="keyword" aria-label="演出关键词" type="search" maxlength="100" placeholder="搜索演出、场馆或城市" />
+          <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''; searchPrograms()">
+            <X :size="16" />
+          </button>
+        </form>
+
         <div class="account-area">
+          <button
+            class="search-toggle" type="button" aria-controls="nav-search"
+            :aria-label="searchOpen ? '收起搜索' : '展开搜索'" :aria-expanded="searchOpen"
+            @click="toggleSearch"
+          >
+            <X v-if="searchOpen" :size="20" />
+            <Search v-else :size="20" />
+          </button>
           <template v-if="isLoggedIn">
             <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
             <span class="account-name" :title="displayName">{{ displayName }}</span>
@@ -64,7 +107,9 @@ async function handleLogout() {
             </button>
           </template>
           <template v-else>
-            <RouterLink v-if="route.name !== 'login'" class="btn btn-primary btn-sm" to="/login">登录 / 注册</RouterLink>
+            <RouterLink v-if="route.name !== 'login'" class="btn btn-primary login-entry" to="/login">
+              <UserRound :size="17" />登录 / 注册
+            </RouterLink>
           </template>
         </div>
       </div>

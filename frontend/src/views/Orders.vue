@@ -1,4 +1,5 @@
 <script setup>
+import { Ticket, Tickets } from '@lucide/vue'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { describeRequestError } from '../api/http'
@@ -280,7 +281,7 @@ function openExternalPayUrl() {
   <section class="page-shell">
     <div class="page-hero">
       <div>
-        <h1>我的订单</h1>
+        <h1><Tickets :size="30" />我的订单</h1>
         <p class="page-lead">查看购票记录，或处理待支付订单。</p>
       </div>
     </div>
@@ -334,7 +335,7 @@ function openExternalPayUrl() {
         <button type="button" class="btn btn-ghost" @click="switchStatus(null)">查看全部订单</button>
       </template>
       <template v-else>
-        <h2>你还没有订单</h2>
+        <Ticket class="empty-icon" :size="44" /><h2>你还没有订单</h2>
         <RouterLink class="btn btn-primary" to="/programs">浏览演出</RouterLink>
       </template>
     </div>

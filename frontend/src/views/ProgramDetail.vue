@@ -1,5 +1,7 @@
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, TicketCheck } from '@lucide/vue'
+import '../assets/booking.css'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { describeRequestError } from '../api/http'
 import { orderApi } from '../api/order'
@@ -17,6 +19,11 @@ const { isLoggedIn } = useAuth()
 const programId = computed(() => String(route.params.id || ''))
 const programListLocation = computed(() => ({ name: 'programs', query: route.query }))
 const program = ref(null)
+const seatSection = ref(null)
+const buyerSection = ref(null)
+const checkoutSection = ref(null)
+const checkoutVisible = ref(false)
+const categoryLoading = ref(false)
 const categories = ref([])
 const showTimes = ref([])
 const selectedShowTimeId = ref('')
@@ -78,6 +85,32 @@ const maxQuantity = computed(() => Math.max(1, Math.min(6, availableStock.value 
 const totalAmount = computed(() => Number(currentCategory.value?.price || 0) * quantity.value)
 const selectedSeatCount = computed(() => selectedSeatNos.value.length)
 
+// 页面底部的确认区进入视口后，收起手机快捷栏，避免遮住提交按钮。
+watch(checkoutSection, (section, _, onCleanup) => {
+  if (!section) return
+  const observer = new IntersectionObserver(([entry]) => {
+    checkoutVisible.value = entry.isIntersecting
+  })
+  observer.observe(section)
+  onCleanup(() => observer.disconnect())
+})
+
+const nextStep = computed(() => {
+  if (seatMode.value === 'SPECIFIC' && selectedSeatCount.value < quantity.value) {
+    return { label: '去选座', section: seatSection.value }
+  }
+  if (selectedTicketUserIds.value.length < quantity.value) {
+    return { label: '选择购票人', section: buyerSection.value }
+  }
+  return null
+})
+
+function goToStep(section) {
+  section.focus({ preventScroll: true })
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  section.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' })
+}
+
 const seatRows = computed(() => {
   const seats = Array.isArray(seatMap.value?.seats) ? seatMap.value.seats : []
   const rowCount = Math.max(
@@ -134,7 +167,8 @@ async function loadPage() {
     ])
     program.value = detail
     showTimes.value = times
-    await Promise.all([selectShowTime(times[0]), loadTicketUsers()])
+    const firstAvailable = times.find(time => Number(time.status) !== 0) || times[0]
+    await Promise.all([selectShowTime(firstAvailable), loadTicketUsers()])
   } catch (error) {
     pageError.value = describeRequestError(error, '演出详情加载失败，请确认节目服务已启动。')
   } finally {
@@ -153,6 +187,7 @@ async function selectShowTime(showTime) {
 
   const id = String(showTime.id)
   const request = ++showRequest
+  categoryLoading.value = true
   selectedShowTimeId.value = id
   categories.value = []
   selectedCategoryId.value = null
@@ -168,6 +203,7 @@ async function selectShowTime(showTime) {
     if (request !== showRequest) {
       return
     }
+    categoryLoading.value = false
     categories.value = loaded
     const available = loaded.find((category) => Number(category.status) !== 0 && Number(category.remainStock) > 0)
     selectedCategoryId.value = available?.id ?? loaded[0]?.id ?? null
@@ -177,13 +213,19 @@ async function selectShowTime(showTime) {
     }
   } catch (error) {
     if (request === showRequest) {
+      categoryLoading.value = false
       actionError.value = describeRequestError(error, '该场次票档加载失败。')
     }
   }
 }
 
+const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short' })
+
 function showTimeLabel(showTime) {
-  const time = formatDateTime(showTime.showTime)
+  const date = new Date(String(showTime.showTime).replace(' ', 'T'))
+  const time = Number.isNaN(date.getTime())
+    ? formatDateTime(showTime.showTime)
+    : formatDateTime(date).replace(' ', ' ' + weekday.format(date) + '\u00a0')
   return showTime.name ? `${showTime.name} · ${time}` : time
 }
 
@@ -509,11 +551,21 @@ function idTypeLabel(idType) {
   return { 1: '身份证', 2: '护照', 3: '港澳通行证' }[Number(idType)] || '其他证件'
 }
 
-function currentCategoryLabel() {
-  return currentCategory.value?.name || '未选择'
+function categoryName(category) {
+  // 部分票档名称末尾已包含单价，价格单独显示时避免重复。
+  const name = category.name?.trim() || '普通票'
+  const match = name.match(/^(.*\S)\s+([0-9]+(?:\.[0-9]+)?)$/)
+  return match && Number(match[2]) === Number(category.price) ? match[1] : name
+}
+
+function stockLabel(category) {
+  if (Number(category.status) === 0) return '已停售'
+  if (category.remainStock == null) return '余票待确认'
+  return Number(category.remainStock) > 0 ? '剩余 ' + category.remainStock + ' 张' : '已售罄'
 }
 
 function currentSeatLabel() {
+  if (seatLoading.value || !currentCategory.value) return '—'
   if (seatMode.value === 'AUTO') {
     return '自动配座'
   }
@@ -522,7 +574,7 @@ function currentSeatLabel() {
 </script>
 
 <template>
-  <section class="page-shell">
+  <section class="page-shell booking-page">
     <div v-if="pageLoading" class="detail-loading" aria-busy="true">
       <div class="skeleton skeleton-hero"></div>
       <div class="detail-layout">
@@ -542,47 +594,32 @@ function currentSeatLabel() {
     </div>
 
     <template v-else-if="program">
-      <div class="detail-topbar">
+      <header class="detail-hero">
+        <ProgramArtwork
+          class="detail-poster"
+          :program="program"
+          featured eager
+        />
         <RouterLink class="back-link" :to="programListLocation">
-          <span aria-hidden="true">←</span> 返回演出列表
+          <ArrowLeft :size="16" /> 返回演出列表
         </RouterLink>
-        <span
-          class="status-pill"
-          :class="program.status === 2 ? 'tone-muted' : 'tone-success'"
-        >
-          {{ program.status === 2 ? '已停售' : '在售' }}
-        </span>
-      </div>
-
-      <div class="detail-hero">
-        <ProgramArtwork :program="program" class="detail-poster" eager />
-
         <div class="detail-info">
-          <p class="card-kicker">
-            {{ program.cityName || '城市待定' }}
-            <span class="dot-sep">·</span>
-            {{ program.categoryName || '演出' }}
-          </p>
+          <div class="event-tags">
+            <span class="sale-tag" :class="{ closed: isProgramOffSale }">{{ isProgramOffSale ? '已停售' : '在售' }}</span>
+            <span>{{ program.categoryName || '演出' }}</span>
+            <span v-if="program.subtitle">{{ program.subtitle }}</span>
+          </div>
           <h1>{{ program.title }}</h1>
-          <p v-if="program.subtitle" class="detail-subtitle">{{ program.subtitle }}</p>
-          <p v-if="program.description" class="detail-description">{{ program.description }}</p>
-
-          <div class="detail-meta-grid">
-            <div class="detail-meta-item">
-              <span class="detail-meta-label">开演时间</span>
-              <strong>{{ formatDateTime(currentShowTime?.showTime || program.showTime) }}</strong>
-            </div>
-            <div class="detail-meta-item">
-              <span class="detail-meta-label">演出场馆</span>
-              <strong>{{ program.venueName || '场馆待定' }}</strong>
-            </div>
-            <div class="detail-meta-item">
-              <span class="detail-meta-label">票价区间</span>
-              <strong>{{ formatPriceRange(program.minPrice, program.maxPrice) }}</strong>
-            </div>
+          <div class="event-meta">
+            <span><CalendarDays :size="17" />{{ currentShowTime ? showTimeLabel(currentShowTime) : formatDateTime(program.showTime) }}</span>
+            <span><MapPin :size="18" />{{ [program.cityName, program.venueName].filter(Boolean).join(' · ') || '场馆待定' }}</span>
+          </div>
+          <div class="event-price">
+            <strong>{{ formatPriceRange(program.minPrice, program.maxPrice, { compact: true }) }}</strong>
+            <span>票价区间</span>
           </div>
         </div>
-      </div>
+      </header>
 
       <div v-if="isProgramOffSale" class="alert alert-warning" role="status">
         <span class="alert-mark">!</span>
@@ -601,42 +638,28 @@ function currentSeatLabel() {
 
       <div class="detail-layout">
         <div class="detail-main">
-          <section class="content-card">
-            <div class="section-heading">
-              <div>
-                <h2>选择场次</h2>
-              </div>
-            </div>
+          <section class="content-card booking-options">
+            <h2 class="booking-heading"><span>01</span>选择场次</h2>
             <div v-if="showTimes.length" class="showtime-list">
               <button
                 v-for="showTime in showTimes"
                 :key="showTime.id"
                 type="button"
                 class="showtime-chip"
-                :class="{
-                  active: String(showTime.id) === String(selectedShowTimeId),
-                  disabled: Number(showTime.status) === 0
-                }"
                 :disabled="Number(showTime.status) === 0"
                 :aria-pressed="String(showTime.id) === String(selectedShowTimeId)"
                 @click="selectShowTime(showTime)"
               >
-                <span class="showtime-dot" aria-hidden="true"></span>
-                {{ showTimeLabel(showTime) }}
+                <span>{{ showTimeLabel(showTime) }}</span>
+                <span class="choice-tick"><Check :size="13" :stroke-width="3" /></span>
                 <small v-if="Number(showTime.status) === 0">已停售</small>
               </button>
             </div>
             <p v-else class="muted-text">场次信息待补充，将按节目开演时间安排。</p>
-          </section>
 
-          <section class="content-card">
-            <div class="section-heading">
-              <div>
-                <h2>选择票档</h2>
-              </div>
-            </div>
-
-            <div v-if="categories.length === 0" class="empty-inline">
+            <h2 class="booking-heading"><span>02</span>选择票档</h2>
+            <div v-if="categoryLoading" class="skeleton tier-loader" aria-label="正在加载票档"></div>
+            <div v-else-if="categories.length === 0" class="empty-inline">
               暂无可用票档，请稍后再试或联系主办方。
             </div>
             <div v-else class="category-list">
@@ -645,33 +668,47 @@ function currentSeatLabel() {
                 :key="category.id"
                 type="button"
                 class="category-card"
-                :class="{
-                  active: String(category.id) === String(selectedCategoryId),
-                  disabled: Number(category.status) === 0 || Number(category.remainStock) <= 0
-                }"
                 :disabled="Number(category.status) === 0 || Number(category.remainStock) <= 0"
                 :aria-pressed="String(category.id) === String(selectedCategoryId)"
                 @click="selectCategory(category)"
               >
-                <span class="category-radio" aria-hidden="true"></span>
-                <span class="category-main">
-                  <strong>{{ category.name }}</strong>
-                  <small>{{ Number(category.status) === 0 ? '已停售' : `剩余 ${category.remainStock ?? 0} 张` }}</small>
-                </span>
-                <span class="category-price">{{ formatMoney(category.price) }}</span>
+                <span class="category-name">{{ categoryName(category) }}</span>
+                <strong class="category-price">{{ formatMoney(category.price, { compact: true }) }}</strong>
+                <small>{{ stockLabel(category) }}</small>
+                <span class="choice-tick"><Check :size="13" :stroke-width="3" /></span>
               </button>
+            </div>
+            <div v-if="currentCategory && !isSoldOut" class="ticket-quantity">
+              <strong>购票数量</strong>
+              <div class="quantity-stepper" aria-label="购票数量">
+                <button
+                  type="button"
+                  :disabled="quantity <= 1"
+                  aria-label="减少购票数量"
+                  @click="adjustQuantity(-1)"
+                >
+                  −
+                </button>
+                <strong>{{ quantity }}</strong>
+                <button
+                  type="button"
+                  :disabled="quantity >= maxQuantity"
+                  aria-label="增加购票数量"
+                  @click="adjustQuantity(1)"
+                >
+                  +
+                </button>
+              </div>
             </div>
           </section>
 
-          <section class="content-card">
+          <section ref="seatSection" tabindex="-1" class="content-card booking-step">
             <div class="section-heading">
-              <div>
-                <h2>选择座位</h2>
-              </div>
-              <span v-if="currentCategory" class="muted-text">{{ currentCategory.name }}</span>
+              <h2 class="booking-heading"><span>03</span>选择座位</h2>
+              <span v-if="currentCategory" class="muted-text">{{ categoryName(currentCategory) }}</span>
             </div>
 
-            <div class="seat-mode-row">
+            <div v-if="currentCategory && !isSoldOut" class="seat-mode-row">
               <button
                 type="button"
                 class="text-tab"
@@ -696,7 +733,8 @@ function currentSeatLabel() {
               </span>
             </div>
 
-            <div v-if="seatLoading" class="seat-loading" aria-busy="true">
+            <div v-if="!currentCategory || isSoldOut" class="empty-inline">请先选择可购票档。</div>
+            <div v-else-if="seatLoading" class="seat-loading" aria-busy="true">
               正在加载座位图…
             </div>
 
@@ -705,6 +743,9 @@ function currentSeatLabel() {
               <span>{{ seatError }}</span>
             </div>
 
+            <div v-else-if="seatMode === 'AUTO'" class="empty-inline">
+              将为你自动分配 {{ quantity }} 个座位，具体座位以下单结果为准。
+            </div>
             <template v-else-if="seatMap && seatMap.seats.length">
               <div class="seat-legend">
                 <span><i class="legend-seat legend-free"></i>未售</span>
@@ -765,11 +806,9 @@ function currentSeatLabel() {
             </div>
           </section>
 
-          <section class="content-card">
+          <section ref="buyerSection" tabindex="-1" class="content-card booking-step">
             <div class="section-heading">
-              <div>
-                <h2>购票人</h2>
-              </div>
+              <h2 class="booking-heading"><span>04</span>购票人</h2>
               <button type="button" class="text-action" @click="toggleTicketUserForm">
                 {{ showTicketUserForm ? '收起表单' : '+ 新增购票人' }}
               </button>
@@ -871,48 +910,27 @@ function currentSeatLabel() {
               </div>
             </div>
           </section>
+          <section v-if="program.description" class="content-card event-description">
+            <h2>演出介绍</h2>
+            <p>{{ program.description }}</p>
+          </section>
         </div>
 
-        <aside class="checkout-column">
+        <aside ref="checkoutSection" tabindex="-1" class="checkout-column">
           <div class="checkout-card">
-            <h2>订单确认</h2>
-
-            <div class="summary-row">
-              <span>票档</span>
-              <strong>{{ currentCategoryLabel() }}</strong>
-            </div>
+            <h2 class="ticket-header">
+              <TicketCheck :size="23" />订单确认
+              <span class="ticket-barcode" aria-hidden="true"></span>
+            </h2>
             <div class="summary-row">
               <span>场次</span>
               <strong>{{ currentShowTime ? showTimeLabel(currentShowTime) : '待确认' }}</strong>
             </div>
             <div class="summary-row">
-              <span>余票</span>
-              <strong>{{ currentCategory ? `${availableStock} 张` : '—' }}</strong>
+              <span>票档</span>
+              <strong v-if="currentCategory">{{ categoryName(currentCategory) }} · {{ formatMoney(currentCategory.price) }} × {{ quantity }}</strong>
+              <strong v-else>未选择</strong>
             </div>
-
-            <div class="summary-row summary-row-align">
-              <span>数量</span>
-              <div class="quantity-stepper" aria-label="购票数量">
-                <button
-                  type="button"
-                  :disabled="quantity <= 1"
-                  aria-label="减少购票数量"
-                  @click="adjustQuantity(-1)"
-                >
-                  −
-                </button>
-                <strong>{{ quantity }}</strong>
-                <button
-                  type="button"
-                  :disabled="quantity >= maxQuantity"
-                  aria-label="增加购票数量"
-                  @click="adjustQuantity(1)"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
             <div class="summary-row">
               <span>座位</span>
               <strong>{{ currentSeatLabel() }}</strong>
@@ -923,25 +941,48 @@ function currentSeatLabel() {
             </div>
 
             <div class="summary-divider"></div>
-            <div class="summary-total">
-              <span>合计</span>
-              <strong>{{ formatMoney(totalAmount) }}</strong>
+            <div class="summary-total" aria-live="polite">
+              <span>合计<small v-if="currentCategory">（{{ quantity }} 张）</small></span>
+              <strong>{{ currentCategory ? formatMoney(totalAmount) : '—' }}</strong>
             </div>
 
             <button
               type="button"
               class="btn btn-primary btn-block btn-lg"
-              :disabled="submitting || pageLoading || isSoldOut || !currentCategory"
-              @click="submitOrder"
+              :disabled="submitting || pageLoading || seatLoading || isSoldOut || !currentCategory"
+              @click="nextStep ? goToStep(nextStep.section) : submitOrder()"
             >
               <span v-if="submitting" class="spinner spinner-small" aria-hidden="true"></span>
-              {{ submitting ? '提交中…' : '提交订单' }}
+              <template v-if="submitting">提交中…</template>
+              <template v-else-if="isProgramOffSale">已停售</template>
+              <template v-else-if="categoryLoading">加载票档中…</template>
+              <template v-else-if="!currentCategory || isSoldOut">暂无可购票档</template>
+              <template v-else-if="seatLoading">加载座位中…</template>
+              <template v-else-if="nextStep">
+                {{ nextStep.label }} <ArrowRight :size="18" />
+              </template>
+              <template v-else>提交订单</template>
             </button>
             <p class="checkout-hint">
-              提交后请在订单页完成支付；待支付订单超时后会自动取消，具体时长以后端配置为准。
+              提交后请在订单页及时支付，逾期订单将自动取消。
             </p>
           </div>
         </aside>
+      </div>
+
+      <div v-if="currentCategory && !isSoldOut && !checkoutVisible" class="booking-dock">
+        <div>
+          <small>合计 · {{ quantity }} 张</small>
+          <strong>{{ formatMoney(totalAmount) }}</strong>
+        </div>
+        <button
+          type="button"
+          class="btn btn-primary"
+          :disabled="seatLoading || submitting"
+          @click="goToStep(nextStep?.section || checkoutSection)"
+        >
+          {{ nextStep?.label || '核对订单' }} <ArrowRight :size="18" />
+        </button>
       </div>
     </template>
   </section>

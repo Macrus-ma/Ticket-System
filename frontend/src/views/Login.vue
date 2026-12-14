@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { authApi } from '../api/auth'
 import { describeRequestError } from '../api/http'
-import stage from '../assets/artwork/stage.webp'
+import spotlight from '../assets/artwork/spotlight.webp'
 import { useAuth } from '../composables/useAuth'
 
 const router = useRouter()
@@ -199,7 +199,11 @@ function safeRedirect(value) {
 <template>
   <div class="auth-page">
     <div class="auth-stage" aria-hidden="true">
-      <img :src="stage" alt="" width="1536" height="1024" />
+      <img :src="spotlight" alt="" width="2172" height="724" />
+      <div class="auth-caption">
+        <span>LIVE ON STAGE</span>
+        <strong>我们，现场见。</strong>
+      </div>
     </div>
 
     <section class="auth-panel">
@@ -229,7 +233,7 @@ function safeRedirect(value) {
 
         <div class="auth-card-heading">
           <h1>{{ isRegisterMode ? '创建账号' : '登录票务中心' }}</h1>
-          <p>{{ isRegisterMode ? '注册后即可实名购票与查看订单。' : '登录后继续选座、下单和管理订单。' }}</p>
+          <p>{{ isRegisterMode ? '注册后即可实名购票与查看订单。' : '登录后可选座购票、查看订单或咨询 AI 助手。' }}</p>
         </div>
 
         <div v-if="errorMessage" class="alert alert-error" role="alert">

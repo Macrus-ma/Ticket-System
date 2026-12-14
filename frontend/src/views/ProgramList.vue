@@ -1,16 +1,22 @@
 <script setup>
+import '../assets/discovery.css'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { baseDataApi } from '../api/baseData'
 import { describeRequestError } from '../api/http'
 import { programApi } from '../api/program'
-import stage from '../assets/artwork/stage.webp'
+import {
+  ArrowDownWideNarrow, ArrowUpRight, Baby, CalendarDays, ChevronDown, Drama,
+  LayoutGrid, MapPin, MicVocal, RotateCw, Rows3, Ticket, Trophy
+} from '@lucide/vue'
+import ProgramSpotlight from '../components/ProgramSpotlight.vue'
 import ProgramArtwork from '../components/ProgramArtwork.vue'
 import { formatDateTime, formatPriceRange } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
 
+const compact = ref(false)
 const programs = ref([])
 const cities = ref([])
 const categories = ref([])
@@ -46,6 +52,20 @@ const appliedFilters = computed(() => ({
     ? route.query.sort
     : 'showTime'
 }))
+const categoryOptions = computed(() => [{ id: '', name: '全部演出' }, ...categories.value])
+const hasFilters = computed(() => Boolean(
+  filters.cityId || filters.categoryId || filters.keyword || filters.sort !== 'showTime'
+))
+
+function categoryIcon(category) {
+  if (category.id === '') return LayoutGrid
+  if (/演唱会|音乐节/.test(category.name)) return MicVocal
+  if (/话剧|歌剧|音乐剧/.test(category.name)) return Drama
+  if (/儿童|亲子/.test(category.name)) return Baby
+  if (/体育|比赛/.test(category.name)) return Trophy
+  return Ticket
+}
+
 const appliedPage = computed(() => {
   const page = Number(readId(route.query.page))
   return Number.isSafeInteger(page) && page > 0 && page <= 2147483647 ? page : 1
@@ -171,6 +191,7 @@ function goToPage(page) {
     return
   }
   navigateToResults(createQuery(appliedFilters.value, page))
+  window.scrollTo({ top: 0 })
 }
 
 function cityLabel(program) {
@@ -179,14 +200,12 @@ function cityLabel(program) {
 </script>
 
 <template>
-  <section class="page-shell">
-    <div class="discovery-hero">
-      <img :src="stage" alt="" width="1536" height="1024" fetchpriority="high" />
-      <div class="discovery-hero-copy">
-        <h1>发现现场演出</h1>
-        <p>按城市或演出类型查找节目，查看场次和票价。</p>
-      </div>
-    </div>
+  <section class="page-shell discovery">
+    <h1 class="sr-only">发现演出</h1>
+    <template v-if="!filters.keyword && appliedPage === 1">
+      <div v-if="loading" class="skeleton spotlight" aria-hidden="true"></div>
+      <ProgramSpotlight v-else :programs="programs" :query="detailQuery" />
+    </template>
 
     <div v-if="noticeMessage" class="alert alert-warning" role="status">
       <span class="alert-mark">!</span>
@@ -198,69 +217,57 @@ function cityLabel(program) {
       <span>{{ filterWarning }}</span>
     </div>
 
-    <form class="filter-bar" role="search" aria-label="搜索演出" @submit.prevent="applyFilters">
-      <label class="field field-grow">
-        <span>关键词</span>
-        <input
-          v-model="filters.keyword"
-          type="search"
-          placeholder="演出、场馆或城市"
-          maxlength="100"
-        />
-      </label>
-
-      <div class="field">
-        <label for="filter-city">城市</label>
-        <select id="filter-city" v-model="filters.cityId">
-          <option value="">全部城市</option>
-          <option v-for="city in cities" :key="city.id" :value="String(city.id)">{{ city.name }}</option>
-        </select>
+    <div class="discovery-tools">
+      <div class="genre-options" role="group" aria-label="演出分类">
+        <button
+          v-for="category in categoryOptions"
+          :key="category.id"
+          type="button"
+          :aria-pressed="filters.categoryId === String(category.id)"
+          @click="filters.categoryId = String(category.id); applyFilters()"
+        >
+          <component :is="categoryIcon(category)" :size="18" />{{ category.name }}
+        </button>
       </div>
-
-      <div class="field">
-        <label for="filter-category">分类</label>
-        <select id="filter-category" v-model="filters.categoryId">
-          <option value="">全部分类</option>
-          <option v-for="category in categories" :key="category.id" :value="String(category.id)">
-            {{ category.name }}
-          </option>
-        </select>
-      </div>
-
-      <div class="field">
-        <label for="filter-sort">排序</label>
-        <select id="filter-sort" v-model="filters.sort" @change="applyFilters">
-          <option v-for="(label, value) in sortOptions" :key="value" :value="value">{{ label }}</option>
-        </select>
-      </div>
-
-      <div class="filter-actions">
-        <button type="submit" class="btn btn-primary" :disabled="loading">搜索</button>
-        <button type="button" class="btn btn-ghost" :disabled="loading" @click="resetFilters">重置</button>
-      </div>
-    </form>
-
-    <div class="list-toolbar">
-      <h2 id="program-results">演出列表</h2>
-      <div v-if="!errorMessage" class="list-tools">
-        <p role="status">
-          <template v-if="loading">正在查找…</template>
-          <template v-else>
-            共 {{ pageInfo.total }} 场
-            <span v-if="appliedFilters.keyword"> · “{{ appliedFilters.keyword }}”</span>
-          </template>
-        </p>
-        <button type="button" class="text-action" :disabled="loading" @click="loadPrograms">刷新</button>
+      <div class="display-options">
+        <label class="select-tool">
+          <MapPin :size="17" />
+          <select id="filter-city" v-model="filters.cityId" aria-label="城市" @change="applyFilters">
+            <option value="">全部城市</option>
+            <option v-for="city in cities" :key="city.id" :value="String(city.id)">{{ city.name }}</option>
+          </select>
+          <ChevronDown :size="15" />
+        </label>
+        <label class="select-tool">
+          <ArrowDownWideNarrow :size="18" />
+          <select id="filter-sort" v-model="filters.sort" aria-label="排序" @change="applyFilters">
+            <option v-for="(label, value) in sortOptions" :key="value" :value="value">{{ label }}</option>
+          </select>
+          <ChevronDown :size="15" />
+        </label>
+        <div class="view-switch" role="group" aria-label="显示方式">
+          <button type="button" aria-label="卡片视图" :aria-pressed="!compact" @click="compact = false"><LayoutGrid :size="17" /></button>
+          <button type="button" aria-label="列表视图" :aria-pressed="compact" @click="compact = true"><Rows3 :size="17" /></button>
+        </div>
       </div>
     </div>
 
+    <div v-if="hasFilters" class="filter-summary">
+      <span v-if="filters.keyword">“{{ filters.keyword }}”</span>
+      <span v-if="!errorMessage" role="status">{{ loading ? '正在查找…' : '共 ' + pageInfo.total + ' 场演出' }}</span>
+      <button type="button" class="text-action" @click="resetFilters">重置筛选</button>
+      <button v-if="!errorMessage" type="button" class="text-action" :disabled="loading" @click="loadPrograms">
+        <RotateCw :size="14" />刷新
+      </button>
+    </div>
+    <h2 id="program-results" class="sr-only">演出列表</h2>
     <div v-if="errorMessage" class="state-block state-block-error" role="alert">
       <h3>演出列表加载失败</h3>
       <p>{{ errorMessage }}</p>
       <button type="button" class="btn btn-primary" @click="loadPrograms">重新加载</button>
     </div>
 
-    <div v-else-if="loading" class="program-grid" aria-busy="true" aria-label="正在加载演出">
+    <div v-else-if="loading" class="program-grid" :class="{ compact }" aria-busy="true" aria-label="正在加载演出">
       <div v-for="index in 6" :key="index" class="program-card skeleton-card">
         <div class="skeleton program-cover"></div>
         <div class="program-card-body">
@@ -277,7 +284,7 @@ function cityLabel(program) {
       <button type="button" class="btn btn-primary" @click="resetFilters">清空筛选</button>
     </div>
 
-    <div v-else class="program-grid" aria-labelledby="program-results">
+    <div v-else class="program-grid" :class="{ compact }" aria-labelledby="program-results">
       <RouterLink
         v-for="program in programs"
         :key="program.id"
@@ -285,35 +292,27 @@ function cityLabel(program) {
         :to="{ name: 'program-detail', params: { id: program.id }, query: detailQuery }"
       >
         <ProgramArtwork :program="program" class="program-cover">
-          <span v-if="Number(program.status) === 2" class="poster-badge">已停售</span>
+          <span class="poster-badge">{{ program.categoryName || '演出' }}</span>
         </ProgramArtwork>
-
         <div class="program-card-body">
-          <p class="card-kicker">
-            {{ cityLabel(program) }}
-            <span class="dot-sep">·</span>
-            {{ program.categoryName || '演出' }}
-          </p>
           <h3>{{ program.title }}</h3>
           <p v-if="program.subtitle" class="card-subtitle">{{ program.subtitle }}</p>
-
-          <dl class="card-meta">
-            <div class="meta-item">
-              <dt>开演</dt>
-              <dd>{{ program.showTime ? formatDateTime(program.showTime) : '时间待定' }}</dd>
-            </div>
-            <div class="meta-item">
-              <dt>场馆</dt>
-              <dd>{{ program.venueName || '场馆待定' }}</dd>
-            </div>
-          </dl>
-
+          <div class="card-meta">
+            <p><CalendarDays :size="16" />{{ program.showTime ? formatDateTime(program.showTime) : '时间待定' }}</p>
+            <p><MapPin :size="16" />{{ cityLabel(program) }} · {{ program.venueName || '场馆待定' }}</p>
+          </div>
           <div class="card-footer">
-            <span class="price">{{ formatPriceRange(program.minPrice, program.maxPrice) }}</span>
-            <span class="detail-hint">查看详情 <span aria-hidden="true">→</span></span>
+            <span class="price">{{ formatPriceRange(program.minPrice, program.maxPrice, { compact: true }) }}</span>
+            <span v-if="Number(program.status) === 2" class="status-pill tone-muted">已停售</span>
+            <span v-else class="detail-hint">查看详情 <ArrowUpRight :size="16" /></span>
           </div>
         </div>
       </RouterLink>
+    </div>
+
+    <div v-if="!errorMessage && !hasFilters" class="results-footer">
+      <span role="status">{{ loading ? '正在查找…' : '共 ' + pageInfo.total + ' 场演出' }}</span>
+      <button type="button" class="text-action" :disabled="loading" @click="loadPrograms"><RotateCw :size="14" />刷新</button>
     </div>
 
     <nav v-if="hasPagination" class="pagination" aria-label="演出列表分页">

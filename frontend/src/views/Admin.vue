@@ -1,4 +1,5 @@
 <script setup>
+import { PanelsTopLeft } from '@lucide/vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { adminApi } from '../api/admin'
@@ -761,7 +762,7 @@ async function confirmDeleteChannel(channel) {
   <section class="page-shell">
     <div class="page-hero">
       <div>
-        <h1>管理后台</h1>
+        <h1><PanelsTopLeft :size="30" />管理后台</h1>
         <p class="page-lead">维护节目与票档、检查搜索索引、配置网关限流规则与开放渠道。</p>
       </div>
       <div class="admin-badge">
