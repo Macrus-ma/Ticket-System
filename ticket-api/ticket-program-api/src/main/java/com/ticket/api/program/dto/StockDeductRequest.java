@@ -21,7 +21,7 @@ public record StockDeductRequest(
         @Min(value = 1, message = "单次购票数量必须在 1~6 之间")
         @Max(value = 6, message = "单次购票数量必须在 1~6 之间") Integer quantity,
         @NotBlank(message = "订单号不能为空") String orderNumber,
-        List<String> seatNos,
+        List<@NotBlank(message = "座位号不能为空") String> seatNos,
         SeatMode seatMode,
         Long showTimeId
 ) {

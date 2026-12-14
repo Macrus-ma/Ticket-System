@@ -30,14 +30,14 @@ public class OrderStockTaskJob {
 
     @Scheduled(fixedDelayString = "${ticket.order.stock-task-interval-ms:1000}")
     public void dispatch() {
-        LocalDateTime now = LocalDateTime.now();
-        for (OrderStockTask task : tasks.findDue(now, 100)) {
+        for (OrderStockTask task : tasks.findDue(LocalDateTime.now(), 100)) {
             String orderNumber = task.getOrderNumber();
             String operation = task.getOperation();
-            if (tasks.claim(orderNumber, operation, now, now.plusSeconds(15)) == 0) {
-                continue;
-            }
             try {
+                LocalDateTime now = LocalDateTime.now();
+                if (tasks.claim(orderNumber, operation, now, now.plusSeconds(15)) == 0) {
+                    continue;
+                }
                 tracing.run(task.getTraceparent(), "order.stock-task", () -> deliver(task));
             } catch (RuntimeException e) {
                 log.warn("库存任务等待重试 orderNumber={} operation={}", orderNumber, operation, e);
@@ -49,9 +49,11 @@ public class OrderStockTaskJob {
         String orderNumber = task.getOrderNumber();
         if (OrderStockTask.CONFIRM.equals(task.getOperation())) {
             RemoteResults.requireSuccess(programClient.confirmSeats(new SeatConfirmRequest(orderNumber)));
-        } else {
+        } else if (OrderStockTask.RELEASE.equals(task.getOperation())) {
             RemoteResults.requireSuccess(programClient.releaseStock(new StockReleaseRequest(
                     task.getProgramId(), task.getCategoryId(), task.getQuantity(), orderNumber)));
+        } else {
+            throw new IllegalStateException("未知库存任务类型 " + task.getOperation());
         }
         tasks.delete(orderNumber, task.getOperation());
     }

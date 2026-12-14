@@ -53,8 +53,9 @@ public class OrderInternalController {
     @Operation(summary = "标记订单已支付（内部）", description = "支付回调触发；幂等，重复调用不改变状态")
     @PostMapping("/{orderNumber}/paid")
     public Result<Void> markPaid(@PathVariable("orderNumber") String orderNumber,
-                                 @RequestBody(required = false) OrderPaidCommand command) {
-        orderService.markPaid(orderNumber, command == null ? null : command.payTime());
+                                 @Valid
+                                 @RequestBody OrderPaidCommand command) {
+        orderService.markPaid(orderNumber, command);
         return Result.ok();
     }
 

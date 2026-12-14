@@ -72,6 +72,15 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
+    public Optional<Order> findStatusByOrderNumber(String orderNumber) {
+        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
+                select(OrderPO::getOrderNumber, OrderPO::getUserId, OrderPO::getStatus,
+                        OrderPO::getPayTime, OrderPO::getCancelTime).
+                eq(OrderPO::getOrderNumber, orderNumber));
+        return Optional.ofNullable(po).map(orderConverter::toDomain);
+    }
+
+    @Override
     public Optional<Order> findByClientToken(Long userId, String clientToken) {
         if (userId == null || clientToken == null || clientToken.isBlank()) {
             // 缺分片键会把查询广播到全部物理分片，属于调用错误，直接失败而不是静默返回“查不到”
@@ -87,7 +96,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     public Optional<Order> findLatestByUserId(Long userId) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
                 eq(OrderPO::getUserId, userId).
-                orderByDesc(OrderPO::getCreateTime).
+                orderByDesc(OrderPO::getCreateTime, OrderPO::getId).
                 last("LIMIT 1"));
         return attachChildren(po);
     }
@@ -97,7 +106,7 @@ public class OrderRepositoryImpl implements OrderRepository {
         LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>().
                 eq(OrderPO::getUserId, userId).
                 eq(status != null, OrderPO::getStatus, status).
-                orderByDesc(OrderPO::getCreateTime);
+                orderByDesc(OrderPO::getCreateTime, OrderPO::getId);
 
         Page<OrderPO> pageResult = orderMapper.selectPage(new Page<>(page, size), wrapper);
         List<Order> orders = new ArrayList<>(pageResult.getRecords().size());

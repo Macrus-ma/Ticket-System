@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import java.math.BigDecimal;
 
 /**
- * 用户退票请求。amount 为空时按支付单全额退款。
+ * 整单退票请求。amount 可省略，指定时必须等于支付金额。
  */
 public record RefundRequest(
         @NotBlank(message = "订单号不能为空") String orderNumber,

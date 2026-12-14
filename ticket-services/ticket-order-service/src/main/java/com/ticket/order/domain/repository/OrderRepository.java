@@ -19,6 +19,9 @@ public interface OrderRepository {
 
     Optional<Order> findByOrderNumber(String orderNumber);
 
+    /** 只读轮询投影，仅含归属和状态字段，不能用于订单变更。 */
+    Optional<Order> findStatusByOrderNumber(String orderNumber);
+
     /**
      * 按幂等键查订单。
      * <p>必须带 userId：client_token 不是分片键，只按它查会广播到全部 8 个物理分片；

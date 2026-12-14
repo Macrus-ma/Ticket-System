@@ -97,7 +97,7 @@ public class OrderController {
     @GetMapping("/{orderNumber}/status")
     public Result<OrderStatusResponse> status(@PathVariable("orderNumber") String orderNumber) {
         Long userId = UserContext.requireUserId();
-        Order order = orderQueryService.getOwnedOrder(orderNumber, userId);
+        Order order = orderQueryService.getOwnedStatus(orderNumber, userId);
         return Result.ok(OrderAssembler.toStatusResponse(order));
     }
 }

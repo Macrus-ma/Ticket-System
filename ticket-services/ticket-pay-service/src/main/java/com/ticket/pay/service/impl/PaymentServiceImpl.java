@@ -22,6 +22,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Optional;
 
 /**
@@ -40,8 +41,8 @@ public class PaymentServiceImpl implements PaymentService {
     private final OrderClient orderClient;
 
     public PaymentServiceImpl(PayBillRepository payBillRepository,
-                                     PaymentChannelRegistry channelRegistry,
-                                     OrderClient orderClient) {
+                              PaymentChannelRegistry channelRegistry,
+                              OrderClient orderClient) {
         this.payBillRepository = payBillRepository;
         this.channelRegistry = channelRegistry;
         this.orderClient = orderClient;
@@ -56,9 +57,8 @@ public class PaymentServiceImpl implements PaymentService {
         if (!userId.equals(order.userId())) {
             throw new BusinessException(ResultCode.FORBIDDEN, "无权支付他人的订单");
         }
-        // 用 equals 比较可空状态，避免拆箱 NPE，也不用手写判空分支
-        if (!Integer.valueOf(OrderStatus.NO_PAY.getCode()).equals(order.status())) {
-            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有待支付订单可以发起支付");
+        if (!OrderStatus.canStartPayment(order.status(), order.expireAt(), LocalDateTime.now())) {
+            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "只有未过期的待支付订单可以发起支付");
         }
         PayBill payBill = createPayment(orderNumber, userId, order.totalAmount(), channelCode);
         PaymentChannel channel = channelRegistry.resolve(payBill.getChannel());
@@ -72,13 +72,11 @@ public class PaymentServiceImpl implements PaymentService {
         return createPayment(command.orderNumber(), command.userId(), command.amount(), null);
     }
 
-    /** 参数已由两个入口（对外 Controller / 内部 Controller）的 @Valid 保证，不再重复判空 */
-    @Override
-    public PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
+    private PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
         String outOrderNo = OUT_ORDER_NO_PREFIX + orderNumber;
         Optional<PayBill> existing = payBillRepository.findByOutOrderNo(outOrderNo);
         if (existing.isPresent()) {
-            return existing.get();
+            return reusePayment(existing.get(), userId, amount);
         }
         PaymentChannel channel = channelRegistry.resolve(channelCode);
         PayBill payBill = new PayBill();
@@ -92,11 +90,22 @@ public class PaymentServiceImpl implements PaymentService {
             payBillRepository.save(payBill);
         } catch (DuplicateKeyException e) {
             // 并发创建同一订单的支付单，返回先落库的那张
-            return payBillRepository.findByOutOrderNo(outOrderNo).orElseThrow(() -> e);
+            PayBill saved = payBillRepository.findByOutOrderNo(outOrderNo).orElseThrow(() -> e);
+            return reusePayment(saved, userId, amount);
         }
         log.info("支付单已创建 outOrderNo={} orderNumber={} amount={} channel={}",
                 outOrderNo, orderNumber, amount, channel.code());
         return payBill;
+    }
+
+    private PayBill reusePayment(PayBill bill, Long userId, BigDecimal amount) {
+        if (!bill.getUserId().equals(userId) || bill.getAmount().compareTo(amount) != 0) {
+            throw new BusinessException(ResultCode.CONFLICT, "同一订单不能更换支付用户或金额");
+        }
+        if (bill.getStatus() != PayStatus.NO_PAY) {
+            throw new BusinessException(ResultCode.ORDER_STATUS_INVALID, "支付单已完成，无法再次发起支付");
+        }
+        return bill;
     }
 
     @Override

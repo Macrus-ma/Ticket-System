@@ -39,7 +39,7 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
         return update(transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.PAID).
                 and(query -> query.isNull(OrderPO::getExpireAt).
                         or().
-                        ge(OrderPO::getExpireAt, payTime)).
+                        gt(OrderPO::getExpireAt, payTime)).
                 set(OrderPO::getPayTime, payTime));
     }
 

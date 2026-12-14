@@ -58,6 +58,10 @@ class ConcurrencyIT {
                 "ticketUserIds", Collections.singletonList(null), "clientToken", UUID.randomUUID().toString()));
         assertThat(invalid.status()).isEqualTo(400);
         assertThat(invalid.json().path("message").asText()).contains("购票人 ID 不能为空");
+        for (String mode : List.of("NONE", "AUTO")) {
+            var conflicting = new Attempt(buyer, 9101, mode, List.of("A-01"), UUID.randomUUID().toString());
+            assertThat(conflicting.send(stack).json().path("code").asInt()).isEqualTo(40000);
+        }
     }
 
     private void checkRateLimitBudgets(TicketStack stack, CommerceIT.Buyer first, CommerceIT.Buyer second)
@@ -149,6 +153,10 @@ class ConcurrencyIT {
         String order = results.get(firstWinner).data().path("orderNumber").asText();
         var winner = attempts.get(firstWinner);
         assertThat(winner.send(stack).data().path("orderNumber").asText()).isEqualTo(order);
+        var detail = stack.get("gateway", ORDERS + "/" + order, winner.buyer().token()).data();
+        assertThat(detail.path("tickets").get(0).path("seatInfo").asText()).isEqualTo("未指定座位");
+        var different = new Attempt(winner.buyer(), 9102, "AUTO", List.of(), winner.token());
+        assertThat(different.send(stack).json().path("code").asInt()).isEqualTo(40900);
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE order_number='" + order
                 + "' AND type=1")).isEqualTo("1");
         stack.post("gateway", ORDERS + "/" + order + "/cancel", winner.buyer().token(), Map.of()).data();
@@ -174,6 +182,16 @@ class ConcurrencyIT {
                 isEqualTo("1");
         assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9102")).isEqualTo("1");
         assertThat(scalar(stack, "SELECT order_number FROM ticket_program.d_seat WHERE id=910201")).isEqualTo(order);
+        checkExpiredPayment(stack, order, buyers.get(winner));
+    }
+
+    private void checkExpiredPayment(TicketStack stack, String order, CommerceIT.Buyer owner) throws Exception {
+        update(stack, "UPDATE " + orderTable(order, "d_order")
+                + " SET expire_at='2000-01-01 00:00:00' WHERE order_number='" + order + "'");
+        var direct = stack.post("gateway", "/api/pay/payments", owner.token(), Map.of("orderNumber", order));
+        var viaOrder = stack.post("gateway", ORDERS + "/" + order + "/pay", owner.token(), Map.of());
+        assertThat(direct.json().path("code").asInt()).isEqualTo(40902);
+        assertThat(viaOrder.json().path("code").asInt()).isEqualTo(40902);
     }
 
     private void verifyRefundOwnership(TicketStack stack, String order, CommerceIT.Buyer owner,

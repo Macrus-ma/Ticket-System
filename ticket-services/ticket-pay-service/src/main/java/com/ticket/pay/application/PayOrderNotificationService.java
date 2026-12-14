@@ -3,6 +3,7 @@ package com.ticket.pay.application;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.api.pay.dto.RefundCommand;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.web.tracing.TaskTracing;
@@ -16,7 +17,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 
 @Service
 public class PayOrderNotificationService {
@@ -46,49 +46,46 @@ public class PayOrderNotificationService {
     @Scheduled(fixedDelayString = "${ticket.pay.notify-interval-ms:1000}")
     public void dispatch() {
         for (PayOrderNotificationMapper.Notification task : notifications.findDue(LocalDateTime.now())) {
-            tracing.run(task.traceparent(), "pay.order-notification", () -> deliver(task.orderNumber(), task.operation()));
+            try {
+                tracing.run(task.traceparent(), "pay.order-notification", () -> deliver(task.orderNumber(), task.operation()));
+            } catch (RuntimeException e) {
+                log.warn("支付通知调度失败 orderNumber={} operation={}", task.orderNumber(), task.operation(), e);
+            }
         }
     }
 
+    /** 立即通知和定时重试共用认领逻辑。未成功处理的通知保留在任务表中。 */
     public void deliver(String orderNumber, String operation) {
         LocalDateTime now = LocalDateTime.now();
-        if (notifications.claim(orderNumber, operation, now, now.plusSeconds(15)) == 0) {
-            return;
-        }
         try {
-            if (REFUNDED.equals(operation)) {
-                Result<Void> result = orders.markRefunded(orderNumber);
-                if (result == null) {
-                    log.warn("订单服务无响应，退款通知等待重试 orderNumber={}", orderNumber);
-                    return;
-                }
-                if (result.isSuccess()) {
+            if (notifications.claim(orderNumber, operation, now, now.plusSeconds(15)) == 0) {
+                return;
+            }
+            switch (operation) {
+                case REFUNDED -> {
+                    RemoteResults.requireSuccess(orders.markRefunded(orderNumber));
                     persistence.acknowledgeRefund(orderNumber);
                 }
-                return;
-            }
-
-            Optional<PayBill> payment = payments.findByOrderNumber(orderNumber);
-            if (payment.isEmpty()) {
-                // 支付单缺失属于脏数据，重试也无法恢复，直接放弃本轮
-                log.warn("支付通知找不到支付单，放弃本轮 orderNumber={}", orderNumber);
-                return;
-            }
-            Result<Void> result = orders.markPaid(orderNumber, new OrderPaidCommand(orderNumber,
-                    payment.get().getTradeNumber(), payment.get().getAmount(), payment.get().getPayTime()));
-            if (result == null) {
-                log.warn("订单服务无响应，支付通知等待重试 orderNumber={}", orderNumber);
-                return;
-            }
-            if (result.isSuccess()) {
-                notifications.acknowledge(orderNumber, PAID);
-            } else if (result.code() == ResultCode.ORDER_STATUS_INVALID.getCode()) {
-                // 关单赢得 CAS。先确保原路退款申请已持久化，再确认支付通知。
-                refunds.refund(new RefundCommand(orderNumber, null, "订单已取消，自动退款"));
-                notifications.acknowledge(orderNumber, PAID);
+                case PAID -> notifyPaid(orderNumber);
+                default -> throw new IllegalStateException("未知订单通知类型 " + operation);
             }
         } catch (RuntimeException e) {
             log.warn("支付通知等待重试 orderNumber={} operation={}", orderNumber, operation, e);
         }
+    }
+
+    private void notifyPaid(String orderNumber) {
+        PayBill payment = payments.findByOrderNumber(orderNumber).
+                orElseThrow(() -> new IllegalStateException("支付通知找不到支付单"));
+        OrderPaidCommand command = new OrderPaidCommand(orderNumber, payment.getTradeNumber(),
+                payment.getAmount(), payment.getPayTime());
+        Result<Void> result = orders.markPaid(orderNumber, command);
+        if (result != null && result.code() == ResultCode.ORDER_STATUS_INVALID.getCode()) {
+            // 关单或支付超时。先持久化原路退款申请，再确认支付通知。
+            refunds.refund(new RefundCommand(orderNumber, null, "订单已取消或支付超时，自动退款"));
+        } else {
+            RemoteResults.requireSuccess(result);
+        }
+        notifications.acknowledge(orderNumber, PAID);
     }
 }

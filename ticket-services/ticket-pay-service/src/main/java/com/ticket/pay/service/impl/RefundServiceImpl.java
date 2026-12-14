@@ -36,7 +36,7 @@ public class RefundServiceImpl implements RefundService {
     private final PaymentChannelRegistry channels;
 
     public RefundServiceImpl(PayBillRepository payments, RefundBillRepository refunds, RefundBillMapper retry,
-                                    RefundPersistenceService persistence, PaymentChannelRegistry channels) {
+                             RefundPersistenceService persistence, PaymentChannelRegistry channels) {
         this.payments = payments;
         this.refunds = refunds;
         this.retry = retry;
@@ -66,38 +66,40 @@ public class RefundServiceImpl implements RefundService {
 
     private RefundBill refund(RefundCommand command, PayBill payment) {
         String number = command.orderNumber();
-        Optional<RefundBill> existing = refunds.findByOrderNumber(number);
-        BigDecimal amount = command.amount() == null
-                ? existing.map(RefundBill::getAmount).orElseGet(payment::getAmount) : command.amount();
-        if (amount.signum() <= 0 || amount.compareTo(payment.getAmount()) > 0) {
-            throw new BusinessException(ResultCode.REFUND_FAILED, "退款金额必须在 0 到支付金额之间");
+        // 退款成功会释放整单库存，同一订单也只能创建一张退款单。
+        BigDecimal paid = payment.getAmount();
+        if (paid.signum() <= 0 || (command.amount() != null && paid.compareTo(command.amount()) != 0)) {
+            throw new BusinessException(ResultCode.REFUND_FAILED, "仅支持整单全额退款");
         }
-        if (existing.isEmpty()) {
-            if (payment.getStatus() != PayStatus.PAID) {
-                throw new BusinessException(ResultCode.REFUND_FAILED, "只有已支付的订单可以退款");
-            }
-            RefundBill refund = new RefundBill();
-            refund.setOutOrderNo("R" + number);
-            refund.setPayBillId(payment.getId());
-            refund.setOrderNumber(number);
-            refund.setAmount(amount);
-            refund.setStatus(RefundBill.STATUS_PROCESSING);
-            refund.setReason(command.reason());
-            try {
-                refunds.save(refund);
-                existing = Optional.of(refund);
-            } catch (DuplicateKeyException e) {
-                // 并发创建撞唯一键：重查胜出者继续走幂等分支
-                existing = Optional.of(refunds.findByOrderNumber(number).orElseThrow(() -> e));
-            }
-        }
-        if (existing.get().getAmount().compareTo(amount) != 0) {
+        RefundBill refund = refunds.findByOrderNumber(number).
+                orElseGet(() -> createRefund(payment, command.reason()));
+        if (refund.getAmount().compareTo(paid) != 0) {
             throw new BusinessException(ResultCode.CONFLICT, "同一退款单不能更换金额");
         }
-        process(existing.get(), payment);
+        process(refund, payment);
         // 重查返回最新状态：process 可能已把退款单推进到成功/失败
         return refunds.findByOrderNumber(number).
                 orElseThrow(() -> new IllegalStateException("退款单落库后查询不到 orderNumber=" + number));
+    }
+
+    private RefundBill createRefund(PayBill payment, String reason) {
+        if (payment.getStatus() != PayStatus.PAID) {
+            throw new BusinessException(ResultCode.REFUND_FAILED, "只有已支付的订单可以退款");
+        }
+        String number = payment.getOrderNumber();
+        RefundBill refund = new RefundBill();
+        refund.setOutOrderNo("R" + number);
+        refund.setPayBillId(payment.getId());
+        refund.setOrderNumber(number);
+        refund.setAmount(payment.getAmount());
+        refund.setStatus(RefundBill.STATUS_PROCESSING);
+        refund.setReason(reason);
+        try {
+            refunds.save(refund);
+            return refund;
+        } catch (DuplicateKeyException e) {
+            return refunds.findByOrderNumber(number).orElseThrow(() -> e);
+        }
     }
 
     @Override
@@ -111,15 +113,22 @@ public class RefundServiceImpl implements RefundService {
     @Scheduled(fixedDelayString = "${ticket.pay.refund-retry-interval-ms:1000}")
     public void retryRefunds() {
         for (String orderNumber : retry.findDue(LocalDateTime.now())) {
-            Optional<RefundBill> refund = refunds.findByOrderNumber(orderNumber);
-            Optional<PayBill> payment = payments.findByOrderNumber(orderNumber);
-            if (refund.isEmpty() || payment.isEmpty()) {
-                // 跳过不完整数据（历史遗留脏数据），避免 NPE 中断整轮调度，下一轮会再次尝试
-                log.warn("退款重试数据不完整，跳过本轮 orderNumber={}", orderNumber);
-                continue;
+            try {
+                retryRefund(orderNumber);
+            } catch (RuntimeException e) {
+                log.warn("本次退款重试失败 orderNumber={}", orderNumber, e);
             }
-            process(refund.get(), payment.get());
         }
+    }
+
+    private void retryRefund(String orderNumber) {
+        Optional<RefundBill> refund = refunds.findByOrderNumber(orderNumber);
+        Optional<PayBill> payment = payments.findByOrderNumber(orderNumber);
+        if (refund.isEmpty() || payment.isEmpty()) {
+            log.warn("退款重试数据不完整，跳过本轮 orderNumber={}", orderNumber);
+            return;
+        }
+        process(refund.get(), payment.get());
     }
 
     private void process(RefundBill refund, PayBill payment) {
@@ -130,6 +139,10 @@ public class RefundServiceImpl implements RefundService {
             return;
         }
         try {
+            if (payment.getAmount().compareTo(refund.getAmount()) != 0) {
+                log.error("历史退款金额与实付金额不符，暂停自动处理，请人工核对 orderNumber={}", orderNumber);
+                return;
+            }
             PaymentChannel channel = channels.resolve(payment.getChannel());
             // 每次发起前先按原退款号查单。上一次调用即使超时，成功结果仍可恢复。
             PaymentChannel.RefundQueryStatus status = channel.queryRefund(payment, refund.getOutOrderNo());

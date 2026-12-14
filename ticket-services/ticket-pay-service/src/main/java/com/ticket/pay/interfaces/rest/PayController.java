@@ -58,7 +58,7 @@ public class PayController {
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
     }
 
-    @Operation(summary = "发起退款", description = "只能退自己的订单；退款成功回写订单状态并释放库存")
+    @Operation(summary = "整单退款", description = "只能退自己的订单。金额可省略，指定时必须等于实付金额。退款成功后释放整单库存。")
     @PostMapping("/refunds")
     public Result<RefundBillDTO> refund(
             @Valid

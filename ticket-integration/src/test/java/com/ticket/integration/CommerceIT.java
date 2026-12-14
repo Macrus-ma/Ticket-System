@@ -68,23 +68,38 @@ class CommerceIT {
             assertThat(stockSnapshot(stack, order, 1)).isEqualTo("1:999:1");
             assertKafkaEvent(stack, order, create.traceId());
 
+            verifyPaidNotificationValidation(stack, order);
             var pay = stack.post("gateway", orderPath(order) + "/pay", buyer.token(), Map.of());
             String outOrderNo = pay.data().path("outOrderNo").asText();
             assertThat(outOrderNo).as(pay.json().toString()).isNotBlank();
+            var reused = stack.post("gateway", "/api/pay/payments", buyer.token(), Map.of("orderNumber", order));
+            assertThat(reused.data().path("outOrderNo").asText()).isEqualTo(outOrderNo);
             var callback = stack.post("gateway", "/api/pay/callback/mock", buyer.token(), Map.of(
                     "outOrderNo", outOrderNo, "amount", 680, "tradeNumber", "IT-" + order));
             callback.data();
             awaitStatus(stack, buyer, order, 3);
             awaitRow(stack, "2", "SELECT sell_status FROM ticket_program.d_seat WHERE id=11001");
 
+            int gene = Integer.parseInt(order.substring(order.length() - 4));
+            String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
+            var partial = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of(
+                    "orderNumber", order, "amount", 1));
+            assertThat(partial.json().path("code").asInt()).as("部分退款不能释放整单座位").isEqualTo(50003);
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM " + refundTable + " WHERE order_number='" + order + "'")).
+                    isEqualTo("0");
+            assertThat(stockSnapshot(stack, order, 2)).isEqualTo("0:999:2");
+            assertThat(stack.get("gateway", orderPath(order) + "/status", buyer.token()).data().path("status").asInt()).
+                    isEqualTo(3);
+
             var refund = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of(
                     "orderNumber", order, "amount", 680, "reason", "integration test"));
             refund.data();
             awaitStatus(stack, buyer, order, 4);
             awaitRow(stack, "1:1000:0", stockQuery(order, 2));
-            int gene = Integer.parseInt(order.substring(order.length() - 4));
-            awaitRow(stack, "2:1", "SELECT CONCAT(status,':',order_synchronized) FROM ticket_pay_"
-                    + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2) + " WHERE order_number='" + order + "'");
+            awaitRow(stack, "2:1", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
+                    + " WHERE order_number='" + order + "'");
+            stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order)).data();
+            assertThat(stockSnapshot(stack, order, 2)).isEqualTo("1:1000:0");
             assertThat(scalar(stack, "SELECT CONCAT(status,':',version) FROM ticket_order_"
                     + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'")).
                     isEqualTo("4:2");
@@ -97,6 +112,20 @@ class CommerceIT {
             awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-pay-service",
                     "ticket-order-service", "ticket-program-service"));
             verifyIpLimit(stack);
+        }
+    }
+
+    private void verifyPaidNotificationValidation(TicketStack stack, String order) throws Exception {
+        var caller = new ServiceIdentity("ticket-pay-service",
+                stack.identities().resolve("private/ticket-pay-service.key").toString(), "");
+        for (Map<String, ?> payload : List.of(
+                Map.of("orderNumber", order, "payAmount", 1, "payTime", "2026-01-01T12:00:00"),
+                Map.of("orderNumber", order + "1", "payAmount", 680, "payTime", "2026-01-01T12:00:00"))) {
+            var request = stack.request("order", "/internal/orders/" + order + "/paid", null).
+                    header("X-Service-Token", caller.tokenFor("ticket-order-service")).
+                    header("Content-Type", "application/json").
+                    POST(HttpRequest.BodyPublishers.ofString(stack.json.writeValueAsString(payload)));
+            assertThat(stack.send(request).json().path("code").asInt()).isEqualTo(40900);
         }
     }
 

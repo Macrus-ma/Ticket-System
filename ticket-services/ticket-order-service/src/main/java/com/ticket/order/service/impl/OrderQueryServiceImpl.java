@@ -11,6 +11,8 @@ import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
 import com.ticket.order.service.OrderQueryService;
 import org.springframework.stereotype.Service;
 
+import java.util.Optional;
+
 /**
  * 订单查询应用服务。对外接口的归属校验放在这里，Controller 不做业务判断。
  */
@@ -35,7 +37,16 @@ public class OrderQueryServiceImpl implements OrderQueryService {
     /** 用户只能查看自己的订单；落库前（异步 pending）的订单从下单请求还原 */
     @Override
     public Order getOwnedOrder(String orderNumber, Long userId) {
-        Order order = orderRepository.findByOrderNumber(orderNumber).
+        return requireOwned(orderNumber, userId, orderRepository.findByOrderNumber(orderNumber));
+    }
+
+    @Override
+    public Order getOwnedStatus(String orderNumber, Long userId) {
+        return requireOwned(orderNumber, userId, orderRepository.findStatusByOrderNumber(orderNumber));
+    }
+
+    private Order requireOwned(String orderNumber, Long userId, Optional<Order> persisted) {
+        Order order = persisted.
                 or(() -> requests.findByNumber(orderNumber).map(OrderRequest::pendingOrder)).
                 orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND));
         if (!order.getUserId().equals(userId)) {
