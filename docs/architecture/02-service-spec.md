@@ -296,12 +296,12 @@ Redis：
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
-| POST | `/order/orders` | 是 | `{programId,categoryId,quantity,ticketUserIds,clientToken}` → `OrderDTO` |
+| POST | `/order/orders` | 是 | `{programId,showTimeId?,categoryId,quantity,ticketUserIds,clientToken,seatMode?,seatNos?}` → `OrderDTO` |
 | GET | `/order/orders?status=&page=&size=` | 是 | 我的订单分页 `PageResult<OrderDTO>` |
 | GET | `/order/orders/{orderNumber}` | 是 | 详情（只能查自己的） |
 | POST | `/order/orders/{orderNumber}/cancel` | 是 | 取消（仅待支付） |
 | POST | `/order/orders/{orderNumber}/pay` | 是 | 创建支付单，返回 `{outOrderNo,payUrl,channel,amount}` |
-| GET | `/order/orders/{orderNumber}/status` | 是 | 轮询支付状态 |
+| GET | `/order/orders/{orderNumber}/status` | 是 | 轮询建单与支付状态，包含 `pending`、`failureCode` 和 `failureReason` |
 
 ### 内部接口（必须与 `OrderClient` 一致）
 
@@ -315,37 +315,18 @@ Redis：
 
 ### 创建订单流程
 
-1. 校验 `clientToken` 非空；Redis `SETNX ticket:order:client:{clientToken}`（30min），失败则按 `user_id + client_token` 查 `d_order` 返回已有订单（幂等；带 `user_id` 是为了命中分片，否则会广播到 8 张表）。
-2. 校验购票人：`UserClient.listTicketUsers(userId)`，要求 `ticketUserIds` 全部属于当前用户且数量 = quantity。
-3. 生成订单号 `SnowflakeIdGenerator.nextOrderNumber(userId)`（末 4 位是 `user_id % 10000`，即分片基因）。
-4. 调用 `ProgramClient.deductStock(programId, categoryId, quantity, orderNumber)`；失败抛业务异常。
-5. **发 Kafka 事件** `OrderCreateEvent`（key = 订单号，`acks=all` + 幂等生产者），只等 broker ack；
-   发送失败 / Kafka 不可用 → 自动降级为「同步落库」分支（步骤 6b），下单不受消息队列影响。
-6. 落库由消费者（`OrderCreateConsumer`，同服务）完成：
-   - 6a. 按订单号查重 → 已存在直接忽略（至少一次投递的幂等兜底）；
-   - 6b. DB 事务写入 `d_order` / `d_order_item` / `d_order_ticket_user`（同一分片本地事务）；
-   - 6c. 成功后 `ZADD ticket:order:delay`（默认 10 分钟）；
-   - 6d. 事件 `createdAt` 滞后超过 `stale-threshold-ms`（默认 5s）→ 落「已取消」并释放库存，避免积压导致超卖；
-   - 6e. 落库异常重试 2 次（500ms 间隔）→ 投递 `order-create.DLT`，死信监听器释放库存 + 幂等键。
-7. 请求线程最多等 `confirm-timeout-ms`（默认 200ms）确认落库：
-   - 查到了 → 返回持久化后的 OrderDTO（`pending=false`）；
-   - 没查到 → 立即返回 `pending=true`，客户端轮询 `GET /order/orders/{orderNumber}`。
-8. 同步降级分支（Kafka 不可用）与改造前一致：落库失败调用 `ProgramClient.releaseStock` 补偿，成功后 `ZADD` 延迟队列。
+1. `OrderServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
+2. `OrderCreationService` 按用户与 `clientToken` 查询 `d_order_request`，兼容只有订单记录的历史数据。新请求由唯一索引去重，同一键的请求指纹不一致时返回冲突。
+3. 请求线程和定时重试任务通过条件更新认领 `REQUESTED` 请求。`OrderReservationService` 核对购票人归属、读取节目并按订单号预占库存，使用服务端价格和座位生成快照。未指定座位时不生成排号与座号。
+4. `OrderPersistenceService.prepare` 在同一事务内将请求推进到 `READY` 并写入发件箱，提交后投递 Kafka。缺少发布器或投递失败时尝试同步建单。消费和同步建单共用 `complete` 事务，确认事件、更新请求状态并写入订单、票品与购票人。
+5. 落库完成后调度超时关单。请求线程最多等待 `confirm-timeout-ms` 确认落库，超时返回 `pending=true`。客户端可轮询状态接口，成功后再加载详情。
+6. 不可重试错误、请求过期或发件箱判死会触发补偿。库存释放成功后请求置为 `FAILED`，保留原幂等键用于查询失败结果。重新购票需使用新键。遇到网络超时应先用原键重试，避免重复下单。
 
-### 超时关单
+### 超时关单与状态机
 
-`@Scheduled(fixedDelay = 10000)`：
-1. `ZRANGEBYSCORE ticket:order:delay 0 now LIMIT 0 100`。
-2. 逐个处理：CAS `UPDATE d_order SET status=2, cancel_time=NOW() WHERE order_number=? AND status=1`；
-   - 成功 → `ProgramClient.releaseStock(...)`；`ZREM`；
-   - 失败（已支付/已取消）→ 直接 `ZREM`。
-
-### 状态机
-
-- 只允许：1→2（取消/超时）、1→3（支付回调）、3→4（退款回调）。
-- `markPaid`：CAS 1→3，写 pay_time；若当前是 2（已取消）返回业务异常 `ORDER_STATUS_INVALID`（支付服务据此触发退款）。
-- `markRefunded`：CAS 3→4，随后 `ProgramClient.releaseStock`。
-- `cancel`：CAS 1→2 + 释放库存；用户只能取消自己的订单。
+- 每 10 秒合并数据库到期订单和 Redis 延迟队列，只有仍待支付且已到期的订单可以超时关闭。Redis 不可用时仍扫描数据库。
+- 取消或超时执行 1→2，支付执行 1→3，退款执行 3→4。状态更新与库存任务写入同一事务，后台分别确认或释放座位。
+- 支付回写必须提供与路径一致的订单号、实付金额和支付时间。金额不符返回冲突，订单已取消或支付时间达到截止时间返回 `ORDER_STATUS_INVALID`，支付服务据此申请退款。
 
 ---
 
@@ -362,7 +343,7 @@ Redis：
 | POST | `/pay/payments` | 是 | `{orderNumber,channel?}` → `{outOrderNo,payUrl,channel,amount}` |
 | GET | `/pay/payments/orders/{orderNumber}` | 是 | 支付单查询 |
 | POST | `/pay/callback/mock` | 否（仅 MOCK 渠道） | `{outOrderNo,tradeNumber,amount}` 模拟支付成功，用于本地演示 |
-| POST | `/pay/refunds` | 是 | `{orderNumber,amount?,reason?}` 用户退票 |
+| POST | `/pay/refunds` | 是 | `{orderNumber,amount?,reason?}` 整单退款，金额省略或等于实付金额 |
 
 ### 内部接口（必须与 `PayClient` 一致）
 
@@ -379,7 +360,8 @@ public interface PaymentChannel {
     String code();                                   // MOCK / ALIPAY
     PayCreateResult create(PayBill bill);            // 返回 payUrl 等
     boolean verifyCallback(PayCallbackRequest req);  // 验签
-    RefundResult refund(PayBill bill, BigDecimal amount);
+    RefundResult refund(PayBill bill, String refundNumber, BigDecimal amount);
+    RefundQueryStatus queryRefund(PayBill bill, String refundNumber);
 }
 ```
 - `MockPaymentChannel`：`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额一致。
@@ -387,17 +369,16 @@ public interface PaymentChannel {
 
 ### 回调流程
 
-1. 按 `outOrderNo` 查支付单，状态非 1 直接返回成功（幂等）。
-2. 校验渠道签名与金额。
-3. CAS `UPDATE d_pay_bill SET status=3, trade_number=?, pay_time=NOW() WHERE out_order_no=? AND status=1`。
-4. `OrderClient.markPaid(...)`；若抛 `ORDER_STATUS_INVALID`（订单已取消）→ 调用本服务退款流程，并记录日志。
+1. 按 `outOrderNo` 查询支付单，核对渠道和金额。Mock 仅在 local 和 test 环境启用。
+2. 将待支付单更新为已支付，同时在本地事务写入 `PAID` 通知。立即投递和定时重试通过同一条条件更新认领通知。
+3. 订单服务确认成功后删除通知。如果订单已取消或支付超时，先持久化退款申请再确认通知。其他失败保留通知并重试。
 
 ### 退款流程
 
-1. 查支付单，必须 status=3；查退款单，若已存在直接返回（幂等）。
-2. 插入 `d_refund_bill`（status=1），CAS 支付单 3→4。
-3. `OrderClient.markRefunded(orderNumber)`（订单服务会释放库存）。
-4. 更新退款单 status=2、refund_time。
+1. 每个订单只允许一笔全额退款。用户入口先校验支付单归属，新申请要求支付单已支付。当前服务未实现知识库示例中的阶梯手续费。
+2. 插入处理中退款单，固定退款号为 `R + 订单号`。按退款号先查渠道结果，未找到才发起退款。结果未确定时等待重试。
+3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知。订单服务确认后标记同步完成并删除通知。
+4. 升级前若有待处理退款单金额与实付金额不符，重试任务会保留记录并写入错误日志，需人工核对渠道流水。已完成的历史退款不会自动改写。
 
 ---
 
@@ -450,7 +431,7 @@ public interface PaymentChannel {
 | `searchPrograms` | cityName?, keyword?, categoryName? | 调 `ProgramClient.searchPrograms`，返回精简列表文本 |
 | `getProgramDetail` | programId | `ProgramClient.getProgram` |
 | `listTicketCategories` | programId | `ProgramClient.listCategories` |
-| `createOrder` | programId, categoryId, quantity, ticketUserName? | `UserClient.listTicketUsers(userId)` 找购票人 → `OrderClient.createOrder`（clientToken 用 `ai-{chatId}-{timestamp}`） |
+| `createOrder` | programId, categoryId, quantity, ticketUserName? | 每张票对应一位实名购票人，多人姓名用逗号分隔。仅有一位购票人且购买一张时可省略姓名。同一轮工具调用按节目、票档及有序购票人 ID 列表复用 `clientToken`。 |
 | `getLatestOrder` | 无 | `OrderClient.getLatestOrder(userId)` |
 
 > 工具内不能抛异常给模型：捕获后返回中文错误说明字符串。
