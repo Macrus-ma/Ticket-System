@@ -24,6 +24,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
@@ -53,6 +55,12 @@ public class TicketTools {
     private final String chatId;
 
     private final ToolAuditRecorder toolAuditRecorder;
+
+    // ChatServiceImpl 每轮对话创建一个工具实例。同一轮重复调用相同购票参数时复用幂等键。
+    private final Map<Booking, String> orderTokens = new ConcurrentHashMap<>();
+
+    private record Booking(Long programId, Long categoryId, List<Long> ticketUserIds) {
+    }
 
     public TicketTools(ProgramClient programClient, OrderClient orderClient, UserClient userClient,
                        Long userId, String chatId, ToolAuditRecorder toolAuditRecorder) {
@@ -89,7 +97,7 @@ public class TicketTools {
             @ToolParam(description = "节目 ID") Long programId,
             @ToolParam(description = "票档 ID，可从 listTicketCategories 获取") Long categoryId,
             @ToolParam(description = "购买数量，1~6 张") Integer quantity,
-            @ToolParam(required = false, description = "购票人姓名；用户只有一个购票人时可省略") String ticketUserName) {
+            @ToolParam(required = false, description = "每张票一位实名购票人，多个完整姓名用逗号分隔。仅有一位购票人且买一张时可省略") String ticketUserName) {
         return recordAudit("createOrder", () -> doCreateOrder(programId, categoryId, quantity, ticketUserName));
     }
 
@@ -205,11 +213,7 @@ public class TicketTools {
             if (ticketUsers.isEmpty()) {
                 return "下单失败：您还没有购票人信息，请先在「我的购票人」中添加实名信息。";
             }
-            // 「购票人未命中 / 票档不存在」用异常表达业务失败，与远端失败共用同一句中文文案组装
-            TicketUserDTO selected = selectTicketUser(ticketUsers, ticketUserName).
-                    orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND,
-                            "未找到购票人「" + (ticketUserName == null ? "" : ticketUserName)
-                                    + "」，当前可用购票人：" + ticketUsers.stream().map(TicketUserDTO::name).toList()));
+            List<Long> selected = TicketUserSelection.resolve(ticketUsers, ticketUserName, count);
             List<TicketCategoryDTO> categories = RemoteResults.requireSuccess(programClient.listCategories(programId));
             if (categories == null) {
                 return "下单失败：无法确认该票档所属场次。";
@@ -218,9 +222,10 @@ public class TicketTools {
                     filter(item -> item.id().equals(categoryId)).
                     findFirst().
                     orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "该节目没有这个票档。"));
-            String clientToken = "ai-" + chatId + "-" + System.currentTimeMillis();
+            String clientToken = orderTokens.computeIfAbsent(new Booking(programId, categoryId, selected),
+                    ignored -> "ai-" + UUID.randomUUID());
             OrderDTO order = RemoteResults.requireSuccess(orderClient.createOrder(new OrderCreateCommand(userId, programId,
-                    categoryId, count, List.of(selected.id()), clientToken, List.of(), "NONE", category.showTimeId())));
+                    categoryId, count, selected, clientToken, List.of(), "NONE", category.showTimeId())));
             if (order == null) {
                 return "下单失败：订单服务无响应。";
             }
@@ -234,7 +239,7 @@ public class TicketTools {
                     + "，节目：" + order.programTitle()
                     + "，金额：" + formatAmount(order.totalAmount()) + " 元"
                     + "，状态：" + (order.statusDesc() == null ? order.status() : order.statusDesc())
-                    + "，请在 10 分钟内完成支付。";
+                    + (order.expireAt() == null ? "，请在「我的订单」查看支付期限。" : "，支付截止时间为 " + formatTime(order.expireAt()) + "。");
         } catch (BusinessException e) {
             // 下单依赖的业务失败（远端失败码/购票人缺失/票档不存在等）翻译成中文文本，由模型转述给用户
             return "下单失败：" + e.getMessage();
@@ -263,19 +268,6 @@ public class TicketTools {
         } catch (FeignException e) {
             return "查询订单失败：订单服务暂时不可用，请稍后重试。";
         }
-    }
-
-    private Optional<TicketUserDTO> selectTicketUser(List<TicketUserDTO> ticketUsers, String ticketUserName) {
-        if (ticketUserName == null || ticketUserName.isBlank()) {
-            return ticketUsers.size() == 1 ? Optional.of(ticketUsers.get(0)) : Optional.empty();
-        }
-        String expected = ticketUserName.trim();
-        return ticketUsers.stream().
-                filter(user -> user.name() != null && user.name().equals(expected)).
-                findFirst().
-                or(() -> ticketUsers.stream().
-                        filter(user -> user.name() != null && user.name().contains(expected)).
-                        findFirst());
     }
 
     private String formatProgramList(List<ProgramDTO> programs) {
