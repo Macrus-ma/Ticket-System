@@ -43,8 +43,8 @@
 
 ## 验证
 
-- `mvn -DskipTests compile`：26 个模块编译通过（Boot 4.2.0）。
-- `mvn test`：95 个单元测试全部通过（网关验签/限流、节目、订单/对账、AI 评测与防护、监控告警状态机、RAG 离线基线）。
+- `mvn -DskipTests compile`：全模块编译通过（Boot 4.2.0）。
+- `mvn test`：当时的单元测试全部通过（网关验签/限流、节目、订单/对账、AI 评测与防护、监控告警状态机、RAG 离线基线）；当前测试数量与结果以 CI 为准。
 - 启动冒烟（verifier 开启）：`ticket-eureka-server` 在 8761 启动、`ticket-gateway` 在 8080 启动，
   `/actuator/health` 均返回 200，日志无 `CompatibilityNotMet` / `not compatible`。
 - 唯一编译告警：Spring AI 2.1 的 `OpenAiChatModel.Builder.toolCallingManager` 在 Boot 4.2 下标记过时，属后续清理项，不影响功能。
@@ -52,10 +52,10 @@
 ## 后果
 
 - 正向：版本矩阵可解释、可验证；升级 Cloud/AI 时校验器会第一时间报错；文档不再需要“绕行说明”。
-- 负向：Boot 4.2 带来 Framework 7.1 / Security 7.2 等小版本升级，需要按 `docs/deployment.md` 的冒烟矩阵回归；
+- 负向：Boot 4.2 带来 Framework 7.1 / Security 7.2 等小版本升级，需要按 `docs/deployment.md` 的启动与冒烟说明回归；
   后续升级 Cloud/AI 时必须同步确认其 BOM 声明的 `spring-boot.version`。
 
 ## 参考
 
 - `tools/ci/verify-matrix.ps1`：版本漂移检查脚本
-- `docs/deployment.md`：部署与启动冒烟矩阵
+- `docs/deployment.md`：部署与启动冒烟说明

@@ -32,7 +32,7 @@
             <groupId>com.ticket</groupId>
             <artifactId>ticket-common-redis</artifactId>
         </dependency>
-        <!-- V4 异步落单：Kafka 生产者 + 消费者（版本由 Spring Boot BOM 管理） -->
+        <!-- 异步落单：Kafka 生产者 + 消费者（版本由 Spring Boot BOM 管理） -->
         <dependency>
             <groupId>org.springframework.kafka</groupId>
             <artifactId>spring-kafka</artifactId>

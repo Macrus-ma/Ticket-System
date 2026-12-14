@@ -15,7 +15,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 座位缓存实现：未售/锁定/已售三个 Hash，所有状态迁移交给 Lua 保证原子。
+ * 历史座位缓存实现（兼容保留）：未售/锁定/已售三个 Hash，所有状态迁移交给 Lua 保证原子。
+ * <p>
+ * 当前写路径使用 MySQL（{@code StockDbService}）与 {@code SeatViewCache}，本类不再被调用。
+ * 保留仅用于说明早期三 Hash 方案与相关脚本。
+ * </p>
  * <p>
  * value 格式：
  * <ul>

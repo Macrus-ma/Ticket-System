@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 /**
- * 下单事件（V4 异步落单）。
+ * 下单事件（异步落单）。
  * <p>
  * 事件携带「落库 + 失败补偿」所需的全部信息：消费者不需要再回调节目/用户服务，
  * 避免异步链路里出现二次 RPC 和额外的失败点。

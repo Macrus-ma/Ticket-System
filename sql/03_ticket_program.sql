@@ -132,7 +132,7 @@ CREATE TABLE `d_seat` (
   UNIQUE KEY `uk_show_seat` (`show_time_id`, `seat_no`),
   KEY `idx_program_category` (`program_id`, `category_id`),
   KEY `idx_order_number` (`order_number`)
-) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '座位表（三 Hash 的数据库对账基准）';
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '座位表（座位状态权威基准；Redis 座位视图由缓存任务刷新）';
 
 INSERT INTO `d_program_category` (`id`, `name`, `sort`) VALUES
 (1, '演唱会', 1), (2, '话剧歌剧', 2), (3, '儿童亲子', 3), (4, '体育比赛', 4);

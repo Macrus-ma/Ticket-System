@@ -1,6 +1,6 @@
 # Ticket-System
 
-**演出票务后端 + AI Agent。409 笔并发下单实测零超卖，附可复现的故障演练与 35 题 RAG 评测基线。**
+**演出票务后端 + AI Agent。提供可复现的压测/故障演练工具与 35 题 RAG 离线评测基线。**
 
 [快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
 
@@ -37,7 +37,7 @@ flowchart LR
 | Spring AI | 2.1.0 |
 | MyBatis-Plus | 3.5.19（Spring Boot 4 starter） |
 | MySQL / Redis | 8.4 / 7.4 |
-| Elasticsearch | 9.4.9（Java Client 由 Boot BOM 管理） |
+| Elasticsearch | 9.4.9（服务端）/ 9.5.6（Java Client，Boot 4.2 BOM 管理） |
 | 注册中心 | Eureka（Spring Cloud Netflix） |
 | 配置中心 | Nacos 2.5.2（`spring.config.import=nacos:` + 热更新，见 [ADR-0002](docs/adr/0002-nacos-config-center.md)） |
 | 消息队列 | Kafka（下单事件 `order-create`，异步落单 + 死信补偿） |
@@ -57,12 +57,12 @@ flowchart LR
 前端（frontend/ Vue 3 + Vite）
    │
    ▼
-ticket-gateway :8080   JWT 鉴权 / 渠道签名 / 滑动窗口限流 / traceId / 路由
+ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠道验签预留）
    ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人
    ├── ticket-base-data-service   :8082  地区树、渠道配置（签名公钥）
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
    ├── ticket-order-service       :8084  订单、状态机、超时关单、发件箱
-   ├── ticket-pay-service         :8085  支付单、Mock/支付宝渠道、退款
+   ├── ticket-pay-service         :8085  支付单、Mock 渠道、退款（支付宝占位未接入）
    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 运维 / MCP）
    ├── ticket-customize-service   :8090  限流规则（写库 → Redis → 网关热加载）
    └── ticket-mcp-server          :8087  MCP 工具服务（指标 / 日志）
@@ -83,7 +83,7 @@ Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    E
 - [统一接口文档](docs/api-docs.md)
 - [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
 - [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
-- [数据模型与交易链路规格](docs/spec/)（服务边界、表结构、交易链路、AI 能力）
+- [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）
 
 ## 快速开始
 
@@ -94,7 +94,7 @@ Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    E
 ```powershell
 # 1. 准备环境变量（首次）
 copy docker\.env.example docker\.env
-notepad docker\.env    # 填写 MySQL/Redis 密码、JWT 密钥、AI Key
+notepad docker\.env    # 填写 MySQL/Redis 密码、JWT_SECRET、DATA_KEY（AI Key 可选）
 
 # 2. 一键打包 + 构建镜像 + 启动
 .\docker\build-and-run.ps1
@@ -135,9 +135,9 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 
 ### 票务
 
-- 用户：注册（手机号/邮箱，图形验证码）、登录（JWT + 失败锁定，支持手机号或邮箱）、渠道登录（`channelCode` 校验渠道可用）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
-- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架；节目分组与演出场次（一个节目多场演出，管理端可维护）
-- 渠道签名：开放 API 走 `X-Channel-Code/X-Timestamp/X-Nonce/X-Sign`（SHA256withRSA）验签 + 时间窗 + nonce 防重放，公钥由渠道管理维护并缓存到 Redis
+- 用户：注册（手机号需图形验证码；邮箱注册当前不强制验证码）、登录（JWT + 失败锁定，支持手机号或邮箱；浏览器走 `browser-login` 的 HttpOnly Cookie，脚本用 `/login` 返回的 Bearer token）、渠道登录（`channelCode` 校验渠道可用）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
+- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架；节目分组与演出场次（一个节目多场演出，后端接口支持维护；当前前端管理页暂无场次维护入口，票档在编辑页只读）
+- 渠道验签（预留）：网关已实现 `/api/open/**` 的 `X-Channel-Code/X-Timestamp/X-Nonce/X-Sign`（SHA256withRSA）验签、时间窗与 nonce 防重放，渠道公钥由 base-data 维护并缓存到 Redis Hash（`ticket:basedata:channel`）。当前仓库未发现 `/api/open/**` 的控制器或网关路由，开放 API 尚未落地，仅过滤器与单测可用
 - 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
 - 缓存治理：节目 ID 布隆过滤器 + 空值缓存防穿透，本地单飞回源防击穿，详情 TTL 随机抖动防雪崩；节目详情/票档 Caffeine L1 + Redis L2，管理端写库后 Redis Pub/Sub 广播让各实例清本机 L1
 - 分布式锁：节目编辑和上下架等流程使用 `@DistributedLock`。下单、库存和支付状态流转通过数据库事务、唯一键及条件更新并发控制。
@@ -145,7 +145,7 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 - 场次与选座：票档、余票、座位按场次隔离。指定座与自动配座走同一个库存事务，Redis 异步刷新座位图。
 - 库存：MySQL 原子更新票档、座位和库存流水。关闭、支付与退款通过持久任务确认座位或释放库存，库存流水支持反向对账。
 - 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
-- 支付单按订单号幂等创建。每单只支持一次全额退款，`POST /api/pay/refunds` 的 `amount` 可省略，指定时必须等于实付金额。退款申请先落库并使用固定退款号，渠道结果和订单同步独立重试。Mock 回调随本地和测试配置启用。
+- 支付单按订单号幂等创建。每单只支持一次全额退款，`POST /api/pay/refunds` 的 `amount` 可省略，指定时必须等于实付金额。退款申请先落库并使用固定退款号，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**当前仅 Mock 渠道可用**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册，本地与 Compose 脚本默认以 `local` 启动支付服务；`AlipayPaymentChannel` 是占位实现（默认关闭，创建/退款明确报未接入），真实支付宝支付尚未接入。
 - 分库分表：订单库 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；`single-db` profile 可回退单库对比排查
 - 异步落单：先持久化下单请求并分配订单号，再预占库存。客户端通过 `pending` 和 `failureCode` 查询结果，Kafka 故障使用同一个建单处理器完成降级。
 - 发件箱（Outbox）：库存确认后，同分片事务更新下单请求并写 `d_order_event`。消费与判死竞争同一条持久状态，晚到消息无法复活已补偿订单。
@@ -153,11 +153,11 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 ### AI Agent（Spring AI 2.1）
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
-- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；无 Key 时返回命中原文
-- **运维助手**：服务列表、健康状态、JVM/GC/线程/CPU 指标、日志检索；通过 MCP 客户端调用 `ticket-mcp-server` 暴露的工具（Streamable HTTP），MCP 不可用时自动降级为本地 OpsTools，`/agent/observability/mcp` 可查连接状态
-- **多模型切换**：`/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
+- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；未配置 AI Key 时仍用本地哈希 embedding 做混合检索并返回命中原文与引用来源，只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常时才退回纯关键词
+- **运维助手**：优先通过 MCP 客户端调用 `ticket-mcp-server` 暴露的工具（Streamable HTTP；服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询）；MCP 不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
+- **多模型切换**：`/api/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
-- 未配置 AI Key 时服务可正常启动，聊天接口返回明确提示；规则助手降级为关键词检索原文
+- 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（本地哈希 embedding）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
 
 ### 治理与监控
 
@@ -170,10 +170,10 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 
 > 不满足于“能跑”：关键链路要能给出**指标、故障证据和评测基线**。
 
-- **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；指标 `ticket.order.reconcile.findings{type,severity}`
-- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）与 `tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）；**已实测**：全量链路下读 651 QPS（p99 149ms）、下单 409 笔 100% 成功且**零超卖**（409 条扣减流水与 Redis/DB 库存、发件箱 410 条已确认完全对应），另有 8 条一致性断言 `tools/chaos/assert-consistency.ps1`（无 Docker 可跑）；故障注入矩阵见 [性能实测](docs/performance.md) 与 [故障演练](docs/chaos.md)
-- **监控深化**：指标历史环形缓冲（每实例 720 点）、`/admin/monitor/history`、`/admin/monitor/business`、`/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：35 题 RAG 离线评测（`POST /agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；本地哈希 embedding 基线 Recall@3=1.0000 / MRR=0.9857，k=1 时 Recall=0.9143，含失败明细与回归下限，见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
+- **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /api/order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；主对账 6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；反向对账任务另有 `ORPHAN_DEDUCT`（见 `ReverseStockReconcileJob`）；指标 `ticket.order.reconcile.findings{type,severity}`
+- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收）
+- **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
+- **AI 深度**：35 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-09 本地哈希 embedding 离线基线 Recall@3=1.0000 / MRR=0.9857，k=1 时 Recall=0.9143，仅为历史基线，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
 
 ## 安全说明
@@ -194,8 +194,8 @@ Ticket-System
 ├── tools/              压测器（loadtest）、故障注入/一致性断言（chaos）、Nacos 配置发布（nacos）
 ├── ticket-framework/   公共组件（core/config/web/mybatis/redis/security/sharding）
 ├── ticket-api/         服务间 Feign 契约与传输 DTO
-├── ticket-services/    10 个可独立部署的 Spring Boot 应用（含网关、规则服务、监控中心）
+├── ticket-services/    11 个可独立部署的 Spring Boot 应用（Eureka、网关、9 个业务/治理服务）
 ├── sql/                MySQL 初始化脚本（每服务独立库）
 ├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
-└── docs/               架构、规格、部署、性能与故障演练文档
+└── docs/               架构、规格、部署、性能、故障、评测与学习指南
 ```

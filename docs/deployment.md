@@ -21,15 +21,21 @@
 | ticket-pay-service | 8085 | ticket_pay_0 / ticket_pay_1（分片） |
 | ticket-agent-service | 8086 | ticket_agent |
 | ticket-mcp-server | 8087 | ticket_agent |
+| ticket-customize-service | 8090 | ticket_customize |
+| ticket-admin-service | 10082 | — |
 | ticket-eureka-server | 8761 | — |
 | Nacos | 8848（HTTP）/ 9848（gRPC） | 配置中心，standalone + 内嵌存储 |
-| MySQL | 3306（容器内）/ 13306（宿主机） | 8 个库（6 个单库 + 订单/支付各 2 个分片库） |
+| MySQL | 3306（容器内）/ 13306（宿主机） | 9 个库（5 个单库：user/base_data/program/agent/customize + 订单/支付各 2 个分片库）；`single-db` 模式另用 ticket_order/ticket_pay 单库 |
 | Kafka | 9092（容器内）/ 19092（宿主机） | `order-create` / `order-create.DLT`（KRaft 单节点，无 ZooKeeper） |
 | Redis | 6379（容器内）/ 26379（宿主机） | — |
 
 > 宿主机端口默认避开 3306/6379/9092，是因为本机经常已有其它项目的 MySQL/Redis/Kafka 占用。
 > 需要改回时设置环境变量 `TICKET_MYSQL_HOST_PORT` / `TICKET_REDIS_HOST_PORT` / `TICKET_KAFKA_HOST_PORT`
 > 再执行 `docker compose -f docker/docker-compose.yml up -d`。容器之间始终用服务名 + 容器端口互通，不受影响。
+>
+> 支付服务默认以 `local` profile 启动（Compose 的 `PAY_PROFILES` 默认 `local`，本地脚本自动带 `local`），
+> 只有该 profile 注册 Mock 渠道与 Mock 回调。`ALIPAY` 目前是占位实现（默认关闭，创建/退款会明确提示未接入），
+> 因此当前可运行的支付链路只有 Mock；详见 §7 与 §10。
 
 ## 3. Docker 一键部署（推荐）
 
@@ -66,7 +72,7 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 
 ## 已有部署更新
 
-本次整改涉及公共模块和多个应用。已经通过 Docker Compose 运行的项目，在仓库根目录执行下面的步骤。MySQL、Redis、Kafka、Elasticsearch、Nacos 和 Eureka 可继续运行。更新期间相关应用会短暂不可用。
+已经通过 Docker Compose 运行的项目，更新代码后在仓库根目录执行下面的步骤。MySQL、Redis、Kafka、Elasticsearch、Nacos 和 Eureka 可继续运行。更新期间相关应用会短暂不可用。
 
 ### 1. 更新已有数据库中的默认限流规则
 
@@ -119,38 +125,49 @@ npm run dev
 
 文件位于 [sql/migrations](../sql/migrations/)。每个脚本对已有表执行一次。发件箱迁移在发布订单服务之前执行，按部署模式选择 `20261213-order-outbox-sharded.sql` 或 `20261213-order-outbox-single-db.sql`。节目迁移把旧票档和座位归入主场次，历史订单仍按原开演时间快照显示。已有待支付订单按创建后 10 分钟回填到期时间。旧支付、退款和库存确认会通过持久任务重放。按节目、订单、支付的顺序启动新实例后，从订单状态和任务表检查积压。需要回滚时，应根据升级前备份和升级后产生的新订单决定数据恢复方案。
 
-本地容器通过 `PAY_PROFILES=local` 启用 Mock 回调。部署到对外环境时为支付服务设置环境对应的 profile，Mock 路由仅在 `local` 或 `test` 注册。支付宝渠道仍需真实沙箱接入。
+本地容器通过 `PAY_PROFILES=local` 启用 Mock 渠道与 Mock 回调；Mock 路由仅在 `local` 或 `test` profile 注册。当前支付宝渠道是占位实现（`AlipayPaymentChannel`，默认关闭），创建支付、回调和退款都会明确提示“未接入”，对外环境接入真实支付前无法完成在线收款。
 
 ## 浏览器会话和监控
 
-浏览器使用 `POST /api/user/auth/browser-login`，刷新时读取 `GET /api/user/me`。通过 `POST /api/user/auth/logout` 撤销当前会话。本人可用 `PUT /api/user/me/password`（`oldPassword`、`newPassword`）改密。管理员可用 `PUT /api/user/admin/users/{userId}/status`（`enabled`）禁用或恢复普通用户。改密和禁用会撤销该用户的全部会话。
+浏览器使用 `POST /api/user/auth/browser-login`（写入 HttpOnly、SameSite=Lax、Path=/api 的 Cookie），刷新时读取 `GET /api/user/me`。通过 `POST /api/user/auth/logout` 撤销当前会话。本人可用 `PUT /api/user/me/password`（`oldPassword`、`newPassword`）改密。管理员可用 `PUT /api/user/admin/users/{userId}/status`（`enabled`）禁用或恢复普通用户。改密和禁用会撤销该用户的全部会话。浏览器登录与携带 Cookie 的写请求会校验 `Origin`，来源必须出现在 `BROWSER_ORIGINS` 中，否则返回 403；脚本/自动化工具继续使用 `/login` 返回的 Bearer token。
 
 前端和网关推荐同源部署。管理员可从前端监控入口进入，页面与监控 API 均在 `/api/admin/monitor/`。Webhook 失败批次会重试。如果发送结果未知，接收方可能收到重复通知。
 
 ## 4. 本地开发部署（不使用 Docker）
 
 1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例）。首次安装执行 `sql/` 根目录的初始化脚本，已有库按需执行本页的增量迁移；
-   `04_ticket_order.sql` / `05_ticket_pay.sql` 会创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`，
-   共 8 + 4 张物理表），单库版建表脚本放在 `sql/single-db/` 下、不会被 Docker 初始化执行；
+   `04_ticket_order.sql` / `05_ticket_pay.sql` 会创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`，含订单请求/事件/库存任务/对账与支付通知等分片表），单库版建表脚本放在 `sql/single-db/` 下、不会被 Docker 初始化执行；
 2. 启动 Nacos 配置中心（可选，但不启动时服务只能用本地配置运行）：
    - Docker：`docker compose -f docker/docker-compose.yml up -d nacos`
    - 或复用本机已有 Nacos（standalone），默认地址 `http://localhost:8848`；
    - 首次启动后发布默认配置：`powershell -File tools\nacos\seed-config.ps1`；
    - 服务端地址通过 `NACOS_SERVER_ADDR` 注入，默认值就是 `127.0.0.1:8848`。
 
-3. 准备服务身份密钥，见 [4.3 服务身份与链路追踪](#43-服务身份与链路追踪)；先在根目录执行一次
-   `mvn -B -DskipTests install`（服务是按模块单独 `spring-boot:run` 的，框架和 API 模块必须先装进本地仓库，
-   否则会在依赖解析阶段失败、端口全不监听；直接用 `.\docker\start-local.ps1` 时脚本会自动做这一步），
-   然后按顺序启动（每个服务一个终端）：
+3. 准备服务身份密钥并安装本地依赖。服务是按模块 `spring-boot:run` 单独启动的，框架和 API 模块必须先装进本地仓库；手动启动还要配置 RSA 服务身份（详见 [4.3 服务身份与链路追踪](#43-服务身份与链路追踪)，`docker\start-local.ps1` 会自动完成这两步）：
 
 ```powershell
-$env:MYSQL_HOST='localhost'; $env:MYSQL_PORT='3306'
-$env:MYSQL_USER='ticket'; $env:MYSQL_PASSWORD='<你的密码>'
-$env:REDIS_HOST='localhost'; $env:REDIS_PORT='6379'; $env:REDIS_PASSWORD='<你的密码>'
-$env:JWT_SECRET='<32位以上随机串>'; $env:DATA_KEY='<Base64 32字节>'
-$env:EUREKA_URL='http://localhost:8761/eureka/'
-$env:NACOS_SERVER_ADDR='127.0.0.1:8848'
+# 在仓库根目录生成/复用服务身份密钥，然后安装本地依赖
+java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java .service-identities
+mvn -B -DskipTests install
+```
 
+4. 按顺序启动（每个服务一个终端，共 11 个进程：eureka + gateway/user/base-data/program/order/pay/agent/mcp/customize/admin）。每个终端先执行：
+
+```powershell
+. .\tools\local-env.ps1
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/public).Path
+```
+
+仅 gateway/order/pay/agent 的终端再设置各自私钥（其他服务不要设置）：
+
+```powershell
+# 以网关为例；order/pay/agent 换成对应文件名
+$env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-gateway.key).Path
+```
+
+每个服务一个终端，依次启动：
+
+```powershell
 # 1) 注册中心
 mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
 # 2) 网关与业务服务（分别开终端）
@@ -159,25 +176,33 @@ mvn -q -pl ticket-services/ticket-user-service spring-boot:run
 mvn -q -pl ticket-services/ticket-base-data-service spring-boot:run
 mvn -q -pl ticket-services/ticket-program-service spring-boot:run
 mvn -q -pl ticket-services/ticket-order-service spring-boot:run
-mvn -q -pl ticket-services/ticket-pay-service spring-boot:run
+# 支付服务必须带 local（或 test）profile 才注册 Mock 渠道与回调
+mvn -q -pl ticket-services/ticket-pay-service -Dspring-boot.run.profiles=local spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
+mvn -q -pl ticket-services/ticket-customize-service spring-boot:run
+mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 ```
 
-> 上面这些值都在 `docker\.env` 里。不想逐个手敲就 `. .\tools\local-env.ps1`：它会把 `docker\.env`
-> 注入当前窗口，并按代码规则校验 `JWT_SECRET` 长度、`DATA_KEY` 的 32 字节（只对当前终端有效，
-> 每个新终端都要执行一次），详见 [local-start.md](local-start.md)。
+> `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY` 是本地脚本校验的三个必填项，其余变量在 `docker\.env` 里都有默认值；
+> `BROWSER_ORIGINS` 本地默认 `http://localhost:5173,http://127.0.0.1:5173`，`SESSION_COOKIE_SECURE` 本地默认 `false`。
+> 建议直接使用 `.\docker\start-local.ps1`，它会读取 `docker\.env`、生成并注入身份密钥、自动安装依赖并轮询健康状态；
 > 手动赋值时值必须用单引号，否则会报「无法将“xxx”项识别为 cmdlet」，变量根本没设上。
 
-4. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
+5. 验证注册：打开 http://localhost:8761 ，应看到 `TICKET-*` 服务全部 UP。
 
 访问入口：
 
 | 地址 | 说明 |
 |---|---|
-| http://localhost:8080 | 网关（根路径 302 到 `/swagger-ui.html`，网关本身不托管页面） |
+| http://localhost:8080 | 网关（根路径 302 到 `/swagger-ui.html`；Swagger UI 静态页面由网关托管） |
 | http://localhost:8080/swagger-ui.html | 统一接口文档（全服务聚合） |
 | http://localhost:5173 | 前端 UI（`cd frontend; npm run dev`，`/api` 代理到 8080） |
+| http://localhost:8080/api/admin/monitor/index.html | 监控中心页面（仅 ADMIN；页面与 API 均走网关） |
+
+> 业务服务端口（8091/8082/8083/8084/8085/8086/8087/8090/10082）对所有非 `/actuator/**` 请求校验网关注入的
+> `X-Ticket-Gateway-Token`，直接打开 `http://localhost:8083/swagger-ui.html` 或直接调用业务接口会得到 403；
+> 调试统一经网关 8080。内部 `/internal/**` 没有网关路由，需带服务身份 `X-Service-Token`。
 
 ### 4.1 分库分表（默认开启）
 
@@ -232,15 +257,16 @@ spring:
   `@ConfigurationProperties` 绑定会自动重新绑定，`@RefreshScope` bean 同步刷新；
 - **降级**：import 都带 `optional:`，Nacos 不可用时只记 WARN，服务用本地配置正常启动；
   此时**本次启动不会注册热更新监听**（避免 Nacos 客户端空转重试刷 ERROR），Nacos 恢复后需重启服务；
-- **排查配置来源**：以 `--management.endpoint.env.show-values=always` 启动后，
-  `/actuator/env` 里能看到 `nacos-ticket-system-<dataId>` 属性源及其键值；
+- **排查配置来源**：服务默认只暴露 `health,info,metrics`，`/actuator/env` 并未开放；需要排查时在启动参数追加
+  `--management.endpoints.web.exposure.include=health,info,metrics,env --management.endpoint.env.show-values=always`，
+  再查看 `/actuator/env` 里的 `nacos-ticket-system-<dataId>` 属性源及其键值（生产不要长期暴露）；
 - **什么不该放 Nacos**：密码/密钥/令牌（`JWT_SECRET`、服务身份私钥、`DATA_KEY`、`AI_API_KEY`、
   渠道私钥等）继续走环境变量，配置中心只放可调参数；生产请开启 Nacos 鉴权并收紧权限。
 
 验证热更新（本机示例）：
 
 ```powershell
-# 1) 在 Nacos 控制台修改某个 dataId 并发布，例如 ticket-admin-service.yml 的 check-interval-ms
+# 1) 在 Nacos 控制台修改某个 dataId 并发布，例如 ticket-admin-service.yml 的 ticket.admin.check-interval-ms
 # 2) 看服务日志里的加载与热更新记录
 Select-String -Path logs\*.log -Pattern 'Nacos Config' | Select-Object -Last 10
 ```
@@ -258,7 +284,7 @@ $env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/pub
 $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-order-service.key).Path
 ```
 
-用户、基础数据、节目、订单、支付、Agent、限流配置和监控服务加载公钥目录。网关、订单、支付和 Agent 只挂载各自的私钥。部署时先生成网关密钥对并分发公钥，随后协调发布网关、业务服务和前端。切换后已有 JWT 需要重新登录。
+用户、基础数据、节目、订单、支付、Agent、限流配置和监控服务加载公钥目录。网关、订单、支付和 Agent 只挂载各自的私钥。部署时先生成网关密钥对并分发公钥，随后协调发布网关、业务服务和前端。服务身份密钥只影响网关/服务间凭证，不影响已签发的用户 JWT；只有轮换 `JWT_SECRET` 时用户才需要重新登录。
 
 网关和业务服务通过 HTTP `traceparent` 传播上下文，Kafka 也携带该上下文。下单发件箱、库存确认与释放任务、支付和退款通知会保存上下文，重试时恢复原链路。拿到响应头 `X-Trace-Id` 后，可在 Jaeger 按 trace ID 查看。
 
@@ -266,44 +292,56 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 
 ## 5. 环境变量
 
+> 本地脚本（`start-local.ps1` / `local-env.ps1`）只校验 `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY` 三个必填项；
+> 其余变量有默认值或按需覆盖。Compose 使用的变量在 `docker/.env` 中设置。
+
 | 变量 | 必填 | 说明 |
 |---|---|---|
-| MYSQL_ROOT_PASSWORD | Docker 部署 | MySQL root 密码 |
-| MYSQL_DATABASE | Docker 部署 | 默认 `ticket_user`（用于创建账号与授权） |
-| MYSQL_USER / MYSQL_PASSWORD | 是 | 业务账号（默认 `ticket`） |
-| MYSQL_HOST / MYSQL_PORT | 否 | 默认 localhost:3306（容器内为 mysql:3306） |
+| MYSQL_ROOT_PASSWORD | Docker 部署 | MySQL root 密码（仅供容器初始化/健康检查） |
+| MYSQL_DATABASE | Docker 部署 | MySQL 容器创建的初始库名（默认 `ticket_user`；业务库由 `sql/` 脚本各自创建） |
+| MYSQL_USER / MYSQL_PASSWORD | 是（MYSQL_PASSWORD） | 业务账号，默认 `ticket` |
+| MYSQL_HOST / MYSQL_PORT | 否 | 默认 127.0.0.1:3306（容器内 mysql:3306） |
+| TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT / TICKET_KAFKA_HOST_PORT | 否 | Compose 宿主机映射端口，默认 13306 / 26379 / 19092 |
+| REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 否 | 默认 127.0.0.1:6379；本机 Redis 无密码时留空 |
 | SHARDING_SQL_SHOW | 否 | 默认 false；设为 true 打印 ShardingSphere 实际路由 SQL |
-| KAFKA_BOOTSTRAP_SERVERS | 否 | 默认 localhost:9092（容器内为 kafka:9092）；不可达时下单自动降级为同步落库 |
+| KAFKA_BOOTSTRAP_SERVERS | 否 | 默认 localhost:9092（容器内 kafka:9092）；不可达时下单自动降级为同步落库 |
 | ORDER_ASYNC_ENABLED | 否 | 默认 true；设为 false 关闭 Kafka 异步落单，全部走同步落库 |
-| ORDER_STALE_THRESHOLD_MS | 否 | 默认 5000；事件滞后超过该值判废并释放库存 |
 | ORDER_CONFIRM_TIMEOUT_MS | 否 | 默认 200；请求线程等待落库的时长，超时返回 `pending=true` |
-| REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 是 | Redis 连接 |
+| ORDER_OUTBOX_* | 否 | 发件箱巡检/重投/判死：`ORDER_OUTBOX_RELAY_INTERVAL_MS`=1000、`ORDER_OUTBOX_BATCH_SIZE`=100、`ORDER_OUTBOX_STALE_SECONDS`=10、`ORDER_OUTBOX_DEAD_SECONDS`=180、`ORDER_OUTBOX_MAX_RETRIES`=8、`ORDER_OUTBOX_BASE_BACKOFF_MS`=2000（`OrderOutboxService`） |
 | ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
 | PROGRAM_ES_ENABLED | 否 | 默认 true；设为 false 时节目搜索全部走 MySQL |
 | PROGRAM_ES_INDEX / PROGRAM_ES_REINDEX_ON_STARTUP | 否 | 索引名（默认 ticket_program）/ 启动是否全量重建（默认 true） |
 | JWT_SECRET | 是 | ≥32 位随机串 |
 | JWT_EXPIRE_MINUTES | 否 | 默认 120 |
+| DATA_KEY | 是（user-service） | AES-GCM 密钥，Base64 32 字节；缺失或非法时 user-service 拒绝启动。升级使用原密钥 |
 | TICKET_SERVICE_IDENTITY_PUBLIC_KEYS | 内部接口接收服务 | 可信服务的 RSA 公钥目录 |
 | TICKET_SERVICE_IDENTITY_PRIVATE_KEY | gateway、order、pay、agent | 本服务 RSA 私钥文件 |
-| TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
-| DATA_KEY | user 服务 | AES-GCM 密钥，Base64 32 字节，缺失时拒绝启动。升级使用原密钥 |
-| BROWSER_ORIGINS | 浏览器部署 |逗号分隔的完整来源，用于 CORS 和 Cookie 写请求校验。本地示例为 `http://localhost:5173`，生产填前端的 HTTPS 来源 |
-| SESSION_COOKIE_SECURE | 否 | 默认 `true`。本机调试 HTTP 时可设 `false` |
+| BROWSER_ORIGINS | 浏览器部署 | 逗号分隔的完整来源，用于 CORS、浏览器登录和 Cookie 写请求的 Origin 校验；本地脚本默认 `http://localhost:5173,http://127.0.0.1:5173`，生产填前端 HTTPS 来源 |
+| SESSION_COOKIE_SECURE | 否 | 默认 `true`；本地脚本默认 `false`。本机 HTTP 调试时需为 false |
 | TRUSTED_IP_PROXIES | 否 | 默认为空，直接使用连接对端 IP。反向代理部署时填直接代理 IP，代理必须覆盖 `X-Forwarded-For` 并只写入单个客户端地址 |
-| AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时 AI 降级 |
+| PAY_PROFILES | Compose 专有 | 默认 `local`，仅 `local`/`test` 注册 Mock 渠道与 Mock 回调；当前支付宝为占位实现，切到其他 profile 前需先接入真实渠道 |
+| PAY_DEFAULT_CHANNEL | 否 | 默认 `MOCK`；支付请求未显式指定 channel 时使用 |
+| PAY_ALIPAY_ENABLED | 否 | 默认 false；开启后加载的 `AlipayPaymentChannel` 仍为占位（创建、回调验签、退款均未接入） |
+| GATEWAY_RATE_LIMIT_* / GATEWAY_SIGNATURE_ENABLED | 否 | 网关限流开关、fail-open、默认及分规则额度、验签开关；详见 `ticket-gateway/src/main/resources/application.yml` 与 Nacos `ticket-gateway.yml`。渠道验签当前仅为预留能力，仓库无 `/api/open/**` 控制器/路由 |
+| ADMIN_ALERT_WEBHOOK | 否 | 监控中心告警 webhook（钉钉/企业微信）；留空时只打日志 |
+| TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
+| AI_BASE_URL / AI_API_KEY / AI_MODEL | agent 服务 | 默认模型（DeepSeek）的 OpenAI 兼容接口；不配置时服务可启动，规则助手离线回答，其它助手返回未配置提示 |
 | AI_DEFAULT_MODEL | 否 | 默认模型 id，默认 `deepseek-chat` |
 | QWEN_BASE_URL / QWEN_API_KEY / QWEN_MODEL | 否 | 第二个可切换模型（千问），不配 Key 时该模型标记为不可用 |
 | RAG_VERSION | 否 | `2`（默认）向量+关键词混合检索；`1` 纯关键词 |
 | RAG_TOP_K / RAG_RRF_K / RAG_RERANK | 否 | 送模型的片段数 / RRF 常数 / 是否重排，默认 3 / 60 / true |
 | EMBEDDING_PROVIDER | 否 | `local`（默认，本地哈希向量，离线可用）/ `openai`（远程 embedding 接口） |
 | EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL | 否 | 远程 embedding 配置，默认百炼 `text-embedding-v3` |
-| EUREKA_URL | 是 | 默认 http://localhost:8761/eureka/ |
+| MCP_SERVER_URL | 否 | agent 连接的 MCP Server 地址，默认 `http://localhost:8087`（Compose 内 `http://mcp-server:8087`） |
+| EUREKA_URL | 否 | 默认 http://localhost:8761/eureka/ |
 | NACOS_SERVER_ADDR | 否 | 配置中心地址，默认 `127.0.0.1:8848`（容器内 `nacos:8848`）；不可用时服务降级用本地配置启动 |
 | NACOS_NAMESPACE / NACOS_USERNAME / NACOS_PASSWORD | 否 | Nacos 命名空间与鉴权账号；演示环境未开鉴权，留空即可 |
 | NACOS_CONFIG_PREFERENCE | 否 | `remote`（默认，Nacos 覆盖本地）/ `local`（本地优先，联调用） |
 | NACOS_CONFIG_REFRESH_ENABLED | 否 | 默认 true；设 false 则只在启动时拉取一次，不监听变更 |
 | NACOS_CONFIG_TIMEOUT_MS | 否 | 单次拉取配置超时（毫秒），默认 3000 |
 | TICKET_WORKER_ID | Docker 部署 | 每个实例唯一，compose 已分配 |
+
+> 上表是部署/排错最常调整的变量；其余可调项（管理端巡检查询、MCP、缓存、RAG/Embedding 等）见各服务 `application.yml` 与 `docker/nacos/config/*.yml`（Nacos 覆盖本地同名键）。
 
 生成密钥示例（PowerShell）：
 
@@ -319,12 +357,14 @@ $chars='ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789'
 ### 6.1 登录
 
 ```powershell
-$body = @{ mobile='13900000000'; password='123456' } | ConvertTo-Json
+$body = @{ account='13900000000'; password='123456' } | ConvertTo-Json
 $login = Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/user/auth/login' -ContentType 'application/json' -Body $body
 $token = $login.data.token
 $headers = @{ Authorization = "Bearer $token" }
 $login
 ```
+
+`account` 支持手机号或邮箱（旧字段 `mobile` 仍兼容）。浏览器/前端应使用 `POST /api/user/auth/browser-login`，凭证写入 HttpOnly Cookie 且响应体不返回 token（约定见 `docs/api-docs.md`）。
 
 种子账号：
 - 管理员：`13800000000 / Admin@123456`
@@ -360,7 +400,7 @@ $orderResp
 $pay = Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$orderNumber/pay" -Headers $headers -ContentType 'application/json' -Body '{}'
 $pay.data
 
-# 模拟支付成功回调（本地默认 MOCK 渠道）
+# 模拟支付成功回调（需要 pay 服务带 local/test profile 启动；默认 MOCK 渠道）
 $cb = @{ outOrderNo=$pay.data.outOrderNo; tradeNumber='MOCK20261208001'; amount=$pay.data.amount } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/pay/callback/mock' -ContentType 'application/json' -Body $cb
 
@@ -368,11 +408,13 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/pay/callback/mock
 Invoke-RestMethod -Uri "http://localhost:8080/api/order/orders/$orderNumber" -Headers $headers
 ```
 
+支付宝渠道当前为占位实现：通过支付服务创建支付单（`POST /api/pay/payments`，请求体带 `channel=alipay`）或设置 `PAY_ALIPAY_ENABLED=true`，都会得到“尚未接入”的错误；当前无法完成真实支付。
+
 ### 6.5 取消订单 / 超时关单
 
 ```powershell
-# 新建一单后取消，库存应回补
-Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$orderNumber2/cancel" -Headers $headers
+# 新建一单后取消，库存应回补；$otherOrderNumber 为另一笔待支付订单
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$otherOrderNumber/cancel" -Headers $headers
 ```
 
 超时关单验证：把 order 服务配置 `ticket.order.timeout-minutes` 设为 1，下单后等待约 2 分钟，
@@ -380,8 +422,10 @@ Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/order/orders/$ord
 
 ### 6.6 AI 助手
 
+以下网关路径均带 `/api` 前缀；服务内路径去掉 `/api`（例如服务内为 `/agent/**`）。请求体字段为 `type`（`assistant`/`rule`/`ops`，缺省 `assistant`）、`message`，可选 `chatId` 与 `model`。
+
 ```powershell
-# 贴心助手（Function Calling）
+# 同步：Result.data 包含 chatId、answer、sources（引用来源）等
 $chat = @{ type='assistant'; message='我在北京，推荐几场演唱会' } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' -Headers $headers -ContentType 'application/json' -Body $chat
 
@@ -393,46 +437,42 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' 
 $ops = @{ type='ops'; message='现在有哪些微服务，订单服务健康吗' } | ConvertTo-Json
 Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/agent/chat/sync' -Headers $headers -ContentType 'application/json' -Body $ops
 
-# 流式（SSE）：事件 data 为增量文本，最后发送 done 事件
-curl.exe -N -X POST 'http://localhost:8080/api/agent/chat' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -d '{"type":"assistant","message":"推荐北京的演唱会"}'
+# 模型清单 / RAG 检索调试 / MCP 连接状态
+Invoke-RestMethod 'http://localhost:8080/api/agent/models' -Headers $headers
+Invoke-RestMethod 'http://localhost:8080/api/agent/rag/search?q=退票手续费' -Headers $headers
+Invoke-RestMethod 'http://localhost:8080/api/agent/observability/mcp' -Headers $headers
+
+# 流式（SSE）：事件 message 为增量文本（引用块也以 message 发送），最后发送 done，data 为 {"chatId":"..."}
+curl.exe -N -X POST 'http://localhost:8080/api/agent/chat' -H "Authorization: Bearer $token" -H 'Content-Type: application/json' -H 'Accept: text/event-stream' -d '{"type":"assistant","message":"推荐北京的演唱会"}'
 ```
 
-未配置 `AI_API_KEY` 时，上述接口返回中文提示「AI 模型未配置，请设置 AI_API_KEY 后重试」，
-服务不会崩溃；规则助手仍会返回命中的知识库原文。
+未配置 `AI_API_KEY` 时服务仍可启动：**规则助手**仍走 RAG v2，用本地哈希 embedding 做混合检索并返回命中原文与引用来源（只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常才退回纯关键词）；**贴心/运维助手**的同步接口返回 `code=50005`，提示「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」，流式接口则以 `message` 事件发送同一提示后结束。
 
 ### 6.7 MCP 工具服务
 
-```powershell
-# 查看已注册工具名（调试接口）
-Invoke-RestMethod 'http://localhost:8087/internal/mcp/tools'
-```
+MCP 协议端点：`http://localhost:8087/mcp`（Streamable HTTP），由 agent-service 通过 MCP 客户端连接（Compose 内默认 `http://mcp-server:8087`）。
 
-MCP 协议端点：`http://localhost:8087/mcp`（Streamable HTTP），可被支持 MCP 的客户端加载。
+`/internal/mcp/tools` 是内部调试路径，除服务身份令牌 `X-Service-Token` 外，还要求该 MCP 实例加载可信公钥目录；本地脚本会注入公钥，Compose 的 mcp-server 未挂载身份卷，匿名或缺少公钥时返回 403。常规验证请看 agent 的 `/api/agent/observability/mcp`（连接状态、工具数）、启动日志，或运行 `ticket-integration`；不要把直接匿名访问该路径当作验收条件。
 
 ### 6.8 座位图选座
 
 ```powershell
-# 1) 查询座位图（首次访问自动生成 1000 个座位布局）
+# 查询座位图（首次访问按节目/票档懒生成座位布局）
 Invoke-RestMethod 'http://localhost:8080/api/program/programs/1001/seat-map?categoryId=2001'
 
-# 2) 指定座位下单：seatMode=SPECIFIC + seatNos
-$body = @{
-  programId = 1001; categoryId = 2001; quantity = 2
-  ticketUserIds = @($ticketUserId, $ticketUserId2)
-  clientToken = [guid]::NewGuid().ToString()
-  seatMode = 'SPECIFIC'; seatNos = @('2001-001-001','2001-001-002')
-} | ConvertTo-Json
-Invoke-RestMethod -Method Post 'http://localhost:8080/api/order/orders' -Headers $headers -ContentType 'application/json' -Body $body
-
-# 3) 自动配座：seatMode=AUTO（不传 seatNos）
-# 4) 支付成功后座位自动 锁定→已售；取消/退款自动 回退未售并回补余票
+# 指定/自动选座下单示例见 docs/seat-smoke-test.ps1；脚本会同时创建购票人并覆盖取消、支付、退款回退
 ```
 
-完整自动化脚本：`docs/seat-smoke-test.ps1`（覆盖指定选座、重复锁定拒绝、取消回退、自动配座、支付转已售、退款回退）。
+完整自动化脚本：`docs/seat-smoke-test.ps1`（覆盖指定选座、重复锁定拒绝、取消回退、自动配座、支付转已售、退款回退；脚本内 `$ticketUserId` 等由脚本自行准备，不需要手工补充）。
 
 ### 6.9 Elasticsearch 搜索
 
 ```powershell
+# 先用管理员账号登录，得到 $adminHeaders
+$adminBody = @{ account='13800000000'; password='Admin@123456' } | ConvertTo-Json
+$adminToken = (Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/user/auth/login' -ContentType 'application/json' -Body $adminBody).data.token
+$adminHeaders = @{ Authorization = "Bearer $adminToken" }
+
 # 全量重建索引（ADMIN）
 Invoke-RestMethod -Method Post 'http://localhost:8080/api/program/admin/es/reindex' -Headers $adminHeaders
 
@@ -459,130 +499,45 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 | 启动报 `Spring Boot [x] is not compatible with this Spring Cloud release train` | Boot 与 Cloud 2026.0.0 不在同一矩阵 | 本项目已对齐 Boot 4.2.0；先确认根 POM `spring-boot.version` 未被覆盖，再运行 `tools/ci/verify-matrix.ps1` 定位漂移 |
 | 服务注册不上 Eureka | 启动顺序/网络 | 先起 eureka，再起业务服务；容器内使用 `EUREKA_URL=http://eureka:8761/eureka/` |
 | MySQL 初始化脚本没执行 | 数据卷已存在 | `docker compose down -v` 后重新 up |
-| 访问接口 401 | 除白名单外都需要登录 | 登录后带 `Authorization: Bearer <token>` |
-| 库存对不上 | 手动改过 Redis/DB | 重启 program-service 会按 DB 重建 Redis Hash；或等待每日对账日志 |
-| AI 返回未配置 | 未设置 AI_API_KEY | 在 `docker/.env` 填写后重启 agent-service |
+| 访问接口 401 | 除白名单外都需要登录 | 浏览器通过 `browser-login` 的 HttpOnly Cookie；脚本用 `/login` 返回的 token 带 `Authorization: Bearer <token>` 或 `token` 头（见 §6.1） |
+| 浏览器登录 / 携带 Cookie 的写请求 403 | `Origin` 不在 `BROWSER_ORIGINS` 中，或未带 `Origin` | 将前端完整来源写入 `BROWSER_ORIGINS`（本地脚本已默认放行 5173），保持前端与网关同源部署；跨域时让代理保持 Origin |
+| 库存对不上 / 怀疑座位状态错误 | 库存权威在 MySQL，Redis 只是派生视图；可能是历史手工改库或任务积压 | 查 `d_stock_log`、`d_ticket_category.remain_stock`、`d_seat.sell_status` 与 `d_stock_cache_task`；用 `tools/chaos/assert-consistency.ps1` 核对，参考 `docs/chaos.md`，不要用重启服务“刷新”库存 |
+| AI 返回未配置 | 未设置 `AI_API_KEY`；或 `AI_ENABLED=false`、无可用模型 | 在 `docker/.env` 填写 `AI_API_KEY` 后重启 agent-service；规则助手在无 Key 时仍可离线混合检索并返回命中原文，见 §6.6 |
+| 支付报“不支持的支付渠道”/ 未接入 | 支付服务没带 `local`/`test` profile，或选了 `ALIPAY` | Mock 渠道只在 `local`/`test` 注册（`docker/start-local.ps1` 与 Compose 默认已带）；支付宝渠道当前仅为占位实现，真实支付未接入 |
+| 服务端口上的 Swagger / 接口 403 | 业务服务要求网关注入的 `X-Ticket-Gateway-Token`，`/internal/**` 还要求 `X-Service-Token` | 统一经网关 8080 访问；内部接口通过 Feign/集成测试或带服务身份令牌的脚本验证，见 §4 与 `docs/api-docs.md` |
+| `/internal/mcp/tools` 403 | 该路径是内部接口，需要服务身份令牌，且实例必须加载可信公钥目录（Compose 的 mcp-server 未挂载身份卷） | 由 agent 的 MCP 客户端使用 `/mcp`，看 `/api/agent/observability/mcp` 或通过集成测试验证；不是浏览器调试接口 |
 | 搜索没有结果 / 返回 MySQL 结果 | ES 未启动或客户端不可用 | 查看 program-service 日志 `Elasticsearch 查询失败，降级 MySQL`；确认 ES 9200 健康、`ELASTICSEARCH_URIS` 正确 |
 | ES 镜像拉取失败 | Docker Hub 不可达 | 使用 `docker.elastic.co/elasticsearch/elasticsearch:9.4.9`（compose 已配置），或提前 pull 后 tag |
 
-## 8. 验收清单
+## 8. 当前验证入口
 
-- [x] `mvn -B -DskipTests package` 全量成功（23 个模块，9 个可执行 fat jar）
-- [x] 本机 MySQL 8.0.46 执行 `sql/01~06` 全部成功，种子数据正确（3 节目 / 7 票档 / 10 城市 / 2 账号）
-- [x] Eureka 控制台全部服务 UP（gateway + eureka + 7 业务服务）
-- [x] 登录、节目列表、下单、支付回调、订单状态、取消订单全链路通过
-- [x] 同一 clientToken 重复下单返回同一订单号
-- [x] 取消/超时后票档余量恢复（Redis 与 DB 一致：1000 → 999）
-- [x] 座位图选座：懒生成 1000 座布局 → 指定选座锁定 → 重复锁定拒绝 → 取消回退 → 自动配座 → 支付转已售 → 退款回退（见 9.3）
-- [x] Elasticsearch 搜索：中文关键词/城市/分类/价格排序/分页/实时索引/上下架过滤/ES 故障降级 MySQL（见 9.4）
-- [x] 分库分表：订单 2 库 × 4 表、支付 2 库 × 2 表，基因路由、物理分布、服务级读写全部验证通过（见 9.5）
-- [x] Kafka 异步落单（V4）：正常链路 / pending 返回 / 重复投递幂等 / 延迟判废 / 死信补偿 / 降级同步全部验证通过（见 9.6）
-- [x] RAG v2：SimpleVectorStore + embedding、向量/关键词混合召回 + RRF + 重排、多模型切换与回退全部验证通过（见 9.7）
-- [x] AI 三种助手接口可用（DeepSeek 实际返回；SSE 逐字增量正常）
-- [x] `/internal/mcp/tools` 返回 8 个工具，传输 streamable-http
-- [x] Docker 镜像构建成功（9 个服务镜像），`docker compose up` 12 个容器（含 Elasticsearch）全部启动并通过接口验证（见 9.2）
+- **单元测试**：`mvn -B -ntp test`。覆盖网关验签/限流、缓存布隆哈希、监控告警状态机、订单状态机/对账、AI 评测与防护、分片算法等；用例数量与通过状态以 CI 为准，不在本文固化。
+- **集成测试**：`mvn -B -ntp -Pintegration verify`。`ticket-integration` 用 Testcontainers 启动 MySQL/Redis/Kafka/Jaeger 容器，并拉起 gateway、user、program、order、pay、admin、agent 等服务，覆盖下单/支付/退款、Redis Lua、服务身份、会话、限流、监控与链路追踪；需要 Docker。性能阶梯用例 `CapacityIT` 按测试说明以 `-Dticket.benchmark=true` 运行。
+- **端到端脚本**：`docs/smoke-test.ps1`、`docs/es-smoke-test.ps1`、`docs/seat-smoke-test.ps1`（需全部服务与种子数据）。
+- **工具与证据**：性能/压测见 [docs/performance.md](performance.md)（工具在 `tools/loadtest/`），故障与一致性见 [docs/chaos.md](chaos.md)（工具在 `tools/chaos/`），AI 评测见 [docs/ai-eval.md](ai-eval.md)（`RagBaselineEvalTest` 等）。
+- **版本/密钥基线**：`tools/ci/verify-matrix.ps1`、`tools/ci/check-secrets.ps1`。
 
-## 9. 本机实测记录（2026-12-08）
+上述文档中的历史数据按日期标注，不是当前版本验收；当前验证以 CI 结果与实际运行为准。
 
-### 9.1 本地进程方式
+## 9. 历史实测记录（已归档，不作为当前验收）
 
-- 编译：`mvn -B -DskipTests package` → BUILD SUCCESS（JDK 25 编译，`--release 21`）
-- 启动：`java -jar` 启动 eureka/gateway/7 个业务服务，端口全部健康检查 200
-- 冒烟：`docs/smoke-test.ps1` → 13 个用例全部通过（登录/节目/购票人/下单幂等/支付回调/取消/AI 三助手）
-- AI：DeepSeek `deepseek-flash` 返回正常；SSE 流式逐字输出；`/agent/observability/today` 记录 8 次调用、成功率 100%、tokens 统计正常
-- MCP：8 个工具注册成功：`getServiceList`、`getServiceHealthOverview`、`getJvmMetrics`、`getGcMetrics`、`getThreadMetrics`、`getCpuMetrics`、`searchLogs`、`searchLogsByTraceId`
-- 数据一致性：`d_stock_log` 扣减/释放流水与 Redis Hash、DB `remain_stock` 三者一致
-- 本机实际环境：本地 Redis（Memurai）未设置密码；MySQL 口令与各应用密钥一律从 `docker/.env` 读取（该文件被 `.gitignore` 忽略），本文档不记录真实口令
+本章原为 2026-12-08 的本机实测记录，对应旧实现（旧端口、旧下单/库存/支付/座位方案、旧 AI 配置与旧类名），已删除。历史验证与当前入口：
 
-### 9.2 Docker Compose 方式
+- 性能/压测：`docs/performance.md`（按日期标注，含不同版本的基线）；
+- 故障注入/一致性：`docs/chaos.md`（含 2026-12-12 版本记录与适用限制；当前 HEAD 的预期行为以该文档第 3 节为准）；
+- AI 评测：`docs/ai-eval.md`（与 `RagBaselineEvalTest` 等）；
+- 集成测试：`ticket-integration`（`mvn -B -ntp -Pintegration verify`）。
 
-- 镜像：`docker compose build` 成功构建 9 个服务镜像（`ticket/*:1.0.0`，基础镜像 `eclipse-temurin:21-jre`）
-- 编排：`docker compose up -d` 启动 12 个容器（MySQL/Redis/Elasticsearch/Eureka/网关/7 业务服务），MySQL 健康检查通过、初始化脚本自动建库建表；program-service 依赖 ES 健康后启动，启动时自动建索引并全量重建
-- 接口验证（宿主机验证端口映射见 `docker/docker-compose.verify.yml`）：
-  - `POST /api/user/auth/login` → `code=0`（容器内网关 → 用户服务 → 容器内 MySQL）
-  - `GET /api/program/programs` → `code=0, total=3`
-  - `POST /api/agent/chat/sync`（rule）→ `code=0`，DeepSeek 返回 1052 字符回答，`d_ai_trace` 记录成功
-  - `GET /internal/mcp/tools`（8087）→ `code=0, count=8`
-- 说明：若 Docker Hub 无法访问，可先 `docker pull docker.m.daocloud.io/library/eclipse-temurin:21-jre` 并
-  `docker tag docker.m.daocloud.io/library/eclipse-temurin:21-jre eclipse-temurin:21-jre`，再执行 compose build。
-  ES 镜像走 Elastic 官方仓库（`docker.elastic.co`，当前网络可访问）；若该仓库也不可达，请自备 9.4.9 镜像并改成对应 tag。
-
-### 9.4 Elasticsearch 搜索实测
-
-- 环境：本机 Docker 启动 `elasticsearch:9.4.9`（单节点、512m 堆），program-service 配置 `ELASTICSEARCH_URIS=http://localhost:9200`
-- 启动：program-service 启动后自动创建索引 `ticket_program` 并全量索引 3 条种子节目（`_count=3`）
-- 关键词：`keyword=周杰伦` → total=1；`keyword=测试ES`（新增节目）→ total=1
-- 过滤：`cityId=2`（上海）→ 小王子；`categoryId=3`（儿童亲子）→ 小王子
-- 排序/分页：`sort=priceAsc` → 180 / 280 / 680；`page=1&size=2` → total=3、返回 2 条
-- 实时同步：管理端新增节目后立即搜索到；停售（status=2）后搜索 total=0，重新上架后恢复 1
-- 运维接口：`POST /admin/es/reindex` 返回 3/4；`GET /admin/es/status` 返回 enabled/available/indexName/documentCount
-- 降级：`docker stop` ES 后同一关键词查询仍返回正确结果（MySQL LIKE），ES 重启后索引文档 4 条不变
-
-### 9.3 座位图选座实测
-
-- 脚本：`docs/seat-smoke-test.ps1` → 全部用例通过
-- 座位图：节目 1001 / 票档 2001 懒生成 1000 个座位（50 排 × 20 座），初始全部未售
-- 指定选座：`2001-001-001`、`2001-001-002` 下单 → Redis 锁定 Hash +2、`d_seat.sell_status=1`、余票 1000→998
-- 重复锁定：同一座位再次下单返回 `40900`（座位已被占用）
-- 取消：座位回到未售 Hash、`d_seat.sell_status=0`、余票回补到 1000
-- 自动配座：AUTO 下单自动选出同排连续 2 座；Mock 支付成功后锁定 Hash→已售 Hash、`sell_status=2`
-- 退款：已售座位回退未售、余票恢复 1000
-- 一致性：`d_stock_log` 明细含 `seat_mode=SPECIFIC/AUTO` 与 `seat_info`；Redis `unsold=1000 / locked=0 / sold=0`
-- 本机已有 MySQL/Redis 或本地服务占用默认端口时，可叠加 `docker/docker-compose.verify.yml` 使用错开的宿主机端口
-  （13306/26379/18761/28080/1808x）；正常一键部署不需要该文件。
-
-### 9.5 分库分表实测（ShardingSphere-JDBC 5.5.3）
-
-- 实现：公共模块 `ticket-common-sharding`（`ticket.sharding.*` 属性 → YAML 规则 → `DataSource` 自动装配），
-  算法 `CompositeModShardingAlgorithm`（复合取模，基因取分片值末 4 位）
-- 建表：`sql/04_ticket_order.sql` 建 `ticket_order_0/1` × 3 张逻辑表 × 4 分片 = 24 张物理表；
-  `sql/05_ticket_pay.sql` 建 `ticket_pay_0/1` × 2 张逻辑表 × 2 分片 = 8 张物理表
-- 分布：`user_id ∈ {1,2,3,4,5,8,9,12}` 下单 8 笔，8 个分片的行数与 `表号 = user_id % 4`、`库号 = (user_id / 4) % 2` 完全一致
-- 路由：按 `user_id` 点查、按 `order_number` 点查（末位基因反推）、`client_token + user_id` 幂等查询、
-  明细表按 `order_number` 点查、CAS 更新、无分片键统计（广播合并）全部通过
-- 服务级：order-service 启动日志出现 `ShardingSphere 分库分表已启用：2 个物理库 × 每逻辑表 4 张分表`；
-  `GET /internal/orders/{orderNumber}` → 200，返回真实订单与明细
-- 支付：`POST /internal/payments` → 200（`outOrderNo=P+订单号`）；`GET /internal/payments/orders/{orderNumber}` → 200；
-  实际落点 `ticket_pay_0.d_pay_bill_1`，与基因 `0001 → 表 1 / 库 0` 吻合
-- 回退：`--spring.profiles.active=single-db` 启动成功，日志中不再出现 ShardingSphere，走单库 Hikari
-
-### 9.6 Kafka 异步落单（V4）实测
-
-- 环境：本机嵌入式 Kafka（KRaft，单分区 topic `order-create`），order-service 与 user/program 服务联调
-- 正常链路：`POST /order/orders`（programId=1001 / categoryId=2001）→ 扣库存（Feign）→ 发 `order-create`
-  → 消费者日志 `异步落单完成 orderNumber=... lag=283ms` → 请求线程日志 `异步落单已被消费方确认` → HTTP 200，
-  响应 `pending=false`，`GET /internal/orders/{orderNumber}` 返回订单与明细，`d_ticket_category` 余量 999 → 998
-- pending 分支：`--ticket.order.async.confirm-timeout-ms=0` 重启后再下单 → 响应 `pending=true`（只等 broker ack），
-  2 秒后 `GET /internal/orders/{orderNumber}` 已能查到订单
-- 幂等：同一订单事件重复投递 → 消费者日志 `订单事件重复投递，已落库忽略`，`d_order` 仍只有一条
-- 延迟判废：投递一条 `createdAt` 滞后 167s 的事件 → `订单事件延迟 167337ms 超过阈值 5000ms，已判废并释放库存`，
-  订单落「已取消」并触发库存释放补偿
-- 死信：投递 `program_title` 超长（480 字符 > varchar(200)）的事件 → 容器重试 2 次 → 投递 `order-create.DLT`
-  → 死信监听器日志 `异步落单进入死信，已释放库存与幂等键`
-- 降级：Kafka 不可达时下单自动走同步落库（日志 `下单事件发送失败，降级同步落库`），接口仍返回 200
-
-### 9.7 RAG v2（向量 + 混合检索 + 多模型）实测
-
-- 启动：agent-service 日志 `规则知识库加载完成，共 11 个片段` → `本地哈希 embedding，维度 512` → `向量索引构建完成，片段数 11`
-- 混合检索：`GET /agent/rag/search?q=退票手续费` 返回 `mode=HYBRID`，Top1 为「退票时间与手续费」，
-  `score=0.6762 / coverage=0.6 / vectorSimilarity=0.4811 / rrfScore=0.0328`
-- 多模型清单：`GET /agent/models` 返回 `deepseek-chat(默认, 可用)`、`qwen-max(不可用)`（未配 QWEN_API_KEY）
-- 模型回退：请求体 `{"type":"rule","model":"qwen-max","message":"退票手续费怎么收"}` → 日志
-  `请求的模型不可用，回退默认模型 requested=qwen-max default=deepseek-chat` → 用 deepseek-chat 正常返回
-  （答案引用的是混合检索召回的【片段1：退票时间与手续费】）
-- 无 Key 离线：清空 `AI_API_KEY` 后同一请求返回「当前未配置 AI 模型」+ 混合检索命中的规则原文，
-  调用链路 `d_ai_trace.model` 记为 `rag-hybrid`
+这些文档中的历史数字与配置不是当前版本的验收依据；当前验证以 CI 结果与实际运行为准。
 
 ## 10. 已知限制
 
-1. **版本矩阵**：已对齐 Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0，`spring.cloud.compatibility-verifier`
-   保持默认开启。Boot 4.2 会带来 Framework 7.1 / Security 7.2 / Kafka 4.2 等传递升级；升级版本后请执行
-   `tools/ci/verify-matrix.ps1` 与本文档的启动冒烟矩阵。
-2. **Docker 镜像来源**：Docker Hub 在当前网络下无法直接访问，验证时使用了国内镜像站拉取 `eclipse-temurin:21-jre`；
-   正常网络环境直接 compose build 即可。
-3. **自动化测试**：已加入 JUnit 5 单元测试（94 个，覆盖订单状态机/对账分类/AI 评测与防护/告警状态机/签名验签等），
-   `mvn test` 全绿；端到端链路仍以 `docs/smoke-test.ps1` 与 `tools/chaos/` 脚本验证。
-4. **功能取舍**：参考实现的支付宝真实支付未 1:1 复刻；ES 搜索、ShardingSphere 分库分表、Kafka 异步落单（V4）已实现
-   （见 9.4 / 9.5 / 9.6）。场馆座位图选座已实现（三 Hash + Lua，见 `03-seat-selection.md`），其余保留票档库存 + Lua 原子扣减 +
-   Mock/支付宝扩展点，并在架构文档第 9 节给出差异与升级路径。
+1. **版本矩阵**：已对齐 Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0，`spring.cloud.compatibility-verifier` 保持默认开启。Boot 4.2 会带来 Framework 7.1 / Security 7.2 / Kafka 4.2 等传递升级；升级版本后请执行 `tools/ci/verify-matrix.ps1` 以及 §6/§8 的冒烟与验证。
+2. **Docker 镜像来源**：验证环境曾无法直连 Docker Hub，构建失败时可提前拉取并 tag `eclipse-temurin:21-jre`；ES 镜像使用 Elastic 官方仓库的 `docker.elastic.co/elasticsearch/elasticsearch:9.4.9`。网络可达时直接 compose build 即可。
+3. **自动化测试**：单元测试与 `ticket-integration` 集成测试（Testcontainers）都在仓库中；最新用例数量与通过状态以 CI（`.github/workflows/ci.yml`）为准，本文不固化数字。端到端冒烟脚本仍依赖完整基础设施与种子数据。
+4. **支付**：只内置 Mock 渠道（仅 `local`/`test` profile 注册）；`AlipayPaymentChannel` 是占位实现，默认关闭，创建支付、回调和退款均明确提示未接入。接入真实支付需要补渠道 SDK、验签、回调与退款对账。
+5. **渠道验签/开放 API**：网关已有 `/api/open/**` 的验签过滤器、配置与单测，但仓库中没有对应控制器或网关路由；该能力当前是预留实现，不会让任何开放 API 可调用。
+6. **库存与座位**：库存、余票和座位状态的权威在 MySQL（`StockDbService` 事务内条件更新 + `d_stock_log`）；Redis 就库存而言只承担派生视图（如 `d_stock_cache_task` 驱动的 `SeatViewCache`，缓存不可用时座位图回源数据库）。机制以 `StockDbService` / `SeatServiceImpl` 与 `docs/architecture/03-seat-selection.md` 为准。
+7. **ES 一致性**：节目写操作在业务事务内同步更新 ES，事务回滚或索引失败可能留下短时不一致；索引失败仅记录日志，需通过管理端保存或 `/api/program/admin/es/reindex` 修复（见 `docs/architecture/04-elasticsearch-search.md`）。
+8. **文档与历史数据**：`docs/performance.md`、`docs/chaos.md`、`docs/ai-eval.md` 中的历史结果按日期标注，不是当前版本验收；部署、接口与当前行为以代码、本页与对应文档的当前章节为准。
 

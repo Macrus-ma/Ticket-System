@@ -1,11 +1,11 @@
-﻿<#
+<#
 .SYNOPSIS
     故障注入：对同一支付单重复投递 Mock 支付回调，验证支付/订单链路的幂等。
 
 .DESCRIPTION
     背景（与代码对齐）：
-      * PaymentCallbackApplicationService 用「按 outOrderNo 加 Redis 分布式锁 + 支付单状态幂等短路」；
-      * 支付单 CAS 1->3 只有一次成功，后续回调走「已 PAID -> 补一次幂等通知订单」；
+      * PaymentCallbackServiceImpl 按 outOrderNo 查支付单并校验渠道/金额，RefundPersistenceService.confirmPayment
+        对支付单做 CAS 1->3，同时写 PAID 通知；PayOrderNotificationService 至少一次重试投递；
       * 订单服务 markPaid 是 CAS 1->3，重复通知不会重复变更状态，也不会重复确认座位。
     预期结果：
       * 每次回调都返回 code=0；

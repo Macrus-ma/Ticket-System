@@ -9,6 +9,7 @@ http://localhost:8080/swagger-ui.html
 ```
 
 右上角下拉框切换服务，左侧按 Tag 分组（`用户认证`、`节目服务`、`订单服务`、`内部-订单` …）。
+监控中心页面另在 `http://localhost:8080/api/admin/monitor/index.html`（需 ADMIN 角色）；MCP 工具服务只在容器/服务端口提供 `/mcp` 供 agent 客户端连接，不经网关暴露。
 
 ## 这是怎么做的
 
@@ -30,27 +31,18 @@ http://localhost:8080/swagger-ui.html
    `/user/auth/login` 这种带服务前缀的形式，而网关要求 `/api` 前缀，所以
    `ticket-common-web` 里的 `OpenApiConfig` 统一把第一个 server 设成 `/api`（相对路径，跟随页面 origin）。
 
-## 每个服务各自的入口（仍然保留）
+## 服务直连端口不提供可用的 Swagger
 
-```
-http://localhost:8091/swagger-ui.html   user
-http://localhost:8082/swagger-ui.html   base-data
-http://localhost:8083/swagger-ui.html   program
-http://localhost:8084/swagger-ui.html   order
-http://localhost:8085/swagger-ui.html   pay
-http://localhost:8086/swagger-ui.html   agent
-http://localhost:8090/swagger-ui.html   customize
-```
+各业务服务（user/base-data/program/order/pay/agent/customize）端口上虽然仍保留 springdoc 的 `/swagger-ui.html` 与 `/v3/api-docs`，但当前 `ticket-common-web` 的 `TicketRequestContextFilter` 会对所有非 `/actuator/**`、非内部路径的请求校验网关注入的 `X-Ticket-Gateway-Token`，所以直接打开 `http://localhost:8091/swagger-ui.html` 或直接请求服务会得到 403。统一使用网关 8080 的入口。
 
-调试内部接口（`/internal/**`）时用这个，或者在上面的统一页面里把 server 切到「直连本服务」。
+内部接口 `/internal/**` 没有网关路由，且由 `ServiceIdentityFilter` 校验 `X-Service-Token`；它不适合从浏览器或 Swagger 直接调试，请通过 Feign、`ticket-integration` 集成测试或带完整服务身份凭证的脚本验证。文档 spec 里保留的「直连本服务」server 仅用于描述接口，当前鉴权模型下浏览器直连也会 403。
 
 ## 怎么用
 
-1. 先登录拿 token：`POST /api/user/auth/login`（`captchaId/captchaCode` 走 `GET /api/user/auth/captcha`）。
-2. 点右上角 **Authorize**，粘贴 token 本身（不要带 `Bearer ` 前缀），确认。
-3. 之后所有请求自动带 `Authorization: Bearer <token>`；不点 Authorize 时，公共接口（节目列表、
-   地区、登录注册）照常可调，受保护接口返回 401。
-4. token 存在浏览器 localStorage 里，刷新页面不会丢（`persistAuthorization: true`）。
+1. **浏览器/前端登录**：`POST /api/user/auth/browser-login`。成功后凭证写入 HttpOnly、SameSite=Lax、Path=/api 的 Cookie，响应体不返回 token；前端请求统一带 `credentials: 'include'`。页面登录态就是这个 Cookie，应用不读取、也不保存 token 到 localStorage。浏览器登录及携带 Cookie 的写请求要求 `Origin` 在 `BROWSER_ORIGINS` 中，否则 403。
+2. **Swagger / 脚本登录**：`POST /api/user/auth/login`，请求体为 `{"account":"手机号或邮箱","password":"..."}`（旧字段 `mobile` 仍兼容；登录本身不需要图形验证码，验证码用于手机号注册）。从 `data.token` 取 JWT；脚本也可以放在 `Authorization: Bearer <token>` 或 `token` 请求头。
+3. 点右上角 **Authorize**，粘贴 token 本身（不要带 `Bearer ` 前缀），确认。之后 Swagger 请求自动带 `Authorization: Bearer <token>`；不点 Authorize 时，公共接口（节目列表、地区、登录注册）照常可调，受保护接口返回 401。
+4. Swagger UI 的 `persistAuthorization: true` 只影响文档页自己记住手工粘贴的授权；它不是应用登录态。旧的 `ticket_token` / `ticket_role` / `ticket_user` localStorage 键已不再保存登录信息，前端只在 401 时清理它们。文档调试请用 Bearer token；Cookie 方式的写请求因 Origin 白名单通常不适用于 Swagger 页面。
 
 ## 新增一个服务/接口
 
@@ -70,13 +62,15 @@ http://localhost:8090/swagger-ui.html   customize
 | 现象 | 原因 |
 |---|---|
 | 页面空白、下拉框转圈 | 对应服务没启动，或没注册到 Eureka；看网关日志 `/api-docs/xxx` 是否 503 |
-| 下拉框能选，但所有请求 404 | 用了旧的 `http://localhost:8083` 这种直连地址，路径缺 `/api` 前缀 |
-| 内部接口（`/internal/**`）404 | 内部调用方须提供对应服务凭证；普通文档调试经网关 |
-| 全部 401 | 没点 Authorize，或 token 过期（默认 120 分钟） |
+| 点 Try it out 后 403 | 请求被发到了服务直连端口（缺网关凭证），或 Cookie 写请求的 Origin 不在 `BROWSER_ORIGINS`。把 server 切回“统一网关（公共接口）”，并使用 `/login` 返回的 Bearer token |
+| 下拉框能选，但所有请求 404 | 使用了服务直连地址或缺少 `/api` 前缀；请从统一网关入口请求 |
+| 内部接口（`/internal/**`）无法调试 / 404 | 内部接口没有网关路由，且服务端口要求 `X-Service-Token`；请走 Feign/集成测试或服务身份凭证 |
+| 浏览器登录 / Cookie 写请求 403 | `Origin` 不在 `BROWSER_ORIGINS`，或请求未携带 Origin。配置前端来源并保持同源部署 |
+| 全部 401 | 没点 Authorize、token 过期（默认 120 分钟），或 Redis 会话已失效（登出、改密、禁用、过期） |
 | 请求 429 | 命中网关限流规则，响应头 `Retry-After` 是等待秒数 |
 
 ## 还没做的（后续可选）
 
-- 监控中心通过 `/api/admin/monitor/` 对管理员开放。MCP 保留为容器网络内部调用。
 - 没有在 CI 里导出 `openapi.json` 做接口变更 diff。要做的话在 `tools/ci/` 加一个
   `springdoc-openapi-maven-plugin` 的导出步骤，把每个服务的 `target/openapi.json` 汇总到 `docs/api/`。
+- `/internal/mcp/tools` 是需服务身份的内部调试路径，不能匿名访问；MCP 的正式入口是服务端口的 `/mcp`。

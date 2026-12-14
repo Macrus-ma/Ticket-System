@@ -6,7 +6,7 @@
 tools/
 ├─ loadtest/
 │  ├─ LoadTest.java          零依赖压测器（单文件，java 直接运行）
-│  └─ start-chain.ps1        启停压测链路：默认全量（ES+Kafka+分片），-Degraded 走降级
+│  └─ start-chain.ps1        启动压测链路（eureka+gateway/user/program/pay/order）：默认全量（ES+Kafka+分片），-Degraded 走降级
 ├─ nacos/
 │  └─ seed-config.ps1        把 docker/nacos/config 下的 yml 发布到 Nacos（可反复执行）
 ├─ chaos/
@@ -21,14 +21,14 @@ tools/
    └─ verify-matrix.ps1      版本矩阵防漂移检查
 ```
 
+另外 `tools/local-env.ps1`（把手动启动所需的 `docker/.env` 注入当前 PowerShell 窗口）和 `tools/use-java21.ps1`（选择 JDK 21）是本地运行辅助脚本，用法见 [`docs/local-start.md`](../docs/local-start.md)。
+
 详细方法：
-- 压测方法论、指标定义、**实测结果** → [`docs/performance.md`](../docs/performance.md)
-- 故障矩阵、断言说明、恢复步骤、**断言实测** → [`docs/chaos.md`](../docs/chaos.md)
+- 压测方法论、指标定义与历史实测（按日期标注） → [`docs/performance.md`](../docs/performance.md)
+- 故障矩阵、断言说明、恢复步骤与实测记录 → [`docs/chaos.md`](../docs/chaos.md)
 - 配置中心（Nacos）用法、热更新验证 → [`docs/deployment.md`](../docs/deployment.md) 的「配置中心」一节
 
-> 交付状态（2026-12-09）：**压测已实测**——全量链路下读 651 QPS / p99 149ms，下单 409 笔 100% 成功、
-> 零超卖（三方数据完全对应）；**一致性断言已实测**（`assert-consistency.ps1`，新增违规 0 条）。
-> **仍未实测**：停 Redis/Kafka 的容器级故障注入，需要 Docker 可用的终端执行 `run-chaos.ps1`。
+> 验证结论与限制以 [docs/performance.md](../docs/performance.md)、[docs/chaos.md](../docs/chaos.md)、[docs/ai-eval.md](../docs/ai-eval.md) 和 `ticket-integration` 的 `mvn -B -ntp -Pintegration verify` 为准；这些文档按日期标注历史基线，本文不固化具体数字，也不把旧记录当作当前版本验收。脚本本身只是复现/演练入口；容器级故障注入需要 Docker 可用的终端，会真实停止容器（`run-chaos.ps1`），执行前先看 `docs/chaos.md` 的边界与恢复步骤。
 
 ## 1. 压测器 `LoadTest.java`
 
@@ -37,14 +37,15 @@ tools/
 - JDK 21。Windows 下执行 `.\tools\use-java21.ps1` 后，`java -version` 和 `mvn -v` 都应显示 Java 21。
 - 网关 8080 可访问；`GET /api/program/programs?page=1&size=1` 返回 `code=0`
 - 下单场景：登录 JWT、属于该用户的购票人 ID、足够库存；注意网关默认对 `/api/order/**`
-  限流 60 次/分钟/用户（高并发会产生 429，需调大或关闭后才是容量基线）
+  限流 60 次/分钟/用户（高并发会产生 429，需调大或关闭后才是容量基线）。订单状态查询另有 120 次/分钟规则；
+  当前生效规则以 Redis 动态规则/管理端配置为准，动态规则优先于 yml 静态规则（见 `docs/deployment.md`）
 
 ### 1.2 获取 JWT 与购票人
 
 ```powershell
 $BaseUrl = 'http://localhost:8080'
 $login = Invoke-RestMethod -Method Post -Uri "$BaseUrl/api/user/auth/login" `
-    -ContentType 'application/json' -Body '{"mobile":"13900000000","password":"123456"}'
+    -ContentType 'application/json' -Body '{"account":"13900000000","password":"123456"}'
 $env:LT_JWT = $login.data.token
 
 $headers = @{ Authorization = "Bearer $env:LT_JWT" }
@@ -52,7 +53,7 @@ $ticketUsers = Invoke-RestMethod -Uri "$BaseUrl/api/user/ticket-users" -Headers 
 $env:LT_TICKET_USER_IDS = ($ticketUsers.data | Select-Object -First 1).id
 ```
 
-> token 只放环境变量，不要写进脚本或提交到仓库。
+> `account` 支持手机号或邮箱（旧字段 `mobile` 兼容）；浏览器端使用 `browser-login` 的 HttpOnly Cookie，不适用于压测脚本。token 只放环境变量，不要写进脚本或提交到仓库。
 
 ### 1.3 三个场景
 
@@ -163,4 +164,4 @@ mvn -B -ntp -Pintegration "-Dit.test=CapacityIT" "-Dticket.benchmark=true" verif
 - 脚本不修改 Java 源码、pom、yml、sql；只读取 `docker/.env` 中的数据库账号（不打印密码）。
 - 演练后务必确认组件已恢复：`.\tools\chaos\redis-down.ps1 -Action status` /
   `kafka-down.ps1 -Action status`。
-- 当前未实测项：真实网关压测数字、Redis/Kafka 真实故障窗口、重复回调真实链路结果。
+- 已跑过的验证、环境差异和未覆盖范围见 `docs/chaos.md` 与 `docs/performance.md` 的日期记录；不要用本 README 代替这些记录，也不要把历史结果外推为当前版本保证。

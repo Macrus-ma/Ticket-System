@@ -94,16 +94,13 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 | HitRate@3 | ≥ 0.95 | 1.0000 |
 | MRR | ≥ 0.80 | 0.9857 |
 
-## 8. 变更记录
+## 独立评测（2026-12-12 首跑）
 
-- **2026-12-09**：首次实跑并落盘。原 README 中的 `Recall@3=1.0 / MRR≈0.986` 被证实（MRR 精确值 0.9857），
-  同时补上 k=1 口径（0.9143）与失败明细；README 改为指向本页。
-
-## 独立评测（2026-12-12）
-
-新增 5 道未参与基线调参的口语规则题、3 道知识库无答案题，以及同名票档不同场次和依赖不可用的两项结构化工具测试。
+独立评测集含 5 道未参与基线调参的口语规则题（`src/test/resources/eval/rag-holdout.jsonl`）、3 道知识库无答案题
+（`src/main/resources/eval/rag-no-answer.txt`），以及 `TicketToolEvalTest` 的三项结构化工具测试：
+同名票档不同场次、依赖不可用、同一轮对话内重复下单复用幂等键。
 本地哈希向量的独立题集 Recall@3 为 **0.8667**，引用命中 **5/5**。无答案题 **3/3 仍召回片段**，
-这反映检索存在无关召回，尚未评估真实模型的拒答率。两项票档工具测试均通过。
+这反映检索存在无关召回，尚未评估真实模型的拒答率。三项工具测试均通过。
 
 ## 真实 embedding 基线（text-embedding-v3）
 
@@ -122,6 +119,10 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 
 未设置 Key 时该用例自动跳过（JUnit assumption），不破坏离线 CI。结果写到
 `target/rag-eval-openai.json`，与本地哈希基线的 `target/rag-eval-baseline.json` 同口径对比。
+
+> 注意：`TICKET_AI_EMBEDDING_*` 是评测专用变量。服务运行时的 embedding 由 `ticket.ai.embedding.*` 读取
+> `EMBEDDING_PROVIDER`（默认 `local`）、`EMBEDDING_DIMENSIONS`、`EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY`、
+> `EMBEDDING_MODEL`，两组变量互不影响。
 
 ## 拒答率 / 幻觉率
 
@@ -142,16 +143,18 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 | 幻觉率 | 可答题中无据发挥的比例 | 越低越好（→ 0） |
 
 评测入口 `AnswerQualityEvaluator`（`POST /agent/admin/rag/answer-quality`，ADMIN 角色）：无模型时回答走
-降级原文，得到**检索层贡献**；配置模型后走真实规则助手，得到端到端数值。
+降级原文，得到**检索层贡献**；配置模型后用同一 RULE 系统提示词真实调用模型，得到端到端数值。
 
 **离线基线（检索层，无模型）**：拒答率 **0/3 = 0.0**、幻觉率 **0/35 = 0.0**。
 解读：离线原文天然带证据词，所以可答题幻觉为 0；但 3 道无答案题都召回了无关片段，降级原文无法区分「无答案」，
 拒答率为 0——这量化了上文「无关召回」的问题。真实模型的拒答率应显著更高（提示词要求其说明未收录），
 需配模型后跑 admin 端点确认。
 
-## 变更记录
+## 8. 变更记录
 
 - **2026-12-09**：首次实跑并落盘。原 README 中的 `Recall@3=1.0 / MRR≈0.986` 被证实（MRR 精确值 0.9857），
   同时补上 k=1 口径（0.9143）与失败明细；README 改为指向本页。
 - **2026-12-12**：接真实 embedding 评测（`RagEmbeddingEvalTest`，Key 门控）与拒答率/幻觉率三分类评测
   （`AnswerQualityClassifier` + `AnswerQualityEvaluator` + admin 端点），离线基线拒答率 0.0 / 幻觉率 0.0。
+- **2026-12-14**：同步当前测试集：`TicketToolEvalTest` 已含同轮重复下单复用幂等键用例（现为三项），
+  补充 `TICKET_AI_EMBEDDING_*` 与运行时 `EMBEDDING_*` 的区分；合并重复的变更记录。

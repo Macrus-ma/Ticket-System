@@ -1,7 +1,7 @@
 # Ticket-System 架构设计
 
 > 本文是融合项目 `Ticket-System` 的架构基线。实现代码必须遵守本文的模块边界、分层规范与接口契约。
-> 数据模型与交易链路规格见 `docs/spec/`，部署方式见 `docs/deployment.md`。
+> 数据模型以 `sql/*.sql` 为准，交易链路的当前实现见第 6、7 节，部署方式见 `docs/deployment.md`。
 
 ## 1. 设计目标
 
@@ -12,7 +12,7 @@
 | 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/order/pay/base-data-service` + `ticket-gateway` |
 | AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service` + `ticket-mcp-server` |
 
-同时修复参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
+同时修复早期参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
 
 ## 2. 技术栈
 
@@ -20,12 +20,13 @@
 |---|---|---|
 | JDK | 21 (LTS) | Maven `release=21`，容器运行镜像 `eclipse-temurin:21-jre` |
 | Spring Boot | 4.2.0 | Spring Cloud 2026.0.0 的 BOM 声明基线，官方矩阵对齐 |
-| Spring Cloud | 2026.0.0 | 用户指定；网关 / OpenFeign / LoadBalancer / Eureka / Resilience4j |
+| Spring Cloud | 2026.0.0 | 用户指定；网关 / OpenFeign / LoadBalancer / Eureka |
 | Spring AI | 2.1.0 | 用户指定；ChatClient、Tool Calling、RAG、MCP Server |
 | MyBatis-Plus | 3.5.19（spring-boot4-starter） | 分页、乐观锁、逻辑删除 |
 | MySQL | 8.4 | 每个服务独立 schema（database-per-service） |
-| Redis | 7.4 | 缓存、库存、分布式锁、限流、延迟任务 |
+| Redis | 7.4 | 读缓存、分布式锁、限流、登录会话、延迟队列；不参与库存写决策（库存权威在 MySQL） |
 | Kafka | 4.x（KRaft，容器内 3.9.1 兼容） | 下单事件异步落单 `order-create` + 死信 `order-create.DLT` |
+| ShardingSphere-JDBC | 5.5.3 | 订单 2 库 × 4 表、支付 2 库 × 2 表；分片基因取用户 ID/订单号末 4 位 |
 | Elasticsearch | 9.4.9（服务端） | 节目中文检索；Java Client 由 Boot 4.2.0 BOM 管理（9.5.6） |
 | Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
 | Nacos | 2.5.2（服务端） / nacos-client 2.3.2 | 配置中心：`ticket-common-config` 通过 Boot 4.2 ConfigData 扩展点接入，支持热更新 |
@@ -72,7 +73,7 @@ flowchart LR
 2. **同步扣库存、异步落库**：库存扣减必须同步拿到结果（决定是否成单），订单落库走 Kafka 异步，
    请求线程只等 broker ack；事件先写 `d_order_event` 发件箱再投递，由巡检任务重投、超时判死并补偿，
    支付/关单/取消通过显式补偿与对账表保证最终一致。
-3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游信任网关注入的 Header。
+3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游不信任外部 Header，只接受网关签发的短期 `X-Ticket-Gateway-Token` 并验签恢复用户。
 4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用。
 5. **配置中心非强依赖**：可调参数放 Nacos 并支持热更新，但所有 `spring.config.import` 都写
    `optional:`，Nacos 不可用时用本地 `application.yml` 正常启动；密钥类配置仍走环境变量。
@@ -84,10 +85,11 @@ Ticket-System
 ├── ticket-framework/                 # 可复用基础组件（自动被业务服务扫描 com.ticket.common）
 │   ├── ticket-common-core            # Result/错误码/异常/雪花 ID/用户上下文/常量
 │   ├── ticket-common-config          # Nacos 配置中心客户端（ConfigData + 热更新，见 ADR-0002）
-│   ├── ticket-common-web             # 全局异常、traceId 过滤器、响应 traceId、Feign 透传
+│   ├── ticket-common-web             # 全局异常、traceId、网关令牌验签、Feign 服务令牌
 │   ├── ticket-common-mybatis         # MyBatis-Plus 插件、BasePO、审计字段自动填充
-│   ├── ticket-common-redis           # 分布式锁、Lua 执行器、固定窗口限流
-│   └── ticket-common-security        # JWT 签发/校验、BCrypt 密码编码器
+│   ├── ticket-common-redis           # 分布式锁（含定时任务续期）、Lua 执行器、固定窗口限流
+│   ├── ticket-common-sharding        # 属性 → ShardingSphere YAML → DataSource、复合分片算法
+│   └── ticket-common-security        # JWT 签发/校验、登录会话键、服务身份签名
 ├── ticket-api/                       # 服务间契约：Feign 客户端 + 传输 DTO/枚举
 │   ├── ticket-user-api
 │   ├── ticket-base-data-api
@@ -108,7 +110,7 @@ Ticket-System
 ├── frontend/                         # Vue 3 + Vite 前端
 ├── sql/                              # 初始化脚本
 ├── docker/                           # Dockerfile 与 docker-compose.yml
-└── docs/                             # 规格、架构、部署文档
+└── docs/                             # 架构、部署、性能、故障演练、评测与学习指南
 ```
 
 ## 5. 分层规范（每个业务服务内部）
@@ -157,67 +159,64 @@ sequenceDiagram
     participant G as 网关
     participant U as 用户服务
     participant R as Redis
-    C->>G: POST /api/user/auth/login
+    C->>G: POST /api/user/auth/login 或 /browser-login
     G->>U: 转发（白名单）
-    U->>U: BCrypt 校验密码 + 登录失败次数限制
-    U->>R: 写入登录会话 ticket:user:login:{id}
-    U-->>C: Result{token}
-    C->>G: 业务请求 Authorization: Bearer token
-    G->>G: 校验 JWT（签名/过期）
-    G->>G: 注入 X-User-Id / X-User-Role 和 W3C traceparent
+    U->>U: BCrypt 校验 + 登录失败计数（5 次锁 15 分钟）
+    U->>R: 写会话 generation + session key（TTL 与 JWT 一致）
+    U-->>C: Result{token}（浏览器另下发 HttpOnly Cookie ticket_session）
+    C->>G: 业务请求 Bearer/token 头或 Cookie
+    G->>G: 校验 JWT + Redis 会话一致性（Lua 比较 generation/session）
+    G->>G: 剥离外部身份头，签发 X-Ticket-Gateway-Token（RS256，15 秒）
     G->>U: 转发
+    U->>U: TicketRequestContextFilter 验签，写入 UserContext
 ```
 
-- 网关白名单：`/api/user/auth/**`、`/api/base-data/areas/**`、`/api/program/**`（GET）等。
-- 下游业务接口使用网关写入的用户身份。内部接口在 Docker 网络内，通过 `X-Service-Token` 校验调用服务的 RSA 签名、目标服务和有效期。
+- 网关在转发前移除 `Authorization`、`Cookie`、`token` 以及外部伪造的 `X-User-Id` / `X-User-Role`，只签发给下游 `X-Ticket-Gateway-Token`（绑定目标服务、方法、路径和用户，15 秒有效）；下游验签失败直接 403。
+- 会话校验失败返回 401；Redis 会话校验不可用返回 503，不静默放行登录态。浏览器登录走 `browser-login` 下发 `HttpOnly` Cookie；脚本也可用 `Authorization: Bearer` 或 `token` 头。
+- 内部接口 `/internal/**`、`/channel/internal/**` 需要 Feign 自动附加的 `X-Service-Token`（RS256，60 秒，校验签发方、目标服务 audience 与有效期），网关不路由这些路径。
 
-### 6.2 下单（核心并发链路，V4 异步落单）
+### 6.2 下单（d_order_request → 库存预占 → 发件箱异步落单）
 
 ```mermaid
 sequenceDiagram
     participant C as 客户端
     participant O as 订单服务（请求线程）
+    participant DB as MySQL（订单分片）
     participant P as 节目服务
-    participant R as Redis
     participant K as Kafka
     participant W as 订单服务（消费线程）
-    participant DB as MySQL
-    C->>O: POST /api/order/orders {programId,categoryId,quantity,ticketUserIds,clientToken}
-    O->>R: SETNX 幂等键 ticket:order:client:{clientToken}
-    O->>P: Feign 扣减库存（Lua 原子）
-    P->>R: 余票 HINCRBY -N / 校验
-    P-->>O: 单价 + 总额 + 剩余库存
-    O->>K: 发送 order-create（key=订单号，acks=all）
-    K-->>O: broker ack（只等这一步）
-    O-->>C: 订单号 + pending 标记
+    participant R as Redis
+    C->>O: POST /api/order/orders {... clientToken}
+    O->>DB: 按 user_id+client_token 查 d_order_request
+    O->>DB: 不存在则插入 REQUESTED（唯一键去重）
+    O->>DB: claim(REQUESTED) 条件更新下一次执行时间（30s 租约）
+    O->>P: Feign 预占库存（StockDbService，MySQL 事务）
+    P-->>O: 服务端定价 + 座位快照
+    O->>DB: 事务：REQUESTED→READY + 写 d_order_event（发件箱）
+    O->>K: 发送 order-create（key=订单号，acks=all，幂等生产者）
+    K-->>O: broker ack
+    O-->>C: 最多等 confirm-timeout-ms 读订单；查不到返回 pending=true
     K->>W: 投递 order-create
-    W->>DB: 事务写入 d_order + d_order_item + d_order_ticket_user
-    W->>R: ZADD 延迟关单队列（10 分钟）
-    W-->>K: 按记录提交位点
+    W->>DB: 事务：markConsumed + READY→CREATED + 写订单/明细/购票人
+    W->>R: 写关单延迟队列（10 分钟）
 ```
 
-- **异步落单（V4）**：请求线程只做「校验 + 扣库存 + 发消息」，落库交给消费者；`KafkaTemplate.send().get(3s)`
-  拿到 broker ack 即返回，DB 写延迟不再占用请求线程。
-- **读己之写**：返回前最多等 `ticket.order.async.confirm-timeout-ms`（默认 200ms）轮询一次订单；
-  查不到就返回 `pending=true`，客户端轮询 `GET /order/orders/{orderNumber}`，避免"下单成功却查不到"的长期误解。
-- **降级**：Kafka 不可达 / 发送超时 → 自动同步落库（行为退化为改造前），下单功能不被消息队列拖垮。
-- **幂等**：`clientToken` → Redis `SETNX`（30 分钟）+ `d_order.client_token` 唯一索引双保险；消费者按订单号查重，
-  Kafka 至少一次投递不会写出重复订单。
-- **延迟判废**：事件里带 `createdAt`，消费时若已滞后超过 `stale-threshold-ms`（默认 5s），说明积压期间库存极可能被抢走，
-  直接落「已取消」并释放库存，避免"付了钱没有票"。
-- **死信补偿**：消费异常重试 2 次（间隔 500ms）仍失败 → 投递 `<topic>.DLT`，死信监听器释放库存 + 释放幂等键并告警；
-  释放失败由节目服务的库存对账任务兜底。
-- **防超卖**：库存扣减只在节目服务内、由 Lua 原子完成；订单服务不直接改库存。
-- **超时关单**：消费落库成功后写 Redis ZSet 延迟队列 + 定时扫描（每 10 秒），取消时 CAS 更新状态并释放库存。
-- **对账**：`d_stock_log` 记录每次扣减/释放；节目服务提供对账任务，把 Redis 余票与 DB 余票差异落库告警。
+- **主链**：`OrderCreationService` 按 `(user_id, client_token)` 幂等推进 `d_order_request`（`REQUESTED → READY → CREATED`，失败走 `COMPENSATING → FAILED`，请求 5 分钟截止）；`OrderReservationService` 校验购票人归属并调用节目服务预占库存；`OrderPersistenceService.prepare` 在同一本地事务内推进 `READY` 并写 `d_order_event`。
+- **幂等**：`d_order_request` 唯一键 `(user_id, client_token)` 是唯一入口；同 token 不同参数按 SHA-256 `fingerprint` 返回 40900；FAILED 是粘性终态，重试返回原失败结果，重新下单需换新 token；`d_order` 的 `(user_id, client_token)` 唯一键仅兼容历史数据。
+- **异步落单与同步降级**：`OrderOutboxService.dispatch` 投递 Kafka；发布器缺失或投递失败时直接调用同一个 `OrderPersistenceService.complete` 同步落单，并把事件标记为已消费。`OrderCreateConsumer` 与同步降级共用 `complete` 事务，事件确认与订单落库同成同败。
+- **读己之写**：返回前最多等待 `ticket.order.async.confirm-timeout-ms`（默认 200ms）；查不到订单返回 `pending=true`，客户端轮询订单状态；`failureCode` 表示失败原因。
+- **发件箱补偿**：`OrderOutboxService.relay` 按退避重投（2s 起、封顶 30s），事件超过 180s 或重试 8 次判死；消费重试 2 次后进入 `<topic>.DLT`，`OrderCreateDeadLetterListener` 调用 `markDeadAndCompensate`。判死、不可重试失败或请求过期都会进入补偿：请求转 `COMPENSATING`，`OrderCreationService.retryRequests` 释放库存后置 `FAILED`；取消、支付确认、退款产生的库存确认/释放由 `d_order_stock_task` + `OrderStockTaskJob` 持久化重试。
+- **防超卖**：库存扣减只在节目服务 `StockDbService` 的 MySQL 事务内完成（订单预占行锁 + 票档条件更新 + `d_seat` 锁定 + `d_stock_log` 幂等），订单服务不直接改库存。
+- **超时关单**：落库成功后写 Redis ZSet；`OrderTimeoutApplicationService` 每 10 秒合并「DB 到期扫描 + ZSet」，用 `status=待支付 AND expire_at<=now` 的 CAS 关单，并在同一事务写 RELEASE 库存任务；Redis 不可用时仍扫描数据库。
+- **对账**：`d_stock_log` 记录每次扣减/释放；`ReconcileClassifier` + `ReconcileServiceImpl` 做订单-库存-支付三方对账并落 `d_reconcile_record`（只报告，不自动改数据）；`ReverseStockReconcileJob` 反查孤立扣减，对已进入 FAILED 的请求补释放库存，其余异常落对账记录。
 
-### 6.3 支付
+### 6.3 支付与退款
 
-1. 订单服务 `POST /api/order/orders/{orderNumber}/pay` → Feign 调用支付服务创建支付单（按 `orderNumber` 幂等）。
-2. 支付渠道抽象为 `PaymentChannel` 接口：`MOCK`（默认，本地演示）与 `ALIPAY`（配置开启，RSA2 验签）。
-3. 回调：支付服务 `POST /api/pay/callback/{channel}` → 校验签名/金额 → 更新支付单（CAS）→ Feign 通知订单服务 `markPaid` → 订单状态 1→3。
-4. 退款：`POST /api/pay/refunds` → 更新支付单 3→4 → Feign 通知订单服务 `markRefunded`（订单 3→4）并在订单服务内部释放库存。
-5. 所有状态更新使用 `UPDATE ... WHERE status = #{expected}` 的 CAS，保证重复回调不产生副作用。
+1. 订单服务 `POST /api/order/orders/{orderNumber}/pay` → Feign 创建支付单；支付单号 `P + 订单号` 唯一，按 `orderNumber` 幂等，重复请求复用同一笔。
+2. 渠道只有 `MOCK` 可用（`local`/`test` 配置下注册）；`AlipayPaymentChannel` 是占位实现（`ticket.pay.alipay.enabled=true` 时才注册，创建/验签/退款均拒绝），没有支付宝回调 Controller。回调入口只有 `POST /api/pay/callback/mock`（`MockPaymentCallbackController` → `PaymentCallbackServiceImpl`）。
+3. 回调按 `outOrderNo` 查支付单并校验金额；`RefundPersistenceService.confirmPayment` 把支付单 CAS 1→3，并在同一事务写 `d_pay_order_notification` 的 PAID 通知；`PayOrderNotificationService` 至少一次重试投递，调用订单服务 `markPaid`（订单 CAS 1→3，校验订单号/金额/过期时间）。订单已取消或支付超时返回 40902 时，支付服务先落退款再确认通知。
+4. 退款：当前只支持整单全额、一单一次（`R + 订单号` 唯一）。申请先落 `d_refund_bill`（处理中），`RefundServiceImpl` 定时重试：先按退款号查渠道，未找到才发起退款；成功后 `confirmChannel` 置退款成功、支付单 3→4、写 REFUNDED 通知；通知订单服务 `markRefunded`（订单 3→4）后确认同步。渠道明确拒绝时标记失败（终态，不再自动重试）；查询异常/待确认保留处理中继续重试。先查后退避免重复退款。
+5. 所有状态更新使用 `UPDATE ... WHERE status = #{expected}` 的 CAS；支付/退款通知都落 `d_pay_order_notification` 由重试任务投递。
 
 ### 6.4 选座下单
 
@@ -225,20 +224,19 @@ sequenceDiagram
 sequenceDiagram
     participant C as 客户端
     participant O as 订单服务
-    participant P as 节目服务
+    participant P as 节目服务（MySQL）
     participant R as Redis
     C->>O: POST /api/order/orders {seatMode:SPECIFIC, seatNos:[...]}
-    O->>P: Feign 扣减库存（带座位移交）
-    P->>P: 懒生成座位布局（d_seat）并回填三 Hash
-    P->>R: seat_deduct.lua：校验余票/座位 → 扣余票 → 未售Hash→锁定Hash
-    P->>P: DB 事务：票档余量 CAS + d_seat 锁定 + d_stock_log
+    O->>P: Feign 扣减库存
+    P->>P: 事务：订单预占行锁 → 票档 CAS → d_seat 条件锁定 → d_stock_log → 缓存任务
+    P->>R: 缓存任务发布票档座位视图（ticket:seat:view:*，30 秒）
     P-->>O: 座位快照 + 余票
     O->>O: 订单落库（tickets 带真实座位）
-    Note over O: 支付成功 → confirmSeats：锁定Hash→已售Hash<br/>取消/超时/退款 → seat_release.lua：回退未售+余票
+    Note over P: 支付成功 → confirmSeats：锁定→已售<br/>取消/超时/退款 → release：回退未售 + 余票
 ```
 
-- 座位图：`GET /api/program/programs/{id}/seat-map?categoryId=`
-- 详细设计（三 Hash、Lua、状态机、一致性）见 `03-seat-selection.md`。
+- 座位图：`GET /api/program/programs/{id}/seat-map?categoryId=&showTimeId=`，布局懒生成到 `d_seat`。
+- 详细设计（状态、事务、幂等）见 `03-seat-selection.md`；Redis 只用于座位视图缓存，库存以 MySQL 为准。
 
 ### 6.5 节目搜索（Elasticsearch）
 
@@ -254,20 +252,20 @@ sequenceDiagram
 flowchart LR
     U[用户] -->|POST /api/agent/chat 流式| AG
     AG --> A{助手类型}
-    A -->|assistant| T1[Function Calling 工具: 节目搜索/详情/票档/下单]
-    A -->|rule| RAG[RAG: Markdown 规则库 → 向量检索 → 拼 context]
-    A -->|ops| T2[运维工具: 日志查询 / JVM 指标]
+    A -->|assistant| T1[Function Calling: 节目/票档/下单/最近订单]
+    A -->|rule| RAG[RAG v2: 本地哈希 Embedding + 关键词混合召回 + RRF + 重排 + 引用]
+    A -->|ops| T2[MCP 工具 + 本地 OpsTools 兜底]
+    A --> G[Guardrail: 注入拦截 + 日志脱敏]
     AG --> HIST[(d_chat_history)]
     AG --> TRACE[(d_ai_trace)]
 ```
 
-- 模型通过 OpenAI 兼容协议接入（DeepSeek/百炼/OpenAI 任一），配置项：`AI_BASE_URL`/`AI_API_KEY`/`AI_MODEL`。
-- 未配置 API Key 时服务可正常启动，聊天接口返回明确中文提示；RAG 降级为关键词检索。
-- 工具调用使用 Spring AI 2.1 的 `@Tool` + `ChatClient.prompt().tools(...)`。
-- 规则知识库：启动时加载 `resources/knowledge/*.md`，分块后写入内存 `SimpleVectorStore`；
-  向量化依赖 Embedding 模型，未配置时走关键词匹配，保证离线可用。
-- 会话历史自研表 `d_chat_history`（不依赖 Spring AI 的 Session/ChatMemory，避免 2.1 迁移期的表结构问题），
-  每轮取最近 N 条消息拼入 Prompt。
+- 模型来源是 `ticket.ai.models[]`（OpenAI 兼容端点，`ticket.ai.default-model` 兜底）；`AiModelRegistry` 首次使用时构建并缓存 `ChatClient`，请求的 `model` 不可用时按「默认模型 → 首个可用模型」回退。`spring.ai.openai.*` 仅保留兼容配置，不是聊天模型来源。
+- 无可用 Key 时：规则助手仍返回离线检索原文与引用；其他助手同步接口抛 `AI_MODEL_NOT_CONFIGURED`（文案「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」），流式推送该提示后以 `done` 结束。
+- RAG：默认本地哈希 Embedding（512 维，可配置）+ 关键词混合检索、RRF 融合与重排；仅在 `rag.version<2`、向量索引不可用或向量检索异常时降级为纯关键词。系统提示由 `AssistantPrompts` 每次请求注入，规则助手只能依据提供的官方规则片段，未覆盖必须说明规则库未收录，禁止编造。
+- 对话支持多轮历史；规则回答带引用来源，同步接口返回 `sources`；输入防护（prompt 注入拦截 + 日志 PII 脱敏）与模型熔断（连续失败 3 次/冷却 30 秒）在编排层生效。`d_ai_trace.model` 记录实际模型，离线/防护/熔断时记录 `rag-hybrid`/`rag-keyword`/`guardrail`/`circuit-open` 等标记。
+- 运维助手优先通过 MCP 客户端调用 `ticket-mcp-server` 的 `/mcp`（GC/线程/CPU/按 trace 查日志等），MCP 不可用时降级到本地 `OpsTools`（服务列表/健康/JVM/操作日志/AI 链路）；两者部分重叠、能力互补。
+- 会话历史自研表 `d_chat_history`（不依赖 Spring AI 的 Session/ChatMemory，避免 2.1 迁移期的表结构问题），每轮取最近 N 条消息拼入 Prompt。
 - 可观测：每次调用记录模型、tokens、耗时、成功/失败到 `d_ai_trace`，提供统计接口。
 
 ## 7. 数据设计
@@ -282,13 +280,21 @@ flowchart LR
 | | `d_channel` | 渠道配置（code 唯一；密钥加密/环境变量注入） |
 | `ticket_program` | `d_program` | 节目（状态、开演时间、城市/场馆） |
 | | `d_ticket_category` | 票档（价格、总库存、DB 余量、version 乐观锁） |
-| | `d_seat` | 座位（program_id+seat_no 唯一，sell_status 0未售/1锁定/2已售，order_number 归属） |
+| | `d_seat` | 座位（show_time_id+seat_no 唯一，sell_status 0未售/1锁定/2已售，order_number 归属） |
 | | `d_stock_log` | 库存扣减/释放流水（order_number+type 唯一，记录 seat_mode/seat_info） |
-| `ticket_order` | `d_order` | 订单（order_number 唯一、client_token 唯一、状态、version；**分片，见 7.1**） |
+| | `d_stock_reservation` | 订单级库存预占行（order_number 主键，released 标记；扣减/释放/确认共用行锁与幂等） |
+| | `d_stock_cache_task` | 库存变更驱动的座位视图缓存任务（category_id+show_time_id，revision 单调递增） |
+| `ticket_order` | `d_order` | 订单（order_number 唯一、user_id+client_token 唯一、状态、version；**分片，见 7.1**） |
 | | `d_order_item` | 票档明细快照（分片） |
 | | `d_order_ticket_user` | 购票人快照（分片） |
+| | `d_order_request` | 下单幂等请求（user_id+client_token 唯一、fingerprint、REQUESTED/READY/CREATED/COMPENSATING/FAILED、租约与截止时间；分片） |
+| | `d_order_event` | 下单事件发件箱（order_number 唯一、PENDING/SENT/CONSUMED/DEAD、claim_token、next_retry_time；分片） |
+| | `d_order_stock_task` | 持久化库存任务（order_number+operation 主键，CONFIRM/RELEASE；分片） |
+| | `d_reconcile_record` | 三方对账结果（order_number+type+checked_at 唯一；分片） |
 | `ticket_pay` | `d_pay_bill` | 支付单（out_order_no 唯一、渠道、状态；**分片，见 7.1**） |
-| | `d_refund_bill` | 退款单（out_order_no 唯一；分片） |
+| | `d_refund_bill` | 退款单（out_order_no 唯一、一单一次；分片） |
+| | `d_pay_order_notification` | 支付/退款回写订单的持久通知（order_number+operation 主键；分片） |
+| | `d_mock_refund` | MOCK 渠道退款回执（order_number 唯一；分片） |
 | `ticket_agent` | `d_chat_session` | 会话（chat_id 唯一） |
 | | `d_chat_history` | 消息（chat_id + 时间索引） |
 | | `d_ai_trace` | AI 调用链路（trace_id、tokens、耗时） |
@@ -300,8 +306,8 @@ flowchart LR
 ### 7.1 订单与支付的分库分表（ShardingSphere-JDBC 5.5.3）
 
 **为什么只分订单与支付**：订单主表是唯一随交易量线性增长、且写多读多的表，支付单/退款单与订单 1:1。
-用户表的访问是「按 mobile 登录 + 按 id 查资料」两个点查，分片后每次请求会被放大成 2~4 次跨库查询，
-而且 `uk_mobile` 无法跨分片保证唯一（注册并发会写出重复账号）；节目表以 ES/缓存读为主、数据量小，分片收益为负。
+用户表的访问是「按手机号/邮箱登录 + 按 id 查资料」两个点查，分片后每次请求会被放大成 2~4 次跨库查询，
+而且 mobile/email 唯一键无法跨分片保证唯一（注册并发会写出重复账号）；节目表以 ES/缓存读为主、数据量小，分片收益为负。
 所以用户库与节目库保持单库，订单库、支付库做分库分表。
 
 | 逻辑表 | 物理拓扑 | 分片键 | 路由算法 |
@@ -309,72 +315,73 @@ flowchart LR
 | `d_order` | 2 库 × 4 表（`ticket_order_0/1` × `d_order_0..3`） | `user_id`、`order_number` | 基因 = 末 4 位；表 = 基因 % 4，库 = (基因 / 4) % 2 |
 | `d_order_item` | 2 库 × 4 表 | `order_number` | 同上（基因相同 ⇒ 与主表物理同位） |
 | `d_order_ticket_user` | 2 库 × 4 表 | `order_number` | 同上 |
+| `d_order_request` | 2 库 × 4 表 | `user_id`、`order_number` | 同上（请求行与订单同分片） |
+| `d_order_event` / `d_order_stock_task` / `d_reconcile_record` | 2 库 × 4 表 | `order_number` | 同上（事件/任务/对账行与订单物理同位） |
 | `d_pay_bill` | 2 库 × 2 表（`ticket_pay_0/1` × `d_pay_bill_0..1`） | `order_number`、`out_order_no` | 表 = 基因 % 2，库 = (基因 / 2) % 2 |
 | `d_refund_bill` | 2 库 × 2 表 | `order_number`、`out_order_no` | 同上 |
+| `d_pay_order_notification` / `d_mock_refund` | 2 库 × 2 表 | `order_number` | 同上 |
 
 关键点：
 
 1. **订单号自带基因**：`SnowflakeIdGenerator.nextOrderNumber(userId)` 把 `userId % 10000` 拼在订单号末 4 位，
    「按订单号点查」无需额外索引表即可反推分片；支付单号 `P+订单号`、退款单号 `R+订单号` 沿用同一基因，
    支付回调（order_number → pay_bill）不会退化成广播扫描。
-2. **唯一索引仍然成立**：`uk_order_number`、`uk_client_token`（查询时带 `user_id`）、`uk_out_order_no`
+2. **唯一索引仍然成立**：`uk_order_number`、`uk_user_client_token`（`user_id + client_token`）、`uk_out_order_no`
    的分片基因一致 ⇒ 同一业务键必落同一物理表，单表唯一索引即全局唯一。
-3. **无分片键的 SQL 会广播**：只保留统计/运维类查询，且都带 `LIMIT`；在线写路径全部命中分片键。
+3. **无分片键的 SQL 会广播**：只保留巡检/统计类查询，且都带 `LIMIT`（发件箱巡检、到期扫描、对账扫描）；在线写路径全部命中分片键。
 4. **单库回退**：`--spring.profiles.active=single-db` 关闭分片（`ticket.sharding.enabled=false`），
    走 Spring Boot 默认 Hikari 数据源，便于对比排查；单库建表脚本在 `sql/single-db/`。
 5. **事务边界**：ShardingSphere 默认本地事务；一次下单只写一个分片（主表+明细+快照同库同表组），
-   不需要分布式事务；跨分片写只出现在运维脚本里，不在在线链路中。
+   不需要分布式事务；跨分片写只出现在运维脚本里，不在在线链路中。库存扣减、Kafka 投递、退款调用等跨服务操作用发件箱、持久任务和重试补偿，不做跨库事务。
 6. **实现位置**：公共模块 `ticket-common-sharding`（属性 → YAML 规则 → `DataSource`），
-   算法 `CompositeModShardingAlgorithm`；服务侧只改 `application.yml` 与一处 `client_token` 查询条件。
+   算法 `CompositeModShardingAlgorithm`；服务侧只维护 `application.yml` 中的库/表清单与分片列。
 
-## 8. 缓存与并发设计
+## 8. 缓存、锁与并发设计
 
 | 场景 | Key | 结构 | TTL | 说明 |
 |---|---|---|---|---|
-| 节目详情 | `ticket:program:detail:{id}` | String(JSON) | 30min ± 随机 | 更新节目时删除 |
-| 票档列表 | `ticket:program:categories:{id}` | String(JSON) | 10min | 更新票档时删除 |
-| 余票 | `ticket:stock:{programId}:{categoryId}` | Hash | 到开演 | field=categoryId，value=余票 |
-| 未售座位 | `ticket:seat:{programId}:{categoryId}:unsold` | Hash | 到开演 | field=seatNo，value=座位信息 |
-| 锁定座位 | `ticket:seat:{programId}:{categoryId}:locked` | Hash | 到开演 | value=`orderNumber|座位信息` |
-| 已售座位 | `ticket:seat:{programId}:{categoryId}:sold` | Hash | 到开演 | value=`orderNumber|座位信息` |
-| 库存预扣流水 | `ticket:stock:deduct:{orderNumber}` | String | 24h | 释放时校验存在，保证幂等 |
-| 下单幂等 | `ticket:order:client:{clientToken}` | String | 30min | SETNX |
-| 关单延迟队列 | `ticket:order:delay` | ZSet | — | score=到期时间戳 |
-| 登录会话 | `ticket:user:login:{id}` | String | 2h | 网关可据此强制下线 |
-| 登录失败次数 | `ticket:user:login:fail:{mobile}` | String | 15min | ≥5 次锁定 15 分钟 |
+| 节目详情 | `ticket:program:detail:{id}` | String(JSON) | 30min ± 随机 | Caffeine L1 + Redis L2；更新节目时删除并广播失效 |
+| 票档列表 | `ticket:program:categories:{id}` | String(JSON) | 10min | 同上 |
 | 空值缓存 | `ticket:program:detail:missing:{id}` | String | 60s | 布隆放行但 DB 不存在的 ID，防重复回源 |
 | 布隆过滤器 | `ticket:bloom:program` | Bitmap | 不设 | 节目 ID 穿透防护，启动预热，新增节目时写入 |
 | 缓存失效广播 | `ticket:cache:evict` | Pub/Sub | — | 消息体 `program:{id}`，各实例收到后清本机 L1 |
-| 接口限流 | `ticket:gateway:limit:{rule}:{user\|ip}` | ZSet | 窗口 | 滑动窗口 Lua：清理过期 → 计数 → 写入成员 |
-| 两级锁 | `ticket:lock:{业务key}` | String | 租约 | 本地锁先排队，再抢 Redis SET NX PX |
+| 座位视图 | `ticket:seat:view:{showTimeId}:{categoryId}` | Hash（revision/seats） | 30s | 由 `d_stock_cache_task` 驱动重建，读不到时回源 DB |
+| 关单延迟队列 | `ticket:order:delay` | ZSet | — | score=到期时间戳；仅加速，Redis 不可用时 DB 扫描兜底 |
+| 余票哈希（兼容保留） | `ticket:stock:{programId}` | Hash | —（当前不维护） | 当前写路径不维护，仅 `StockReconcileJob` 对账时读取；库存权威在 DB |
+| 登录会话 | `ticket:user:auth:{userId}:generation`、`:session:{sessionId}` | String | 与 JWT 一致（默认 2h） | 网关用 Lua 比较 generation 与 session |
+| 登录失败次数 | `ticket:user:login:fail:{account}` | String | 15min | ≥5 次锁定 15 分钟 |
+| 验证码 | `ticket:user:captcha:{captchaId}` | String | 60s | 图形验证码 |
+| 接口限流 | `ticket:gateway:limit:{rule}:{identity}` | ZSet | 窗口 | 滑动窗口 Lua；Redis 异常默认 fail-open |
+| 两级锁 | `ticket:lock:{业务key}` | String | 租约 | 本地锁先排队，再抢 Redis SET NX PX；定时任务用 `runScheduled` 续期 |
 
 并发控制：
 
-- 库存扣减与释放全部通过 Lua 保证原子性；Redis 是扣减权威，DB 余量用于对账与展示兜底。
-- 订单状态更新使用数据库 CAS（`WHERE status = 期望值`）；分布式锁用于下单/取消/节目编辑/座位布局/支付回调等“同一业务键必须串行”的场景。
-- 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；库存缓存不设置“读时回填”，防止旧值复活。
-- 缓存三件套：布隆过滤器 + 空值缓存防穿透，本地锁单飞回源防击穿，TTL 抖动 + 开演时间相关 TTL 防雪崩；
-  多级缓存（Caffeine L1 + Redis L2）通过 Pub/Sub 广播失效，把跨实例脏读收敛到一个消息往返。
-- 分布式锁为两级：本地 `ReentrantLock` 先排队，减少同机无效 Redis 竞争；Redis 锁带租约，释放用 Lua 校验持有者 token，避免误删。
-- 网关限流为滑动窗口（ZSET + Lua），规则从配置读取并按路径匹配，超出限额返回 429 + `Retry-After`，并记录命中指标。
+- 库存扣减、释放、确认以 MySQL 事务为权威：`StockDbService` 用 `d_stock_reservation` 订单行锁、`d_ticket_category` 条件更新、`d_seat` 条件更新和 `d_stock_log` 幂等流水；Redis 只缓存座位视图（30 秒，读不到回源 DB）。
+- 订单/支付状态更新使用数据库 CAS（`WHERE status = 期望值`）并递增版本；下单幂等用 `d_order_request` 唯一键 + claim 条件更新；同一订单的库存操作由 `d_stock_reservation` 行锁串行化。
+- 分布式锁只用于需要“同一业务键串行”的局部场景（节目编辑/上下架、定时任务选主）；下单、取消、支付回调不再依赖分布式锁或 Redis 写库存。
+- 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；缓存三件套：布隆过滤器 + 空值缓存防穿透，本地锁单飞回源防击穿，TTL 抖动防雪崩；多级缓存（Caffeine L1 + Redis L2）通过 Pub/Sub 广播失效。
+- 分布式锁为两级：本地 `ReentrantLock` 先排队，减少同机无效 Redis 竞争；Redis 锁带租约，释放用 Lua 校验持有者 token，避免误删；`runScheduled` 定时续期并保留最小间隔。
+- 网关限流为滑动窗口（ZSET + Lua），规则从配置读取并按路径匹配，超出限额返回 429 + `Retry-After`，并记录命中指标；Redis 限流异常默认 fail-open。登录态校验依赖 Redis 会话，异常时返回 503，不静默放行。
 
-## 9. 相对参考实现的修复清单
+## 9. 相对早期参考实现的修复清单
 
-| # | 参考实现的问题 | Ticket-System 处理 |
+| # | 早期参考实现的问题 | Ticket-System 处理 |
 |---|---|---|
-| 1 | 网关 `skipToken` 语义反向，漏配即匿名 | 显式 `permitAll` 白名单，默认拒绝 |
-| 2 | 请求体验签可被 `no_verify` 绕过 | 只保留 JWT 鉴权 + 内部令牌，删除可绕过开关 |
+| 1 | 网关 `skipToken` 语义反向，漏配即匿名 | 显式白名单，默认拒绝；网关剥离外部身份头并签短期令牌 |
+| 2 | 请求体验签可被 `no_verify` 绕过 | 删除可绕过开关；用户接口走 JWT + Redis 会话 + 网关签名令牌；渠道验签过滤器已预留，开放 API 路由/控制器尚未落地 |
 | 3 | 密码明文、密钥硬编码 | BCrypt 密码；JWT/DB/Redis/内部令牌全部环境变量注入 |
-| 4 | 重复下单（幂等是假象） | `clientToken` + Redis SETNX + DB 唯一索引 |
-| 5 | 退款不回写订单、不释放库存 | 支付服务 → 订单服务 `markRefunded` → 释放库存，状态机显式校验 |
-| 6 | DB 余票异步追平可能永久不一致、缓存回填复活旧值 | 扣减流水 + 对账任务；缓存只删不读回填 |
-| 7 | 延迟关单无 ACK/重试 | Redis ZSet + 定时扫描 + CAS 取消，失败可重试 |
-| 8 | 交易接口 userId 从请求体取，可伪造 | userId 只来自网关 Header |
+| 4 | 重复下单（幂等是假象） | `d_order_request` 唯一键 + fingerprint + 状态机；FAILED 粘性，换新 token 重下 |
+| 5 | 退款不回写订单、不释放库存 | 退款单先落库，成功后通知订单 `markRefunded`（3→4）并经持久化 RELEASE 任务释放库存 |
+| 6 | DB 余票异步追平可能永久不一致、缓存回填复活旧值 | 库存权威收敛到 MySQL 条件更新 + `d_stock_log` 幂等流水；Redis 仅视图缓存；三方对账只报告，反向任务只补释放 FAILED 请求 |
+| 7 | 延迟关单无 ACK/重试 | DB 到期扫描 + Redis ZSet 双通道 + CAS 关单 + 持久化库存任务 |
+| 8 | 交易接口 userId 从请求体取，可伪造 | userId 只来自网关签名令牌验签后的 `UserContext` |
 | 9 | 秒杀/演示接口无鉴权 | 所有管理端接口要求 ADMIN 角色 |
 | 10 | 分层混乱、Controller 直接操作 Mapper | 四层架构 + 依赖方向约束 |
 
 ## 10. 部署拓扑
 
-`docker compose` 一键启动：`mysql`、`redis`、`eureka`、`gateway` 与 7 个业务服务。
-服务间通过容器名 + Eureka 发现通信；对外只暴露网关 8080 与各服务 Swagger（可选）。
-详见 `docs/deployment.md`。
+`docker compose` 启动 `mysql`、`redis`、`kafka`、`elasticsearch`、`eureka`、`nacos`，
+以及 `gateway` 与 9 个业务服务（user、base-data、program、order、pay、agent、mcp、customize、admin）；
+后端共 11 个进程（eureka + gateway + 9 个业务服务）。Jaeger 通过 compose 的 `tracing` profile 可选启用。
+服务间通过容器名 + Eureka 发现通信；业务端口只经网关 8080 暴露，
+各服务接口文档聚合在网关的 `/swagger-ui.html`。详见 `docs/deployment.md`。

@@ -1,6 +1,8 @@
 # Ticket-System 故障注入与一致性验证
 
 > 12 月 9 日基线只含压测和一致性断言，对应当时的下单实现。12 月 12 日的新流程、容器和进程故障实测见文末。
+> 本文第 1–5 节的预期行为已按当前代码校订（2026-12-14）：下单走 `d_order_request`、`d_order_event` 发件箱、
+> `d_order_stock_task` 持久化任务，库存写权威在 MySQL；第 6 节与文末实测是历史版本记录，不能直接当作当前 HEAD 的复现结果。
 >
 > 本机现有历史测试数据中，A3（有扣减流水但订单不存在）和 A4（取消订单缺释放流水）已经存在违规行，
 > 所以 `run-chaos.ps1` 默认先做"基线"，只把**恢复后比基线新增**的违规判为本次失败。正式演练建议在干净库上做。
@@ -21,22 +23,23 @@
 | `tools/chaos/kafka-down.ps1` | 停止/启动/查看 `ticket-kafka`，校验 KRaft 健康与 `order-create` topic |
 | `tools/chaos/duplicate-pay-callback.ps1` | 对同一 `outOrderNo` 连续投递 N 次 Mock 回调，校验支付单/订单幂等 |
 | `tools/chaos/check-consistency.sql` | 8 条一致性断言（A1/A1B/A1C/A2/A2B/A3/A4/A5），支持分片/单库两种布局，0 行 = 通过 |
+| `tools/chaos/assert-consistency.ps1` | 从 SQL 抽取 CORE + OUTBOX 断言段执行，输出 PASS/FAIL；`-Layout auto/sharded/single` |
 | `tools/chaos/run-chaos.ps1` | 编排：预检 → 基线 → 停组件 → 引导压测 → 恢复 → 断言 → PASS/FAIL 摘要 |
 
 ## 3. 故障注入矩阵
 
 | # | 故障 | 注入方式 | 预期行为（代码依据） | 一致性断言 | 恢复步骤 |
 |---|---|---|---|---|---|
-| 1 | Redis 不可用 | `redis-down.ps1 -Action stop` | 网关限流 `fail-open=true` 放行（`RateLimitGlobalFilter`）；节目列表走 MySQL 基本不受影响，详情/票档缓存与余票覆盖读取 Redis，可能报错/降级；下单、取消、支付回调依赖分布式锁 / 库存 Lua / 幂等 SETNX，写路径失败；延迟关单 ZSet 暂停 | A3/A4/A5（确认没有"扣了库存但没订单/没释放"）；下单失败不应留下扣减流水 | `redis-down.ps1 -Action start`；等应用重连 5~10s；重跑断言 |
-| 2 | Kafka 不可用 | `kafka-down.ps1 -Action stop` | 发件箱 `d_order_event` 先落库；投递失败降级同步落库（`OrderOutboxService` / `OrderApplicationService.persist`），下单仍返回 200；消费者与 `order-create.DLT` 暂停；恢复后 Outbox 巡检重投 | A3/A5（异步落单不丢单、判死事件必须释放库存）；恢复后 `d_order_event` 不应长期停在 0/1 | `kafka-down.ps1 -Action start`；等 15~30s 让 Outbox 重投；重跑断言 |
-| 3 | 重复支付回调 | `duplicate-pay-callback.ps1 -OrderNumber ... -Token ... -Times 5` | 支付回调按 `outOrderNo` 加锁 + 支付单状态幂等（`PaymentCallbackApplicationService`）；支付单 CAS 1→3 只成功一次；订单 `markPaid` CAS 1→3 幂等；座位确认幂等重试 | A2/A2B；订单与支付单最终都应为已支付，且不会重复扣减/重复确认 | 无需恢复；脚本自动校验最终状态，再跑一次 A2/A2B |
-| 4 | 支付回调与取消竞争（扩展） | 先取消订单，再投递回调 | 回调通知订单失败返回 `40902`，支付服务走自动退款（`PaymentCallbackApplicationService.notifyOrderPaid`） | A4（取消/退款订单必须有释放流水）、A2B（PAID 支付单对应订单应为 3/4） | 查询退款单状态；必要时人工补偿 |
-| 5 | 库存对账（日常兜底，非注入） | 等每日 03:00 `StockReconcileJob` 或手工比对 | 只告警不自动覆盖，避免"Redis 正确、DB 落后"被反向改坏 | A1B/A1C + Redis 与 `d_ticket_category.remain_stock` 人工比对 | 按 `d_stock_log` 修数，保留操作记录 |
+| 1 | Redis 不可用 | `redis-down.ps1 -Action stop` | 已登录请求在网关会话校验阶段返回 503（`JwtAuthGlobalFilter`，不静默放行）；限流 Redis 异常默认 `fail-open`（`RateLimitGlobalFilter`）；渠道签名 `/api/open/**` 依赖 Redis 渠道缓存，异常返回 503 不放行（`ChannelSignatureGlobalFilter`）；匿名节目列表走 MySQL，详情/票档缓存读取失败回源 DB；下单幂等与库存写路径在 MySQL，不依赖 Redis，但提交订单仍受登录态影响；延迟关单队列不可写时由 DB 到期扫描兜底；库存权威在 DB | A3/A4/A5（确认没有"扣了库存但没订单/没释放"）；下单失败不应留下扣减流水 | `redis-down.ps1 -Action start`；等应用重连 5~10s；重跑断言 |
+| 2 | Kafka 不可用 | `kafka-down.ps1 -Action stop` | 发件箱 `d_order_event` 先落库；发布器不可用或投递失败时，`OrderOutboxService.dispatch` 调用同一个 `OrderPersistenceService.complete` 同步落单，下单仍返回 200；消费者与 `order-create.DLT` 暂停；恢复后 `OrderOutboxRelayJob` 巡检重投/判死 | A3/A5（异步落单不丢单、判死事件必须触发释放库存）；恢复后 `d_order_event` 不应长期停在 0/1 | `kafka-down.ps1 -Action start`；等 15~30s 让 Outbox 重投；重跑断言 |
+| 3 | 重复支付回调 | `duplicate-pay-callback.ps1 -OrderNumber ... -Token ... -Times 5` | `PaymentCallbackServiceImpl` 按 `outOrderNo` 查支付单并校验金额；`RefundPersistenceService.confirmPayment` 对支付单 CAS 1→3 只成功一次并写 PAID 通知；`PayOrderNotificationService` 至少一次重试；订单 `markPaid` CAS 1→3 幂等；座位确认由 `d_order_stock_task` 的 CONFIRM 任务幂等重试 | A2/A2B；订单与支付单最终都应为已支付，且不会重复扣减/重复确认 | 无需恢复；脚本自动校验最终状态，再跑一次 A2/A2B |
+| 4 | 支付回调与取消竞争（扩展） | 先取消订单，再投递回调 | 订单 `markPaid` 返回 `40902`；`PayOrderNotificationService.notifyPaid` 先调 `RefundService.refund` 持久化整单退款申请，再确认 PAID 通知；退款成功后通知订单，订单保持已取消（`markRefunded` 对已取消订单直接返回），库存已由取消时的 RELEASE 任务释放，不会二次释放 | A4（取消/退款订单必须有释放流水）、A2B（PAID 支付单对应订单应为 3/4） | 查询退款单状态；必要时人工补偿 |
+| 5 | 库存对账（日常兜底，非注入） | 等每日 03:00 `StockReconcileJob` 或手工比对 | 当前扣减写路径不维护 Redis 余票 Hash（库存权威在 MySQL）；`StockReconcileJob` 仅在 Hash 存在时比对并 `log.error`，不自动覆盖；三方对账由 `ReconcileJob` 只报告，`ReverseStockReconcileJob` 对已 FAILED 的请求补释放库存、其余落 `ORPHAN_DEDUCT`/`UNKNOWN` | A1B/A1C + `d_stock_log` 与 DB 余量核对；Redis Hash 存在时人工比对 | 按 `d_stock_log` 与对账结果人工修数，保留操作记录 |
 
-> 表中的类名/文件可检索：`OrderOutboxService.java`、`OrderMessagingConfig.java`、
-> `OrderCreateDeadLetterListener.java`、`OrderTimeoutApplicationService.java`、
-> `ticket-program-service/src/main/resources/lua/stock_deduct.lua`、`stock_release.lua`、
-> `PaymentCallbackApplicationService.java`、`RateLimitGlobalFilter.java`、`StockReconcileJob.java`。
+> 相关实现：`OrderOutboxService.java`、`OrderPersistenceService.java`、`OrderMessagingConfig.java`、
+> `OrderCreateDeadLetterListener.java`、`OrderTimeoutApplicationService.java`、`OrderStockTaskJob.java`、
+> `StockDbService.java`、`PaymentCallbackServiceImpl.java`、`PayOrderNotificationService.java`、
+> `StockReconcileJob.java`、`JwtAuthGlobalFilter.java`、`RateLimitGlobalFilter.java`。
 
 ## 4. 操作流程（推荐直接用 run-chaos.ps1）
 
@@ -105,12 +108,12 @@ SQL 支持两种布局（服务默认分片；`--spring.profiles.active=single-d
 |---|---|---|---|
 | A1 | `d_stock_log` 累计扣减量 > 票档 `total_stock` | 0 行 | 题设口径；退票释放后重售会让累计扣减合法超过总库存，命中先人工复核 |
 | A1B | 净扣减（扣减 - 释放） > `total_stock` | 0 行 | 无歧义的超卖；建议以这条为准 |
-| A1C | `d_ticket_category.remain_stock < 0` 或 `> total_stock` | 0 行 | DB 余量是 Redis 对账基准，越界说明扣减/回补链路或被手工改坏 |
+| A1C | `d_ticket_category.remain_stock < 0` 或 `> total_stock` | 0 行 | DB 余量是库存权威；越界说明扣减/回补链路或被手工改坏 |
 | A2 | 订单 `status=3` 但没有 `status=3` 的支付单 | 0 行 | 60s 缓冲，排除"支付单已 PAID、订单回调在重试"的在途态 |
 | A2B | 支付单 `status=3`，但订单不存在或订单状态不是 3/4 | 0 行 | 60s 缓冲；订单 3=已支付、4=已退款（退款流程会把支付单同步为 4） |
 | A3 | 有扣减流水但订单不存在，且无释放流水 | 0 行 | 10 分钟缓冲覆盖发件箱 `dead-after-seconds`(默认 180s) 的最坏判死；已有释放流水说明是补偿动作，不算丢单 |
 | A4 | 已取消(2)/已退款(4) 订单缺释放流水 | 0 行 | 5 分钟缓冲覆盖取消/退款的补偿重试 |
-| A5 | 发件箱事件 `status=3`(已判死) 但扣减流水未释放 | 0 行 | 10 分钟缓冲；判死必须同时释放库存与幂等键，否则库存永久占用 |
+| A5 | 发件箱事件 `status=3`(已判死) 但扣减流水未释放 | 0 行 | 10 分钟缓冲；判死必须触发库存释放（补偿请求最终转 FAILED 并释放；无对应请求/订单的遗留事件入库存 RELEASE 任务）。FAILED 幂等键保留失败结果，重做需新 token |
 
 SQL 输出协议：每条断言先打印 `@@ASSERT:<ID>` 标记，随后是违规明细；`run-chaos.ps1` 据此解析。
 `d_order_event` 表不存在（老库）时 A5 自动跳过。
@@ -137,6 +140,9 @@ SQL 输出协议：每条断言先打印 `@@ASSERT:<ID>` 标记，随后是违�
 
 ## 6. 实测记录（2026-12-09）：一致性断言（无 Docker）
 
+> 本节对应 2026-12-09 的版本（当时 Redis 余票缓存参与写路径，尚无 `d_order_request`/发件箱改造）。
+> 数字与 Redis 对照仅作历史基线，不代表当前 HEAD 的容量或实现口径。
+
 **跑的是什么**：全量链路（ES + Kafka 异步落单 + 订单分库分表）跑完 409 笔并发下单后，
 执行 `check-consistency.sql` 的分片布局 CORE + OUTBOX 段。**没跑的是**：停 Redis / 停 Kafka 的故障注入。
 
@@ -150,7 +156,7 @@ SQL 输出协议：每条断言先打印 `@@ASSERT:<ID>` 标记，随后是违�
 | A5 | 发件箱已判死但库存未释放 | **PASS** |
 
 配套核对（比断言更直接）：409 笔订单 → 409 条扣减流水、`remain_after` 从 998 连续降到 590、
-Redis 与 DB 库存都等于 590、发件箱 410 条全部 `status=2`（已确认）、无 status 0/1/3 积压。
+当时 Redis 与 DB 库存都等于 590、发件箱 410 条全部 `status=2`（已确认）、无 status 0/1/3 积压。
 
 **复现**（不需要 Docker）：
 
@@ -170,8 +176,8 @@ java tools\loadtest\LoadTest.java --scenario order-create --token <JWT> `
 
 ## 7. 已知限制
 
-1. **部分实测**：一致性断言已真实执行（第 6 节）；故障注入（停 Redis/Kafka）仍未执行，本文的预期行为
-   来自代码阅读，需要在 Docker 可用的终端里执行 `.\tools\chaos\run-chaos.ps1` 后回填。
+1. **部分实测**：一致性断言（第 6 节，2026-12-09 历史版本）与故障验收（2026-12-12，见文末）已执行；2026-12-12 的场景仍可参考，
+   但当前 HEAD 之后仍有改动，演练请重跑 `.\tools\chaos\run-chaos.ps1` 并按本文第 3 节核对后回填。
 2. 脚本按 `docker/docker-compose.yml` 的容器名编写；本机若用 Windows 服务/Memurai/外置 Kafka，
    需要手动启停服务（脚本会给出提示，不假设一定存在容器）。
 3. `check-consistency.sql` 里的 60s/5min/10min 缓冲是经验值；若调整过
@@ -181,6 +187,8 @@ java tools\loadtest\LoadTest.java --scenario order-create --token <JWT> `
 5. 本机历史测试数据可能已有 A3/A4 违规；未清理前请使用基线对比模式（`run-chaos.ps1` 默认行为）。
 
 ## 2026-12-12 一致性验收
+
+> 本节为 2026-12-12 的版本记录，场景与结论可作参考；当前 HEAD 的预期行为以第 3 节为准。
 
 环境使用隔离 MySQL 8.4、Redis 7.4、Kafka 3.9.1，支付通过 Mock 渠道。数据库按旧表升级，
 另验证新库初始化及没有主场次的旧座位回填。业务服务经 HTTP 交互，检查数据库副作用。

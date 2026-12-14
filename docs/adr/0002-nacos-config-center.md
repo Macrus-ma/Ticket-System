@@ -49,7 +49,7 @@
   - 不引入与 Boot 4.2 不兼容的第三方 starter，版本矩阵（ADR-0001）不被破坏；
   - 全链路有日志可观测：`[Nacos Config] 加载配置成功 ...` / `配置已热更新 ... 变更键=[...]`。
 - 负向：
-  - 自研模块需要自己维护（约 8 个类），SCA 出 Boot 4 版本后可平滑换回；
+  - 自研模块需要自己维护（见 `ticket-framework/ticket-common-config`），SCA 出 Boot 4 版本后可平滑换回；
   - 只支持 yml/yaml/properties 三种格式（SCA 还支持 json/xml，本项目用不到）；
   - 暂时没有提供 actuator 端点查看“当前加载了哪些 dataId”，只有启动日志与热更新日志；
   - 启动时若 Nacos 不可用：本次启动不注册热更新监听（避免客户端无意义重试刷 ERROR），
@@ -57,11 +57,11 @@
 
 ## 验证
 
-- `mvn -DskipTests compile`：26 个模块编译通过；
+- `mvn -DskipTests compile`：全模块编译通过；
 - 本机 Nacos 2.5.2（standalone）实测：服务启动日志出现 `[Nacos Config] 加载配置成功`，
   Nacos 中的 `server.port` 覆盖本地 yml（服务实际监听 Nacos 指定端口）；
   修改 `eureka.server.eviction-interval-timer-in-ms` 后日志出现
-  `配置已热更新 ... 变更键=[...]`，`/actuator/env` 与 `/actuator/configprops` 中的值同步变化（9000 → 12000）；
+  `配置已热更新 ... 变更键=[...]`，当时额外暴露的 `/actuator/env` 与 `/actuator/configprops` 中的值同步变化（9000 → 12000）；
 - 停掉 Nacos（指向不可达地址）后启动：日志 WARN 提示配置中心不可用、服务 5 秒级启动完成
   且 `/actuator/health` 返回 UP，说明 optional 降级生效。
 

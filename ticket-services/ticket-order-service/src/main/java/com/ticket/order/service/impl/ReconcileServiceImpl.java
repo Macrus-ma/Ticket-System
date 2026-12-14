@@ -162,9 +162,8 @@ public class ReconcileServiceImpl implements ReconcileService {
             log.error("对账结果落库中断（表不可用或数据异常），本轮已扫描 {} 单，仅输出报告不重试", scanned);
         }
 
-        // TODO（需求 ⑤ 反向丢单）：目前只从订单侧向外核对“有订单无流水/无支付单”。
-        //  “有扣减流水但订单不存在”需要按 orderNumber 反查订单并扫描库存流水表（节目库），
-        //  数据源与分片边界都不同，风险独立，留到后续任务实现；本轮不猜测、不覆盖。
+        // 这里只做订单侧正向核对；“有扣减流水但订单不存在”的反向丢单由 ReverseStockReconcileJob 独立处理
+        //（按库存流水扫描，含 FAILED 请求补释放），不在此处重复，避免两条路径互相覆盖。
         log.info("对账扫描完成 from={} to={} scanned={} findings={} persisted={}",
                 from, to, scanned, findingCount, persisted);
         return new ReconcileReport(from, to, checkedAt, scanned, findingCount, persistRequested, persisted,

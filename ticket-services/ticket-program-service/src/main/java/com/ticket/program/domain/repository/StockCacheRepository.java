@@ -4,7 +4,11 @@ import java.time.Duration;
 import java.util.Map;
 
 /**
- * 余票缓存端口。库存扣减/释放的全部 Redis 命令都收敛在实现层，应用层只关心结果语义。
+ * 历史余票缓存端口（兼容保留）。
+ * <p>
+ * 当前库存权威在 MySQL（{@code StockDbService}），扣减/释放的写路径不再使用这里的 Lua 方法；
+ * {@code getRemainMap} 仍供 {@code StockReconcileJob} 对账读取。
+ * </p>
  */
 public interface StockCacheRepository {
 

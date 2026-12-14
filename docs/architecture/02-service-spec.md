@@ -113,16 +113,17 @@ springdoc:
     path: /swagger-ui.html
 ```
 
-- 端口：gateway 8080、user 8091、base-data 8082、program 8083、order 8084、pay 8085、agent 8086、mcp 8087、eureka 8761（8081 常被本机其他程序占用，用户服务改用 8091）。
+- 端口：gateway 8080、user 8091、base-data 8082、program 8083、order 8084、pay 8085、agent 8086、mcp 8087、customize 8090、admin 10082、eureka 8761（8081 常被本机其他程序占用，用户服务改用 8091）。
 - **禁止**在 yml 中写死真实密码/密钥，全部走 `${ENV:默认值}`。
 - 数据库连接池使用 Boot 默认 Hikari，显式配置 `maximum-pool-size: 10`。
 - 日志：`logging.pattern.console` 带上 `%X{traceId:-}`；不要打印请求体中的密码/证件号。
 
 ### 0.5 认证与请求头
 
-- 网关用短期服务凭证传递已验证的用户和会话，并通过 `traceparent` 传递链路上下文。响应返回 `X-Trace-Id`。
-- 业务服务通过 `UserContext.requireUserId()` 获取用户；**禁止从请求体/查询参数接收 userId**。
-- 内部接口通过 `X-Service-Token` 验证服务身份。网关屏蔽 `/internal/**` 和 `/channel/internal/**`。
+- 网关校验 JWT（`Authorization: Bearer`、`token` 头或 `ticket_session` HttpOnly Cookie）并核对 Redis 会话（generation 与 session）；随后剥离外部身份头，签发 `X-Ticket-Gateway-Token`（RS256、15 秒，绑定目标服务/方法/路径/用户），并透传 `traceparent`。响应返回 `X-Trace-Id`。
+- 业务服务只接受该签名令牌，`TicketRequestContextFilter` 验签后写入 `UserContext`；`UserContext.requireUserId()` 是用户身份唯一来源，**禁止从请求体/查询参数接收 userId**。会话校验失败 401；Redis 会话校验不可用 503。
+- 浏览器登录走 `POST /user/auth/browser-login` 下发 HttpOnly Cookie（`ticket_session`，SameSite=Lax，Path=/api）；脚本可用 Bearer/`token` 头。
+- 内部接口 `/internal/**`、`/channel/internal/**` 由 Feign 自动附加 `X-Service-Token`（RS256，60 秒，校验签发方、audience 与有效期）；网关不路由这些路径。
 - 密码使用 `PasswordEncoder`（BCrypt）；实名证件号使用 AES-GCM 加密（见 0.8）。
 
 ### 0.6 返回值与异常
@@ -140,8 +141,9 @@ springdoc:
 - 状态更新必须使用 CAS（`UPDATE ... SET status = #{target}, version = version + 1 WHERE order_number = ? AND status = #{expected}`），通过 Mapper 自定义 SQL 实现。
 - 订单/支付服务是分库分表实现的（订单 2 库 × 4 表、支付 2 库 × 2 表，见架构文档 §7.1），
   写 SQL 时必须让 `WHERE` 带上分片列：`d_order` 用 `user_id` 或 `order_number`，
-  `d_order_item` / `d_order_ticket_user` 用 `order_number`，`d_pay_bill` / `d_refund_bill` 用 `order_number` 或 `out_order_no`；
-  只按 `client_token` 这类非分片列查询会广播到全部分片，禁止出现在在线链路里。
+  `d_order_item` / `d_order_ticket_user` / `d_order_event` / `d_order_stock_task` / `d_reconcile_record` 用 `order_number`，
+  `d_order_request` 用 `user_id` 或 `order_number`，`d_pay_bill` / `d_refund_bill` / `d_pay_order_notification` / `d_mock_refund` 用 `order_number` 或 `out_order_no`；
+  按 `client_token` 查询必须同时带 `user_id`。发件箱巡检、到期扫描、对账这类无分片键的查询会广播到全部分片，必须带 `LIMIT`，只用于定时/兜底任务。
 
 ### 0.8 敏感数据处理
 
@@ -164,9 +166,10 @@ springdoc:
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
 | GET | `/user/auth/captcha` | 否 | 返回 `{captchaId, imageBase64}`，4 位字符，Redis 60s |
-| POST | `/user/auth/register` | 否 | `{mobile,password,nickName,captchaId,captchaCode}` |
-| POST | `/user/auth/login` | 否 | `{mobile,password}` → `{token,user:{id,mobile,nickName,avatar,role}}` |
-| POST | `/user/auth/logout` | 是 | 删除 Redis 会话 |
+| POST | `/user/auth/register` | 否 | `{mobile?,email?,password,nickName?,captchaId?,captchaCode?}`；手机号/邮箱至少填一个，手机号注册需图形验证码 |
+| POST | `/user/auth/login` | 否 | `{account?,mobile?,password,channelCode?}` → `{token,user:{...}}`；account 支持手机号或邮箱，mobile 为兼容字段 |
+| POST | `/user/auth/browser-login` | 否 | 同登录参数，凭证写入 HttpOnly Cookie，响应体返回用户 |
+| POST | `/user/auth/logout` | 是 | 删除当前会话并清 Cookie |
 | GET | `/user/me` | 是 | 当前用户信息 |
 | PUT | `/user/me` | 是 | `{nickName,avatar}` |
 | GET | `/user/ticket-users` | 是 | 我的购票人列表（证件号脱敏） |
@@ -184,9 +187,9 @@ springdoc:
 
 ### 业务规则
 
-1. 注册：手机号唯一；验证码校验后删除；密码 8-32 位且包含字母+数字，BCrypt 存储。
-2. 登录：失败 5 次锁定 15 分钟（Redis `ticket:user:login:fail:{mobile}`）；成功后写 Redis 会话 `ticket:user:login:{userId}`（TTL 与 JWT 一致），返回 JWT。
-3. 登出：删除 Redis 会话；网关后续请求因会话不存在而 401（网关可选校验）。
+1. 注册：手机号/邮箱至少一个且各自全局唯一；手机号注册需验证码（校验后删除）；密码 8-32 位且包含字母+数字，BCrypt 存储。
+2. 登录：account 支持手机号或邮箱（兼容旧字段 mobile）；失败 5 次锁定 15 分钟（Redis `ticket:user:login:fail:{account}`）；成功后写会话 `ticket:user:auth:{userId}:generation` 与 `:session:{sessionId}`（TTL 与 JWT 一致），返回 JWT；可带 `channelCode` 走渠道登录。
+3. 登出：删除当前 session key 并清 Cookie；改密/禁用会撤销该用户全部会话（删除 generation key）。
 4. 购票人：最多 10 个；删除为逻辑删除。
 
 ---
@@ -214,12 +217,20 @@ springdoc:
 |---|---|---|---|
 | GET | `/program/programs?cityId=&categoryId=&keyword=&page=1&size=10&sort=showTime` | 否 | 分页列表，Elasticsearch 优先、MySQL 降级，`PageResult<ProgramCardDTO>` |
 | GET | `/program/programs/{id}` | 否 | 详情 `ProgramDTO` |
-| GET | `/program/programs/{id}/categories` | 否 | `List<TicketCategoryDTO>` |
-| GET | `/program/programs/{id}/seat-map?categoryId=` | 否 | 座位图 `SeatMapDTO`（懒生成布局并返回实时状态） |
-| GET | `/program/categories` | 否 | 节目分类列表 |
+| GET | `/program/programs/{id}/categories?showTimeId=` | 否 | 票档列表 `List<TicketCategoryDTO>`；省略 showTimeId 时仅当该节目恰有一个可售场次才自动选择 |
+| GET | `/program/programs/{id}/seat-map?categoryId=&showTimeId=` | 否 | 座位图 `SeatMapDTO`（懒生成布局并返回实时状态）；场次解析规则同上 |
+| GET | `/program/programs/{id}/show-times` | 否 | 场次列表 `List<ShowTimeDTO>` |
+| GET | `/program/groups` | 否 | 节目分组列表 |
 | POST | `/program/admin/programs` | ADMIN | 新增节目 |
 | PUT | `/program/admin/programs/{id}` | ADMIN | 编辑节目 |
 | POST | `/program/admin/programs/{id}/status?status=` | ADMIN | 上下架 |
+| POST | `/program/admin/programs/{id}/show-times` | ADMIN | 新增场次（可同时提交 categories 初始化票档） |
+| PUT | `/program/admin/show-times/{id}` | ADMIN | 编辑场次 |
+| DELETE | `/program/admin/show-times/{id}` | ADMIN | 删除场次 |
+| POST | `/program/admin/groups` | ADMIN | 新增节目分组 |
+| PUT | `/program/admin/groups/{id}` | ADMIN | 编辑节目分组 |
+| POST | `/program/admin/groups/{id}/status?status=` | ADMIN | 分组上下架 |
+| DELETE | `/program/admin/groups/{id}` | ADMIN | 删除节目分组 |
 | POST | `/program/admin/es/reindex` | ADMIN | 全量重建 ES 索引，返回文档数 |
 | GET | `/program/admin/es/status` | ADMIN | ES 状态：enabled/available/indexName/documentCount |
 
@@ -238,55 +249,50 @@ springdoc:
 |---|---|---|
 | GET | `/internal/programs/{id}` | `Result<ProgramDTO>` |
 | GET | `/internal/programs/{id}/categories` | `Result<List<TicketCategoryDTO>>` |
-| GET | `/internal/programs/search?cityId=&keyword=&page=&size=` | `Result<List<ProgramDTO>>`（供 AI 工具，见下） |
-| POST | `/internal/programs/stock/deduct` | `Result<StockDeductResult>`，请求含 `seatNos` + `seatMode` |
+| GET | `/internal/programs/search?cityId=&keyword=&page=&size=` | `Result<List<ProgramDTO>>`（供 AI 工具） |
+| POST | `/internal/programs/stock/deduct` | `Result<StockDeductResult>`，请求含 `seatNos`、`seatMode`、`showTimeId` |
 | POST | `/internal/programs/stock/release` | `Result<Void>` |
 | POST | `/internal/programs/stock/confirm` | `Result<Void>`，支付成功把锁定座位迁移为已售 |
+| GET | `/internal/stock-logs/{orderNumber}` | `Result<List<StockLogDTO>>`（订单侧三方对账） |
+| GET | `/internal/stock-logs/unreleased?through=&afterTime=&afterId=` | `Result<List<StockLogDTO>>`（反向库存对账） |
 
-> 说明：`ProgramClient` 需要新增 `searchPrograms` 方法（Lead 已确认允许扩展）。参数：`Long cityId, String keyword, Integer page, Integer size`，返回 `Result<List<ProgramDTO>>`。
+> 说明：`ProgramClient` 已包含 `searchPrograms`（`cityId/keyword/page/size`）。库存流水接口由 `StockLogInternalController` 提供。
 
-### 选座模式（新增）
+### 选座模式
 
-- `SeatMode`：`NONE`（默认，按票档余票）、`SPECIFIC`（指定座位）、`AUTO`（自动配座）。
-- 三 Hash：`ticket:seat:{programId}:{categoryId}:unsold|locked|sold`，锁定/已售 value 为 `orderNumber|座位信息`。
-- Lua：`seat_deduct.lua`（校验余票与座位 → 扣余票 → 未售→锁定）、
-  `seat_confirm.lua`（锁定→已售）、`seat_release.lua`（锁定/已售→未售 + 余票回补）。
-- 座位布局懒生成：首次查座位图/选座时按 `total_stock` 生成（每排 20 座），写入 `d_seat` 并初始化三 Hash。
-- 下单：`d_seat` 锁定 + 票档余量 CAS + `d_stock_log(seat_mode,seat_info)` 在同一事务；
-  DB 失败回滚 Redis 座位；取消/退款按流水中的 `seat_info` 回退座位与余票。
+- `SeatMode`：`NONE`（默认，只扣票档余票）、`SPECIFIC`（指定座位）、`AUTO`（自动配座，优先同排连续座位）。
+- 座位布局懒生成：首次查座位图/选座时按票档总库存生成（每排 20 座），写入 `d_seat`（`show_time_id + seat_no` 唯一）。
+- 选座下单在节目服务一个 MySQL 事务内完成：`d_stock_reservation` 订单行锁 → 票档余量条件更新 → `d_seat` 条件锁定（0→1，`order_number` 归属）→ `d_stock_log`；`d_stock_cache_task` 递增 revision。
+- `SeatServiceImpl.refreshSeatViews` 按 revision 重建 Redis 座位视图 `ticket:seat:view:{showTimeId}:{categoryId}`（30 秒 TTL）；读不到/Redis 不可用时回源 DB。
+- 取消/超时/退款按订单号释放已锁定/已售座位并回补余票；支付成功只把该订单的锁定座位转为已售。
 - 详细设计见 `03-seat-selection.md`。
 
 ### 库存设计（核心）
 
-Redis：
-- 余票 Hash：`ticket:stock:{programId}`，field = `categoryId`，value = 余量；TTL = 距开演时间（最少 1 小时，最多 30 天）。
-- 预扣流水：`ticket:stock:deduct:{orderNumber}` = `"programId:categoryId:quantity"`，TTL 24h。
+库存权威在 MySQL（`ticket-program-service`），由 `StockDbService` 负责；Redis 只做读视图缓存，不参与扣减决策。
 
-扣减流程（`deductStock`）：
-1. 参数校验：数量 1-6，订单号非空。
-2. Redis `SETNX ticket:stock:deduct:{orderNumber}`：
-   - 失败 → 查询 `d_stock_log`（order_number + type=1）；存在则按流水返回原结果（幂等），不存在返回冲突。
-3. 初始化余票 Hash（不存在时）：`SELECT` 票档，写入 Hash（`HSETNX` 每个票档），并设置 TTL。
-4. 执行 Lua（`resources/lua/stock_deduct.lua`）：
-   - 校验 field 存在且余量 >= quantity；
-   - `HINCRBY -quantity`；
-   - 返回新余量；不足返回 -1。
-5. DB 事务：`UPDATE d_ticket_category SET remain_stock = remain_stock - #{qty}, version = version + 1 WHERE id = #{id} AND remain_stock >= #{qty}`；
-   `INSERT d_stock_log(order_number, type=1, ...)`。任一失败 → 回滚 Redis（HINCRBY +quantity、删除预扣 key）并抛业务异常。
-6. 返回单价/总额/新余量。
+扣减（`POST /internal/programs/stock/deduct` → `StockDbService.deduct`）：
+1. 一个 MySQL 事务（READ_COMMITTED）：先对 `d_stock_reservation` 按订单号 `INSERT ... ON DUPLICATE KEY UPDATE` 取订单行锁；若已 `released` 或已有 RELEASE 流水，返回 40900 拒绝迟到扣减。
+2. 幂等：按 `(order_number, type=扣减)` 查 `d_stock_log`；已存在则校验 program/category/quantity/seatMode/seatNos 后重放原结果，不一致返回 40900。
+3. 校验节目/场次/票档在售与归属；`UPDATE d_ticket_category SET remain_stock = remain_stock - ? WHERE remain_stock >= ?`，影响 0 行返回 40903。
+4. 选座：`SPECIFIC` 校验所选座位并条件锁定 `d_seat`；`AUTO` 优先同排连续可用座位，无连续则取前 N 个。
+5. 写 `d_stock_log`（含 `remain_after`、`seat_mode`、`seat_info`），并在同一事务递增 `d_stock_cache_task` 的 revision。
+6. 可选开关 `ticket.program.stock.conditional-deduct-enabled`（默认 false）：无选座且带 `showTimeId` 时走一条带节目/场次在售条件的条件更新 SQL。
+7. 返回服务端定价、实付总额与座位快照。
 
-释放流程（`releaseStock`）：
-1. 先查 `d_stock_log`（order_number + type=2）：存在则幂等返回。
-2. Lua `HINCRBY +quantity`（若 key 不存在则跳过，靠对账兜底）。
-3. DB：`UPDATE ... remain_stock = remain_stock + qty`；`INSERT d_stock_log(type=2)`。
-4. 删除预扣 key（可选，保留 24h 更利于排查）。
+释放（`release`）：
+1. 同一订单行锁；`released=true` 直接返回（幂等）。
+2. 只有存在扣减流水且尚未释放才回补：`remain_stock + quantity`（不超过 total_stock）、释放该订单座位（锁定/已售→未售并清归属）、写 RELEASE 流水、递增缓存任务。
+3. 无论是否回补都置 `released=true`，用于拒绝迟到的同单扣减。
+
+确认（`confirm`）：支付成功后把该订单锁定座位（1→已售 2）；无扣减流水、无座位信息或已释放的订单跳过；同样递增缓存任务。
 
 缓存：
 - 详情：Caffeine（1 分钟，1000 条）+ Redis `ticket:program:detail:{id}`（30 分钟 ± 随机 5 分钟）。
 - 票档：Redis `ticket:program:categories:{id}`（10 分钟）。
-- 更新节目/票档后删除对应缓存。
+- 更新节目/票档后删除对应缓存并经 Pub/Sub 清理其他实例 L1。
 
-对账任务：`@Scheduled(cron = "0 0 3 * * ?")` 比对 Redis 余量与 `d_ticket_category.remain_stock`，差异记录日志并告警（`log.error`），不自动覆盖 Redis。
+对账任务：每日 03:00 `StockReconcileJob` 比对（兼容保留的）Redis 余票 Hash 与 `d_ticket_category.remain_stock`，差异记录 `log.error` 并告警，不自动覆盖；Hash 未初始化/已过期时跳过。当前扣减/释放路径不再维护该 Hash，库存是否一致以 `d_stock_log` 和 DB 为准。
 
 ---
 
@@ -322,6 +328,12 @@ Redis：
 5. 落库完成后调度超时关单。请求线程最多等待 `confirm-timeout-ms` 确认落库，超时返回 `pending=true`。客户端可轮询状态接口，成功后再加载详情。
 6. 不可重试错误、请求过期或发件箱判死会触发补偿。库存释放成功后请求置为 `FAILED`，保留原幂等键用于查询失败结果。重新购票需使用新键。遇到网络超时应先用原键重试，避免重复下单。
 
+补充：
+- `d_order_request` 状态：`REQUESTED`（待预占）→ `READY`（已预占、待落单）→ `CREATED`；失败/判死走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
+- 消费异常重试 2 次后进入 `<topic>.DLT`，由 `OrderCreateDeadLetterListener` 调 `OrderOutboxService.markDeadAndCompensate`；无发布器或发布失败时，`OrderOutboxService.dispatch` 直接调用同一个 `OrderPersistenceService.complete` 同步落单。
+- `OrderPersistenceService` 在取消、支付确认、退款时与状态 CAS 同事务写入 `d_order_stock_task`（RELEASE/CONFIRM），由 `OrderStockTaskJob` 领取重试；库存释放/确认由节目服务按订单号幂等处理。
+- 发件箱 `relay` 由 `OrderOutboxRelayJob` 调度：按 2s 起、封顶 30s 退避重投；重试 8 次或事件存活超过 180s 判死（`OutboxRetryPolicy`）。
+
 ### 超时关单与状态机
 
 - 每 10 秒合并数据库到期订单和 Redis 延迟队列，只有仍待支付且已到期的订单可以超时关闭。Redis 不可用时仍扫描数据库。
@@ -352,6 +364,8 @@ Redis：
 | POST | `/internal/payments` | `Result<PayBillDTO>`，body `PayCreateCommand`，按 orderNumber 幂等 |
 | GET | `/internal/payments/orders/{orderNumber}` | `Result<PayBillDTO>` |
 | POST | `/internal/refunds` | `Result<RefundBillDTO>`，body `RefundCommand` |
+| GET | `/internal/bills/{orderNumber}` | `Result<PayBillDTO>`（订单侧对账） |
+| GET | `/internal/refunds/orders/{orderNumber}` | `Result<RefundBillDTO>`（订单侧对账） |
 
 ### 渠道抽象
 
@@ -364,20 +378,20 @@ public interface PaymentChannel {
     RefundQueryStatus queryRefund(PayBill bill, String refundNumber);
 }
 ```
-- `MockPaymentChannel`：`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额一致。
-- `AlipayPaymentChannel`：可用 properties 开关，未配置密钥时 `@ConditionalOnProperty` 不注册；实现占位但编译通过。
+- `MockPaymentChannel`：`@Profile({"local","test"})`；`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额与支付单一致；退款记录写入 `d_mock_refund`。
+- `AlipayPaymentChannel`：仅 `ticket.pay.alipay.enabled=true` 时注册；当前是占位实现，创建、验签、退款、退款查询均拒绝，且没有支付宝异步回调 Controller。当前可用渠道只有 `MOCK`。
 
 ### 回调流程
 
-1. 按 `outOrderNo` 查询支付单，核对渠道和金额。Mock 仅在 local 和 test 环境启用。
-2. 将待支付单更新为已支付，同时在本地事务写入 `PAID` 通知。立即投递和定时重试通过同一条条件更新认领通知。
-3. 订单服务确认成功后删除通知。如果订单已取消或支付超时，先持久化退款申请再确认通知。其他失败保留通知并重试。
+1. 回调入口只有 `POST /pay/callback/mock`（`MockPaymentCallbackController` → `PaymentCallbackServiceImpl`）；按 `outOrderNo` 查询支付单，核对渠道和金额。Mock 仅在 local 和 test 环境启用。
+2. `RefundPersistenceService.confirmPayment` 将待支付单 CAS 1→3，并在同一本地事务写入 `d_pay_order_notification` 的 `PAID` 通知（`PayOrderNotificationService`）。
+3. 立即投递和定时重试通过同一条条件更新认领通知；订单服务 `markPaid` 确认成功后删除通知。如果订单已取消或支付超时（返回 40902），先调用 `RefundService.refund` 持久化整单退款申请，再确认通知。其他失败保留通知并重试。
 
 ### 退款流程
 
-1. 每个订单只允许一笔全额退款。用户入口先校验支付单归属，新申请要求支付单已支付。当前服务未实现知识库示例中的阶梯手续费。
-2. 插入处理中退款单，固定退款号为 `R + 订单号`。按退款号先查渠道结果，未找到才发起退款。结果未确定时等待重试。
-3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知。订单服务确认后标记同步完成并删除通知。
+1. 每个订单只允许一笔整单全额退款（`R + 订单号` 唯一，`amount` 省略或等于实付金额）。用户入口先校验支付单归属，新申请要求支付单已支付。当前未实现阶梯手续费。
+2. 插入处理中退款单（`next_attempt_at` 驱动重试），固定退款号为 `R + 订单号`。`RefundServiceImpl` 每 1 秒巡检、15 秒条件更新认领：先按退款号查渠道结果，未找到才发起退款；渠道结果为 PENDING 或查询异常时保留处理中等待下次重试，渠道明确返回失败时标记失败（终态，不再自动重试）。
+3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知；通知订单服务 `markRefunded`（订单 3→4）后确认同步（`order_synchronized=true`）并删除通知。
 4. 升级前若有待处理退款单金额与实付金额不符，重试任务会保留记录并写入错误日志，需人工核对渠道流水。已完成的历史退款不会自动改写。
 
 ---
@@ -388,8 +402,10 @@ public interface PaymentChannel {
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/agent/chat` | `{type:assistant|rule|ops, chatId?, message}`，SSE 流式返回（`SseEmitter`，事件名 `message`，结束事件 `done`） |
-| POST | `/agent/chat/sync` | 同上，非流式返回 `{chatId,answer}`，便于测试 |
+| POST | `/agent/chat` | `{type:assistant\|rule\|ops, chatId?, message, model?}`，SSE 流式返回（`SseEmitter`，事件名 `message`，结束事件 `done`，data 含 `{chatId}`） |
+| POST | `/agent/chat/sync` | 同上，非流式返回 `{chatId,answer,sources}`，便于测试 |
+| GET | `/agent/models` | 可切换模型清单（含 `available`） |
+| GET | `/agent/rag/search?q=` | RAG 检索调试（模式、命中与分数） |
 | GET | `/agent/chat/sessions` | 当前用户会话列表 |
 | GET | `/agent/chat/sessions/{chatId}/messages` | 会话消息 |
 | DELETE | `/agent/chat/sessions/{chatId}` | 删除会话（逻辑删除） |
@@ -398,29 +414,19 @@ public interface PaymentChannel {
 | GET | `/agent/observability/today` | 今日调用量/成功率/平均耗时/tokens |
 | GET | `/agent/observability/traces?limit=20` | 最近调用链路 |
 | GET | `/agent/observability/conversations` | 会话维度统计 |
+| GET | `/agent/observability/mcp` | MCP 客户端连接状态 |
+| POST | `/agent/admin/rag/eval` | ADMIN：RAG 离线评测 |
+| POST | `/agent/admin/rag/answer-quality` | ADMIN：回答质量（拒答/幻觉）评测 |
 
 ### AI 接入
 
-- 依赖 `spring-ai-starter-model-openai`；`application.yml`：
-  ```yaml
-  spring:
-    ai:
-      openai:
-        base-url: ${AI_BASE_URL:https://api.deepseek.com}
-        api-key: ${AI_API_KEY:}
-        chat:
-          options:
-            model: ${AI_MODEL:deepseek-chat}
-            temperature: 0.7
-  ticket:
-    ai:
-      enabled: ${AI_ENABLED:true}
-      max-history-messages: 10
-  ```
-- `ChatClient` 通过 `ChatClient.Builder` 构造，`defaultSystem` 按助手类型设置。
-- API Key 为空或 `dummy` 时：`/agent/chat*` 返回 `AI_MODEL_NOT_CONFIGURED` 中文提示；服务必须能正常启动。
+- 聊天模型来源是 `ticket.ai.models[]`（每项为独立 OpenAI 兼容端点：`id` / `base-url` / `api-key` / `model` / `temperature`），`ticket.ai.default-model` 指定默认；`AiModelRegistry` 首次使用时构建并缓存 `ChatClient`，没有 Key 的模型标记为不可用。`spring.ai.openai.*` 仅作兼容保留，不是聊天模型来源。
+- 请求字段为 `type`（`assistant`/`rule`/`ops`，缺省 assistant）、`chatId`、`message`、`model`；系统提示由 `AssistantPrompts` 在每次请求时按助手类型注入。
+- 模型回退：请求模型不可用 → 默认模型 → 首个可用模型。
+- 无可用模型时：规则助手仍返回离线检索原文 + 引用（不视为失败）；其他助手同步接口抛 `AI_MODEL_NOT_CONFIGURED`，流式推送提示后以 `done` 结束；文案为「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」。
 - 会话：`d_chat_session` + `d_chat_history`；每轮取最近 `max-history-messages` 条拼成历史。
-- 可观测：每次调用写 `d_ai_trace`（成功/失败都写）。
+- 可观测：每次调用写 `d_ai_trace`（成功/失败都写）；`model` 记录实际模型，规则离线/输入防护/熔断降级时记录 `rag-hybrid`、`rag-keyword`、`guardrail`、`circuit-open` 等标记。
+- 输入防护与熔断：`GuardrailService` 在调模型前拦截提示注入并脱敏日志；`ModelCircuitBreaker`（默认连续失败 3 次、冷却 30 秒）打开后规则助手仍可离线返回，其他助手返回降级提示。
 
 ### 工具（assistant 类型）
 
@@ -438,10 +444,10 @@ public interface PaymentChannel {
 
 ### RAG（rule 类型，v2：向量 + 关键词混合检索 + 重排）
 
-1. 启动时读取 `src/main/resources/knowledge/*.md`（至少放两份：订票规则、退票规则，内容基于技术规格文档整理），
+1. 启动时读取 `src/main/resources/knowledge/*.md`（至少放两份：订票规则、退票规则，内容基于平台规则整理），
    按标题/分隔线切块，内存保存 `List<KnowledgeChunk>{title, content, keywords}`。
-2. **向量化**：`EmbeddingModel` 可插拔——默认 `LocalHashEmbeddingModel`（中文 2-gram/英文词哈希到 512 维 + L2 归一化，
-   零网络依赖、结果确定）；`ticket.ai.embedding.provider=openai` 时改用任意 OpenAI 兼容 `/embeddings`
+2. **向量化**：`EmbeddingModel` 可插拔——默认 `LocalHashEmbeddingModel`（中文 2-gram/英文词哈希到默认 512 维 + L2 归一化，
+   维度由 `ticket.ai.embedding.dimensions` 配置；零网络依赖、结果确定）；`ticket.ai.embedding.provider=openai` 时改用任意 OpenAI 兼容 `/embeddings`
    （如百炼 `text-embedding-v3`）。
 3. **向量库**：启动时把全部片段写入 Spring AI `SimpleVectorStore`（进程内内存，重启重建）；
    索引构建失败时自动降级，不影响服务启动。
@@ -450,33 +456,40 @@ public interface PaymentChannel {
 5. **RRF 融合**：`score = Σ 1/(rrf-k + rank)`，只依赖名次，不用手工调两路权重。
 6. **重排**：`coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度`，
    压制「只命中一个泛词」的片段；`rerank=false` 时直接用 RRF 分。
-7. 拼 Prompt：`以下是官方规则片段：... 用户问题：... 只依据片段回答，无法确定时明确说明`。
-8. 无模型时返回命中片段原文（离线可用）；检索模式与分数可通过 `GET /agent/rag/search?q=` 查看。
-9. `ticket.ai.rag.version=1` 可回退到纯关键词检索（向量索引不可用时也会自动回退）。
+7. 拼 Prompt：规则助手只能依据提供的官方规则片段；未覆盖的内容必须明确说明「规则库未收录」，禁止编造。
+8. 无模型时返回命中片段原文并附引用（离线可用；`sources` 同步返回）；检索模式与分数可通过 `GET /agent/rag/search?q=` 查看。
+9. `ticket.ai.rag.version=1` 可回退到纯关键词检索；仅 version<2、向量索引不可用或向量检索异常时走纯关键词。检索模式会以 `rag-hybrid` / `rag-keyword` 记入 `d_ai_trace.model`。
 
 ### 多模型切换
 
 - 配置 `ticket.ai.models[]`：每个条目是独立的 OpenAI 兼容端点（id / base-url / api-key / model / temperature），
-  启动时按需懒构建 `ChatClient`，构建失败或没有 Key 的模型标记为不可用，不影响服务启动。
-- 请求体 `{"model":"qwen-max", ...}` 指定模型；未指定或指定了不可用模型时回退 `ticket.ai.default-model`。
+  首次使用时按需构建并缓存 `ChatClient`，构建失败或没有 Key 的模型标记为不可用，不影响服务启动。
+- 请求体 `{"model":"qwen-max", ...}` 指定模型；未指定或指定了不可用模型时依次回退 `ticket.ai.default-model` 和首个可用模型。
 - `GET /agent/models` 返回可切换清单（含 `available` 标记）。
 - 调用链路 `d_ai_trace.model` 记录实际使用的模型 id，便于按模型统计成功率与耗时。
 
 ### 运维（ops 类型）
 
-本地工具（不依赖 MCP 客户端，降低部署复杂度）：
+运维助手优先通过 MCP 客户端调用 `ticket-mcp-server` 的工具（`McpToolCatalog`，懒加载 + 失败冷却 + 降级）；MCP 不可用时使用本地 `OpsTools`。两者部分重叠、能力互补：
+- MCP 额外：`getGcMetrics`、`getThreadMetrics`、`getCpuMetrics`、`searchLogsByTraceId`。
+- 本地额外：`queryOperationLogs`、`queryAiTraces`。
+- 共同能力：服务列表、JVM 内存指标、日志检索（MCP `searchLogs` 与本地 `queryOperationLogs` 参数不同）。
+
+本地 `OpsTools` 工具：
 - `getServiceList`：注入 `DiscoveryClient` 列出全部服务及实例。
 - `getServiceHealth(serviceName)`：通过 `RestClient` 调实例 `/actuator/health`。
 - `getJvmMetrics(serviceName)`：调 `/actuator/metrics/jvm.memory.used`。
 - `queryOperationLogs(keyword?, level?, traceId?, limit=20)`：查 `d_operation_log`。
 - `queryAiTraces(limit=10)`：查 `d_ai_trace`。
 
+MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻塞运维请求。
+
 ---
 
 ## 7. ticket-mcp-server（8087 / ticket_agent 库）
 
-- 使用 `spring-ai-starter-mcp-server-webmvc`，传输 Streamable HTTP，端点 `/mcp`（如框架版本默认不同，按官方配置调整并在 README 记录）。
-- 工具（通过 `ToolCallbackProvider` 暴露，与 agent 运维工具能力一致）：
+- 使用 `spring-ai-starter-mcp-server-webmvc`，传输 Streamable HTTP，固定端点 `/mcp`（`application.yml` 的 `spring.ai.mcp.server.streamable-http.mcp-endpoint`）。
+- 工具（`OpsMcpTools` 的 `@Tool`，经 `McpToolConfig` 的 `ToolCallbackProvider` 暴露；与 agent 本地 `OpsTools` 部分重叠、能力互补，MCP 额外提供 GC/线程/CPU 与按 trace 查日志，本地额外提供 AI 调用链路查询）：
   1. `getServiceList`
   2. `getServiceHealthOverview`
   3. `getJvmMetrics`
@@ -487,7 +500,7 @@ public interface PaymentChannel {
   8. `searchLogsByTraceId`
 - 指标读取：`DiscoveryClient` 找到实例 → `RestClient` 调 actuator `/actuator/metrics/{name}`。
 - 日志读取：`d_operation_log`。
-- 要求：服务启动日志打印「MCP server started」，并可通过 curl 调用工具（无 MCP 客户端时可用 `/mcp` 协议测试，或提供 `/internal/mcp/tools` 调试接口列出工具名）。
+- 启动后 `McpServerStartupLogger` 打印 `MCP server started, transport=streamable-http, endpoint=/mcp, tools=[...]`；无 MCP 客户端时可调 `/internal/mcp/tools`（受内部令牌保护）查看工具清单。`/mcp` 不要求网关令牌；agent 通过 MCP 客户端或本地降级工具访问。
 
 ---
 
@@ -503,8 +516,8 @@ public interface PaymentChannel {
    - 取消订单 → 库存回补；
    - 超时关单（可把 timeout 配成 1 分钟验证）→ 库存回补。
 4. AI：
-   - 未配置 Key 时 `/agent/chat` 返回明确中文提示，服务不崩溃；
-   - 配置 Key 后 `/agent/chat/sync` 可返回模型回答；
-   - `/agent/chat` SSE 有增量事件；
+   - 未配置 Key 时规则助手 `/agent/chat*` 返回离线检索原文，其他助手返回明确中文提示，服务不崩溃；
+   - 配置 Key 后 `/agent/chat/sync` 可返回模型回答；规则回答可带 `sources`；
+   - `/agent/chat` SSE 有增量 `message` 事件，结束时推送 `done`（data 含 `{chatId}`）；
    - RAG 接口能命中规则片段。
 5. `docs/deployment.md` 中的接口冒烟命令全部可执行通过。

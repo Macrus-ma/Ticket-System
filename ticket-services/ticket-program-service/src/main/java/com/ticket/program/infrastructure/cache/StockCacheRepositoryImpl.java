@@ -16,7 +16,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 余票缓存实现：所有原子操作都交给 Lua，Java 侧不出现 HGET 后 HINCRBY 的非原子组合。
+ * 历史余票缓存实现（兼容保留）：所有原子操作都交给 Lua，Java 侧不出现 HGET 后 HINCRBY 的非原子组合。
+ * <p>
+ * 当前库存写路径是 MySQL 事务（{@code StockDbService}），这里仅 {@code getRemainMap} 用于对账读取。
+ * </p>
  */
 @Component
 public class StockCacheRepositoryImpl implements StockCacheRepository {

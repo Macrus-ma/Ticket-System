@@ -1,4 +1,4 @@
-﻿# Ticket-System 座位图选座端到端测试（未售/锁定/已售三 Hash + 选座 Lua）
+# Ticket-System 座位图选座端到端测试（通过 API 验证锁定/已售/释放；库存与座位权威在 MySQL）
 # 前置：服务已启动；节目 1001 票档 2001 有座位布局（首次访问自动生成）
 param(
     [string]$Gateway = 'http://localhost:8080'
@@ -54,7 +54,7 @@ while ($candidateIds.Count -lt 2) {
 $ticketUserIds = $candidateIds[0..1]
 Write-Host "[ OK ] 购票人: $($ticketUserIds -join ',')" -ForegroundColor Green
 
-Write-Host '==> 2. 查询座位图（首次访问会懒生成布局并初始化三 Hash）' -ForegroundColor Cyan
+Write-Host '==> 2. 查询座位图（首次访问会懒生成布局）' -ForegroundColor Cyan
 $map = Invoke-RestMethod "$Gateway/api/program/programs/1001/seat-map?categoryId=2001" -TimeoutSec 120
 Assert-True "座位总数=1000（实际 $($map.data.totalSeats)）" ($map.data.totalSeats -eq 1000)
 Assert-True "行数=50（实际 $($map.data.rows)）" ($map.data.rows -eq 50)

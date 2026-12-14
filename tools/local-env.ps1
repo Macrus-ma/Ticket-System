@@ -1,4 +1,4 @@
-﻿# 把 docker\.env 的配置注入当前 PowerShell 窗口，供「手动逐个启动服务」使用。
+# 把 docker\.env 的配置注入当前 PowerShell 窗口，供「手动逐个启动服务」使用。
 #
 # 用法（前面那个点不能省，点源才会作用在当前窗口）：
 #   . .\tools\local-env.ps1
@@ -62,7 +62,7 @@ foreach ($line in Get-Content -LiteralPath $dotEnvPath -Encoding UTF8) {
     $loaded[$name] = $value
 }
 
-# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 9 个服务轮流启动失败 ----------
+# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 11 个服务轮流启动失败 ----------
 $problems = New-Object System.Collections.Generic.List[string]
 
 foreach ($key in $requiredKeys) {

@@ -64,7 +64,7 @@ public class AgentChatController {
         return Result.ok(ragService.search(query));
     }
 
-    @Operation(summary = "流式聊天（SSE）", description = "三个助手共用；assistantType 区分贴心/规则/运维，返回 text/event-stream")
+    @Operation(summary = "流式聊天（SSE）", description = "三个助手共用；请求字段 type 区分贴心/规则/运维（assistant/rule/ops），返回 text/event-stream（message 增量、done 结束）")
     @PostMapping(value = "/chat", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter chat(
             @Valid

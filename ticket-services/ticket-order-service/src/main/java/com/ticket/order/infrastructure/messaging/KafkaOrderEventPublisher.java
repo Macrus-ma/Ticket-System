@@ -14,7 +14,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
 /**
- * Kafka 下单事件发布器（V4：只等 broker ack，不等落库）。
+ * Kafka 下单事件发布器（只等 broker ack，不等落库）。
  * <p>
  * 消息 key 用订单号：同一订单的事件永远落同一个分区，消费者天然按订单串行；
  * 发送用 {@code get(timeout)} 同步等 ack，拿到 ack 才向客户端返回，避免"发出去了但 broker 没收到"。

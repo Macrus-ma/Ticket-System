@@ -7,8 +7,11 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 座位缓存端口：未售/锁定/已售三个 Hash + 选座 Lua。
- * 方法内部只暴露业务语义，Redis 命令与 Lua 细节全部收敛在实现类。
+ * 历史座位缓存端口（兼容保留）：未售/锁定/已售三个 Hash + 选座 Lua。
+ * <p>
+ * 当前选座写路径在 MySQL 事务（{@code StockDbService}），座位读视图由 {@code SeatViewCache}
+ * 与 {@code d_stock_cache_task} 刷新；本接口不再被当前写路径使用。
+ * </p>
  */
 public interface SeatCacheRepository {
 

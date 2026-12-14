@@ -18,7 +18,7 @@ notepad docker\.env
 ```
 
 看到 11 行 `=> UP` 即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
-`. .\tools\local-env.ps1` 把 `docker\.env` 注入当前窗口（详见 [2.1](#21-准备-dockerenv)）。
+`. .\tools\local-env.ps1` 把 `docker\.env` 注入当前窗口（详见 [2.1](#21-准备-dockerenv)），并配好服务身份密钥（见 [3.3](#33-手动逐个启动不用脚本时)）。
 
 访问：
 
@@ -42,7 +42,7 @@ notepad docker\.env
 | Kafka | 3.x | 否 | 下单异步链路；不可用时下单自动降级同步落库 |
 | Elasticsearch | 9.4.9 | 否 | 节目搜索；不可用时降级 MySQL |
 
-内存建议 ≥ 8GB：本地是 9 个独立 Java 进程（eureka + 8 个服务），每个约 300~500MB。
+内存建议 ≥ 8GB：本地是 11 个独立 Java 进程（eureka + gateway/user/base-data/program/order/pay/agent/mcp/customize/admin），每个约 300~500MB。
 
 > JDK 检查：`java -version`。如果显示 17，设置一次即可：
 >
@@ -122,6 +122,8 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` | `127.0.0.1` / `3306` / `ticket` | 数据库连接 |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `127.0.0.1` / `6379` / 空 | Redis 连接 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | `https://api.deepseek.com` / 空 / `deepseek-chat` | 仅 AI 助手功能需要，不影响启动 |
+| `BROWSER_ORIGINS` | 脚本默认 `http://localhost:5173,http://127.0.0.1:5173` | 浏览器登录和 Cookie 写请求的 Origin 校验；换前端端口/域名时同步修改 |
+| `SESSION_COOKIE_SECURE` | 脚本默认 `false` | HTTPS 部署应为 `true`；本地 HTTP 调试保持 `false` |
 | `NACOS_SERVER_ADDR` | `127.0.0.1:8848` | 配置中心地址，没起 Nacos 会降级 |
 | `ADMIN_ALERT_WEBHOOK` | 空 | 监控中心告警（只在日志里告警） |
 
@@ -155,7 +157,7 @@ Remove-Item Env:MYSQL_PWD
 
 | 组件 | 不装的影响 | 本机启动前的开关 |
 |---|---|---|
-| Nacos | 打印 `WARN: Nacos 不可用`，用本地 yml；想用就 `powershell -File tools\nacos\seed-config.ps1` 发默认配置 | — |
+| Nacos | 打印 `WARN: Nacos 不可用`，用本地 yml；想用就 `powershell -File tools\nacos\seed-config.ps1` 发默认配置。若服务启动后 Nacos 才恢复，需重启服务才会接上热更新（启动时未注册监听） | — |
 | Kafka | 下单走同步落库 | `$env:ORDER_ASYNC_ENABLED='false'` |
 | Elasticsearch | 搜索降级 MySQL | `$env:PROGRAM_ES_ENABLED='false'` |
 
@@ -219,6 +221,7 @@ Remove-Item Env:MYSQL_PWD
 | ticket-pay-service | 8085 | `pay-service.log`（自动带 `local` profile，启用 Mock 支付） |
 | ticket-agent-service | 8086 | `agent-service.log` |
 | ticket-mcp-server | 8087 | `mcp-server.log` |
+| ticket-customize-service | 8090 | `customize-service.log` |
 | ticket-admin-service（监控中心） | 10082 | `admin-service.log`，前端通过网关访问 |
 
 ### 3.3 手动逐个启动（不用脚本时）
@@ -228,39 +231,63 @@ Remove-Item Env:MYSQL_PWD
 ```powershell
 # 项目根目录执行；把 docker\.env 注入当前窗口并校验
 . .\tools\local-env.ps1
-
-# 根目录执行一次：安装框架/API 模块
-mvn -B -DskipTests install
 ```
 
-然后按顺序各开一个终端启动（顺序不能乱，eureka 先起）：
+首次还需在根目录做两件一次性准备：
 
 ```powershell
-. .\tools\local-env.ps1    # 这个终端也要先注入
-mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
+# 安装框架/API 模块
+mvn -B -DskipTests install
 
-# 以下每个都在自己的终端里，先注入再启动
+# 生成/复用服务身份密钥（与 docker/start-local.ps1 相同）
+java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java .service-identities
+```
+
+然后按顺序各开一个终端启动（顺序不能乱，eureka 先起）。每个终端（包括 eureka）都先注入环境并设置公钥目录：
+
+```powershell
+. .\tools\local-env.ps1
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/public).Path
+```
+
+**仅 gateway/order/pay/agent** 的终端再设置自己的私钥（其他服务不要设置）：
+
+```powershell
+$env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-gateway.key).Path
+```
+
+每个服务一个终端，依次启动：
+
+```powershell
+# eureka 先起
+mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
 mvn -q -pl ticket-services/ticket-gateway spring-boot:run
 mvn -q -pl ticket-services/ticket-user-service spring-boot:run
 mvn -q -pl ticket-services/ticket-base-data-service spring-boot:run
 mvn -q -pl ticket-services/ticket-program-service spring-boot:run
 mvn -q -pl ticket-services/ticket-order-service spring-boot:run
-mvn -q -pl ticket-services/ticket-pay-service spring-boot:run
+# 支付服务必须带 local（或 test）profile 才注册 Mock 渠道与 Mock 回调
+mvn -q -pl ticket-services/ticket-pay-service -Dspring-boot.run.profiles=local spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
 mvn -q -pl ticket-services/ticket-customize-service spring-boot:run
 mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 ```
 
+> 不设置身份密钥时，网关会在启动时报「未配置服务签名私钥」，下游校验网关凭证也会失败。
+> `docker\start-local.ps1` 会自动生成密钥并按服务注入，日常仍推荐使用脚本。
+
 不想每个窗口都敲一遍，就在一个终端里用子进程启动，环境变量会被继承：
 
 ```powershell
 . .\tools\local-env.ps1
+$env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/public).Path
+$env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-gateway.key).Path
 Start-Process powershell -ArgumentList '-NoExit','-Command','mvn -q -pl ticket-services/ticket-gateway spring-boot:run'
 ```
 
-手动方式的所有配置都来自 `docker\.env`（`MYSQL_*`、`REDIS_*`、`JWT_SECRET`、`DATA_KEY` 等），
-所以 `docker\.env` 填错会在这条路径上暴露；字段含义见 [deployment.md](deployment.md) 第 4 节。
+手动方式的业务配置来自 `docker\.env`（`MYSQL_*`、`REDIS_*`、`JWT_SECRET`、`DATA_KEY` 等），
+服务身份密钥来自 `.service-identities`（见上）；所以 `docker\.env` 填错会在这条路径上暴露。环境变量说明见 [deployment.md](deployment.md) §5，手动启动步骤见 §4。
 日常推荐还是用 `.\docker\start-local.ps1`，它自己读 `docker\.env`，不用关心引号和窗口。
 
 ## 4. 访问与冒烟验证
@@ -314,22 +341,24 @@ Stop-Process -Id $ticketGatewayPid
 | 改了 `ticket-framework` / `ticket-api` 里的模块 | 停止相关应用，先执行 `mvn -B -DskipTests install` 再重启这些应用。整组通过本地脚本启动时，结束本项目的后端进程再执行 `.\docker\start-local.ps1`，使用默认的依赖安装步骤 |
 | 只改前端 | 页面代码由 Vite 热更新。更新 `vite.config.js` 或代理环境变量后重启 Vite |
 
-本轮整改同时涉及公共模块和多个服务，使用上表的跨模块流程。已有定制化库需要采用新默认限流规则时，在 MySQL 客户端执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，然后启动定制化服务，将规则发布到 Redis。
+改动涉及公共模块和多个服务时，使用上表的跨模块流程。已有定制化库需要采用新默认限流规则时，在 MySQL 客户端执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，然后启动定制化服务，将规则发布到 Redis。
 
 ## 6. 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 9 个端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
+| 11 个端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
 | `use-java21.ps1` 报 `JDK 21 is required` | `JAVA_HOME`/`TICKET_JAVA_HOME` 指向的不是 21；按 [1. 环境要求](#1-环境要求) 设置 |
 | `找不到 Maven：E:\Maven\...` | 脚本开头的 `$mavenCmd` 改成你的 `mvn.cmd` 路径 |
 | `MySQL 连不上` / `Redis 连不上` | 先启动对应服务；MySQL 还要执行过 `sql\` 初始化脚本 |
 | `Access denied for user 'ticket'@'localhost'` | `docker\.env` 的 `MYSQL_PASSWORD` 与本机 MySQL 里 `ticket` 账号的真实密码不一致（还留着 `change-me-app` 就是这样）；改掉后重跑，或启动时传 `-MySqlPassword` |
 | 设环境变量报 `无法将"xxx"项识别为 cmdlet` | 值没加单引号，PowerShell 把 `ticket2024` 当命令执行，变量没设上：改成 `$env:MYSQL_PASSWORD='...'`。纯数字值不报错但会被当数字（`007` → `7`） |
-| 服务报 `ticket.jwt.secret 未配置或长度不足 32 位` | 变量没进到启动 mvn 的那个进程：设在了别的窗口，或在 IDEA 里点 Run（另一个进程）。在同一个窗口 `. .\tools\local-env.ps1` 后用 `$env:JWT_SECRET` 回显确认，长度应为 64 |
-| 日志里 `DATA_KEY 未配置：本次启动使用随机临时密钥` | 同上，变量没注入。这条**不会**让服务起不来，但重启后之前加密的证件号就解不开了，必须修 |
+| 服务报 `ticket.jwt.secret 未配置或长度不足 32 位` | 变量没进到启动 mvn 的那个进程：设在了别的窗口，或在 IDEA 里点 Run（另一个进程）。在同一个窗口 `. .\tools\local-env.ps1` 后用 `$env:JWT_SECRET` 回显确认，长度至少 32（§2.1 示例生成 48 位） |
+| user-service 报 `DATA_KEY` 缺失/格式错误 | 变量没注入、沿用模板占位符，或不是 32 字节的 Base64。`AesGcmCipher` 会拒绝启动（不会改用临时密钥）；用 `. .\tools\local-env.ps1` 预检并按 §2.1 填写，已加密数据必须沿用原密钥 |
+| 网关报 `未配置服务签名私钥` | 手动启动时没有设置 `TICKET_SERVICE_IDENTITY_PRIVATE_KEY`（或 `.service-identities/private/ticket-gateway.key` 不存在）。先生成密钥并注入，或直接用 `.\docker\start-local.ps1` |
+| 支付报“不支持的支付渠道” | 支付服务没有带 `local`/`test` profile（Mock 渠道未注册）；手动启动加 `-Dspring-boot.run.profiles=local`。`ALIPAY` 当前是占位实现，未接入 |
 | 加载脚本报 `因为在此系统上禁止运行脚本` / `AuthorizationManager check failed` | 执行策略限制，先 `Set-ExecutionPolicy -Scope Process Bypass` 再执行；或开子进程：`powershell -ExecutionPolicy Bypass -NoExit -Command ". .\tools\local-env.ps1"`（`start-local.ps1` 也受同一限制） |
-| `WARN: Nacos 不可用` | 正常现象，服务用本地 yml 启动；想用配置中心再起 Nacos 并 `-SeedConfig` |
+| `WARN: Nacos 不可用` | 正常现象，服务用本地 yml 启动；想用配置中心再起 Nacos 并 `-SeedConfig`。若服务启动后 Nacos 才恢复，需重启服务才会接上配置监听 |
 | 端口被占用（`Port 8080 was already in use`） | 上次的服务没退干净：`netstat -ano \| findstr ":8080"` 查 PID 后 `taskkill /PID <PID> /F`，再重跑脚本 |
 | 浏览器打开 8080 是白页 | 当前版本已改为 302 跳 `/swagger-ui.html`；如果还是白页，说明网关没起来，按上面的日志排查 |
 | IDEA 里点链接弹出空白窗口 + 「GPU 进程(JCEF)重启次数过多」 | IDEA 内置浏览器（JCEF）自身渲染问题，和项目无关；换外部 Chrome 打开即可。也可以 IDEA 设置里禁用 GPU 加速 / 只用外部浏览器 |
@@ -350,5 +379,5 @@ Stop-Process -Id $ticketGatewayPid
 |---|---|---|
 | 依赖 | 本机 MySQL / Redis（其余可选） | Docker Desktop 提供全部依赖（含 Nacos/Kafka/ES） |
 | 构建 | 自动增量 `mvn install`，再 `spring-boot:run` | `mvn package` + 构建镜像 + compose up |
-| 端口 | 直接占用宿主机 8080/8091/8082~8087/8761 | 同样暴露宿主机端口 |
+| 端口 | 直接占用宿主机 8080/8091/8082~8087/8090/10082/8761 | 同样暴露宿主机端口 |
 | 适用 | 本机调代码最方便（改完重启快） | 演示 / 联调 / 接近生产的多容器拓扑 |

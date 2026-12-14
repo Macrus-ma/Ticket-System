@@ -1,18 +1,18 @@
 # Elasticsearch 搜索设计
 
-> 沿用参考实现的思路：节目列表/搜索走 ES（`ticket-program` 索引），空结果回退 DB。
-> 本项目用 Spring Boot 4.2.0 管理的 **Elasticsearch Java Client 9.5.6** 实现，索引同步 + 自动降级 MySQL。
+> 节目列表/搜索优先走 Elasticsearch（索引 `ticket_program`，名称可配置），ES 未启用或请求异常时回退 MySQL。
+> 客户端由 Spring Boot 4.2.0 BOM 管理（**Elasticsearch Java Client 9.5.6**），实现索引同步与自动降级。
 
 ## 1. 技术选型
 
 | 项 | 选择 | 说明 |
 |---|---|---|
-| 客户端 | `spring-boot-starter-elasticsearch` | 版本由 Boot BOM 管理（`elasticsearch-client.version=9.4.9`） |
-| 服务端 | `docker.elastic.co/elasticsearch/elasticsearch:9.4.9` | 与客户端严格同版本，单节点、关闭安全认证（仅本地/内网） |
+| 客户端 | `spring-boot-starter-elasticsearch` | 版本由 Boot 4.2 BOM 管理（`elasticsearch-client.version=9.5.6`） |
+| 服务端 | `docker.elastic.co/elasticsearch/elasticsearch:9.4.9` | 服务端镜像 9.4.9，单节点、关闭安全认证（仅本地/内网）；客户端版本由 BOM 决定 |
 | 连接配置 | `spring.elasticsearch.uris` | 环境变量 `ELASTICSEARCH_URIS`，默认 `http://localhost:9200` |
 | 超时 | connection 2s / socket 3s | 故障时快速失败，保证列表接口能及时降级 |
 
-> Docker Hub 在当前网络下拉取 ES 镜像失败，Compose 直接使用 Elastic 官方仓库镜像地址；
+> 如果 Docker Hub 拉取 ES 镜像失败，Compose 直接使用 Elastic 官方仓库镜像地址；
 > 启动时确保 `docker.elastic.co` 可访问，或提前 `docker pull` 并 tag 成 compose 中的镜像名。
 
 ## 2. 索引设计
@@ -39,13 +39,13 @@
 
 | 时机 | 行为 |
 |---|---|
-| 服务启动（ApplicationReadyEvent） | `ensureIndex()`：索引不存在则创建；`reindex-on-startup=true` 或索引为空时全量重建（取 DB 全量节目） |
-| 管理端新增节目 | 写库成功后立即索引该节目（失败仅记日志） |
+| 服务启动（ApplicationReadyEvent） | `ensureIndex()`：索引不存在则创建；`reindex-on-startup=true` 或索引文档数为 0 时全量重建（取 DB 全量节目）；ES 未就绪不影响启动 |
+| 管理端新增节目 | 写库后同步索引该节目（在服务方法/事务内调用，失败仅记日志） |
 | 管理端编辑节目 | 同上 |
 | 管理端上下架 | 重新加载节目并更新索引（停售节目仍在索引中，由查询 status=1 过滤） |
 | 手动重建 | `POST /api/program/admin/es/reindex`（ADMIN） |
 
-> 索引失败不影响主业务；下一次启动或手动 reindex 会修复。生产环境可改为 MQ/CDC（Canal/Debezium）异步同步。
+> 索引同步与 MySQL 业务事务不在同一原子边界：写操作内同步调用 ES，事务回滚或索引失败都可能造成短时不一致；索引失败仅记录日志，不阻断主业务。下一次启动、管理端保存或手动 reindex 会修复。生产环境可改为 MQ/CDC（Canal/Debezium）异步同步。
 
 ## 4. 接口与降级
 
@@ -68,9 +68,6 @@ POST /api/program/admin/es/reindex   # 全量重建，返回文档数
 
 ## 5. 验证
 
-- 启动后 ES 自动创建索引并索引 3 条种子节目；
-- 关键词「周杰伦」命中 1 条；城市/分类过滤正确；价格升序顺序为 180 → 280 → 680；分页 total 正确；
-- 管理端新增节目后可立即搜索到；停售后搜索结果为 0，重新上架后恢复；
-- 手动 reindex 返回 3/4（含新增节目）；
-- 停止 ES 容器后，同一关键词查询降级 MySQL 仍返回正确结果；ES 恢复后索引数据仍在。
-- 自动化脚本：`docs/es-smoke-test.ps1`。
+- 管理端接口（需 ADMIN）：`GET /api/program/admin/es/status`、`POST /api/program/admin/es/reindex`（经网关）。
+- 自动化脚本：`docs/es-smoke-test.ps1`（索引状态与重建、中文关键词、城市/分类过滤、价格排序、分页、新增节目实时索引、上下架过滤、ES 文档数；历史脚本产物与结果不应当作当前版本验收）。
+- 手工验证：停止 ES 后同一关键词查询应降级 MySQL 并返回正确结果（日志有 warn），恢复 ES 后无需重启 program-service；写入后同步失败的索引文档需通过管理端保存或 reindex 修复。

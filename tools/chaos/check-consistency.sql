@@ -14,7 +14,7 @@
 -- 布局约定（与 docker/docker-compose.yml、sql/04_ticket_order.sql、sql/05_ticket_pay.sql 对齐）：
 --   分片模式（服务默认）：
 --     订单  ticket_order_0.d_order_0..3、ticket_order_1.d_order_0..3
---     发件箱 ticket_order_0/1.d_order_event_0..3（V4 Outbox，老库可能没有）
+--     发件箱 ticket_order_0/1.d_order_event_0..3（Outbox 发件箱；老库可能没有）
 --     支付  ticket_pay_0/1.d_pay_bill_0..1、d_refund_bill_0..1
 --     库存/票档/流水都在单库 ticket_program（不参与分片）
 --   单库模式（--spring.profiles.active=single-db）：
@@ -203,7 +203,7 @@ WHERE o.status IN (2, 4)
 
 
 -- ================= LAYOUT:SHARDED-OUTBOX BEGIN =================
--- A5 依赖 V4 发件箱表 d_order_event；老库/未初始化该表时由 run-chaos 跳过。
+-- A5 依赖发件箱表 d_order_event；老库/未初始化该表时由 run-chaos 跳过。
 
 DROP TEMPORARY TABLE IF EXISTS tmp_lt_outbox;
 CREATE TEMPORARY TABLE tmp_lt_outbox (
