@@ -118,7 +118,7 @@ async function handleLogout() {
     <main id="main-content" class="app-main" tabindex="-1">
       <p v-if="state.sessionError" class="app-notice alert alert-error" role="alert">{{ state.sessionError }}</p>
       <p v-if="logoutError" class="app-notice alert alert-error" role="alert">{{ logoutError }}</p>
-      <RouterView />
+      <RouterView :key="route.path" />
     </main>
 
     <footer class="site-footer">

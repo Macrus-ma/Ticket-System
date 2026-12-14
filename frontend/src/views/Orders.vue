@@ -1,9 +1,10 @@
 <script setup>
 import { Ticket, Tickets } from '@lucide/vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { describeRequestError } from '../api/http'
 import { orderApi } from '../api/order'
+import { loadCreatedOrder } from '../api/orderDetail'
 import { payApi } from '../api/pay'
 import {
   ORDER_STATUS_OPTIONS,
@@ -49,13 +50,19 @@ const visiblePages = computed(() => {
 })
 const statusLabel = computed(() => ORDER_STATUS_OPTIONS.find(option => option.value === activeStatus.value)?.label)
 let listRequest = 0
+let detailRequest
 
-onMounted(async () => {
-  await loadOrders()
+onBeforeUnmount(() => {
+  listRequest++
+  detailRequest?.abort()
+})
+
+onMounted(() => {
+  loadOrders()
   const created = typeof route.query.created === 'string' ? route.query.created : ''
   if (created) {
     noticeMessage.value = `下单请求 ${created} 已受理。`
-    await loadDetail(created, { retryForAsyncOrder: true })
+    loadDetail(created, { retryForAsyncOrder: true })
   }
 })
 
@@ -101,49 +108,36 @@ function goToPage(page) {
 }
 
 async function loadDetail(orderNumber, options = {}) {
+  detailRequest?.abort()
+  detailRequest = new AbortController()
+  const { signal } = detailRequest
   detailOpen.value = true
   detailLoading.value = true
   detailError.value = ''
   selectedOrder.value = null
   detailOrderNumber.value = orderNumber
 
-  const maxAttempts = options.retryForAsyncOrder ? 5 : 1
-  let lastError = null
-
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    try {
-      const detail = await orderApi.getOrder(orderNumber)
-      if (detailOrderNumber.value !== orderNumber) {
-        return null
-      }
-      selectedOrder.value = detail
-      if (!detail.pending || attempt === maxAttempts - 1) {
-        detailLoading.value = false
-        if (!detail.pending && options.retryForAsyncOrder) {
-          await loadOrders()
-        }
-        return detail
-      }
-      await delay(1200)
-    } catch (error) {
-      lastError = error
-      if (attempt < maxAttempts - 1) {
-        await delay(1200)
-      }
+  try {
+    const detail = options.retryForAsyncOrder
+      ? await loadCreatedOrder(orderApi, orderNumber, signal)
+      : await orderApi.getOrder(orderNumber, signal)
+    if (signal.aborted) return
+    selectedOrder.value = detail
+    if (options.retryForAsyncOrder && !detail.pending) {
+      noticeMessage.value = ''
+      if (!detail.failureCode && !detail.failureReason) loadOrders()
     }
+  } catch (error) {
+    if (!signal.aborted) {
+      detailError.value = describeRequestError(error, '订单详情加载失败，请稍后重试。')
+    }
+  } finally {
+    if (!signal.aborted) detailLoading.value = false
   }
-
-  detailError.value = describeRequestError(
-    lastError,
-    options.retryForAsyncOrder
-      ? '订单已提交，但暂时还没查到，可能正在异步落库。请稍后刷新订单列表。'
-      : '订单详情加载失败，请稍后重试。'
-  )
-  detailLoading.value = false
-  return null
 }
 
 function closeDetail() {
+  detailRequest?.abort()
   detailOpen.value = false
   selectedOrder.value = null
   detailError.value = ''
@@ -248,12 +242,6 @@ async function confirmMockPayment() {
   } finally {
     mockPaying.value = false
   }
-}
-
-function delay(milliseconds) {
-  return new Promise((resolve) => {
-    window.setTimeout(resolve, milliseconds)
-  })
 }
 
 function orderStatusDescription(order) {
@@ -465,6 +453,13 @@ function openExternalPayUrl() {
             </span>
           </div>
 
+          <div v-if="selectedOrder.pending" class="modal-actions">
+            <button type="button" class="btn btn-ghost" @click="loadDetail(detailOrderNumber, { retryForAsyncOrder: true })">
+              刷新订单状态
+            </button>
+          </div>
+        </template>
+        <template v-if="selectedOrder?.status != null">
           <h3 class="modal-section-title">{{ selectedOrder.programTitle }}</h3>
           <div class="detail-meta-grid detail-meta-grid-tight">
             <div class="detail-meta-item">

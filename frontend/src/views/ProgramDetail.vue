@@ -106,6 +106,7 @@ const nextStep = computed(() => {
 })
 
 function goToStep(section) {
+  if (!section) return
   section.focus({ preventScroll: true })
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
   section.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'instant' : 'smooth' })
@@ -492,6 +493,7 @@ function validateOrder() {
 }
 
 async function submitOrder() {
+  if (submitting.value) return
   actionError.value = ''
   noticeMessage.value = ''
   const validationMessage = validateOrder()
@@ -523,6 +525,10 @@ async function submitOrder() {
     const createdOrder = await orderApi.createOrder({ ...payload, clientToken: clientToken.value })
     // 成功后才换 token：网络抖动重试时沿用旧 token，由后端幂等逻辑挡住重复订单。
     clientToken.value = createClientToken()
+    if (createdOrder?.failureCode || createdOrder?.failureReason) {
+      actionError.value = createdOrder.failureReason || '下单失败，请重新提交。'
+      return
+    }
     await router.push({
       name: 'orders',
       query: createdOrder?.orderNumber ? { created: createdOrder.orderNumber } : {}

@@ -9,8 +9,12 @@ export const orderApi = {
     return http.get('/order/orders', { query: params })
   },
 
-  getOrder(orderNumber) {
-    return http.get(`/order/orders/${encodeURIComponent(orderNumber)}`)
+  getOrder(orderNumber, signal) {
+    return http.get(`/order/orders/${encodeURIComponent(orderNumber)}`, { signal })
+  },
+
+  getStatus(orderNumber, signal) {
+    return http.get(`/order/orders/${encodeURIComponent(orderNumber)}/status`, { signal })
   },
 
   cancelOrder(orderNumber) {
