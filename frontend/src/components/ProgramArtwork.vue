@@ -46,7 +46,6 @@ const illustration = computed(() => {
         :fetchpriority="featured ? 'high' : 'auto'"
         :loading="eager ? 'eager' : 'lazy'"
       />
-      <span class="artwork-caption">{{ illustration === carnivalArt ? 'AI 示意图' : '示意图' }}</span>
     </template>
     <slot />
   </div>

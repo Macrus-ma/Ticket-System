@@ -44,13 +44,6 @@
     linear-gradient(0deg, #08041980, transparent 32%);
 }
 
-.spotlight-art .artwork-caption {
-  z-index: 1;
-  top: 16px;
-  right: 18px;
-  bottom: auto;
-}
-
 .spotlight-content {
   display: flex;
   flex-direction: column;

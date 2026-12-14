@@ -36,12 +36,6 @@
     linear-gradient(0deg, #11092977, transparent 40%);
 }
 
-.detail-poster .artwork-caption {
-  z-index: 1;
-  right: 16px;
-  bottom: 14px;
-}
-
 .back-link,
 .event-tags,
 .event-tags > span,

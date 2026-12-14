@@ -900,17 +900,6 @@ code {
   inset: 0;
 }
 
-.artwork-caption {
-  position: absolute;
-  right: 10px;
-  bottom: 8px;
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: rgb(13 10 28 / 56%);
-  color: #fff;
-  font-size: 10px;
-}
-
 .card-kicker {
   color: var(--primary-dark);
   font-size: 12px;
