@@ -73,6 +73,14 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
+    public Optional<java.time.LocalDateTime> findCreateTime(String orderNumber) {
+        OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
+                select(OrderPO::getCreateTime).
+                eq(OrderPO::getOrderNumber, orderNumber));
+        return Optional.ofNullable(po).map(OrderPO::getCreateTime);
+    }
+
+    @Override
     public Optional<Order> findStatusByOrderNumber(String orderNumber) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
                 select(OrderPO::getOrderNumber, OrderPO::getUserId, OrderPO::getStatus,

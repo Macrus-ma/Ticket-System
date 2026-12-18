@@ -143,7 +143,16 @@ public class OrderCreationService {
             return request.pendingOrder();
         }
         if (OrderRequest.REQUESTED.equals(request.getState())) {
-            advanceRequest(request, () -> command, true, claimOwned);
+            Optional<Order> completed = advanceRequest(request, () -> command, true, claimOwned);
+            if (completed.isPresent()) {
+                Order order = completed.get();
+                Optional<LocalDateTime> createTime = time(readTimer,
+                        () -> orderRepository.findCreateTime(order.getOrderNumber()));
+                if (createTime.isPresent()) {
+                    order.setCreateTime(createTime.get());
+                    return order;
+                }
+            }
         }
         return time(readTimer, () -> readCreated(request));
     }
@@ -174,7 +183,9 @@ public class OrderCreationService {
     public void retryRequests() {
         LocalDateTime now = LocalDateTime.now();
         retryDueRequests(OrderRequest.REQUESTED, now,
-                request -> advanceRequest(request, () -> decode(request), false, false));
+                request -> {
+                    advanceRequest(request, () -> decode(request), false, false);
+                });
         retryDueRequests(OrderRequest.COMPENSATING, now, this::compensate);
     }
 
@@ -189,16 +200,16 @@ public class OrderCreationService {
         }
     }
 
-    private void advanceRequest(OrderRequest request, Supplier<OrderCreateCommand> command, boolean interactive,
-                                boolean claimOwned) {
+    private Optional<Order> advanceRequest(OrderRequest request, Supplier<OrderCreateCommand> command,
+                                           boolean interactive, boolean claimOwned) {
         LocalDateTime now = LocalDateTime.now();
         String number = request.getOrderNumber();
         if (!claimOwned && requests.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(30)) == 0) {
-            return;
+            return Optional.empty();
         }
         if (!request.getDeadlineAt().isAfter(now)) {
             startCompensation(number, ResultCode.SERVICE_UNAVAILABLE.getCode(), now);
-            return;
+            return Optional.empty();
         }
         OrderCreateEvent event;
         try {
@@ -218,16 +229,17 @@ public class OrderCreationService {
                 }
                 throw e;
             }
-            return;
+            return Optional.empty();
         }
         if (localComplete) {
-            time(localCompleteTimer, () -> persistence.prepareAndCompleteLocal(event));
+            return time(localCompleteTimer, () -> persistence.prepareAndCompleteLocal(event));
         } else if (time(prepareTimer, () -> persistence.prepare(event))) {
             time(dispatchTimer, () -> {
                 outboxService.dispatch(event);
                 return null;
             });
         }
+        return Optional.empty();
     }
 
     private boolean isRetryable(int code) {
