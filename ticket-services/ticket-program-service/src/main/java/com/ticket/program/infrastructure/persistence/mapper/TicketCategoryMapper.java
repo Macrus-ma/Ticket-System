@@ -19,6 +19,10 @@ public interface TicketCategoryMapper extends BaseMapper<TicketCategoryPO> {
     @Select("SELECT id FROM d_ticket_category WHERE id = #{id} AND deleted = 0 FOR UPDATE")
     Long lockById(Long id);
 
+    /** 锁定票档并一次取回整行，避免扣减事务在持有行锁时再做一次票档查询。 */
+    @Select("SELECT * FROM d_ticket_category WHERE id = #{id} AND deleted = 0 FOR UPDATE")
+    TicketCategoryPO selectByIdForUpdate(Long id);
+
     @Update("""
             UPDATE d_ticket_category
                SET remain_stock = remain_stock - #{quantity},

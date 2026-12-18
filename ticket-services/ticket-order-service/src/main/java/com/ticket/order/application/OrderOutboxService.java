@@ -61,6 +61,7 @@ public class OrderOutboxService {
     private final ObjectProvider<OrderEventPublisher> publisherProvider;
 
     private final OrderPersistenceService persistence;
+    private final OrderCreateWaiter createWaiter;
     private final OrderDelayQueueRepository delayQueue;
 
     private final MeterRegistry meterRegistry;
@@ -74,6 +75,7 @@ public class OrderOutboxService {
                               OrderOutboxRepository outboxRepository,
                               ObjectProvider<OrderEventPublisher> publisherProvider,
                               OrderPersistenceService persistence,
+                              OrderCreateWaiter createWaiter,
                               OrderDelayQueueRepository delayQueue,
                               MeterRegistry meterRegistry, TaskTracing tracing,
                               @Value("${ticket.order.outbox.max-retries:8}") int maxRetries,
@@ -85,6 +87,7 @@ public class OrderOutboxService {
         this.outboxRepository = outboxRepository;
         this.publisherProvider = publisherProvider;
         this.persistence = persistence;
+        this.createWaiter = createWaiter;
         this.delayQueue = delayQueue;
         this.meterRegistry = meterRegistry;
         this.tracing = tracing;
@@ -104,7 +107,9 @@ public class OrderOutboxService {
     }
 
     public void complete(OrderCreateEvent event) {
-        persistence.complete(event).
+        Optional<Order> created = persistence.complete(event);
+        created.ifPresent(order -> createWaiter.complete(order.getOrderNumber()));
+        created.
                 filter(order -> order.getExpireAt() != null).
                 ifPresent(this::scheduleTimeout);
     }

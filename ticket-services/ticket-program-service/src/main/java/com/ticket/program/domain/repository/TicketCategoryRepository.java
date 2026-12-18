@@ -13,6 +13,8 @@ public interface TicketCategoryRepository {
 
     Optional<TicketCategory> findById(Long id);
 
+    Optional<TicketCategory> findByIdForUpdate(Long id);
+
     List<TicketCategory> findByProgramId(Long programId, Long showTimeId);
 
     /**

@@ -21,7 +21,6 @@ import com.ticket.program.domain.repository.StockLogRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.persistence.mapper.StockCacheTaskMapper;
 import com.ticket.program.infrastructure.persistence.mapper.StockReservationMapper;
-import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -42,7 +41,6 @@ public class StockDbService {
 
     private final ProgramRepository programs;
     private final TicketCategoryRepository categories;
-    private final TicketCategoryMapper categoryMapper;
     private final StockLogRepository logs;
     private final SeatRepository seats;
     private final StockReservationMapper reservations;
@@ -52,13 +50,12 @@ public class StockDbService {
     private final boolean conditionalDeductEnabled;
 
     public StockDbService(ProgramRepository programs, TicketCategoryRepository categories,
-                          TicketCategoryMapper categoryMapper, StockLogRepository logs, SeatRepository seats,
+                          StockLogRepository logs, SeatRepository seats,
                           StockReservationMapper reservations, StockCacheTaskMapper cacheTasks,
                           ShowTimeResolver showTimes, SeatLayoutInitializer layout,
                           @Value("${ticket.program.stock.conditional-deduct-enabled:false}") boolean conditionalDeductEnabled) {
         this.programs = programs;
         this.categories = categories;
-        this.categoryMapper = categoryMapper;
         this.logs = logs;
         this.seats = seats;
         this.reservations = reservations;
@@ -87,12 +84,11 @@ public class StockDbService {
         if (conditionalDeductEnabled && mode == SeatMode.NONE && request.showTimeId() != null) {
             return deductWithoutSeats(request, number);
         }
-        if (categoryMapper.lockById(request.categoryId()) == null) {
-            throw new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在");
-        }
-        TicketCategory category = requireCategory(request.categoryId());
+        // 节目/场次是不随库存变化的销售元数据，先在锁外读取，缩短票档行的锁持有时间。
         Program program = requireProgram(request.programId());
         ProgramShowTime show = showTimes.resolve(program.id(), request.showTimeId());
+        TicketCategory category = categories.findByIdForUpdate(request.categoryId()).
+                orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
         verifySale(category, program, show);
         if (categories.deductStock(category.id(), request.quantity()) == 0) {
             throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
@@ -140,7 +136,10 @@ public class StockDbService {
                 StockLog.TYPE_DEDUCT, remaining, mode.name(), String.join(",", seatNos), null,
                 show.id(), show.showTime(), category.name(), category.price());
         logs.insert(log);
-        cacheTasks.enqueue(category.id(), show.id());
+        // 无座订单不改变座位状态，无需写座位缓存刷新任务，避免同一票档的热点任务行再次串行化。
+        if (!selected.isEmpty()) {
+            cacheTasks.enqueue(category.id(), show.id());
+        }
         return result(log, mode, selected.stream().map(seat -> seat.withStatus(Seat.LOCKED, number)).toList());
     }
 
@@ -163,12 +162,17 @@ public class StockDbService {
                             throw new BusinessException(ResultCode.CONFLICT, "回补余票将超出总库存或票档不存在");
                         }
                         TicketCategory category = requireCategory(original.categoryId());
-                        seats.releaseSeats(number);
+                        boolean hasSeats = !original.seatInfo().isBlank();
+                        if (hasSeats) {
+                            seats.releaseSeats(number);
+                        }
                         logs.insert(new StockLog(nextId(), number, releaseOperation, original.programId(),
                                 original.categoryId(), remaining, StockLog.TYPE_RELEASE, category.remainStock(),
                                 original.seatMode(), original.seatInfo(), null, category.showTimeId(),
                                 original.showTime(), original.categoryName(), original.unitPrice()));
-                        cacheTasks.enqueue(category.id(), category.showTimeId());
+                        if (hasSeats) {
+                            cacheTasks.enqueue(category.id(), category.showTimeId());
+                        }
                     }
                 });
         // 订单请求先结束时，禁止仍在路上的同单扣减重新占票。
@@ -275,7 +279,9 @@ public class StockDbService {
                 request.quantity(), StockLog.TYPE_DEDUCT, category.remainStock() - request.quantity(), mode.name(),
                 String.join(",", seatNos), null, show.id(), show.showTime(), category.name(), category.price());
         logs.insert(log);
-        cacheTasks.enqueue(category.id(), show.id());
+        if (!selected.isEmpty()) {
+            cacheTasks.enqueue(category.id(), show.id());
+        }
         return result(log, mode, selected);
     }
 
@@ -313,7 +319,9 @@ public class StockDbService {
                 seatNos.isEmpty() ? SeatMode.NONE.name() : SeatMode.SPECIFIC.name(), String.join(",", seatNos),
                 null, category.showTimeId(), null, category.name(), category.price());
         logs.insert(log);
-        cacheTasks.enqueue(category.id(), category.showTimeId());
+        if (!seatNos.isEmpty()) {
+            cacheTasks.enqueue(category.id(), category.showTimeId());
+        }
     }
 
     private StockDeductResult replayTicketDeduct(StockLog log, TicketStockDeductRequest request) {

@@ -34,6 +34,11 @@ public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
     }
 
     @Override
+    public Optional<TicketCategory> findByIdForUpdate(Long id) {
+        return Optional.ofNullable(ticketCategoryMapper.selectByIdForUpdate(id)).map(ticketCategoryConverter::toDomain);
+    }
+
+    @Override
     public List<TicketCategory> findByProgramId(Long programId, Long showTimeId) {
         LambdaQueryWrapper<TicketCategoryPO> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(TicketCategoryPO::getProgramId, programId).

@@ -24,8 +24,6 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.Optional;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
@@ -34,7 +32,6 @@ import java.util.function.Supplier;
 public class OrderCreationService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderCreationService.class);
-    private static final long CONFIRM_POLL_NANOS = TimeUnit.MILLISECONDS.toNanos(10);
     private static final int REQUEST_BATCH_SIZE = 50;
 
     private final OrderRepository orderRepository;
@@ -43,12 +40,14 @@ public class OrderCreationService {
     private final OrderReservationService reservations;
     private final OrderAdmissionService admissionService;
     private final OrderOutboxService outboxService;
+    private final OrderCreateWaiter createWaiter;
     private final ObjectMapper objectMapper;
     private final long confirmTimeoutMs;
 
     public OrderCreationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                 OrderRequestMapper requests, OrderReservationService reservations,
                                 OrderAdmissionService admissionService, OrderOutboxService outboxService,
+                                OrderCreateWaiter createWaiter,
                                 ObjectMapper objectMapper,
                                 @Value("${ticket.order.async.confirm-timeout-ms:200}") long confirmTimeoutMs) {
         this.orderRepository = orderRepository;
@@ -57,6 +56,7 @@ public class OrderCreationService {
         this.reservations = reservations;
         this.admissionService = admissionService;
         this.outboxService = outboxService;
+        this.createWaiter = createWaiter;
         this.objectMapper = objectMapper;
         this.confirmTimeoutMs = confirmTimeoutMs;
     }
@@ -124,23 +124,20 @@ public class OrderCreationService {
      * 查不到再返回 pending，客户端自行轮询。配置为 0 时跳过等待。
      */
     private Order readCreated(OrderRequest request) {
-        Optional<Order> persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
-        if (persisted.isEmpty() && confirmTimeoutMs > 0) {
-            persisted = awaitCreated(request.getOrderNumber());
+        if (confirmTimeoutMs <= 0) {
+            return orderRepository.findByOrderNumber(request.getOrderNumber()).orElseGet(request::pendingOrder);
         }
-        return persisted.orElseGet(request::pendingOrder);
-    }
-
-    private Optional<Order> awaitCreated(String orderNumber) {
-        long deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(confirmTimeoutMs);
-        while (System.nanoTime() < deadline && !Thread.currentThread().isInterrupted()) {
-            LockSupport.parkNanos(CONFIRM_POLL_NANOS);
-            Optional<Order> order = orderRepository.findByOrderNumber(orderNumber);
-            if (order.isPresent()) {
-                return order;
+        OrderCreateWaiter.Waiter waiter = createWaiter.register(request.getOrderNumber());
+        try {
+            Optional<Order> persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
+            if (persisted.isEmpty()) {
+                createWaiter.await(waiter, confirmTimeoutMs);
+                persisted = orderRepository.findByOrderNumber(request.getOrderNumber());
             }
+            return persisted.orElseGet(request::pendingOrder);
+        } finally {
+            createWaiter.close(waiter);
         }
-        return Optional.empty();
     }
 
     @Scheduled(fixedDelayString = "${ticket.order.request-retry-interval-ms:1000}")
