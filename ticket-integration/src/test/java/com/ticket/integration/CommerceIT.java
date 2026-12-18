@@ -47,7 +47,7 @@ class CommerceIT {
         try (TicketStack stack = new TicketStack(work)) {
             stack.start(false);
             verifyServiceIdentity(stack);
-            verifySessions(stack);
+            String admin = verifySessions(stack);
             update(stack, """
                     UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001
                     """);
@@ -92,7 +92,6 @@ class CommerceIT {
             awaitRow(stack, "1:1000:0", stockQuery(order, 2));
             awaitRow(stack, "2:0", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
                     + " WHERE order_number='" + order + "'");
-            String admin = createAdmin(stack, "commerce-admin@example.test");
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
             var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));
@@ -148,7 +147,7 @@ class CommerceIT {
         assertThat(stack.send(signed).data().path("id").asText()).isEqualTo("1001");
     }
 
-    private void verifySessions(TicketStack stack) throws Exception {
+    private String verifySessions(TicketStack stack) throws Exception {
         String email = "session@example.test";
         String original = "FirstTestPass123";
         String changed = "ChangedTestPass456";
@@ -228,6 +227,7 @@ class CommerceIT {
         assertThat(stack.get("gateway", "/api/user/me", admin).status()).isEqualTo(503);
         assertThat(stack.redis.execInContainer("redis-cli", "CLIENT", "UNPAUSE").getExitCode()).isZero();
         assertThat(stack.get("gateway", "/api/user/me", admin).status()).isEqualTo(200);
+        return admin;
     }
 
     private void verifyMonitorFailover(TicketStack stack, String admin) throws Exception {

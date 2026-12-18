@@ -165,6 +165,12 @@ final class TicketStack implements AutoCloseable {
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",
                 "--management.tracing.sampling.probability=" + (benchmark ? "0" : "1")));
         command.addAll(serviceArguments);
+        if (app.equals("order") && Boolean.getBoolean("ticket.test.localComplete")) {
+            command.add("--ticket.order.local-complete-enabled=true");
+        }
+        if (app.equals("program") && Boolean.getBoolean("ticket.test.stockBatchEnabled")) {
+            command.add("--ticket.program.stock.batch-enabled=true");
+        }
         if (gateway) {
             command.add("--ticket.gateway.rate-limit.enabled=" + rateLimit);
             for (String service : ports.keySet()) {

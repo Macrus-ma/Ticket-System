@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -49,11 +50,49 @@ class CapacityIT {
         List<Integer> levels = selectedConcurrency == 0 ? List.of(8, 16, 32) : List.of(selectedConcurrency);
         try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-order")))) {
             boolean conditionalDeduct = Boolean.getBoolean("ticket.benchmark.conditionalDeduct");
-            stack.start(true, false, Map.of("program",
-                    List.of("--ticket.program.stock.conditional-deduct-enabled=" + conditionalDeduct),
-                    "ticket",
-                    List.of("--ticket.ticket.quota.max-per-account=100000",
-                            "--ticket.ticket.quota.max-per-id=100000")));
+            List<String> programArguments = new ArrayList<>(List.of(
+                    "--ticket.program.stock.conditional-deduct-enabled=" + conditionalDeduct));
+            int programPoolSize = Integer.getInteger("ticket.benchmark.programPoolSize", 0);
+            if (programPoolSize > 0) {
+                programArguments.add("--spring.datasource.hikari.maximum-pool-size=" + programPoolSize);
+            }
+            if (Boolean.getBoolean("ticket.benchmark.batchEnabled")) {
+                programArguments.add("--ticket.program.stock.batch-enabled=true");
+            }
+            int batchSize = Integer.getInteger("ticket.benchmark.batchSize", 0);
+            if (batchSize > 0) {
+                programArguments.add("--ticket.program.stock.batch-size=" + batchSize);
+            }
+            long batchLingerMicros = Long.getLong("ticket.benchmark.batchLingerMicros", 0L);
+            if (batchLingerMicros > 0) {
+                programArguments.add("--ticket.program.stock.batch-linger-micros=" + batchLingerMicros);
+            }
+            Map<String, List<String>> serviceArguments = new HashMap<>();
+            serviceArguments.put("program", programArguments);
+            List<String> ticketArguments = new ArrayList<>(List.of(
+                    "--ticket.ticket.quota.max-per-account=100000",
+                    "--ticket.ticket.quota.max-per-id=100000"));
+            int ticketPoolSize = Integer.getInteger("ticket.benchmark.ticketPoolSize", 0);
+            if (ticketPoolSize > 0) {
+                ticketArguments.add("--spring.datasource.hikari.maximum-pool-size=" + ticketPoolSize);
+            }
+            serviceArguments.put("ticket", ticketArguments);
+            List<String> orderArguments = new ArrayList<>();
+            int confirmTimeoutMs = Integer.getInteger("ticket.benchmark.confirmTimeoutMs", -1);
+            if (confirmTimeoutMs >= 0) {
+                orderArguments.add("--ticket.order.async.confirm-timeout-ms=" + confirmTimeoutMs);
+            }
+            int orderConsumerConcurrency = Integer.getInteger("ticket.benchmark.orderConsumerConcurrency", 0);
+            if (orderConsumerConcurrency > 0) {
+                orderArguments.add("--ticket.order.async.consumer-concurrency=" + orderConsumerConcurrency);
+            }
+            if (Boolean.getBoolean("ticket.benchmark.localComplete")) {
+                orderArguments.add("--ticket.order.local-complete-enabled=true");
+            }
+            if (!orderArguments.isEmpty()) {
+                serviceArguments.put("order", orderArguments);
+            }
+            stack.start(true, false, serviceArguments);
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
             // 容量基线只测交易主链路吞吐与延迟，关闭会主动拒绝压测流量的风控规则；
             // 额度限制已在启动参数中调高，生产默认值不修改。
@@ -185,7 +224,8 @@ class CapacityIT {
                     (SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=%d))
                 FROM ticket_program.d_stock_log WHERE category_id=%d
                 """.formatted(category, category);
-        TicketStack.await("压测落库 " + stage, Duration.ofSeconds(30),
+        // 高吞吐场景下 Kafka 消费者需要更长时间排空积压；这里只放宽压测校验窗口，不改变未落库即失败的约束。
+        TicketStack.await("压测落库 " + stage, Duration.ofSeconds(120),
                 () -> readCount(stack, orderCheck) >= accepted);
         String orderCounts = scalar(stack, orderCheck);
         String stockCounts = scalar(stack, stockCheck);

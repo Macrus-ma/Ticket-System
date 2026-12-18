@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,8 @@ class TicketIT {
     void ticketLifecycleClosesTheLoop() throws Exception {
         try (TicketStack stack = new TicketStack(work)) {
             stack.start(true);
-            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id IN (3001,3002)");
+            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
+            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 15 DAY) WHERE id=3002");
             String admin = CommerceIT.createAdmin(stack, "ticket-it-admin@example.test");
 
             verifyQuotaConcurrency(stack);
@@ -63,7 +65,10 @@ class TicketIT {
     }
 
     private void verifyDuplicateCheckIn(TicketStack stack, String admin) throws Exception {
-        update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id=3001");
+        // 容器 MySQL 使用 UTC 时区，不能直接用 NOW()+1 小时；按 JVM 当前时间写死到开演前 1 小时。
+        String verifyShowTime = LocalDateTime.now().plusHours(1).withNano(0)
+                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        update(stack, "UPDATE ticket_program.d_program_show_time SET show_time='" + verifyShowTime + "' WHERE id=3001");
         CommerceIT.Buyer buyer = register(stack, 3, "VERIFY1234");
         String order = createPaidOrder(stack, buyer, 680);
         String code = awaitTicketCode(stack, order);
