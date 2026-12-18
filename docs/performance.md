@@ -6,6 +6,7 @@
 > **这些数字不是当前 HEAD 的容量保证**，引用前请看各节的日期与版本说明；当前交易实现见 `architecture/01-architecture-design.md`。
 > 第 6.3 节是配套一致性核对；第 9 节写清口径与不能外推的部分。
 > 复现脚本：`tools/loadtest/start-chain.ps1`（启动链路）+ `tools/loadtest/LoadTest.java`（压测；当前参数见 `--help` 与 `tools/README.md`）。
+> 性能目标与分阶段改造路线见 [performance-roadmap.md](performance-roadmap.md)。
 
 ## 1. 目标与判定口径
 
