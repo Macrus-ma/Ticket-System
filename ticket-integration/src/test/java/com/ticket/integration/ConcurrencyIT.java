@@ -213,13 +213,14 @@ class ConcurrencyIT {
                 mapToObj(shard -> "SELECT order_number FROM ticket_order_%d.d_order_request_%d".
                         formatted(shard / 4, shard % 4) + " WHERE client_token = '" + attempt.token() + "'").
                 collect(Collectors.joining(" UNION ALL "));
-        String order = scalar(stack, requests);
-        assertThat(order).isNotBlank();
-        assertThat(scalar(stack, "SELECT state FROM " + orderTable(order, "d_order_request") + " WHERE order_number='" + order + "'")).
-                isEqualTo("REQUESTED");
+        // 门槛准入在落请求前就要访问用户服务，依赖失败时不应留下半成品请求；同 token 重试仍可成功
+        assertThat(scalar(stack, requests)).isBlank();
         assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9101")).isEqualTo("1");
 
         stack.restartBenchmarkService("user");
+        var retried = attempt.send(stack);
+        retried.data();
+        String order = retried.data().path("orderNumber").asText();
         awaitOrder(stack, order);
         assertThat(attempt.send(stack).data().path("orderNumber").asText()).isEqualTo(order);
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE order_number='" + order

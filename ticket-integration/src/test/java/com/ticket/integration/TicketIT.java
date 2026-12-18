@@ -1,0 +1,210 @@
+package com.ticket.integration;
+
+import com.ticket.common.security.identity.ServiceIdentity;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.CleanupMode;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static com.ticket.integration.CommerceIT.awaitRow;
+import static com.ticket.integration.CommerceIT.register;
+import static com.ticket.integration.CommerceIT.scalar;
+import static com.ticket.integration.CommerceIT.update;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TicketIT {
+
+    private static final String ORDERS = "/api/order/orders";
+
+    @TempDir(cleanup = CleanupMode.ON_SUCCESS)
+    Path work;
+
+    @Test
+    @DisplayName("票务闭环：额度并发、重复核销、重复补票、退款封顶与退改互斥")
+    void ticketLifecycleClosesTheLoop() throws Exception {
+        try (TicketStack stack = new TicketStack(work)) {
+            stack.start(true);
+            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id IN (3001,3002)");
+            String admin = CommerceIT.createAdmin(stack, "ticket-it-admin@example.test");
+
+            verifyQuotaConcurrency(stack);
+            verifyDuplicateCheckIn(stack, admin);
+            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
+            verifyDuplicateBackfill(stack, admin);
+            verifyRefundChangeMutex(stack);
+            verifyPartialRefundCap(stack);
+        }
+    }
+
+    private void verifyQuotaConcurrency(TicketStack stack) throws Exception {
+        CommerceIT.Buyer first = register(stack, 1, "QUOTA0001");
+        CommerceIT.Buyer second = register(stack, 2, "QUOTA0001");
+        List<TicketStack.HttpResult> results = race(List.of(
+                () -> createOrder(stack, first),
+                () -> createOrder(stack, second)));
+        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
+                .as("同一证件并发下单只能有一单占住实名额度")
+                .containsExactlyInAnyOrder(0, 40905);
+    }
+
+    private void verifyDuplicateCheckIn(TicketStack stack, String admin) throws Exception {
+        update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 1 HOUR) WHERE id=3001");
+        CommerceIT.Buyer buyer = register(stack, 3, "VERIFY1234");
+        String order = createPaidOrder(stack, buyer, 680);
+        String code = awaitTicketCode(stack, order);
+        Map<String, Object> request = Map.of("ticketCode", code, "holderName", "Fixture 3", "idLast4", "1234");
+        List<TicketStack.HttpResult> results = race(List.of(
+                () -> stack.post("gateway", "/api/ticket/verify", admin, request),
+                () -> stack.post("gateway", "/api/ticket/verify", admin, request)));
+        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
+                .as("同一张票并发核销只能成功一次")
+                .containsExactlyInAnyOrder(0, 40909);
+        assertThat(scalar(stack, "SELECT status FROM ticket_ticket.d_ticket WHERE ticket_code='" + code + "'"))
+                .isEqualTo("2");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket_verify_log WHERE ticket_code='"
+                + code + "' AND action=1 AND result='SUCCESS'")).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket_verify_log WHERE ticket_code='"
+                + code + "' AND action=1 AND result<>'SUCCESS'")).isEqualTo("1");
+    }
+
+    private void verifyDuplicateBackfill(TicketStack stack, String admin) throws Exception {
+        CommerceIT.Buyer buyer = register(stack, 4);
+        String order = createPaidOrder(stack, buyer, 680);
+        awaitTicketCode(stack, order);
+        update(stack, "DELETE FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+        String from = LocalDateTime.now().minusDays(1).withNano(0).toString();
+        Map<String, Object> request = Map.of("fromPayTime", from);
+        stack.post("gateway", "/api/ticket/admin/backfill", admin, request).data();
+        var second = stack.post("gateway", "/api/ticket/admin/backfill", admin, request);
+        assertThat(second.data().path("issued").asInt()).isZero();
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'"))
+                .isEqualTo("1");
+    }
+
+    private void verifyRefundChangeMutex(TicketStack stack) throws Exception {
+        CommerceIT.Buyer buyer = register(stack, 5);
+        String order = createPaidOrder(stack, buyer, 680);
+        String code = awaitTicketCode(stack, order);
+
+        update(stack, "UPDATE ticket_ticket.d_ticket SET status=3 WHERE ticket_code='" + code + "'");
+        var duringRefund = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
+                buyer.token(), Map.of("toShowTimeId", "3002"));
+        assertThat(duringRefund.json().path("code").asInt()).as("退款中的票不能改签").isEqualTo(40910);
+
+        update(stack, "UPDATE ticket_ticket.d_ticket SET status=5 WHERE ticket_code='" + code + "'");
+        var duringChange = stack.post("gateway", "/api/ticket/tickets/" + code + "/refund",
+                buyer.token(), Map.of());
+        assertThat(duringChange.json().path("code").asInt()).as("改签中的票不能退票").isEqualTo(40911);
+
+        update(stack, "UPDATE ticket_ticket.d_ticket SET status=1 WHERE ticket_code='" + code + "'");
+        var changed = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
+                buyer.token(), Map.of("toShowTimeId", "3002"));
+        assertThat(changed.data().path("status").asInt()).as("同价改签应成功").isEqualTo(2);
+        assertThat(scalar(stack, "SELECT CONCAT(show_time_id,':',change_count) FROM ticket_ticket.d_ticket WHERE ticket_code='"
+                + code + "'")).isEqualTo("3002:1");
+        var secondChange = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
+                buyer.token(), Map.of("toShowTimeId", "3002"));
+        assertThat(secondChange.json().path("code").asInt()).as("每张票仅可改签一次").isEqualTo(40910);
+    }
+
+    private void verifyPartialRefundCap(TicketStack stack) throws Exception {
+        CommerceIT.Buyer buyer = register(stack, 6);
+        String order = createPaidOrder(stack, buyer, 680);
+        String gene = order.substring(order.length() - 4);
+        String firstRequestNo = "IT" + randomHex(8) + gene;
+        String secondRequestNo = "IT" + randomHex(8) + gene;
+        var caller = new ServiceIdentity("ticket-ticket-service",
+                stack.identities().resolve("private/ticket-ticket-service.key").toString(), "");
+        String serviceToken = caller.tokenFor("ticket-pay-service");
+
+        var first = refundInternal(stack, serviceToken, order, 600, firstRequestNo);
+        assertThat(first.json().path("code").asInt()).isZero();
+        assertThat(first.data().path("status").asInt()).isEqualTo(2);
+        var second = refundInternal(stack, serviceToken, order, 81, secondRequestNo);
+        assertThat(second.json().path("code").asInt()).as("累计退款金额不能超过实付").isEqualTo(50003);
+        int db = Integer.parseInt(order.substring(order.length() - 4));
+        String refundTable = "ticket_pay_" + (db / 2 % 2) + ".d_refund_bill_" + (db % 2);
+        assertThat(scalar(stack, "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(amount),0)) FROM " + refundTable
+                + " WHERE order_number='" + order + "'")).isEqualTo("1:600.00");
+    }
+
+    private TicketStack.HttpResult refundInternal(TicketStack stack, String serviceToken, String order,
+                                                  int amount, String refundRequestNo) throws Exception {
+        Map<String, Object> payload = Map.of("orderNumber", order, "amount", amount,
+                "reason", "partial refund cap", "refundRequestNo", refundRequestNo);
+        var request = stack.request("pay", "/internal/refunds", null).
+                header("X-Service-Token", serviceToken).
+                header("Content-Type", "application/json").
+                POST(java.net.http.HttpRequest.BodyPublishers.ofString(stack.json.writeValueAsString(payload)));
+        return stack.send(request);
+    }
+
+    private TicketStack.HttpResult createOrder(TicketStack stack, CommerceIT.Buyer buyer) throws Exception {
+        return stack.post("gateway", ORDERS, buyer.token(), Map.of(
+                "programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
+                "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", UUID.randomUUID().toString(),
+                "seatMode", "NONE"));
+    }
+
+    private String createPaidOrder(TicketStack stack, CommerceIT.Buyer buyer, int amount) throws Exception {
+        var created = createOrder(stack, buyer);
+        String order = created.data().path("orderNumber").asText();
+        String orderTable = "ticket_order_" + (Integer.parseInt(order.substring(order.length() - 4)) / 4 % 2)
+                + ".d_order_" + (Integer.parseInt(order.substring(order.length() - 4)) % 4);
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable + " WHERE order_number='" + order + "'");
+        var pay = stack.post("gateway", ORDERS + "/" + order + "/pay", buyer.token(), Map.of());
+        String outOrderNo = pay.data().path("outOrderNo").asText();
+        stack.post("gateway", "/api/pay/callback/mock", buyer.token(), Map.of(
+                "outOrderNo", outOrderNo, "amount", amount, "tradeNumber", "IT-" + order)).data();
+        TicketStack.await("订单支付成功 " + order, Duration.ofSeconds(35), () -> {
+            try {
+                return stack.get("gateway", ORDERS + "/" + order, buyer.token()).
+                        data().path("status").asInt() == 3;
+            } catch (IOException | InterruptedException e) {
+                return false;
+            }
+        });
+        return order;
+    }
+
+    private String awaitTicketCode(TicketStack stack, String order) throws Exception {
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+        return scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+    }
+
+    private List<TicketStack.HttpResult> race(List<Callable<TicketStack.HttpResult>> calls) throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new CountDownLatch(1);
+            List<Future<TicketStack.HttpResult>> pending = calls.stream().
+                    map(call -> executor.submit(() -> {
+                        start.await();
+                        return call.call();
+                    })).toList();
+            start.countDown();
+            List<TicketStack.HttpResult> results = new ArrayList<>();
+            for (var future : pending) {
+                results.add(future.get(25, TimeUnit.SECONDS));
+            }
+            return results;
+        }
+    }
+
+    private String randomHex(int length) {
+        return UUID.randomUUID().toString().replace("-", "").substring(0, length);
+    }
+}

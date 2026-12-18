@@ -44,12 +44,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 final class TicketStack implements AutoCloseable {
     static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
-    static final List<String> SERVICES = List.of("user", "program", "order", "pay");
+    static final List<String> SERVICES = List.of("user", "program", "order", "pay", "ticket");
     private static final String MYSQL_DATABASE = "ticket_user";
 
     private final String mysqlPassword = UUID.randomUUID().toString();
     private final String jwtSecret = UUID.randomUUID() + ":" + UUID.randomUUID();
     private final String dataKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
+    private final String ticketIdHmacKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
+    private final String ticketQrSigningKey = Base64.getEncoder().encodeToString(new SecureRandom().generateSeed(32));
     final MySQLContainer mysql = new MySQLContainer("mysql:8.4").
             withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword).
             withEnv("MYSQL_ROOT_HOST", "%");
@@ -86,7 +88,8 @@ final class TicketStack implements AutoCloseable {
         Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, kafka)
                 : Stream.of(mysql, redis, kafka, tracing);
         Startables.deepStart(containers).join();
-        List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "03_ticket_program", "04_ticket_order", "05_ticket_pay"));
+        List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "03_ticket_program", "04_ticket_order",
+                "05_ticket_pay", "08_ticket_ticket"));
         if (!benchmark) {
             schemas.add("06_ticket_agent");
             startAlertFixture();
@@ -100,7 +103,8 @@ final class TicketStack implements AutoCloseable {
                 throw new IllegalStateException(schema + " 初始化失败：" + result.getStderr());
             }
         }
-        ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-order-service", "ticket-pay-service", "ticket-integration");
+        ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-order-service", "ticket-pay-service",
+                "ticket-ticket-service", "ticket-integration");
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
         if (!benchmark) {
             applicationsToStart.addAll(List.of("admin", "admin-peer", "order-peer", "agent"));
@@ -195,6 +199,8 @@ final class TicketStack implements AutoCloseable {
         env.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
         env.put("JWT_SECRET", jwtSecret);
         env.put("DATA_KEY", dataKey);
+        env.put("TICKET_ID_HMAC_KEY", ticketIdHmacKey);
+        env.put("TICKET_QR_SIGNING_KEY", ticketQrSigningKey);
         env.put("SESSION_COOKIE_SECURE", "false");
         env.put("BROWSER_ORIGINS", "http://localhost:5173");
         env.put("REDIS_PASSWORD", "");
@@ -213,7 +219,7 @@ final class TicketStack implements AutoCloseable {
         if (!gateway) {
             env.put("TICKET_SERVICE_IDENTITY_PUBLIC_KEYS", identityKeys.resolve("public").toString());
         }
-        if (gateway || instanceService.equals("order") || app.equals("pay")) {
+        if (gateway || instanceService.equals("order") || app.equals("pay") || instanceService.equals("ticket")) {
             env.put("TICKET_SERVICE_IDENTITY_PRIVATE_KEY", identityKeys.resolve("private").resolve(name + ".key").toString());
         }
         applications.put(app, process.start());

@@ -82,23 +82,21 @@ class CommerceIT {
 
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
-            var partial = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of(
-                    "orderNumber", order, "amount", 1));
-            assertThat(partial.json().path("code").asInt()).as("部分退款不能释放整单座位").isEqualTo(50003);
-            assertThat(scalar(stack, "SELECT COUNT(*) FROM " + refundTable + " WHERE order_number='" + order + "'")).
-                    isEqualTo("0");
-            assertThat(stockSnapshot(stack, order, 2)).isEqualTo("0:999:2");
-            assertThat(stack.get("gateway", orderPath(order) + "/status", buyer.token()).data().path("status").asInt()).
-                    isEqualTo(3);
-
-            var refund = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of(
-                    "orderNumber", order, "amount", 680, "reason", "integration test"));
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+            String ticketCode = scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+            assertThat(ticketCode).hasSize(16);
+            var refund = stack.post("gateway", "/api/ticket/tickets/" + ticketCode + "/refund",
+                    buyer.token(), Map.of());
             refund.data();
             awaitStatus(stack, buyer, order, 4);
             awaitRow(stack, "1:1000:0", stockQuery(order, 2));
-            awaitRow(stack, "2:1", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
+            awaitRow(stack, "2:0", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
                     + " WHERE order_number='" + order + "'");
-            stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order)).data();
+            String admin = createAdmin(stack, "commerce-admin@example.test");
+            var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
+            assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
+            var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));
+            assertThat(legacyForbidden.json().path("code").asInt()).as("旧整单退款仅管理员可调用").isEqualTo(40300);
             assertThat(stockSnapshot(stack, order, 2)).isEqualTo("1:1000:0");
             assertThat(scalar(stack, "SELECT CONCAT(status,':',version) FROM ticket_order_"
                     + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'")).
@@ -109,8 +107,8 @@ class CommerceIT {
             awaitTrace(stack, pay.traceId(), Set.of("ticket-gateway", "ticket-order-service", "ticket-pay-service"));
             awaitTrace(stack, callback.traceId(), Set.of("ticket-gateway", "ticket-pay-service",
                     "ticket-order-service", "ticket-program-service"));
-            awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-pay-service",
-                    "ticket-order-service", "ticket-program-service"));
+            awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-ticket-service",
+                    "ticket-pay-service", "ticket-order-service", "ticket-program-service"));
             verifyIpLimit(stack);
         }
     }
@@ -300,6 +298,15 @@ class CommerceIT {
         var ticket = stack.post("gateway", "/api/user/ticket-users", token, Map.of(
                 "name", "Fixture " + index, "idType", 2, "idNumber", idNumber));
         return new Buyer(token, ticket.data().path("id").asText());
+    }
+
+    static String createAdmin(TicketStack stack, String email) throws Exception {
+        String password = "AdminTestPass123";
+        stack.post("gateway", "/api/user/auth/register", null,
+                Map.of("email", email, "password", password)).data();
+        update(stack, "UPDATE ticket_user.d_user SET role = 'ADMIN' WHERE email = '" + email + "'");
+        return stack.post("gateway", "/api/user/auth/login", null,
+                Map.of("account", email, "password", password)).data().path("token").asText();
     }
 
     private void assertKafkaEvent(TicketStack stack, String order, String traceId) {
