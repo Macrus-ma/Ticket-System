@@ -10,6 +10,9 @@ public interface UserAuthService {
 
     CaptchaResult issueCaptcha();
 
+    /** 校验并消费图形验证码；供内部接口在下单风控挑战时调用 */
+    boolean verifyCaptcha(String captchaId, String captchaCode);
+
     User register(RegisterCommand command);
 
     LoginResult login(LoginCommand command);

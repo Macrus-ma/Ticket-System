@@ -1,0 +1,59 @@
+package com.ticket.ticket.application;
+
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.exception.BusinessException;
+import com.ticket.ticket.domain.model.QuotaHolder;
+import com.ticket.ticket.domain.repository.QuotaRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+
+/**
+ * 限购额度的本地事务边界：计数与占位记录必须同成同败。
+ * 事务内不做任何远程调用，避免长事务和外部超时拖住数据库连接。
+ */
+@Service
+public class QuotaReservationService {
+
+    private final QuotaRepository quotaRepository;
+
+    public QuotaReservationService(QuotaRepository quotaRepository) {
+        this.quotaRepository = quotaRepository;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public void reserve(Long userId, int quantity, Long showTimeId, List<QuotaHolder> holders,
+                        int maxPerAccount, int maxPerId) {
+        if (!quotaRepository.increaseAccountUsage(showTimeId, userId, quantity, maxPerAccount)) {
+            throw new BusinessException(ResultCode.TICKET_QUOTA_EXCEEDED,
+                    "每账号每场最多购买 " + maxPerAccount + " 张，请调整数量后重试");
+        }
+        for (QuotaHolder holder : holders) {
+            if (!quotaRepository.increaseIdentityUsage(showTimeId, holder.idHash(), 1, maxPerId)) {
+                throw new BusinessException(ResultCode.TICKET_QUOTA_EXCEEDED,
+                        "同一证件每场最多购买 " + maxPerId + " 张，请更换观演人");
+            }
+        }
+        for (QuotaHolder holder : holders) {
+            quotaRepository.insertHolder(holder);
+        }
+    }
+
+    /**
+     * 释放尚未支付（HELD）的占位。CONFIRMED 已出票，只能走退票释放，不能被关单/补偿误释放。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void releaseHeld(String orderNumber) {
+        List<QuotaHolder> holders = quotaRepository.findByOrderNumber(orderNumber);
+        for (QuotaHolder holder : holders) {
+            if (holder.state() != QuotaHolder.STATE_HELD) {
+                continue;
+            }
+            if (quotaRepository.transitionState(holder.id(), QuotaHolder.STATE_HELD, QuotaHolder.STATE_RELEASED)) {
+                quotaRepository.decreaseAccountUsage(holder.showTimeId(), holder.userId(), 1);
+                quotaRepository.decreaseIdentityUsage(holder.showTimeId(), holder.idHash(), 1);
+            }
+        }
+    }
+}

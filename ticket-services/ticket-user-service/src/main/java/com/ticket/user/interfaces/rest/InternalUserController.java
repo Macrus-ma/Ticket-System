@@ -1,15 +1,20 @@
 package com.ticket.user.interfaces.rest;
 
+import com.ticket.api.user.dto.CaptchaVerifyCommand;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.api.user.dto.UserDTO;
 import com.ticket.common.core.api.Result;
 import com.ticket.user.interfaces.assembler.UserAssembler;
+import com.ticket.user.service.UserAuthService;
 import com.ticket.user.service.TicketUserService;
 import com.ticket.user.service.UserProfileService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,11 +32,14 @@ public class InternalUserController {
 
     private final UserProfileService userProfileService;
     private final TicketUserService ticketUserService;
+    private final UserAuthService userAuthService;
 
     public InternalUserController(UserProfileService userProfileService,
-                                  TicketUserService ticketUserService) {
+                                  TicketUserService ticketUserService,
+                                  UserAuthService userAuthService) {
         this.userProfileService = userProfileService;
         this.ticketUserService = ticketUserService;
+        this.userAuthService = userAuthService;
     }
 
     @Operation(summary = "按 ID 查询用户（内部）")
@@ -59,5 +67,11 @@ public class InternalUserController {
                 map(UserAssembler::toTicketUserDTO).
                 toList();
         return Result.ok(ticketUsers);
+    }
+
+    @Operation(summary = "校验并消费图形验证码（内部）", description = "供票务服务在下单风控挑战时使用，验证码一次性消费")
+    @PostMapping("/captcha/verify")
+    public Result<Boolean> verifyCaptcha(@Valid @RequestBody CaptchaVerifyCommand command) {
+        return Result.ok(userAuthService.verifyCaptcha(command.captchaId(), command.captchaCode()));
     }
 }

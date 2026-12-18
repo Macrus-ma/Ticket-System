@@ -56,6 +56,8 @@ ticket:
       max-per-id: ${TICKET_MAX_PER_ID:1}
       # 未支付订单超过有效期后，票务侧额度占用额外保留的回收宽限时间
       reservation-grace-minutes: ${TICKET_RESERVATION_GRACE_MINUTES:5}
+      # 过期额度占用的兜底清理周期
+      cleanup-interval-ms: ${TICKET_QUOTA_CLEANUP_INTERVAL_MS:30000}
     verify:
       early-minutes: ${TICKET_VERIFY_EARLY_MINUTES:120}
       late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}

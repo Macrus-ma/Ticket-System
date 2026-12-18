@@ -30,20 +30,32 @@ public enum ResultCode {
     LOGIN_LOCKED(40105, "登录失败次数过多，请稍后再试"),
 
     FORBIDDEN(40300, "无权访问该资源"),
+    CHECKER_NOT_AUTHORIZED(40301, "无该场次核销权限"),
 
     NOT_FOUND(40400, "资源不存在"),
     PROGRAM_NOT_FOUND(40401, "节目不存在"),
     ORDER_NOT_FOUND(40402, "订单不存在"),
     USER_NOT_FOUND(40403, "用户不存在"),
     TICKET_USER_NOT_FOUND(40404, "购票人不存在"),
+    TICKET_NOT_FOUND(40405, "电子票不存在"),
 
     CONFLICT(40900, "请求冲突"),
     REPEAT_SUBMIT(40901, "请勿重复提交"),
     ORDER_STATUS_INVALID(40902, "当前订单状态不支持该操作"),
     STOCK_NOT_ENOUGH(40903, "余票不足"),
     PROGRAM_OFF_SALE(40904, "节目已停售"),
+    TICKET_QUOTA_EXCEEDED(40905, "超出限购数量，请调整购票人或数量后重试"),
+    TICKET_STATUS_INVALID(40906, "电子票当前状态不支持该操作"),
+    TICKET_VERIFY_OUT_OF_WINDOW(40907, "当前不在可核销时间范围内"),
+    TICKET_VERIFY_INFO_MISMATCH(40908, "观演人信息与票面不一致"),
+    TICKET_ALREADY_USED(40909, "该票已核销"),
+    TICKET_CHANGE_NOT_ALLOWED(40910, "当前电子票不支持改签"),
+    TICKET_REFUND_NOT_ALLOWED(40911, "当前电子票不支持退票"),
+    TICKET_ISSUE_PENDING(40912, "电子票尚未生成，请稍后重试"),
 
     TOO_MANY_REQUESTS(42900, "请求过于频繁，请稍后再试"),
+    TICKET_RISK_CHALLENGE_REQUIRED(42901, "当前操作存在风险，请完成图形验证码后重试"),
+    TICKET_RISK_REJECTED(42902, "当前操作存在风险，暂时无法提交"),
 
     BUSINESS_ERROR(50000, "业务处理失败"),
     INTERNAL_ERROR(50001, "系统繁忙，请稍后重试"),

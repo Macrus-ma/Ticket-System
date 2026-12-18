@@ -1,11 +1,14 @@
 package com.ticket.api.user.client;
 
+import com.ticket.api.user.dto.CaptchaVerifyCommand;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.api.user.dto.UserDTO;
 import com.ticket.common.core.api.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 
 import java.util.List;
@@ -31,4 +34,8 @@ public interface UserClient {
     /** 查询指定用户名下的全部购票人 */
     @GetMapping("/internal/ticket-users")
     Result<List<TicketUserDTO>> listTicketUsers(@RequestParam("userId") Long userId);
+
+    /** 校验并消费图形验证码，供票务服务在下单风控挑战时使用 */
+    @PostMapping("/internal/captcha/verify")
+    Result<Boolean> verifyCaptcha(@RequestBody CaptchaVerifyCommand command);
 }

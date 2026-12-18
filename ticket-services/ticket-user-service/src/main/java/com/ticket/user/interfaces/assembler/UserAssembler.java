@@ -67,7 +67,8 @@ public final class UserAssembler {
 
     /** 内部接口：用户基础信息，不含密码 */
     public static UserDTO toUserDTO(User user) {
-        return new UserDTO(user.id(), user.mobile(), user.nickName(), user.avatar(), user.role(), user.status());
+        return new UserDTO(user.id(), user.mobile(), user.nickName(), user.avatar(), user.role(), user.status(),
+                user.createTime());
     }
 
     /** 对外列表：只暴露脱敏证件号 */

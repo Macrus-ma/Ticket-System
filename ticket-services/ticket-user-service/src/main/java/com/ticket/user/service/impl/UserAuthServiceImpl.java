@@ -30,6 +30,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -93,6 +94,14 @@ public class UserAuthServiceImpl implements UserAuthService {
     }
 
     @Override
+    public boolean verifyCaptcha(String captchaId, String captchaCode) {
+        if (captchaId == null || captchaId.isBlank() || captchaCode == null || captchaCode.isBlank()) {
+            return false;
+        }
+        return captchaRepository.verifyAndRemove(captchaId, captchaCode);
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public User register(RegisterCommand command) {
         String mobile = command.mobile();
@@ -129,7 +138,8 @@ public class UserAuthServiceImpl implements UserAuthService {
                 "",
                 email,
                 CommonConstants.ROLE_USER,
-                1);
+                1,
+                LocalDateTime.now());
         userRepository.save(user);
         log.info("用户注册成功 userId={}", user.id());
         return user;

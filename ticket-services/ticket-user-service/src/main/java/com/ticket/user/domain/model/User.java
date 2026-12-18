@@ -1,5 +1,7 @@
 package com.ticket.user.domain.model;
 
+import java.time.LocalDateTime;
+
 /**
  * 用户领域模型（与数据库 PO 隔离）。密码字段只保存 BCrypt 哈希，永远不要保存明文。
  *
@@ -11,6 +13,7 @@ package com.ticket.user.domain.model;
  * @param email    邮箱，可为空；邮箱登录时使用，全局唯一
  * @param role     USER / ADMIN
  * @param status   1 启用、0 禁用
+ * @param createTime 注册时间（风控新账号规则使用）
  */
 public record User(
         Long id,
@@ -20,7 +23,8 @@ public record User(
         String avatar,
         String email,
         String role,
-        Integer status
+        Integer status,
+        LocalDateTime createTime
 ) {
 
     public boolean isEnabled() {
@@ -33,6 +37,6 @@ public record User(
 
     /** 资料更新后返回新实例，避免调用方误改已持久化状态 */
     public User withProfile(String newNickName, String newAvatar) {
-        return new User(id, mobile, password, newNickName, newAvatar, email, role, status);
+        return new User(id, mobile, password, newNickName, newAvatar, email, role, status, createTime);
     }
 }
