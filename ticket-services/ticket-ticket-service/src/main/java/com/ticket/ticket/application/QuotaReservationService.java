@@ -3,6 +3,7 @@ package com.ticket.ticket.application;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.ticket.domain.model.QuotaHolder;
+import com.ticket.ticket.domain.model.RiskDecisionLog;
 import com.ticket.ticket.domain.repository.QuotaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,14 +19,19 @@ import java.util.Objects;
 public class QuotaReservationService {
 
     private final QuotaRepository quotaRepository;
+    private final RiskDecisionRecorder riskDecisionRecorder;
 
-    public QuotaReservationService(QuotaRepository quotaRepository) {
+    public QuotaReservationService(QuotaRepository quotaRepository, RiskDecisionRecorder riskDecisionRecorder) {
         this.quotaRepository = quotaRepository;
+        this.riskDecisionRecorder = riskDecisionRecorder;
     }
 
     @Transactional(rollbackFor = Exception.class)
     public void reserve(Long userId, int quantity, Long showTimeId, List<QuotaHolder> holders,
-                        int maxPerAccount, int maxPerId) {
+                        int maxPerAccount, int maxPerId, RiskDecisionLog riskDecision) {
+        if (riskDecision != null) {
+            riskDecisionRecorder.insert(riskDecision);
+        }
         if (!quotaRepository.increaseAccountUsage(showTimeId, userId, quantity, maxPerAccount)) {
             throw new BusinessException(ResultCode.TICKET_QUOTA_EXCEEDED,
                     "每账号每场最多购买 " + maxPerAccount + " 张，请调整数量后重试");

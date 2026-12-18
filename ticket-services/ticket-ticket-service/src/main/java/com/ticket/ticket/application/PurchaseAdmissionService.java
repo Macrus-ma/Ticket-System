@@ -15,6 +15,7 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.ticket.domain.model.PurchaseRule;
 import com.ticket.ticket.domain.model.QuotaHolder;
 import com.ticket.ticket.domain.model.RiskBlacklist;
+import com.ticket.ticket.domain.model.RiskDecisionLog;
 import com.ticket.ticket.domain.repository.PurchaseRuleRepository;
 import com.ticket.ticket.domain.repository.QuotaRepository;
 import com.ticket.ticket.domain.repository.RiskBlacklistRepository;
@@ -139,8 +140,8 @@ public class PurchaseAdmissionService {
             captchaVerified = true;
             decision = RiskEvaluation.ALLOW;
         }
-        riskDecisionRecorder.record(orderNumber, command.userId(), decision, evaluation.hits(),
-                command.clientIp(), deviceHash, captchaVerified);
+        RiskDecisionLog decisionLog = riskDecisionRecorder.buildLog(orderNumber, command.userId(), decision,
+                evaluation.hits(), command.clientIp(), deviceHash, captchaVerified);
 
         LocalDateTime expireAt = command.expireAt().plusMinutes(properties.getQuota().getReservationGraceMinutes());
         List<QuotaHolder> holders = identities.stream().
@@ -151,13 +152,18 @@ public class PurchaseAdmissionService {
                 toList();
         try {
             quotaReservationService.reserve(command.userId(), command.quantity(), showTimeId, holders,
-                    maxPerAccount, maxPerId);
+                    maxPerAccount, maxPerId, decisionLog);
         } catch (DuplicateKeyException e) {
+            riskDecisionRecorder.record(decisionLog);
             List<QuotaHolder> raced = quotaRepository.findByOrderNumber(orderNumber);
             if (raced.isEmpty()) {
                 throw e;
             }
             return existingResult(orderNumber, raced, command.expireAt());
+        } catch (BusinessException e) {
+            // 额度预占失败回滚了主事务，但风控决策审计必须保留，改用独立事务补记。
+            riskDecisionRecorder.record(decisionLog);
+            throw e;
         }
         return new PurchaseAdmissionResult(orderNumber, expireAt);
     }
