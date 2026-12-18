@@ -36,7 +36,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -55,6 +54,7 @@ public class PurchaseAdmissionService {
     private final RiskRuleEngine riskRuleEngine;
     private final RiskDecisionRecorder riskDecisionRecorder;
     private final QuotaReservationService quotaReservationService;
+    private final UserAccountAgeCache accountAgeCache;
     private final UserClient userClient;
     private final ProgramClient programClient;
     private final IdNumberHasher idNumberHasher;
@@ -68,6 +68,7 @@ public class PurchaseAdmissionService {
                                     RiskRuleEngine riskRuleEngine,
                                     RiskDecisionRecorder riskDecisionRecorder,
                                     QuotaReservationService quotaReservationService,
+                                    UserAccountAgeCache accountAgeCache,
                                     UserClient userClient,
                                     ProgramClient programClient,
                                     IdNumberHasher idNumberHasher,
@@ -80,6 +81,7 @@ public class PurchaseAdmissionService {
         this.riskRuleEngine = riskRuleEngine;
         this.riskDecisionRecorder = riskDecisionRecorder;
         this.quotaReservationService = quotaReservationService;
+        this.accountAgeCache = accountAgeCache;
         this.userClient = userClient;
         this.programClient = programClient;
         this.idNumberHasher = idNumberHasher;
@@ -226,11 +228,18 @@ public class PurchaseAdmissionService {
     }
 
     private Integer accountAgeDays(Long userId, LocalDateTime now) {
-        UserDTO user = RemoteResults.requireSuccess(userClient.getUser(userId));
-        if (user == null || user.createTime() == null) {
+        LocalDateTime createTime = accountAgeCache.getUserCreateTime(userId, now).orElseGet(() -> {
+            UserDTO user = RemoteResults.requireSuccess(userClient.getUser(userId));
+            if (user == null || user.createTime() == null) {
+                return null;
+            }
+            accountAgeCache.put(userId, user.createTime(), now);
+            return user.createTime();
+        });
+        if (createTime == null) {
             return null;
         }
-        long days = ChronoUnit.DAYS.between(user.createTime(), now);
+        long days = ChronoUnit.DAYS.between(createTime, now);
         return (int) Math.max(0, days);
     }
 
@@ -240,25 +249,23 @@ public class PurchaseAdmissionService {
 
     private String blacklistReason(PurchaseAdmissionCommand command, String deviceHash,
                                    List<Identity> identities, LocalDateTime now) {
-        List<Map.Entry<String, String>> subjects = new ArrayList<>();
-        subjects.add(Map.entry(RiskBlacklist.TYPE_USER, String.valueOf(command.userId())));
+        List<RiskBlacklistRepository.Subject> subjects = new ArrayList<>();
+        subjects.add(new RiskBlacklistRepository.Subject(RiskBlacklist.TYPE_USER, String.valueOf(command.userId())));
         if (StringUtils.hasText(command.clientIp())) {
-            subjects.add(Map.entry(RiskBlacklist.TYPE_IP, command.clientIp().trim()));
+            subjects.add(new RiskBlacklistRepository.Subject(RiskBlacklist.TYPE_IP, command.clientIp().trim()));
         }
         if (deviceHash != null) {
-            subjects.add(Map.entry(RiskBlacklist.TYPE_DEVICE, deviceHash));
+            subjects.add(new RiskBlacklistRepository.Subject(RiskBlacklist.TYPE_DEVICE, deviceHash));
         }
         for (Identity identity : identities) {
-            subjects.add(Map.entry(RiskBlacklist.TYPE_ID, identity.idHash()));
+            subjects.add(new RiskBlacklistRepository.Subject(RiskBlacklist.TYPE_ID, identity.idHash()));
         }
-        for (Map.Entry<String, String> subject : subjects) {
-            var active = riskBlacklistRepository.findActive(subject.getKey(), subject.getValue(), now);
-            if (active.isPresent()) {
-                String reason = active.get().reason();
-                return StringUtils.hasText(reason) ? "命中黑名单：" + reason : "命中黑名单";
-            }
+        var active = riskBlacklistRepository.findActive(subjects, now);
+        if (active.isEmpty()) {
+            return null;
         }
-        return null;
+        String reason = active.get().reason();
+        return StringUtils.hasText(reason) ? "命中黑名单：" + reason : "命中黑名单";
     }
 
     private RiskFactSource factSource(PurchaseAdmissionCommand command, String deviceHash, LocalDateTime now) {
