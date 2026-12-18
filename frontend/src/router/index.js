@@ -49,6 +49,18 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, title: '管理后台' }
   },
   {
+    path: '/admin/tickets',
+    name: 'ticket-admin',
+    component: () => import('../views/TicketAdmin.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '票务管理' }
+  },
+  {
+    path: '/checker',
+    name: 'checker',
+    component: () => import('../views/Checker.vue'),
+    meta: { requiresAuth: true, requiresChecker: true, title: '核销台' }
+  },
+  {
     path: '/monitor',
     name: 'monitor',
     component: () => import('../views/Monitor.vue'),
@@ -71,7 +83,7 @@ const router = createRouter({
 })
 
 router.beforeEach(async (to) => {
-  const { isLoggedIn, isAdmin, restoreSession } = useAuth()
+  const { isLoggedIn, isAdmin, isChecker, restoreSession } = useAuth()
   try {
     await restoreSession()
   } catch {
@@ -87,6 +99,13 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.requiresAdmin && !isAdmin.value) {
+    return {
+      name: 'programs',
+      query: { notice: 'forbidden' }
+    }
+  }
+
+  if (to.meta.requiresChecker && !isAdmin.value && !isChecker.value) {
     return {
       name: 'programs',
       query: { notice: 'forbidden' }

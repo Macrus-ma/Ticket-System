@@ -35,5 +35,17 @@ export const ticketApi = {
 
   getChange(changeNo) {
     return http.get(`/ticket/changes/${encodeURIComponent(changeNo)}`)
+  },
+
+  verifyTicket(payload) {
+    return http.post('/ticket/verify', payload)
+  },
+
+  revokeVerify(payload) {
+    return http.post('/ticket/verify/revoke', payload)
+  },
+
+  listVerifyRecords(params = {}) {
+    return http.get('/ticket/verify/records', { query: params })
   }
 }

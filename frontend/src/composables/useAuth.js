@@ -7,6 +7,7 @@ clearAuthStorage()
 const state = reactive({ role: 'USER', user: null, sessionError: '' })
 const isLoggedIn = computed(() => Boolean(state.user))
 const isAdmin = computed(() => isLoggedIn.value && state.role === 'ADMIN')
+const isChecker = computed(() => isLoggedIn.value && state.role === 'CHECKER')
 const displayName = computed(() => state.user?.nickName || state.user?.nickname || '用户')
 
 let initialized = false
@@ -51,5 +52,5 @@ async function logout() {
 }
 
 export function useAuth() {
-  return { state, isLoggedIn, isAdmin, displayName, setSession, restoreSession, logout }
+  return { state, isLoggedIn, isAdmin, isChecker, displayName, setSession, restoreSession, logout }
 }

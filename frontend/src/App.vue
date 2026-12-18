@@ -7,7 +7,7 @@ import { describeRequestError } from './api/http'
 
 const route = useRoute()
 const router = useRouter()
-const { state, isLoggedIn, isAdmin, displayName, logout } = useAuth()
+const { state, isLoggedIn, isAdmin, isChecker, displayName, logout } = useAuth()
 
 const userInitial = computed(() => {
   const name = displayName.value || 'U'
@@ -79,6 +79,8 @@ async function handleLogout() {
           <RouterLink to="/tickets" class="nav-link">我的票夹</RouterLink>
           <RouterLink to="/ai-chat" class="nav-link"><Sparkles :size="17" />AI 助手</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin" class="nav-link">管理后台</RouterLink>
+          <RouterLink v-if="isAdmin" to="/admin/tickets" class="nav-link">票务管理</RouterLink>
+          <RouterLink v-if="isAdmin || isChecker" to="/checker" class="nav-link">核销台</RouterLink>
           <RouterLink v-if="isAdmin" to="/monitor" class="nav-link">监控中心</RouterLink>
         </nav>
 
@@ -103,6 +105,7 @@ async function handleLogout() {
             <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
             <span class="account-name" :title="displayName">{{ displayName }}</span>
             <span v-if="isAdmin" class="role-chip">管理员</span>
+            <span v-else-if="isChecker" class="role-chip">核销员</span>
             <button type="button" class="btn btn-ghost btn-sm" :disabled="loggingOut" @click="handleLogout">
               {{ loggingOut ? '退出中…' : '退出' }}
             </button>
