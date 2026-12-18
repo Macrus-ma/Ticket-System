@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS `d_ticket` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_ticket_code` (`ticket_code`),
   UNIQUE KEY `uk_order_ticket_user` (`order_number`, `ticket_user_id`),
+  KEY `idx_user_show_time` (`user_id`, `show_time`),
   KEY `idx_user_status_show` (`user_id`, `status`, `show_time`),
   KEY `idx_order_number` (`order_number`),
   KEY `idx_show_status` (`show_time_id`, `status`)

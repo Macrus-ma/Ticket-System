@@ -550,6 +550,8 @@ MySQL 热行锁、Kafka 单分区积压、节目服务连接池等待和落库�
   11 项网关单测与 CommerceIT 通过。
 - 核销记录查询索引：为 `d_ticket_verify_log` 增加 `(ticket_code, create_time)` 组合索引，
   支持按票码筛选并按创建时间分页排序；新库脚本与 2026-12-19 升级迁移同步，TicketIT 验证建表脚本通过。
+- 票夹列表索引：为 `d_ticket` 增加 `(user_id, show_time)` 索引，支持未按状态筛选时按用户和开演时间分页排序；
+  同步升级迁移 `20261219-ticket-list-index.sql`，TicketIT 通过。
 - 风控与限购覆盖规则短缓存（`a32ea7c`）：1 秒有界缓存，管理端写操作在当前实例立即失效，多实例最多延迟 1 秒；
   减少每次准入两条规则查询，26 项票务单测及 CommerceIT、ConcurrencyIT、TicketIT 通过。
 - 库存批处理默认两个工作线程：批处理器并行执行锁外查询与多批事务，等待票档行锁的部分仍由 MySQL 串行化；
