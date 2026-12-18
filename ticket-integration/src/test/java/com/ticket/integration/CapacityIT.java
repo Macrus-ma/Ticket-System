@@ -47,11 +47,17 @@ class CapacityIT {
         assertThat(repeats).isBetween(1, 10);
         assertThat(selectedConcurrency).isIn(0, 8, 16, 32);
         List<Integer> levels = selectedConcurrency == 0 ? List.of(8, 16, 32) : List.of(selectedConcurrency);
-        try (TicketStack stack = new TicketStack(work)) {
+        try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-order")))) {
             boolean conditionalDeduct = Boolean.getBoolean("ticket.benchmark.conditionalDeduct");
             stack.start(true, false, Map.of("program",
-                    List.of("--ticket.program.stock.conditional-deduct-enabled=" + conditionalDeduct)));
+                    List.of("--ticket.program.stock.conditional-deduct-enabled=" + conditionalDeduct),
+                    "ticket",
+                    List.of("--ticket.ticket.quota.max-per-account=100000",
+                            "--ticket.ticket.quota.max-per-id=100000")));
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
+            // 容量基线只测交易主链路吞吐与延迟，关闭会主动拒绝压测流量的风控规则；
+            // 额度限制已在启动参数中调高，生产默认值不修改。
+            update(stack, "UPDATE ticket_ticket.d_risk_rule SET enabled=0");
             List<Buyer> buyers = new ArrayList<>();
             for (int index = 0; index < 32; index++) {
                 buyers.add(register(stack, index));
@@ -84,7 +90,7 @@ class CapacityIT {
     void measuresOneExitWithDefaultLimit() throws Exception {
         Path reports = reportsDirectory();
         int seconds = Integer.getInteger("ticket.benchmark.browseSeconds", 90);
-        try (TicketStack stack = new TicketStack(work);
+        try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-browse")));
              ExecutorService clients = Executors.newVirtualThreadPerTaskExecutor()) {
             stack.start(true, true, Map.of());
             String route = "/api/program/programs?page=1&size=10";
@@ -134,7 +140,7 @@ class CapacityIT {
     private Path reportsDirectory() throws Exception {
         String label = System.getProperty("ticket.benchmark.label", "local");
         assertThat(label).matches("[a-zA-Z0-9_-]+");
-        return Files.createDirectories(Path.of("target", "capacity", label));
+        return Files.createDirectories(Path.of("target", "capacity", label)).toAbsolutePath().normalize();
     }
 
     private record BrowseResponse(int status, int code, long nanos, long limit) {
