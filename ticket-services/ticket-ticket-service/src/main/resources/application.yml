@@ -61,6 +61,7 @@ ticket:
     verify:
       early-minutes: ${TICKET_VERIFY_EARLY_MINUTES:120}
       late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}
+      revoke-window-minutes: ${TICKET_VERIFY_REVOKE_WINDOW_MINUTES:30}
     issue:
       auto-refund-delay-minutes: ${TICKET_AUTO_REFUND_DELAY_MINUTES:15}
       reconcile-interval-ms: ${TICKET_RECONCILE_INTERVAL_MS:60000}

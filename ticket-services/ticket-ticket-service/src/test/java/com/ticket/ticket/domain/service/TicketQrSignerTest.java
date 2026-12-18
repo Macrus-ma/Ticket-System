@@ -30,4 +30,16 @@ class TicketQrSignerTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("TICKET_QR_SIGNING_KEY");
     }
+
+    @Test
+    @DisplayName("验签成功提取票码，篡改票码或签名后验签失败")
+    void verifiesSignedContent() {
+        TicketQrSigner signer = new TicketQrSigner(KEY);
+        String signed = signer.sign("ABCDEFGH23456789");
+
+        assertThat(signer.verify(signed)).contains("ABCDEFGH23456789");
+        assertThat(signer.verify(signed.replace("ABCDEFGH23456789", "ABCDEFGH2345678A"))).isEmpty();
+        assertThat(signer.verify(signed + "x")).isEmpty();
+        assertThat(signer.verify("plain-code")).isEmpty();
+    }
 }

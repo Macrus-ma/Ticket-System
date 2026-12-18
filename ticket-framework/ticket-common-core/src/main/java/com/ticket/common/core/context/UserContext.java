@@ -51,6 +51,33 @@ public final class UserContext {
         }
     }
 
+    public static String getRole() {
+        CurrentUser user = HOLDER.get();
+        return user == null ? null : user.role();
+    }
+
+    public static boolean hasRole(String role) {
+        CurrentUser user = HOLDER.get();
+        return user != null && user.hasRole(role);
+    }
+
+    /** 要求当前用户拥有给定角色之一，用于核销员/管理员等运营入口 */
+    public static void requireAnyRole(String... roles) {
+        CurrentUser user = HOLDER.get();
+        if (user == null) {
+            throw new UnauthorizedException(ResultCode.UNAUTHORIZED.getMessage());
+        }
+        if (roles == null) {
+            throw new ForbiddenException("无权访问该接口");
+        }
+        for (String role : roles) {
+            if (user.hasRole(role)) {
+                return;
+            }
+        }
+        throw new ForbiddenException("当前账号无权访问该接口");
+    }
+
     public static String getTraceId() {
         CurrentUser user = HOLDER.get();
         return user == null ? MDC.get(CommonConstants.MDC_TRACE_ID) : user.traceId();

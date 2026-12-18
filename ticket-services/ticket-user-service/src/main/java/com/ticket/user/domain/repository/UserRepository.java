@@ -3,6 +3,7 @@ package com.ticket.user.domain.repository;
 import com.ticket.user.domain.model.User;
 
 import java.util.Optional;
+import java.util.List;
 
 /**
  * 用户仓储。接口定义在领域层，实现放在 infrastructure，保证领域层不依赖 MyBatis。
@@ -35,4 +36,10 @@ public interface UserRepository {
 
     /** 只更新可编辑字段，手机号/邮箱/密码不允许通过资料接口修改 */
     void updateProfile(Long id, String nickName, String avatar);
+
+    List<User> search(String keyword, int page, int size);
+
+    long countSearch(String keyword);
+
+    void updateRole(Long id, String role);
 }

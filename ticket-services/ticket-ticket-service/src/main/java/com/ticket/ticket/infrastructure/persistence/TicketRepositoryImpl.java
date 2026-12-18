@@ -131,6 +131,24 @@ public class TicketRepositoryImpl implements TicketRepository {
                 set(TicketPO::getSeatInfo, changedTicket.seatInfo() == null ? "" : changedTicket.seatInfo())) > 0;
     }
 
+    @Override
+    public boolean markUsed(Long ticketId, LocalDateTime usedAt) {
+        return tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_VALID).
+                set(TicketPO::getStatus, Ticket.STATUS_USED).
+                set(TicketPO::getUsedAt, usedAt)) > 0;
+    }
+
+    @Override
+    public boolean revokeUsed(Long ticketId) {
+        return tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_USED).
+                set(TicketPO::getStatus, Ticket.STATUS_VALID).
+                set(TicketPO::getUsedAt, null)) > 0;
+    }
+
     private Ticket toDomain(TicketPO po) {
         return new Ticket(po.getId(), po.getTicketCode(), po.getOrderNumber(), po.getTicketUserId(), po.getUserId(),
                 po.getProgramId(), po.getShowTimeId(), po.getCategoryId(), po.getCategoryName(), po.getProgramTitle(),

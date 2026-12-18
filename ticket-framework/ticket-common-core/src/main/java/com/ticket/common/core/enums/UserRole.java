@@ -1,12 +1,13 @@
 package com.ticket.common.core.enums;
 
 /**
- * 用户角色。当前只有普通用户与管理员两类，后续可扩展运营角色。
+ * 用户角色：普通用户、核销员（现场验票）、管理员。
  */
 public enum UserRole {
 
     USER("普通用户"),
-    ADMIN("管理员");
+    ADMIN("管理员"),
+    CHECKER("核销员");
 
     private final String description;
 

@@ -37,4 +37,10 @@ public interface TicketRepository {
 
     /** 改签完成：改签中 → 可入场并替换场次/票档/座位快照，改签次数 +1；要求原改签次数为 0 */
     boolean completeChange(Ticket changedTicket);
+
+    /** 可入场 → 已核销，CAS 抢占防止重复核销 */
+    boolean markUsed(Long ticketId, LocalDateTime usedAt);
+
+    /** 已核销 → 可入场并清空 usedAt，用于管理员撤销核销 */
+    boolean revokeUsed(Long ticketId);
 }

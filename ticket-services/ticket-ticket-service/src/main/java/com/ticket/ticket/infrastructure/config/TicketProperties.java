@@ -53,6 +53,9 @@ public class TicketProperties {
 
         /** 默认开演后多少分钟内仍可核销 */
         private int lateMinutes = 30;
+
+        /** 管理员撤销核销的时限：必须在开演前且距原核销不超过该分钟数 */
+        private int revokeWindowMinutes = 30;
     }
 
     @Getter

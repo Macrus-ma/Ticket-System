@@ -29,6 +29,7 @@ public final class CommonConstants {
 
     public static final String ROLE_USER = "USER";
     public static final String ROLE_ADMIN = "ADMIN";
+    public static final String ROLE_CHECKER = "CHECKER";
 
     /** Redis key 统一前缀，避免多项目共用 Redis 时冲突 */
     public static final String REDIS_KEY_PREFIX = "ticket:";
