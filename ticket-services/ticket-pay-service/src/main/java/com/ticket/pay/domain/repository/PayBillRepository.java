@@ -17,6 +17,9 @@ public interface PayBillRepository {
 
     Optional<PayBill> findByOrderNumber(String orderNumber);
 
+    /** 在当前事务内对支付单加行锁后查询（退款创建串行化使用） */
+    Optional<PayBill> lockByOutOrderNo(String outOrderNo);
+
     /** CAS 待支付 → 已支付 */
     boolean markPaid(String outOrderNo, String tradeNumber, LocalDateTime payTime);
 

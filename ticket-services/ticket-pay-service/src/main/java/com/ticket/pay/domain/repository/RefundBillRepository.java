@@ -2,7 +2,9 @@ package com.ticket.pay.domain.repository;
 
 import com.ticket.pay.domain.model.RefundBill;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -12,11 +14,19 @@ public interface RefundBillRepository {
 
     void save(RefundBill refundBill);
 
+    /** 按退款业务号点查（支付渠道与票务退款请求号的幂等主键） */
+    Optional<RefundBill> findByOutOrderNo(String outOrderNo);
+
+    /** 按订单号查最早的一张退款单，仅保留给旧对账接口兼容；新逻辑请使用列表或请求号查询 */
     Optional<RefundBill> findByOrderNumber(String orderNumber);
 
-    /** 处理中 → 成功 */
-    boolean markSuccess(String orderNumber, LocalDateTime refundTime);
+    List<RefundBill> listByOrderNumber(String orderNumber);
 
-    /** 处理中 → 失败 */
-    boolean markFailed(String orderNumber, String reason);
+    BigDecimal sumActiveAmountByOrderNumber(String orderNumber);
+
+    /** 处理中 → 成功，按退款业务号定位 */
+    boolean markSuccess(String outOrderNo, LocalDateTime refundTime);
+
+    /** 处理中 → 失败，按退款业务号定位 */
+    boolean markFailed(String outOrderNo, String reason);
 }

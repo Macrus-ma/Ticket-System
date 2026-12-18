@@ -86,4 +86,12 @@ public class PayInternalController {
                 map(PayAssembler::toRefundBillDTO).
                 orElse(null));
     }
+
+    @Operation(summary = "对账/回查用：按退款请求号查退款单（内部）", description = "没有退款单时 data 为 null 且 HTTP 200")
+    @GetMapping("/refunds/requests/{refundRequestNo}")
+    public Result<RefundBillDTO> getRefundByRequestNo(@PathVariable("refundRequestNo") String refundRequestNo) {
+        return Result.ok(refundService.findByRefundRequestNo(refundRequestNo).
+                map(PayAssembler::toRefundBillDTO).
+                orElse(null));
+    }
 }

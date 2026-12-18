@@ -4,6 +4,7 @@ import com.ticket.api.ticket.dto.PurchaseAdmissionCommand;
 import com.ticket.api.ticket.dto.PurchaseAdmissionResult;
 import com.ticket.common.core.api.Result;
 import org.springframework.cloud.openfeign.FeignClient;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -21,4 +22,8 @@ public interface TicketClient {
     /** 释放尚未支付的额度预占；已确认的额度不会释放，按订单号幂等 */
     @PostMapping("/internal/tickets/purchase-admissions/{orderNumber}/release")
     Result<Void> releasePurchase(@PathVariable("orderNumber") String orderNumber);
+
+    /** 订单是否已出票；支付服务旧整单退款入口据此拒绝“已出票订单走整单退款” */
+    @GetMapping("/internal/tickets/orders/{orderNumber}/issued")
+    Result<Boolean> hasTickets(@PathVariable("orderNumber") String orderNumber);
 }

@@ -38,4 +38,8 @@ public class TicketQueryService {
         }
         return ticket;
     }
+
+    public boolean hasTickets(String orderNumber) {
+        return !tickets.findByOrderNumber(orderNumber).isEmpty();
+    }
 }

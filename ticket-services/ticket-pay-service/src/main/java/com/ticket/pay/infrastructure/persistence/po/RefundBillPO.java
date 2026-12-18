@@ -19,6 +19,7 @@ public class RefundBillPO extends BasePO {
     private String outOrderNo;
     private Long payBillId;
     private String orderNumber;
+    private Integer refundScene;
     private BigDecimal amount;
     private Integer status;
     private String reason;

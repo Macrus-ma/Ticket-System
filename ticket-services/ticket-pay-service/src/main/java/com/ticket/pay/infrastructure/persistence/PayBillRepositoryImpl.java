@@ -51,6 +51,12 @@ public class PayBillRepositoryImpl implements PayBillRepository {
     }
 
     @Override
+    public Optional<PayBill> lockByOutOrderNo(String outOrderNo) {
+        return Optional.ofNullable(payBillMapper.lockByOutOrderNo(outOrderNo)).
+                map(payBillConverter::toDomain);
+    }
+
+    @Override
     public boolean markPaid(String outOrderNo, String tradeNumber, LocalDateTime payTime) {
         return payBillMapper.payByOutOrderNo(outOrderNo, tradeNumber, payTime) > 0;
     }

@@ -3,7 +3,12 @@ package com.ticket.pay.interfaces.rest;
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
+import com.ticket.api.ticket.client.TicketClient;
+import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.Result;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.context.UserContext;
+import com.ticket.common.core.exception.BusinessException;
 import com.ticket.pay.application.PaymentCreation;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.model.RefundBill;
@@ -33,11 +38,13 @@ public class PayController {
 
     private final PaymentService paymentService;
     private final RefundService refundService;
+    private final TicketClient ticketClient;
 
     public PayController(PaymentService paymentService,
-                         RefundService refundService) {
+                         RefundService refundService, TicketClient ticketClient) {
         this.paymentService = paymentService;
         this.refundService = refundService;
+        this.ticketClient = ticketClient;
     }
 
     @Operation(summary = "创建支付单", description = "支付单幂等：同一订单重复调用复用已有支付单；channel=mock 时直接返回模拟收银台地址")
@@ -58,12 +65,17 @@ public class PayController {
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
     }
 
-    @Operation(summary = "整单退款", description = "只能退自己的订单。金额可省略，指定时必须等于实付金额。退款成功后释放整单库存。")
+    @Operation(summary = "整单退款（仅 ADMIN，无票历史订单）", description = "仅管理员可调用，且订单尚未出票；金额可省略，指定时必须等于实付金额。退款成功后释放整单库存。已出票订单必须走票务退票接口。")
     @PostMapping("/refunds")
     public Result<RefundBillDTO> refund(
             @Valid
             @RequestBody RefundRequest request) {
-        RefundBill refundBill = refundService.refundOwned(
+        UserContext.requireAdmin();
+        Boolean issued = RemoteResults.requireSuccess(ticketClient.hasTickets(request.orderNumber()));
+        if (Boolean.TRUE.equals(issued)) {
+            throw new BusinessException(ResultCode.REFUND_FAILED, "该订单已出票，请通过票务退票流程办理");
+        }
+        RefundBill refundBill = refundService.refund(
                 new RefundCommand(request.orderNumber(), request.amount(), request.reason()));
         return Result.ok(PayAssembler.toRefundBillDTO(refundBill));
     }

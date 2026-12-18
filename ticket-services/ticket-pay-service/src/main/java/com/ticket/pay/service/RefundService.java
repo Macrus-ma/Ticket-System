@@ -12,4 +12,6 @@ public interface RefundService {
     RefundBill refundOwned(RefundCommand command);
 
     Optional<RefundBill> findByOrderNumber(String orderNumber);
+
+    Optional<RefundBill> findByRefundRequestNo(String refundRequestNo);
 }

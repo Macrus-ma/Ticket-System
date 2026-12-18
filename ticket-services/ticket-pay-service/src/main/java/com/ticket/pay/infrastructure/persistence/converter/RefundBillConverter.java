@@ -21,5 +21,6 @@ public interface RefundBillConverter {
     RefundBillPO toPO(RefundBill refundBill);
 
     @Mapping(target = "orderSynchronized", defaultValue = "false")
+    @Mapping(target = "refundScene", defaultValue = "1")
     RefundBill toDomain(RefundBillPO po);
 }

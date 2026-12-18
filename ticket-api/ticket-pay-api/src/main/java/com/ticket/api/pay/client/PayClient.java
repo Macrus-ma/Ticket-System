@@ -29,6 +29,10 @@ public interface PayClient {
     @PostMapping("/internal/refunds")
     Result<RefundBillDTO> refund(@RequestBody RefundCommand command);
 
+    /** 按退款请求号查询票级退款单状态；没有记录时 data 为 null */
+    @GetMapping("/internal/refunds/requests/{refundRequestNo}")
+    Result<RefundBillDTO> getRefundByRequestNo(@PathVariable("refundRequestNo") String refundRequestNo);
+
     /**
      * 按订单号查询支付单（对账专用）。支付单可能还没创建，此时 data 为 null，
      * 调用方必须区分「查询成功但没有支付单」与「查询失败」，所以这里不返回 404 异常。
