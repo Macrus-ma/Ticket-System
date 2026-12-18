@@ -375,9 +375,21 @@ class CapacityIT {
                     (SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=%d))
                 FROM ticket_program.d_stock_log WHERE category_id=%d
                 """.formatted(category, category);
-        // 高吞吐场景下 Kafka 消费者需要更长时间排空积压；这里只放宽压测校验窗口，不改变未落库即失败的约束。
+        // 高吞吐场景下需要等待在途请求或失败补偿把库存流水与订单最终对齐，再核对一致性。
         TicketStack.await("压测落库 " + stage, Duration.ofSeconds(120),
-                () -> readCount(stack, orderCheck) >= accepted);
+                () -> {
+                    long orders = readCount(stack, orderCheck);
+                    String stock;
+                    try {
+                        stock = scalar(stack, stockCheck);
+                    } catch (SQLException e) {
+                        throw new IllegalStateException(e);
+                    }
+                    String[] stockValues = stock.split(":");
+                    long deductedTotal = Long.parseLong(stockValues[0]);
+                    long releasedTotal = Long.parseLong(stockValues[1]);
+                    return orders >= accepted && orders == deductedTotal - releasedTotal;
+                });
         String orderCounts = scalar(stack, orderCheck);
         String stockCounts = scalar(stack, stockCheck);
         String[] values = stockCounts.split(":");
