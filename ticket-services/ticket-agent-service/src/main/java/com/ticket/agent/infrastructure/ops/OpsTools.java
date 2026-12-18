@@ -4,7 +4,7 @@ import com.ticket.agent.domain.model.AiTrace;
 import com.ticket.agent.domain.model.OperationLog;
 import com.ticket.agent.domain.repository.AiTraceRepository;
 import com.ticket.agent.domain.repository.OperationLogRepository;
-import com.ticket.agent.domain.tool.ToolAuditRecorder;
+import com.ticket.agent.application.tool.ToolAuditRecorder;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;

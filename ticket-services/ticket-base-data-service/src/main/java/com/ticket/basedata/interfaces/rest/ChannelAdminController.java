@@ -3,7 +3,7 @@ package com.ticket.basedata.interfaces.rest;
 import com.ticket.basedata.interfaces.assembler.ChannelAssembler;
 import com.ticket.basedata.interfaces.dto.ChannelResponse;
 import com.ticket.basedata.interfaces.dto.ChannelSaveRequest;
-import com.ticket.basedata.service.ChannelService;
+import com.ticket.basedata.application.ChannelService;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import io.swagger.v3.oas.annotations.Operation;

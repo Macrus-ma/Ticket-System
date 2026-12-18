@@ -39,25 +39,22 @@ public class KnowledgeBase {
     /**
      * 票务规则常见词。查询命中这些词时做同义扩展，避免只靠 2-gram 召回噪声。
      */
-    private static final Map<String, String> SYNONYMS = new LinkedHashMap<>();
-
-    static {
-        SYNONYMS.put("退钱", "退票");
-        SYNONYMS.put("退款", "退票");
-        SYNONYMS.put("退单", "退票");
-        SYNONYMS.put("取消订单", "退票");
-        SYNONYMS.put("买票", "订票");
-        SYNONYMS.put("购票", "订票");
-        SYNONYMS.put("下单", "订票");
-        SYNONYMS.put("预定", "订票");
-        SYNONYMS.put("预订", "订票");
-        SYNONYMS.put("改期", "改签");
-        SYNONYMS.put("换票", "改签");
-        SYNONYMS.put("开发票", "发票");
-        SYNONYMS.put("小孩", "儿童");
-        SYNONYMS.put("孩子", "儿童");
-        SYNONYMS.put("身份证", "实名");
-    }
+    private static final Map<String, String> SYNONYMS = Map.ofEntries(
+            Map.entry("退钱", "退票"),
+            Map.entry("退款", "退票"),
+            Map.entry("退单", "退票"),
+            Map.entry("取消订单", "退票"),
+            Map.entry("买票", "订票"),
+            Map.entry("购票", "订票"),
+            Map.entry("下单", "订票"),
+            Map.entry("预定", "订票"),
+            Map.entry("预订", "订票"),
+            Map.entry("改期", "改签"),
+            Map.entry("换票", "改签"),
+            Map.entry("开发票", "发票"),
+            Map.entry("小孩", "儿童"),
+            Map.entry("孩子", "儿童"),
+            Map.entry("身份证", "实名"));
 
     private static final List<String> VOCABULARY = List.of(
             "退票", "退款", "取消订单", "退钱", "订票", "购票", "买票", "下单", "改签", "换票",

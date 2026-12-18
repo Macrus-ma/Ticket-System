@@ -334,7 +334,7 @@
 3. ★ `common-security/jwt/JwtTokenProvider.java`、`jwt/LoginSessions.java`；`common-web/filter/ServiceIdentityFilter.java`、`interceptor/FeignServiceIdentityInterceptor.java`；
 4. ★ `gateway/filter/JwtAuthGlobalFilter.java`、`gateway/filter/TraceIdGlobalFilter.java`、`gateway/filter/GatewayServiceIdentityFilter.java`、`gateway/application.yml` 的 routes；
 5. `common-security/identity/ServiceIdentity.java`（能看懂 gatewayToken/verifyGateway/tokenFor/verifyCaller 即可）；
-6. `user/interfaces/rest/UserAuthController.java`、`user/service/impl/UserAuthServiceImpl.java`（登录部分）、`user/infrastructure/cache/RedisLoginSessionRepository.java`；
+6. `user/interfaces/rest/UserAuthController.java`、`user/application/UserAuthServiceImpl.java`（登录部分）、`user/infrastructure/cache/RedisLoginSessionRepository.java`；
 7. 任选一个 `ticket-api` 里的 Feign client（如 `ticket-api/ticket-user-api`）看契约如何声明。
 
 **动手 / 验收**
@@ -364,7 +364,7 @@
 **学什么**
 
 1. **模块地图**：根 `pom.xml` 管版本与模块；`ticket-framework/*` 是可复用的公共组件；`ticket-api/*` 是 Feign 契约与 DTO；`ticket-services/*` 是可部署应用。
-2. **分层的真实落点**：设计意图是 `interfaces → 应用服务 → domain ← infrastructure`。当前代码里**大量用例仍在 `service/impl`**（如 `ProgramQueryServiceImpl`、`OrderServiceImpl`），`application` 更多放命令、转换器、事件、定时任务。以依赖方向为准（Controller 不碰 Mapper、domain 不依赖 Spring），不要纠结目录名；分清"设计意图"与"当前落点"。
+2. **分层的真实落点**：`interfaces → application → domain ← infrastructure`。用例接口与用例实现统一放在 `application`（如 `ProgramQueryServiceImpl`、`OrderServiceImpl`），命令、转换器、事件、定时任务也在 `application`；Controller 依赖应用接口，不碰 Mapper，domain 不依赖 Spring/MyBatis，`@Transactional` 只在 application 层。
 3. **对象转换**：请求 DTO/Command → domain 模型 → PO → 响应 DTO/Assembler；PO 与领域模型分离；MapStruct/手写转换器。重点看 `ProgramWriteConverter`、`ProgramReadConverter`、`ProgramAssembler`。
 4. **入参校验与错误**：`@Valid` 只校验字段级规则；跨字段/业务不变式在应用层集中校验（如购票人数量必须等于票数、不能重复）。错误统一抛 `BusinessException`，不要返回 null 当错误。
 5. **MyBatis-Plus 公共层**：`BasePO`、审计字段自动填充、逻辑删除、乐观锁、分页插件（限制单页上限、BlockAttack 防全表更新/删除）；看 `common-mybatis`。
@@ -375,10 +375,10 @@
 **按顺序读**
 
 1. `sql/01_ticket_user.sql`、`sql/03_ticket_program.sql`（先看表注释与唯一键）；
-2. ★ `program/interfaces/rest/ProgramController.java` → `program/service/impl/ProgramQueryServiceImpl.java` → `program/domain/model/Program.java`、`TicketCategory.java` → `program/infrastructure/persistence/ProgramRepositoryImpl.java` → `ProgramConverter`；再走一遍管理端写入 `ProgramAdminServiceImpl`；
-3. ★ `user/service/impl/UserAuthServiceImpl.java`（注册/登录/失败锁定/会话）、`user/interfaces/rest/UserAuthController.java`、`user/infrastructure/security/AesGcmCipher.java`、`user/infrastructure/cache/*`；
+2. ★ `program/interfaces/rest/ProgramController.java` → `program/application/ProgramQueryServiceImpl.java` → `program/domain/model/Program.java`、`TicketCategory.java` → `program/infrastructure/persistence/ProgramRepositoryImpl.java` → `ProgramConverter`；再走一遍管理端写入 `ProgramAdminServiceImpl`；
+3. ★ `user/application/UserAuthServiceImpl.java`（注册/登录/失败锁定/会话）、`user/interfaces/rest/UserAuthController.java`、`user/infrastructure/security/AesGcmCipher.java`、`user/infrastructure/cache/*`；
 4. ★ `common-mybatis/.../MybatisPlusConfig.java`、`AuditMetaObjectHandler.java`、`.../BasePO.java`；
-5. `common-core/util/SnowflakeIdGenerator.java`；`program/application/SeatLayoutInitializer.java`；`program/service/impl/ProgramShowTimeServiceImpl.java`；
+5. `common-core/util/SnowflakeIdGenerator.java`；`program/application/SeatLayoutInitializer.java`；`program/application/ProgramShowTimeServiceImpl.java`；
 6. `ticket-api/ticket-program-api` 与 `ticket-api/ticket-user-api` 的 DTO，理解跨服务契约的边界。
 
 **动手 / 验收**
@@ -391,8 +391,8 @@
 
 **注意**
 
-- 这个仓库同时存在 `service/impl` 与 `application` 两种代码落点，并非严格按文档的目录四层；以依赖方向为准，不要把目录名当教条，也不要在学习时做大规模重构。
-- 项目文档 `architecture/02` 的分层描述是目标形态，实际位置以代码为准；读代码时先找 Controller，再顺调用链。
+- 用例接口与用例实现均在 `application` 层；Controller、应用服务、领域、基础设施的依赖方向以代码为准，读代码时先找 Controller，再顺调用链。
+- 项目文档 `architecture/02` 的分层描述与当前代码一致；修改分层时先确认依赖方向与事务边界。
 - 用户名/邮箱唯一性、分片键更新限制、加解密密钥格式这些"边界"比 CRUD 本身更值得关注。
 
 ---
@@ -419,14 +419,14 @@
 
 **按顺序读**
 
-- ★ `program/service/impl/ProgramQueryServiceImpl.java`（详情读取管线：校验→布隆→空值→L1→L2→单飞回源）；
+- ★ `program/application/ProgramQueryServiceImpl.java`（详情读取管线：校验→布隆→空值→L1→L2→单飞回源）；
 - ★ `program/infrastructure/cache/ProgramCacheRepositoryImpl.java`、`ProgramBloomFilter.java`、`BloomFilterHasher.java`、`LocalKeyLocks.java`、`CacheEvictionListener.java`；
-- ★ `program/service/impl/ProgramAdminServiceImpl.java`（写库与失效、`@DistributedLock`）；
-- ★ `program/service/impl/ProgramSearchServiceImpl.java`、`program/infrastructure/search/ElasticsearchProgramSearchRepository.java`；
+- ★ `program/application/ProgramAdminServiceImpl.java`（写库与失效、`@DistributedLock`）；
+- ★ `program/application/ProgramSearchServiceImpl.java`、`program/infrastructure/search/ElasticsearchProgramSearchRepository.java`；
 - ★ `docs/architecture/04-elasticsearch-search.md`、`docs/adr/0002-nacos-config-center.md`；
 - `common-config` 下的 `NacosConfigDataLocationResolver`、`NacosConfigDataLoader`、`NacosConfigRefresher`（先看类注释与主流程）；
 - `common-redis/lock/RedisLock.java`、`DistributedLockAspect.java`、`LocalLockRegistry.java`；
-- `program/service/impl/SeatServiceImpl.java`、`StockCacheRepositoryImpl.java` 与 `program/infrastructure/persistence/mapper/StockCacheTaskMapper.java`（看"视图异步刷新、DB 才是权威"）。
+- `program/application/SeatServiceImpl.java`、`StockCacheRepositoryImpl.java` 与 `program/infrastructure/persistence/mapper/StockCacheTaskMapper.java`（看"视图异步刷新、DB 才是权威"）。
 
 **动手 / 验收**
 
@@ -532,7 +532,7 @@ sequenceDiagram
   - `confirm`：只把该订单锁定的座位改为已售，不改余票（下单时已扣）。
   - 为什么防超卖：条件更新由数据库行锁串行化，`remain_stock >= ?` 不成立时更新 0 行；同一订单的预占/释放由预占记录行锁串行化；库存流水唯一键阻止重复扣/释；`markReleased` 防"订单已释放后迟到扣减又占票"。
   - Redis 的角色：座位图/余票展示缓存与视图刷新任务、延迟队列；`StockReconcileJob` 只比较 Redis 与 DB 并告警，不反向覆盖。**扣库存的写路径只在 `StockDbService` 的数据库事务里完成，不要改成 Redis 原子扣减**。
-- **读代码**：`order/service/impl/OrderServiceImpl.java`、`order/application/OrderCreationService.java`、`OrderReservationService.java`；`program/application/StockDbService.java`、`program/service/impl/StockServiceImpl.java`、`SeatServiceImpl.java`；`program/infrastructure/persistence/mapper/TicketCategoryMapper.java`、`SeatMapper.java`、`StockReservationMapper.java`、`StockLogMapper.java`；`sql/03` 中 `d_stock_log`/`d_stock_reservation`/`d_stock_cache_task` 的唯一键。
+- **读代码**：`order/application/OrderServiceImpl.java`、`order/application/OrderCreationService.java`、`OrderReservationService.java`；`program/application/StockDbService.java`、`program/application/StockServiceImpl.java`、`SeatServiceImpl.java`；`program/infrastructure/persistence/mapper/TicketCategoryMapper.java`、`SeatMapper.java`、`StockReservationMapper.java`、`StockLogMapper.java`；`sql/03` 中 `d_stock_log`/`d_stock_reservation`/`d_stock_cache_task` 的唯一键。
 - **动手 / 验收**：
   - 同一用户同一 `clientToken` 并发两次（相同参数）：只产生一个 `orderNumber`、一行请求、一条 DEDUCT 流水；相同 token 改参数：40900。
   - 用测试或脚本让 8 个买家抢 3 张票：3 单成功、5 单 `STOCK_NOT_ENOUGH`（错误码以 `ResultCode` 为准），`remain_after` 依次递减；同一座位并发只一人成功。
@@ -595,7 +595,7 @@ sequenceDiagram
   - 申请先落 `d_refund_bill`（处理中），再用 `claim` 租约执行；**先向渠道查询退款单结果，再决定是否发起退款**（`queryRefund` → 不存在才 `refund`，PENDING 等下次重试）。这一"先查后退 + 固定退款号"专治渠道超时/结果未知。
   - 渠道成功 → `confirmChannel`：退款单成功、支付单 CAS 已退款、写 `REFUNDED` 通知（同事务）；通知送达订单后订单 3→4 并释放库存。渠道明确失败会标记失败并记录（不自动重试失败单）；定时任务重试的是仍处于"处理中"的退款，处理过程中抛异常时状态保持处理中，下一轮继续。
   - Mock 渠道用自己的 `d_mock_refund` 表记录/查询退款结果，验证"同一退款号不能换金额、重复退款不重复退钱"，不是空实现。
-- **读代码**：`pay/service/impl/PaymentServiceImpl.java`、`PaymentCallbackServiceImpl.java`、`RefundServiceImpl.java`；`pay/application/PayOrderNotificationService.java`、`RefundPersistenceService.java`、`pay/application/support/PaymentChannelRegistry.java`；`pay/domain/channel/PaymentChannel.java`、`pay/infrastructure/channel/MockPaymentChannel.java`、`AlipayPaymentChannel.java`；`pay/interfaces/rest/MockPaymentCallbackController.java`、`PayController.java`；`pay/infrastructure/persistence/mapper/PayBillMapper.java`、`RefundBillMapper.java`、`PayOrderNotificationMapper.java`；订单侧 `OrderServiceImpl` 与 `OrderStockTaskJob`。
+- **读代码**：`pay/application/PaymentServiceImpl.java`、`PaymentCallbackServiceImpl.java`、`RefundServiceImpl.java`；`pay/application/PayOrderNotificationService.java`、`RefundPersistenceService.java`、`pay/application/support/PaymentChannelRegistry.java`；`pay/domain/channel/PaymentChannel.java`、`pay/infrastructure/channel/MockPaymentChannel.java`、`AlipayPaymentChannel.java`；`pay/interfaces/rest/MockPaymentCallbackController.java`、`PayController.java`；`pay/infrastructure/persistence/mapper/PayBillMapper.java`、`RefundBillMapper.java`、`PayOrderNotificationMapper.java`；订单侧 `OrderServiceImpl` 与 `OrderStockTaskJob`。
 - **动手 / 验收**：
   - 连续投递 5 次同一 Mock 支付回调（`tools/chaos/duplicate-pay-callback.ps1` 或 Swagger），支付单/订单只成功一次，库存只 CONFIRM 一次。
   - 创建订单后取消，再投递支付回调：订单保持已取消，退款申请出现，最终支付单/退款单状态正确（或进入可重试状态）。这是"关单与支付竞争"的经典场景。
@@ -616,7 +616,7 @@ sequenceDiagram
   - 写入 `d_reconcile_record`（与订单同分片），并打点指标；依赖查询失败降级为 UNKNOWN，不中断整轮扫描。`ReconcileJob` 默认 30 分钟跑一次，`RedisLock.runScheduled` 保证多实例只有一台执行。
 - **反向对账**：`ReverseStockReconcileJob` 每分钟扫描"未释放的扣减流水"，反查订单与请求：已失败请求（FAILED）触发释放；找不到可确认订单/请求的记录 `ORPHAN_DEDUCT`（库存泄漏）；其余在途状态等待收敛。它有自己的游标（Redis）。
 - **库存视图对账**：节目服务 `StockReconcileJob` 对比 Redis 余票/座位视图与数据库，只告警不强改；修复靠重放流水/重建视图与人工确认。
-- **读代码**：`order/domain/reconcile/ReconcileClassifier.java`、`ReconcileFindingType.java`、`ReconcileSnapshot.java`；`order/service/impl/ReconcileServiceImpl.java`；`order/application/job/ReconcileJob.java`、`ReverseStockReconcileJob.java`；`program/application/job/StockReconcileJob.java`；`ReconcileClassifierTest`；`ReconcileAdminController`。
+- **读代码**：`order/domain/reconcile/ReconcileClassifier.java`、`ReconcileFindingType.java`、`ReconcileSnapshot.java`；`order/application/ReconcileServiceImpl.java`；`order/application/job/ReconcileJob.java`、`ReverseStockReconcileJob.java`；`program/application/job/StockReconcileJob.java`；`ReconcileClassifierTest`；`ReconcileAdminController`。
 - **动手 / 验收**：读 `ReconcileClassifierTest` 的用例；在本地造一条"有扣减流水、无订单、无释放"的数据后触发 `POST /api/order/admin/reconcile`（或等任务），查 `d_reconcile_record`；人为让依赖服务不可用，确认出现 UNKNOWN 而不是误报；能解释 A1–A5 断言分别验证什么（SQL 在 `tools/chaos/check-consistency.sql`）。
 - **原则问答**：为什么不自动按"多数派"修数？UNKNOWN 为什么不能当通过？"反向对账"和"正向对账"的扫描方向有什么区别？
 
@@ -720,8 +720,8 @@ sequenceDiagram
 
 **按顺序读**
 
-- ★ `agent/interfaces/rest/AgentChatController.java` 与 `agent/service/impl/ChatServiceImpl.java`（先看入口分支：同步/流式、`type`、无模型、工具、RAG、降级、引用、trace）；
-- ★ `agent/domain/tool/TicketTools.java`、`TicketUserSelection.java`、`ToolAuditRecorder.java`；
+- ★ `agent/interfaces/rest/AgentChatController.java` 与 `agent/application/ChatServiceImpl.java`（先看入口分支：同步/流式、`type`、无模型、工具、RAG、降级、引用、trace）；
+- ★ `agent/infrastructure/tool/TicketTools.java`、`agent/domain/tool/TicketUserSelection.java`、`agent/application/tool/ToolAuditRecorder.java`；
 - ★ `agent/infrastructure/rag/KnowledgeBase.java`、`HybridRetriever.java`、`KnowledgeVectorIndex.java`、`RagResult.java`；`agent/infrastructure/config/AiRagConfig.java`、`rag/embedding/LocalHashEmbeddingModel.java`；
 - ★ `agent/application/GuardrailService.java`、`CitationFormatter.java`、`QueryRewriter.java`；`agent/infrastructure/ai/AssistantPrompts.java`、`ModelCircuitBreaker.java`、`AiModelRegistry.java`；
 - `agent/application/eval/RagEvaluator.java`、`AnswerQualityClassifier.java`、`AnswerQualityEvaluator.java`；`agent/interfaces/rest/AgentAdminController.java`；测试 `RagBaselineEvalTest`、`AnswerQualityEvalTest`、`TicketToolEvalTest`、`GuardrailServiceTest`；
@@ -892,12 +892,12 @@ sequenceDiagram
 | 12 | `ticket-framework/ticket-common-redis/src/main/java/com/ticket/common/redis/lock/RedisLock.java` | SET NX PX、Lua 释放、续期 |
 | 13 | ★ `ticket-framework/ticket-common-sharding/src/main/java/com/ticket/common/sharding/algorithm/CompositeModShardingAlgorithm.java` | 分片基因/库表路由 |
 | 14 | ★ `ticket-services/ticket-gateway/src/main/java/com/ticket/gateway/filter/JwtAuthGlobalFilter.java` | 白名单、Cookie/Bearer、Redis 会话、剥离伪造头 |
-| 15 | ★ `ticket-services/ticket-user-service/src/main/java/com/ticket/user/service/impl/UserAuthServiceImpl.java` | 注册、验证码、登录失败锁定、会话创建 |
-| 16 | ★ `ticket-services/ticket-program-service/src/main/java/com/ticket/program/service/impl/ProgramQueryServiceImpl.java` | 详情/票档读管线：布隆、空值、L1/L2、单飞 |
+| 15 | ★ `ticket-services/ticket-user-service/src/main/java/com/ticket/user/application/UserAuthServiceImpl.java` | 注册、验证码、登录失败锁定、会话创建 |
+| 16 | ★ `ticket-services/ticket-program-service/src/main/java/com/ticket/program/application/ProgramQueryServiceImpl.java` | 详情/票档读管线：布隆、空值、L1/L2、单飞 |
 | 17 | ★ `ticket-services/ticket-program-service/src/main/java/com/ticket/program/application/StockDbService.java` | 库存权威：预占锁、条件更新、座位、流水、释放/确认 |
 | 18 | ★ `ticket-services/ticket-program-service/src/main/java/com/ticket/program/infrastructure/cache/ProgramCacheRepositoryImpl.java` | 多级缓存、TTL 抖动、Pub/Sub 失效 |
 | 19 | `ticket-services/ticket-program-service/src/main/java/com/ticket/program/infrastructure/search/ElasticsearchProgramSearchRepository.java` | 查询构造、索引、ES 客户端 |
-| 20 | ★ `ticket-services/ticket-order-service/src/main/java/com/ticket/order/service/impl/OrderServiceImpl.java` | 下单入口、归属/金额/过期校验、状态流转、创建支付 |
+| 20 | ★ `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/OrderServiceImpl.java` | 下单入口、归属/金额/过期校验、状态流转、创建支付 |
 | 21 | ★ `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/OrderCreationService.java` | clientToken 幂等、请求状态机、租约、读己之写、补偿重试 |
 | 22 | ★ `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/OrderReservationService.java` | 购票人归属、远程预占、订单快照 |
 | 23 | ★ `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/OrderPersistenceService.java` | prepare/complete/cancel/markPaid/markRefunded 的事务边界与库存任务 |
@@ -906,12 +906,12 @@ sequenceDiagram
 | 26 | `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/job/OrderStockTaskJob.java` | 持久库存任务的领取与重试 |
 | 27 | `ticket-services/ticket-order-service/src/main/java/com/ticket/order/application/job/ReverseStockReconcileJob.java` | 反向丢单扫描、失败请求释放、ORPHAN_DEDUCT |
 | 28 | `ticket-services/ticket-order-service/src/main/java/com/ticket/order/domain/reconcile/ReconcileClassifier.java` | 6 类 finding 的判定逻辑 |
-| 29 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/service/impl/PaymentServiceImpl.java` | P+订单号幂等、渠道抽象、支付前校验 |
-| 30 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/service/impl/PaymentCallbackServiceImpl.java` | 回调验签/金额、支付 CAS、落通知 |
-| 31 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/service/impl/RefundServiceImpl.java` | 整单退款、先查后退、重试、claim |
+| 29 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/application/PaymentServiceImpl.java` | P+订单号幂等、渠道抽象、支付前校验 |
+| 30 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/application/PaymentCallbackServiceImpl.java` | 回调验签/金额、支付 CAS、落通知 |
+| 31 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/application/RefundServiceImpl.java` | 整单退款、先查后退、重试、claim |
 | 32 | ★ `ticket-services/ticket-pay-service/src/main/java/com/ticket/pay/application/PayOrderNotificationService.java` | 通知重试、取消后支付自动退款 |
-| 33 | ★ `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/service/impl/ChatServiceImpl.java` | AI 编排：会话、无 Key、工具、RAG、引用、trace、降级 |
-| 34 | ★ `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/domain/tool/TicketTools.java` | 5 个工具、用户匹配、下单幂等、审计 |
+| 33 | ★ `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/application/ChatServiceImpl.java` | AI 编排：会话、无 Key、工具、RAG、引用、trace、降级 |
+| 34 | ★ `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/infrastructure/tool/TicketTools.java` | 5 个工具、用户匹配、下单幂等、审计 |
 | 35 | ★ `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/infrastructure/rag/HybridRetriever.java` | 双路召回、RRF、重排、降级 |
 | 36 | `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/infrastructure/mcp/McpToolCatalog.java` | MCP 懒加载、冷却、降级 |
 | 37 | ★ `ticket-integration/src/test/java/com/ticket/integration/ConcurrencyIT.java` | 并发库存/座位、过期支付、限流预算的可执行验收 |

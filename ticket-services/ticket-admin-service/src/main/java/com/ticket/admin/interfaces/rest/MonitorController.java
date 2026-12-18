@@ -1,7 +1,7 @@
 package com.ticket.admin.interfaces.rest;
 
 import com.ticket.admin.application.AlertEvent;
-import com.ticket.admin.service.MonitorService;
+import com.ticket.admin.application.MonitorService;
 import com.ticket.common.core.api.Result;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;

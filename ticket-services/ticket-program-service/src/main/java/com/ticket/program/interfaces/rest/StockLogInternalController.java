@@ -2,7 +2,7 @@ package com.ticket.program.interfaces.rest;
 
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.common.core.api.Result;
-import com.ticket.program.service.StockLogQueryService;
+import com.ticket.program.application.StockLogQueryService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;

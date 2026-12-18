@@ -1,7 +1,7 @@
 package com.ticket.mcp.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
-import com.ticket.mcp.service.McpToolService;
+import com.ticket.mcp.application.McpToolService;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 

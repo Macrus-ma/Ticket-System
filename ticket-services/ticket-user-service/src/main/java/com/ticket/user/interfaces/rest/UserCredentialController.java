@@ -1,7 +1,7 @@
 package com.ticket.user.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
-import com.ticket.user.service.UserAuthService;
+import com.ticket.user.application.UserAuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;

@@ -5,7 +5,7 @@ import com.ticket.user.domain.model.TicketUser;
 import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.CreateTicketUserRequest;
 import com.ticket.user.interfaces.dto.TicketUserResponse;
-import com.ticket.user.service.TicketUserService;
+import com.ticket.user.application.TicketUserService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

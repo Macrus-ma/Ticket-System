@@ -1,7 +1,7 @@
 package com.ticket.agent.application.eval;
 
-import com.ticket.agent.domain.tool.TicketTools;
-import com.ticket.agent.domain.tool.ToolAuditRecorder;
+import com.ticket.agent.infrastructure.tool.TicketTools;
+import com.ticket.agent.application.tool.ToolAuditRecorder;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.program.client.ProgramClient;
@@ -11,6 +11,7 @@ import com.ticket.api.user.client.UserClient;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Proxy;
@@ -19,13 +20,12 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.assertj.core.api.Assertions.assertThat;
 
 class TicketToolEvalTest {
 
     @Test
+    @DisplayName("同价票档仍能通过场次与票档 ID 区分")
     void identicalPriceBandsRemainDistinguishableByShow() {
         ProgramClient program = client(Result.ok(List.of(
                 new TicketCategoryDTO(101L, 7L, "普通票", BigDecimal.TEN, 20, 0, 1, 301L),
@@ -33,19 +33,19 @@ class TicketToolEvalTest {
         String information = tools(program).listTicketCategories(7L);
 
         List<String> rows = information.lines().toList();
-        assertTrue(rows.get(1).contains("2030-01-01 18:30") && rows.get(1).contains("余票 0")
-                && rows.get(1).contains("showTimeId=301，categoryId=101"));
-        assertTrue(rows.get(2).contains("2030-01-02 18:30") && rows.get(2).contains("余票 3")
-                && rows.get(2).contains("showTimeId=302，categoryId=102"));
+        assertThat(rows.get(1)).contains("2030-01-01 18:30", "余票 0", "showTimeId=301，categoryId=101");
+        assertThat(rows.get(2)).contains("2030-01-02 18:30", "余票 3", "showTimeId=302，categoryId=102");
     }
 
     @Test
+    @DisplayName("依赖失败时不虚构库存并返回中文失败文本")
     void dependencyFailureDoesNotInventStock() {
-        assertTrue(tools(client(Result.fail(ResultCode.SERVICE_UNAVAILABLE))).
-                listTicketCategories(7L).startsWith("查询票档失败"));
+        assertThat(tools(client(Result.fail(ResultCode.SERVICE_UNAVAILABLE))).
+                listTicketCategories(7L)).startsWith("查询票档失败");
     }
 
     @Test
+    @DisplayName("同一轮相同购票参数复用幂等键，新轮次或参数变化使用新键")
     void retriesSameBookingWithOneTokenWithinTheTurn() {
         ProgramClient program = client(Result.ok(List.of(
                 new TicketCategoryDTO(102L, 7L, "普通票", BigDecimal.TEN, 20, 3, 1, 302L))));
@@ -66,11 +66,11 @@ class TicketToolEvalTest {
         turn.createOrder(7L, 102L, 1, "李四");
         tools(program, orders, users).createOrder(7L, 102L, 2, "李四，张三");
 
-        assertEquals(List.of(2L, 1L), commands.getFirst().ticketUserIds());
-        assertEquals(302L, commands.getFirst().showTimeId());
-        assertEquals(commands.getFirst(), commands.get(1));
-        assertNotEquals(commands.getFirst().clientToken(), commands.get(2).clientToken());
-        assertNotEquals(commands.getFirst().clientToken(), commands.get(3).clientToken());
+        assertThat(commands.getFirst().ticketUserIds()).containsExactly(2L, 1L);
+        assertThat(commands.getFirst().showTimeId()).isEqualTo(302L);
+        assertThat(commands.get(1)).isEqualTo(commands.getFirst());
+        assertThat(commands.get(1).clientToken()).isNotEqualTo(commands.get(2).clientToken());
+        assertThat(commands.get(1).clientToken()).isNotEqualTo(commands.get(3).clientToken());
     }
 
     private TicketTools tools(ProgramClient program) {

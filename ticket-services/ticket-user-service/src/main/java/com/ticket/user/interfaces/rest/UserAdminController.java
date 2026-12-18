@@ -7,7 +7,7 @@ import com.ticket.user.domain.model.User;
 import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.UpdateUserRoleRequest;
 import com.ticket.user.interfaces.dto.UserResponse;
-import com.ticket.user.service.UserAdminService;
+import com.ticket.user.application.UserAdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

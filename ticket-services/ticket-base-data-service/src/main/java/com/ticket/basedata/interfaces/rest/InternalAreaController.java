@@ -2,7 +2,7 @@ package com.ticket.basedata.interfaces.rest;
 
 import com.ticket.api.basedata.dto.AreaDTO;
 import com.ticket.basedata.interfaces.assembler.AreaAssembler;
-import com.ticket.basedata.service.AreaQueryService;
+import com.ticket.basedata.application.AreaQueryService;
 import com.ticket.common.core.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

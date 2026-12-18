@@ -8,12 +8,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /** 只接受唯一匹配的实名购票人，按用户给出的顺序提交。 */
-final class TicketUserSelection {
+public final class TicketUserSelection {
 
     private TicketUserSelection() {
     }
 
-    static List<Long> resolve(List<TicketUserDTO> users, String names, int quantity) {
+    public static List<Long> resolve(List<TicketUserDTO> users, String names, int quantity) {
         if (names == null || names.isBlank()) {
             if (quantity == 1 && users.size() == 1) {
                 return List.of(users.getFirst().id());

@@ -2,7 +2,7 @@ package com.ticket.agent.interfaces.rest;
 
 import com.ticket.agent.application.eval.AnswerQualityReport;
 import com.ticket.agent.application.eval.EvalReport;
-import com.ticket.agent.service.AgentEvaluationService;
+import com.ticket.agent.application.AgentEvaluationService;
 import com.ticket.common.core.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

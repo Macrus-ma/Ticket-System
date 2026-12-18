@@ -3,7 +3,7 @@ package com.ticket.user.interfaces.rest;
 import com.ticket.common.core.api.Result;
 import com.ticket.user.application.CaptchaResult;
 import com.ticket.user.application.LoginResult;
-import com.ticket.user.service.UserAuthService;
+import com.ticket.user.application.UserAuthService;
 import com.ticket.common.security.jwt.JwtProperties;
 import com.ticket.common.security.jwt.LoginSessions;
 import org.springframework.beans.factory.annotation.Value;

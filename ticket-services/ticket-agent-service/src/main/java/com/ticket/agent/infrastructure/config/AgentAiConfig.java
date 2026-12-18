@@ -1,5 +1,7 @@
 package com.ticket.agent.infrastructure.config;
 
+import com.ticket.agent.domain.repository.OperationLogRepository;
+import com.ticket.agent.application.tool.ToolAuditRecorder;
 import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -24,6 +26,12 @@ public class AgentAiConfig {
     @Bean
     public ModelCircuitBreaker modelCircuitBreaker(AgentAiProperties properties) {
         return new ModelCircuitBreaker(properties);
+    }
+
+    /** 域层审计器不标注 Spring 组件，由基础设施配置装配。 */
+    @Bean
+    public ToolAuditRecorder toolAuditRecorder(OperationLogRepository operationLogRepository) {
+        return new ToolAuditRecorder(operationLogRepository);
     }
 
     @Bean(destroyMethod = "shutdown")

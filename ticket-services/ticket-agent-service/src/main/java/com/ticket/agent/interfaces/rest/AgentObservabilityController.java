@@ -3,7 +3,7 @@ package com.ticket.agent.interfaces.rest;
 import com.ticket.agent.interfaces.dto.ConversationStatResponse;
 import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
-import com.ticket.agent.service.ObservabilityService;
+import com.ticket.agent.application.ObservabilityService;
 import com.ticket.common.core.api.Result;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

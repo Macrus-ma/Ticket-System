@@ -4,7 +4,7 @@ import com.ticket.agent.interfaces.dto.IntentRequest;
 import com.ticket.agent.interfaces.dto.IntentResponse;
 import com.ticket.agent.interfaces.dto.RecommendRequest;
 import com.ticket.agent.interfaces.dto.RecommendResponse;
-import com.ticket.agent.service.StructuredService;
+import com.ticket.agent.application.StructuredService;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.util.TraceUtils;

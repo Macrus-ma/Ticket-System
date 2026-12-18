@@ -1,6 +1,6 @@
 package com.ticket.basedata.infrastructure.cache;
 
-import com.ticket.basedata.service.ChannelService;
+import com.ticket.basedata.application.ChannelService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;

@@ -1,6 +1,7 @@
 package com.ticket.agent.application.eval;
 
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
@@ -25,6 +26,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class RagEmbeddingEvalTest {
 
     @Test
+    @DisplayName("真实 embedding 基线与离线评测集指标口径一致")
     void realEmbeddingBaselineIsComparable() throws Exception {
         String apiKey = System.getenv("TICKET_AI_EMBEDDING_API_KEY");
         assumeTrue(apiKey != null && !apiKey.isBlank(), "未设置 TICKET_AI_EMBEDDING_API_KEY，跳过真实 embedding 评测");

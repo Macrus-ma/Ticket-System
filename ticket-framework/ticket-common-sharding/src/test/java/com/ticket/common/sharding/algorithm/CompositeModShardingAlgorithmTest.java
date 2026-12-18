@@ -1,6 +1,7 @@
 package com.ticket.common.sharding.algorithm;
 
 import org.apache.shardingsphere.sharding.api.sharding.complex.ComplexKeysShardingValue;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 import java.util.Collection;
@@ -17,6 +18,7 @@ class CompositeModShardingAlgorithmTest {
     private static final List<String> DATABASES = List.of("ds_0", "ds_1");
 
     @Test
+    @DisplayName("用户、订单号、外部订单号使用同一分片基因")
     void routesUserOrderAndPaymentWithSameGene() {
         var tables = algorithm("table");
         var databases = algorithm("database");
@@ -28,6 +30,7 @@ class CompositeModShardingAlgorithmTest {
     }
 
     @Test
+    @DisplayName("IN 查询路由到所有匹配分片")
     void routesInQueryToAllMatchingShards() {
         var orders = input("order_number", "1000006", "1000003", "1000007");
         assertEquals(Set.of("d_order_2", "d_order_3"), Set.copyOf(algorithm("table").doSharding(TABLES, orders)));
@@ -35,6 +38,7 @@ class CompositeModShardingAlgorithmTest {
     }
 
     @Test
+    @DisplayName("没有可用分片键时广播查询")
     void broadcastsQueriesWithoutAnUsableKey() {
         var algorithm = algorithm("table");
         assertEquals(TABLES, algorithm.doSharding(TABLES, input("status", 1)));

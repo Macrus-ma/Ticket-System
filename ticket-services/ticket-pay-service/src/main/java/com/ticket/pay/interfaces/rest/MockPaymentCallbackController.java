@@ -3,7 +3,7 @@ package com.ticket.pay.interfaces.rest;
 import com.ticket.common.core.api.Result;
 import com.ticket.pay.application.MockCallbackCommand;
 import com.ticket.pay.interfaces.dto.MockCallbackRequest;
-import com.ticket.pay.service.PaymentCallbackService;
+import com.ticket.pay.application.PaymentCallbackService;
 import jakarta.validation.Valid;
 import org.springframework.context.annotation.Profile;
 import org.springframework.web.bind.annotation.PostMapping;

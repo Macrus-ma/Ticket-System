@@ -29,7 +29,8 @@ com.ticket.user
 ├── interfaces/rest/UserAuthController.java
 ├── interfaces/dto/LoginRequest.java
 ├── interfaces/assembler/UserAssembler.java
-├── service/impl/UserAuthServiceImpl.java
+├── application/UserAuthService.java
+├── application/UserAuthServiceImpl.java
 ├── application/command/...
 ├── domain/model/User.java
 ├── domain/repository/UserRepository.java
@@ -430,7 +431,7 @@ public interface PaymentChannel {
 
 ### 工具（assistant 类型）
 
-`@Tool` 方法放在 `domain/tool/TicketTools.java`，通过 `ChatClient.prompt().tools(ticketTools)` 注入：
+`@Tool` 方法放在 `infrastructure/tool/TicketTools.java`，通过 `ChatClient.prompt().tools(ticketTools)` 注入：
 
 | 工具 | 入参 | 逻辑 |
 |---|---|---|

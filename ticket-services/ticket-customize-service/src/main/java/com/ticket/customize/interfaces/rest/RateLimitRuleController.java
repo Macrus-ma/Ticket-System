@@ -5,7 +5,7 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.customize.interfaces.assembler.RateLimitRuleAssembler;
 import com.ticket.customize.interfaces.dto.RateLimitRuleResponse;
 import com.ticket.customize.interfaces.dto.RateLimitRuleSaveRequest;
-import com.ticket.customize.service.RateLimitRuleService;
+import com.ticket.customize.application.RateLimitRuleService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
