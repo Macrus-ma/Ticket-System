@@ -1,5 +1,6 @@
 package com.ticket.program.service.impl;
 
+import com.github.benmanes.caffeine.cache.Cache;
 import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.common.core.api.PageResult;
@@ -16,8 +17,10 @@ import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.LocalKeyLocks;
 import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
+import com.ticket.program.infrastructure.cache.ProgramListCacheKey;
 import com.ticket.program.service.ProgramQueryService;
 import com.ticket.program.service.ProgramSearchService;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -28,8 +31,7 @@ import java.util.concurrent.locks.ReentrantLock;
 import java.util.stream.Collectors;
 
 /**
- * 节目查询用例：列表走 MySQL，详情走 Caffeine + Redis 多级缓存，票档缓存 10 分钟。
- * 列表不作为缓存对象，避免分页组合导致缓存 key 爆炸。
+ * 节目查询用例：列表走 ES/MySQL 并带极短 TTL 的有界本地缓存，详情走 Caffeine + Redis 多级缓存，票档缓存 10 分钟。
  */
 @Service
 public class ProgramQueryServiceImpl implements ProgramQueryService {
@@ -48,6 +50,7 @@ public class ProgramQueryServiceImpl implements ProgramQueryService {
     private final ProgramSearchService programSearchService;
     private final ProgramBloomFilter programBloomFilter;
     private final LocalKeyLocks localKeyLocks;
+    private final Cache<ProgramListCacheKey, PageResult<ProgramDTO>> programListCache;
 
     private final ProgramReadConverter programReadConverter;
 
@@ -59,6 +62,8 @@ public class ProgramQueryServiceImpl implements ProgramQueryService {
                                ProgramSearchService programSearchService,
                                ProgramBloomFilter programBloomFilter,
                                LocalKeyLocks localKeyLocks,
+                               @Qualifier("programListLocalCache")
+                               Cache<ProgramListCacheKey, PageResult<ProgramDTO>> programListCache,
                                ProgramReadConverter programReadConverter) {
         this.programRepository = programRepository;
         this.programReadConverter = programReadConverter;
@@ -69,6 +74,7 @@ public class ProgramQueryServiceImpl implements ProgramQueryService {
         this.programSearchService = programSearchService;
         this.programBloomFilter = programBloomFilter;
         this.localKeyLocks = localKeyLocks;
+        this.programListCache = programListCache;
     }
 
     @Override
@@ -79,8 +85,15 @@ public class ProgramQueryServiceImpl implements ProgramQueryService {
         String sortKey = ALLOWED_SORTS.contains(sort) ? sort : "showTime";
 
         // 搜索优先走 Elasticsearch；ES 未启用/异常时自动降级到数据库 LIKE 查询
-        return programSearchService.search(cityId, categoryId, keyword, pageNo, pageSize, sortKey).
+        ProgramListCacheKey cacheKey = new ProgramListCacheKey(cityId, categoryId, keyword, pageNo, pageSize, sortKey);
+        PageResult<ProgramDTO> cached = programListCache.getIfPresent(cacheKey);
+        if (cached != null) {
+            return cached;
+        }
+        PageResult<ProgramDTO> result = programSearchService.search(cityId, categoryId, keyword, pageNo, pageSize, sortKey).
                 orElseGet(() -> pageProgramsFromDatabase(cityId, categoryId, keyword, sortKey, pageNo, pageSize));
+        programListCache.put(cacheKey, result);
+        return result;
     }
 
     private PageResult<ProgramDTO> pageProgramsFromDatabase(Long cityId, Long categoryId, String keyword,

@@ -4,7 +4,9 @@ import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
+import com.ticket.common.core.api.PageResult;
 import com.ticket.program.infrastructure.cache.CacheEvictionListener;
+import com.ticket.program.infrastructure.cache.ProgramListCacheKey;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -38,6 +40,14 @@ public class ProgramConfig {
         return Caffeine.newBuilder().
                 maximumSize(properties.getLocalCacheMaxSize()).
                 expireAfterWrite(Duration.ofMinutes(Math.max(properties.getCategoriesLocalCacheMinutes(), 1))).
+                build();
+    }
+
+    @Bean
+    public Cache<ProgramListCacheKey, PageResult<ProgramDTO>> programListLocalCache(ProgramProperties properties) {
+        return Caffeine.newBuilder().
+                maximumSize(properties.getListCacheMaxSize()).
+                expireAfterWrite(Duration.ofSeconds(Math.max(properties.getListCacheSeconds(), 1))).
                 build();
     }
 

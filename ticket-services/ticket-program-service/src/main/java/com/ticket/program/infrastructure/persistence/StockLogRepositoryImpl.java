@@ -10,6 +10,7 @@ import com.ticket.program.infrastructure.persistence.po.StockLogPO;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,6 +33,12 @@ public class StockLogRepositoryImpl implements StockLogRepository {
         return Optional.ofNullable(stockLogMapper.selectOne(Wrappers.<StockLogPO>lambdaQuery().
                 eq(StockLogPO::getOperationId, operationId))).
                 map(stockLogConverter::toDomain);
+    }
+
+    @Override
+    public List<StockLog> findByOperationIds(Collection<String> operationIds) {
+        return toDomainList(stockLogMapper.selectList(Wrappers.<StockLogPO>lambdaQuery().
+                in(StockLogPO::getOperationId, operationIds)));
     }
 
     @Override

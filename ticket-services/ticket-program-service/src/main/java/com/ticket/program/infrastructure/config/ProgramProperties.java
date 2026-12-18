@@ -30,6 +30,12 @@ public class ProgramProperties {
     /** 票档列表 Caffeine 本地缓存 TTL（分钟） */
     private int categoriesLocalCacheMinutes = 1;
 
+    /** 节目列表短缓存 TTL（秒）：热门分页短时间内复用，允许秒级延迟 */
+    private int listCacheSeconds = 2;
+
+    /** 节目列表短缓存最大条数，避免分页组合撑爆内存 */
+    private long listCacheMaxSize = 500L;
+
     /** 空值缓存 TTL（秒）：布隆放行但库里不存在的 ID，用短 TTL 空值挡住重复回源 */
     private int nullCacheSeconds = 60;
 

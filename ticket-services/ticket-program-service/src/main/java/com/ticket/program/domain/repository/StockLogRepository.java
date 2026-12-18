@@ -2,6 +2,7 @@ package com.ticket.program.domain.repository;
 
 import com.ticket.program.domain.model.StockLog;
 
+import java.util.Collection;
 import java.util.List;
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -13,6 +14,9 @@ public interface StockLogRepository {
 
     /** 按库存操作幂等号查询；旧整单接口使用 订单号:1/2，按票与改签操作使用售后单生成的唯一号 */
     Optional<StockLog> findByOperationId(String operationId);
+
+    /** 一次查出多个幂等操作号，减少扣减/释放事务里的查询次数。 */
+    List<StockLog> findByOperationIds(Collection<String> operationIds);
 
     /**
      * 按订单号查询全部流水（扣减 + 释放）。

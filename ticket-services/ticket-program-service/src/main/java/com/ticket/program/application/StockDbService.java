@@ -71,11 +71,15 @@ public class StockDbService {
         String deductOperation = legacyOperation(number, StockLog.TYPE_DEDUCT);
         String releaseOperation = legacyOperation(number, StockLog.TYPE_RELEASE);
         reservations.lock(number);
-        if (reservations.isReleased(number) || logs.findByOperationId(releaseOperation).isPresent()) {
+        List<StockLog> existing = logs.findByOperationIds(List.of(deductOperation, releaseOperation));
+        if (reservations.isReleased(number) ||
+                existing.stream().anyMatch(log -> releaseOperation.equals(log.operationId()))) {
             throw new BusinessException(ResultCode.CONFLICT, "该订单的库存已经释放");
         }
         // 幂等：同订单已有扣减流水时直接重放，不再重复扣库存
-        return logs.findByOperationId(deductOperation).
+        return existing.stream().
+                filter(log -> deductOperation.equals(log.operationId())).
+                findFirst().
                 map(previous -> replay(previous, request, mode)).
                 orElseGet(() -> deductFirstTime(request, mode, number));
     }
@@ -149,11 +153,15 @@ public class StockDbService {
         String deductOperation = legacyOperation(number, StockLog.TYPE_DEDUCT);
         String releaseOperation = legacyOperation(number, StockLog.TYPE_RELEASE);
         reservations.lock(number);
-        if (reservations.isReleased(number) || logs.findByOperationId(releaseOperation).isPresent()) {
+        List<StockLog> existing = logs.findByOperationIds(List.of(deductOperation, releaseOperation));
+        if (reservations.isReleased(number) ||
+                existing.stream().anyMatch(log -> releaseOperation.equals(log.operationId()))) {
             return;
         }
         // 只有「有扣减流水且尚未释放」才回补；两条流水都缺失说明订单从未扣过库存，直接跳过
-        logs.findByOperationId(deductOperation).
+        existing.stream().
+                filter(log -> deductOperation.equals(log.operationId())).
+                findFirst().
                 ifPresent(original -> {
                     int remaining = netQuantity(logs.findByOrderNumber(number),
                             original.categoryId(), original.showTimeId());

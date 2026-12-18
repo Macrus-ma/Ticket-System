@@ -59,6 +59,9 @@ ticket:
     # ---------- 缓存治理 ----------
     # 票档 Caffeine L1 TTL（分钟）
     categories-local-cache-minutes: ${PROGRAM_CATEGORIES_LOCAL_CACHE_MINUTES:1}
+    # 节目列表短缓存（秒、最大条数）：只看秒级不一致，避免热门分页反复回源
+    list-cache-seconds: ${PROGRAM_LIST_CACHE_SECONDS:2}
+    list-cache-max-size: ${PROGRAM_LIST_CACHE_MAX_SIZE:500}
     # 布隆放行但数据库不存在的 ID：空值缓存 TTL（秒），防重复回源
     null-cache-seconds: ${PROGRAM_NULL_CACHE_SECONDS:60}
     # 跨实例缓存失效广播频道（写实例发，各实例清本机 L1）
