@@ -6,6 +6,8 @@ import com.ticket.api.ticket.dto.PurchaseAdmissionCommand;
 import com.ticket.api.ticket.dto.PurchaseTicketUser;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.RemoteResults;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,17 +28,25 @@ public class OrderAdmissionService {
     private final OrderTicketUserService ticketUserService;
     private final TicketClient ticketClient;
     private final long timeoutMinutes;
+    private final MeterRegistry meterRegistry;
+    private final Timer loadTicketUsersTimer;
+    private final Timer ticketAdmitTimer;
 
     public OrderAdmissionService(OrderTicketUserService ticketUserService, TicketClient ticketClient,
+                                 MeterRegistry meterRegistry,
                                  @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
         this.ticketUserService = ticketUserService;
         this.ticketClient = ticketClient;
+        this.meterRegistry = meterRegistry;
         this.timeoutMinutes = timeoutMinutes;
+        this.loadTicketUsersTimer = Timer.builder("ticket.order.create.loadTicketUsers").register(meterRegistry);
+        this.ticketAdmitTimer = Timer.builder("ticket.order.create.ticketAdmit").register(meterRegistry);
     }
 
     public void admit(String orderNumber, OrderCreateCommand command, OrderAdmissionContext context) {
         OrderAdmissionContext effective = context == null ? OrderAdmissionContext.empty() : context;
-        List<TicketUserDTO> ticketUsers = ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds());
+        List<TicketUserDTO> ticketUsers = time(loadTicketUsersTimer,
+                () -> ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds()));
         List<PurchaseTicketUser> buyers = ticketUsers.stream().
                 map(user -> new PurchaseTicketUser(user.id(), user.name(), user.idType(), user.idNumber())).
                 toList();
@@ -53,7 +63,7 @@ public class OrderAdmissionService {
                 effective.captchaId(),
                 effective.captchaCode(),
                 LocalDateTime.now().plusMinutes(timeoutMinutes));
-        RemoteResults.requireSuccess(ticketClient.admitPurchase(admission));
+        time(ticketAdmitTimer, () -> RemoteResults.requireSuccess(ticketClient.admitPurchase(admission)));
     }
 
     /**
@@ -65,6 +75,15 @@ public class OrderAdmissionService {
             RemoteResults.requireSuccess(ticketClient.releasePurchase(orderNumber));
         } catch (RuntimeException e) {
             log.warn("释放实名限购额度失败，票务侧将按过期时间兜底回收 orderNumber={}", orderNumber, e);
+        }
+    }
+
+    private <T> T time(Timer timer, java.util.function.Supplier<T> action) {
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            return action.get();
+        } finally {
+            sample.stop(timer);
         }
     }
 }

@@ -4,11 +4,15 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.application.port.OrderEventPublisher;
+import org.apache.kafka.clients.producer.ProducerRecord;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.kafka.core.ProducerFactory;
 import org.springframework.stereotype.Component;
 
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -30,10 +34,12 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
     private final ObjectMapper objectMapper;
     private final String topic;
 
-    public KafkaOrderEventPublisher(KafkaTemplate<String, String> orderKafkaTemplate,
+    public KafkaOrderEventPublisher(@Qualifier("orderProducerFactory") ProducerFactory<String, String> orderProducerFactory,
                                     ObjectMapper objectMapper,
                                     @Value("${ticket.order.async.topic:order-create}") String topic) {
-        this.kafkaTemplate = orderKafkaTemplate;
+        // 独立于带 observation 的支付事件模板：本发布器显式写订单原请求的 traceparent，
+        // 避免 relay 线程重新生成 traceId 导致消费方无法关联下单请求。
+        this.kafkaTemplate = new KafkaTemplate<>(orderProducerFactory);
         this.objectMapper = objectMapper;
         this.topic = topic;
     }
@@ -47,7 +53,11 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
             throw new IllegalStateException("订单事件序列化失败 orderNumber=" + event.orderNumber(), e);
         }
         try {
-            kafkaTemplate.send(topic, event.orderNumber(), payload).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            ProducerRecord<String, String> record = new ProducerRecord<>(topic, event.orderNumber(), payload);
+            if (event.traceparent() != null && !event.traceparent().isBlank()) {
+                record.headers().add("traceparent", event.traceparent().getBytes(StandardCharsets.UTF_8));
+            }
+            kafkaTemplate.send(record).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("订单事件发送被中断 orderNumber=" + event.orderNumber(), e);

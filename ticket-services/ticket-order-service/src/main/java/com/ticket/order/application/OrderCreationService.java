@@ -11,6 +11,8 @@ import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderRequest;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -43,13 +45,24 @@ public class OrderCreationService {
     private final OrderCreateWaiter createWaiter;
     private final ObjectMapper objectMapper;
     private final long confirmTimeoutMs;
+    private final boolean localComplete;
+    private final MeterRegistry meterRegistry;
+    private final Timer admissionTimer;
+    private final Timer reserveTimer;
+    private final Timer prepareTimer;
+    private final Timer dispatchTimer;
+    private final Timer readTimer;
+    private final Timer saveTimer;
+    private final Timer localCompleteTimer;
 
     public OrderCreationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                 OrderRequestMapper requests, OrderReservationService reservations,
                                 OrderAdmissionService admissionService, OrderOutboxService outboxService,
                                 OrderCreateWaiter createWaiter,
                                 ObjectMapper objectMapper,
-                                @Value("${ticket.order.async.confirm-timeout-ms:200}") long confirmTimeoutMs) {
+                                MeterRegistry meterRegistry,
+                                @Value("${ticket.order.async.confirm-timeout-ms:200}") long confirmTimeoutMs,
+                                @Value("${ticket.order.local-complete-enabled:false}") boolean localComplete) {
         this.orderRepository = orderRepository;
         this.persistence = persistence;
         this.requests = requests;
@@ -58,7 +71,16 @@ public class OrderCreationService {
         this.outboxService = outboxService;
         this.createWaiter = createWaiter;
         this.objectMapper = objectMapper;
+        this.meterRegistry = meterRegistry;
         this.confirmTimeoutMs = confirmTimeoutMs;
+        this.localComplete = localComplete;
+        this.admissionTimer = Timer.builder("ticket.order.create.admission").register(meterRegistry);
+        this.reserveTimer = Timer.builder("ticket.order.create.reserve").register(meterRegistry);
+        this.prepareTimer = Timer.builder("ticket.order.create.prepare").register(meterRegistry);
+        this.dispatchTimer = Timer.builder("ticket.order.create.dispatch").register(meterRegistry);
+        this.readTimer = Timer.builder("ticket.order.create.read").register(meterRegistry);
+        this.saveTimer = Timer.builder("ticket.order.create.save").register(meterRegistry);
+        this.localCompleteTimer = Timer.builder("ticket.order.create.localComplete").register(meterRegistry);
     }
 
     public Order create(OrderCreateCommand normalized, OrderAdmissionContext context) {
@@ -76,10 +98,13 @@ public class OrderCreationService {
             return legacy.get();
         }
         String orderNumber = SnowflakeIdGenerator.getInstance().nextOrderNumber(userId);
-        admissionService.admit(orderNumber, normalized, context);
+        time(admissionTimer, () -> {
+            admissionService.admit(orderNumber, normalized, context);
+            return null;
+        });
         OrderRequest request;
         try {
-            request = saveRequest(orderNumber, userId, token, json, fingerprint);
+            request = time(saveTimer, () -> saveRequest(orderNumber, userId, token, json, fingerprint));
         } catch (DuplicateKeyException e) {
             // 同一用户并发提交：另一个请求已抢到该 clientToken，释放本次为孤儿订单号预占的额度
             admissionService.release(orderNumber);
@@ -116,7 +141,7 @@ public class OrderCreationService {
         if (OrderRequest.REQUESTED.equals(request.getState())) {
             advanceRequest(request, () -> command, true);
         }
-        return readCreated(request);
+        return time(readTimer, () -> readCreated(request));
     }
 
     /**
@@ -170,19 +195,33 @@ public class OrderCreationService {
         }
         OrderCreateEvent event;
         try {
-            event = reservations.reserve(number, command.get());
+            event = time(reserveTimer, () -> reservations.reserve(number, command.get()));
         } catch (BusinessException e) {
             if (isRetryable(e.getCode())) {
                 throw e;
             }
+            request.setFailureCode(e.getCode());
             startCompensation(number, e.getCode(), LocalDateTime.now());
             if (interactive) {
+                // 交互式下单失败立即释放额度和已预留库存，避免用户立即重试时被上一笔失败请求的额度占位拒绝。
+                try {
+                    compensate(request);
+                } catch (RuntimeException compensationFailure) {
+                    log.warn("下单失败后的即时补偿未完成，等待补偿任务重试 orderNumber={}", number, compensationFailure);
+                }
                 throw e;
             }
             return;
         }
-        if (persistence.prepare(event)) {
-            outboxService.dispatch(event);
+        if (time(prepareTimer, () -> persistence.prepare(event))) {
+            if (localComplete) {
+                time(localCompleteTimer, () -> persistence.completeLocal(event));
+            } else {
+                time(dispatchTimer, () -> {
+                    outboxService.dispatch(event);
+                    return null;
+                });
+            }
         }
     }
 
@@ -228,6 +267,15 @@ public class OrderCreationService {
             return HexFormat.of().formatHex(digest.digest(json.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 不可用", e);
+        }
+    }
+
+    private <T> T time(Timer timer, Supplier<T> action) {
+        Timer.Sample sample = Timer.start(meterRegistry);
+        try {
+            return action.get();
+        } finally {
+            sample.stop(timer);
         }
     }
 }

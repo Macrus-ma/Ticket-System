@@ -73,10 +73,24 @@ public class OrderPersistenceService {
      */
     @Transactional
     public Optional<Order> complete(OrderCreateEvent event) {
-        String orderNumber = event.orderNumber();
-        if (!outbox.markConsumed(orderNumber)) {
+        if (!outbox.markConsumed(event.orderNumber())) {
             return Optional.empty();
         }
+        return persistIfAbsent(event);
+    }
+
+    /**
+     * 本地立即落单：订单在本请求线程内完成持久化，不等待 Kafka 消费确认。
+     * 发件箱事件保持 PENDING，由 relay 继续投递到 Kafka 供事件订阅方与链路追踪使用；
+     * 消费者后续收到事件时按发件箱 CAS 与订单号查重，不会重复建单。
+     */
+    @Transactional
+    public Optional<Order> completeLocal(OrderCreateEvent event) {
+        return persistIfAbsent(event);
+    }
+
+    private Optional<Order> persistIfAbsent(OrderCreateEvent event) {
+        String orderNumber = event.orderNumber();
         Optional<Order> existing = orders.findByOrderNumber(orderNumber);
         if (existing.isPresent()) {
             return existing;
