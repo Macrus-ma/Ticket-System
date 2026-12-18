@@ -83,6 +83,11 @@ public class QuotaRepositoryImpl implements QuotaRepository {
     }
 
     @Override
+    public void forceConfirmed(Long holderId) {
+        holders.forceConfirmed(holderId);
+    }
+
+    @Override
     public int countDistinctUsersByIdHashSince(String idHash, Long currentUserId, LocalDateTime since) {
         return holders.countDistinctUsersByIdHashSince(idHash, currentUserId, since);
     }

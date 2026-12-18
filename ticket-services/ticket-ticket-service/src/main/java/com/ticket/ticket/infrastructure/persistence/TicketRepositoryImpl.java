@@ -1,0 +1,96 @@
+package com.ticket.ticket.infrastructure.persistence;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ticket.common.core.api.PageResult;
+import com.ticket.ticket.domain.model.Ticket;
+import com.ticket.ticket.domain.repository.TicketRepository;
+import com.ticket.ticket.infrastructure.persistence.mapper.TicketMapper;
+import com.ticket.ticket.infrastructure.persistence.po.TicketPO;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public class TicketRepositoryImpl implements TicketRepository {
+
+    private final TicketMapper tickets;
+
+    public TicketRepositoryImpl(TicketMapper tickets) {
+        this.tickets = tickets;
+    }
+
+    @Override
+    public List<Ticket> findByOrderNumber(String orderNumber) {
+        return tickets.selectList(Wrappers.<TicketPO>lambdaQuery().
+                        eq(TicketPO::getOrderNumber, orderNumber).
+                        orderByAsc(TicketPO::getId)).
+                stream().
+                map(this::toDomain).
+                toList();
+    }
+
+    @Override
+    public Optional<Ticket> findByTicketCode(String ticketCode) {
+        return Optional.ofNullable(tickets.selectOne(Wrappers.<TicketPO>lambdaQuery().
+                        eq(TicketPO::getTicketCode, ticketCode))).
+                map(this::toDomain);
+    }
+
+    @Override
+    public void insert(Ticket ticket) {
+        tickets.insert(toPO(ticket));
+    }
+
+    @Override
+    public PageResult<Ticket> pageByUser(Long userId, Integer status, int page, int size) {
+        LambdaQueryWrapper<TicketPO> wrapper = Wrappers.<TicketPO>lambdaQuery().
+                eq(TicketPO::getUserId, userId).
+                eq(status != null, TicketPO::getStatus, status).
+                orderByAsc(TicketPO::getShowTime).
+                orderByAsc(TicketPO::getId);
+        Page<TicketPO> result = tickets.selectPage(new Page<>(page, size), wrapper);
+        return PageResult.of(result.getRecords().stream().map(this::toDomain).toList(),
+                result.getTotal(), page, size);
+    }
+
+    private Ticket toDomain(TicketPO po) {
+        return new Ticket(po.getId(), po.getTicketCode(), po.getOrderNumber(), po.getTicketUserId(), po.getUserId(),
+                po.getProgramId(), po.getShowTimeId(), po.getCategoryId(), po.getCategoryName(), po.getProgramTitle(),
+                po.getVenueName(), po.getShowTime(), po.getSeatNo(), po.getSeatInfo(), po.getPrice(),
+                po.getHolderName(), po.getIdType(), po.getIdLast4(), po.getIdHash(), po.getStatus(),
+                po.getChangeCount(), po.getIssuedAt(), po.getUsedAt(), po.getRefundedAt());
+    }
+
+    private TicketPO toPO(Ticket ticket) {
+        TicketPO po = new TicketPO();
+        po.setId(ticket.id());
+        po.setTicketCode(ticket.ticketCode());
+        po.setOrderNumber(ticket.orderNumber());
+        po.setTicketUserId(ticket.ticketUserId());
+        po.setUserId(ticket.userId());
+        po.setProgramId(ticket.programId());
+        po.setShowTimeId(ticket.showTimeId());
+        po.setCategoryId(ticket.categoryId());
+        po.setCategoryName(ticket.categoryName() == null ? "" : ticket.categoryName());
+        po.setProgramTitle(ticket.programTitle() == null ? "" : ticket.programTitle());
+        po.setVenueName(ticket.venueName() == null ? "" : ticket.venueName());
+        po.setShowTime(ticket.showTime());
+        po.setSeatNo(ticket.seatNo());
+        po.setSeatInfo(ticket.seatInfo() == null ? "" : ticket.seatInfo());
+        po.setPrice(ticket.price());
+        po.setHolderName(ticket.holderName() == null ? "" : ticket.holderName());
+        po.setIdType(ticket.idType() == null ? 1 : ticket.idType());
+        po.setIdLast4(ticket.idLast4() == null ? "" : ticket.idLast4());
+        po.setIdHash(ticket.idHash());
+        po.setStatus(ticket.status());
+        po.setChangeCount(ticket.changeCount() == null ? 0 : ticket.changeCount());
+        po.setIssuedAt(ticket.issuedAt());
+        po.setUsedAt(ticket.usedAt());
+        po.setRefundedAt(ticket.refundedAt());
+        po.setVersion(0);
+        return po;
+    }
+}

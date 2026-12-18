@@ -46,7 +46,7 @@ class OrderConverterTest {
         assertEquals(OrderStatus.NO_PAY, restored.getStatus());
 
         OrderItem item = new OrderItem(2001L, "看台票", new BigDecimal("100.00"), 1);
-        OrderTicketUser ticket = new OrderTicketUser(7L, "购票人", "masked", "A-01");
+        OrderTicketUser ticket = new OrderTicketUser(7L, "购票人", "masked", "A-01", "A1");
         var itemRow = orders.toPO(item, 43L, row.getId(), row.getOrderNumber());
         var ticketRow = orders.toPO(ticket, 44L, row.getId(), row.getOrderNumber());
         assertEquals(row.getId(), itemRow.getOrderId());
@@ -59,6 +59,7 @@ class OrderConverterTest {
         assertEquals(ticket.getTicketUserId(), restoredTicket.getTicketUserId());
         assertEquals(ticket.getIdNumber(), restoredTicket.getIdNumber());
         assertEquals(ticket.getSeatInfo(), restoredTicket.getSeatInfo());
+        assertEquals(ticket.getSeatNo(), restoredTicket.getSeatNo());
     }
 
     @Test

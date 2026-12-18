@@ -78,6 +78,7 @@ CREATE TABLE IF NOT EXISTS `d_order_ticket_user_0` (
   `name`           VARCHAR(50)  NOT NULL DEFAULT '',
   `id_number`      VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '脱敏证件号快照',
   `seat_info`      VARCHAR(100) NOT NULL DEFAULT '' COMMENT '座位信息快照',
+  `seat_no`        VARCHAR(32)  NULL DEFAULT NULL COMMENT '座位号（改签/退票库存操作用，无座票为空）',
   `create_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`        TINYINT      NOT NULL DEFAULT 0,
@@ -106,6 +107,26 @@ CREATE TABLE IF NOT EXISTS `d_order_event_0` (
   KEY `idx_status_retry` (`status`, `next_retry_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '下单事件发件箱（分片 0-0）';
 
+-- ---------- 支付成功发件箱模板（ds_0.d_order_paid_event_0）----------
+-- 与订单主表同分片，支付成功与事件在同一事务写入；票务服务消费后出票，失败由定时补票兜底。
+CREATE TABLE IF NOT EXISTS `d_order_paid_event_0` (
+  `id`              BIGINT       NOT NULL,
+  `order_number`    VARCHAR(64)  NOT NULL COMMENT '业务订单号（分片基因，同一订单只允许一行）',
+  `event_id`        VARCHAR(64)  NOT NULL COMMENT '事件ID（日志追踪用）',
+  `payload`         MEDIUMTEXT   NOT NULL COMMENT '支付成功事件 JSON（订单与购票人快照）',
+  `status`          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递',
+  `retry_count`     INT          NOT NULL DEFAULT 0 COMMENT '投递失败次数',
+  `next_retry_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下一次巡检/重投时间',
+  `last_error`      VARCHAR(500) NULL DEFAULT NULL COMMENT '最近一次失败原因',
+  `claim_token`     CHAR(36) NULL COMMENT '当前投递认领凭证',
+  `create_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`         TINYINT      NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_number` (`order_number`),
+  KEY `idx_status_retry` (`status`, `next_retry_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付成功发件箱（分片 0-0）';
+
 -- ---------- ds_0 的分片 1..3：结构与 d_*_0 完全一致 ----------
 CREATE TABLE IF NOT EXISTS `d_order_1` LIKE `d_order_0`;
 CREATE TABLE IF NOT EXISTS `d_order_2` LIKE `d_order_0`;
@@ -122,6 +143,10 @@ CREATE TABLE IF NOT EXISTS `d_order_ticket_user_3` LIKE `d_order_ticket_user_0`;
 CREATE TABLE IF NOT EXISTS `d_order_event_1` LIKE `d_order_event_0`;
 CREATE TABLE IF NOT EXISTS `d_order_event_2` LIKE `d_order_event_0`;
 CREATE TABLE IF NOT EXISTS `d_order_event_3` LIKE `d_order_event_0`;
+
+CREATE TABLE IF NOT EXISTS `d_order_paid_event_1` LIKE `d_order_paid_event_0`;
+CREATE TABLE IF NOT EXISTS `d_order_paid_event_2` LIKE `d_order_paid_event_0`;
+CREATE TABLE IF NOT EXISTS `d_order_paid_event_3` LIKE `d_order_paid_event_0`;
 
 -- ---------- ds_1：从 ds_0 复制全部 16 张分表 ----------
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_0` LIKE `ticket_order_0`.`d_order_0`;
@@ -143,6 +168,11 @@ CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_event_0` LIKE `ticket_order
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_event_1` LIKE `ticket_order_0`.`d_order_event_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_event_2` LIKE `ticket_order_0`.`d_order_event_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_event_3` LIKE `ticket_order_0`.`d_order_event_0`;
+
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_0` LIKE `ticket_order_0`.`d_order_paid_event_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_1` LIKE `ticket_order_0`.`d_order_paid_event_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_2` LIKE `ticket_order_0`.`d_order_paid_event_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_3` LIKE `ticket_order_0`.`d_order_paid_event_0`;
 
 -- ---------- 自检：8 个分片的行数分布（按需手工执行）----------
 -- SELECT 'ds_0.d_order_0' AS shard, COUNT(*) FROM ticket_order_0.d_order_0

@@ -90,7 +90,8 @@ public class OrderReservationService {
         for (int index = 0; index < ticketUsers.size(); index++) {
             TicketUserDTO user = ticketUsers.get(index);
             String seatInfo = assigned ? buildSeatInfo(seats.get(index)) : "未指定座位";
-            tickets.add(new OrderTicketUser(user.id(), user.name(), user.idNumber(), seatInfo));
+            String seatNo = assigned ? seats.get(index).seatNo() : null;
+            tickets.add(new OrderTicketUser(user.id(), user.name(), user.idNumber(), seatInfo, seatNo));
         }
         return tickets;
     }

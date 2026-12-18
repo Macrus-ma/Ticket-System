@@ -40,7 +40,7 @@ public record OrderCreateEvent(
     public record Item(Long categoryId, String categoryName, BigDecimal price, Integer quantity) {
     }
 
-    public record Ticket(Long ticketUserId, String name, String idNumber, String seatInfo) {
+    public record Ticket(Long ticketUserId, String name, String idNumber, String seatInfo, String seatNo) {
     }
 
     public static OrderCreateEvent from(Order order, OrderCreateCommand command, String traceparent) {
@@ -87,7 +87,8 @@ public record OrderCreateEvent(
         }
         if (tickets != null) {
             order.setTickets(tickets.stream().map(ticket ->
-                    new OrderTicketUser(ticket.ticketUserId(), ticket.name(), ticket.idNumber(), ticket.seatInfo())).toList());
+                    new OrderTicketUser(ticket.ticketUserId(), ticket.name(), ticket.idNumber(), ticket.seatInfo(),
+                            ticket.seatNo())).toList());
         }
         return order;
     }
@@ -97,6 +98,7 @@ public record OrderCreateEvent(
     }
 
     private static Ticket toTicket(OrderTicketUser ticket) {
-        return new Ticket(ticket.getTicketUserId(), ticket.getName(), ticket.getIdNumber(), ticket.getSeatInfo());
+        return new Ticket(ticket.getTicketUserId(), ticket.getName(), ticket.getIdNumber(), ticket.getSeatInfo(),
+                ticket.getSeatNo());
     }
 }

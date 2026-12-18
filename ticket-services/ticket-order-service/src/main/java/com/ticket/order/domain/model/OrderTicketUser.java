@@ -12,12 +12,14 @@ public class OrderTicketUser {
     private final String name;
     private final String idNumber;
     private final String seatInfo;
+    private final String seatNo;
 
-    public OrderTicketUser(Long ticketUserId, String name, String idNumber, String seatInfo) {
+    public OrderTicketUser(Long ticketUserId, String name, String idNumber, String seatInfo, String seatNo) {
         this.ticketUserId = ticketUserId;
         this.name = name;
         this.idNumber = maskIdNumber(idNumber);
         this.seatInfo = seatInfo;
+        this.seatNo = seatNo;
     }
 
     private static String maskIdNumber(String idNumber) {

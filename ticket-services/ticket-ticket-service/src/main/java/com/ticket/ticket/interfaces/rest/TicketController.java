@@ -1,0 +1,88 @@
+package com.ticket.ticket.interfaces.rest;
+
+import com.ticket.common.core.api.PageResult;
+import com.ticket.common.core.api.Result;
+import com.ticket.common.core.context.UserContext;
+import com.ticket.ticket.application.TicketQrCodeService;
+import com.ticket.ticket.application.TicketQueryService;
+import com.ticket.ticket.domain.model.Ticket;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+
+/**
+ * 用户电子票接口：票夹、详情与二维码。所有接口都只允许查看自己的票。
+ */
+@Tag(name = "票务服务-电子票", description = "我的电子票、票面详情与入场二维码")
+@RestController
+@RequestMapping("/ticket")
+public class TicketController {
+
+    private final TicketQueryService queryService;
+    private final TicketQrCodeService qrCodeService;
+
+    public TicketController(TicketQueryService queryService, TicketQrCodeService qrCodeService) {
+        this.queryService = queryService;
+        this.qrCodeService = qrCodeService;
+    }
+
+    @Operation(summary = "我的电子票分页", description = "可按票状态筛选，size 最大 100")
+    @GetMapping("/tickets")
+    public Result<PageResult<TicketView>> list(
+            @RequestParam(value = "status", required = false) Integer status,
+            @RequestParam(value = "page", defaultValue = "1") int page,
+            @RequestParam(value = "size", defaultValue = "10") int size) {
+        Long userId = UserContext.requireUserId();
+        PageResult<Ticket> result = queryService.listMine(userId, status, page, size);
+        return Result.ok(PageResult.of(result.records().stream().map(this::toView).toList(),
+                result.total(), result.page(), result.size()));
+    }
+
+    @Operation(summary = "电子票详情")
+    @GetMapping("/tickets/{ticketCode}")
+    public Result<TicketView> detail(@PathVariable("ticketCode") String ticketCode) {
+        return Result.ok(toView(queryService.getOwned(ticketCode, UserContext.requireUserId())));
+    }
+
+    @Operation(summary = "电子票入场二维码", description = "返回签名后的二维码内容与 PNG Base64，只允许票主获取")
+    @GetMapping("/tickets/{ticketCode}/qrcode")
+    public Result<QrCodeView> qrcode(@PathVariable("ticketCode") String ticketCode) {
+        Ticket ticket = queryService.getOwned(ticketCode, UserContext.requireUserId());
+        String content = qrCodeService.content(ticket.ticketCode());
+        return Result.ok(new QrCodeView(ticket.ticketCode(), content, qrCodeService.pngBase64(content)));
+    }
+
+    private TicketView toView(Ticket ticket) {
+        return new TicketView(ticket.ticketCode(), ticket.orderNumber(), ticket.programTitle(), ticket.venueName(),
+                ticket.showTime(), ticket.categoryName(), ticket.seatInfo(), ticket.holderName(), ticket.price(),
+                ticket.status(), Ticket.statusDescription(ticket.status()), ticket.changeCount(),
+                ticket.issuedAt(), ticket.usedAt());
+    }
+
+    public record TicketView(
+            String ticketCode,
+            String orderNumber,
+            String programTitle,
+            String venueName,
+            LocalDateTime showTime,
+            String categoryName,
+            String seatInfo,
+            String holderName,
+            BigDecimal price,
+            Integer status,
+            String statusDescription,
+            Integer changeCount,
+            LocalDateTime issuedAt,
+            LocalDateTime usedAt) {
+    }
+
+    public record QrCodeView(String ticketCode, String content, String imageBase64) {
+    }
+}

@@ -87,6 +87,7 @@ if (-not $MySqlPassword) { $missing += 'MYSQL_PASSWORD' }
 if (-not $JwtSecret) { $missing += 'JWT_SECRET' }
 if (-not $DataKey) { $missing += 'DATA_KEY' }
 if (-not $TicketIdHmacKey) { $missing += 'TICKET_ID_HMAC_KEY' }
+if (-not $TicketQrSigningKey) { $missing += 'TICKET_QR_SIGNING_KEY' }
 if ($missing.Count -gt 0) {
     Write-Host ("缺少必填配置：{0}" -f ($missing -join ', ')) -ForegroundColor Red
     Write-Host '处理方法：复制 docker\.env.example 为 docker\.env 并填写真实值（该文件已被 .gitignore 忽略）。' -ForegroundColor Yellow
@@ -97,6 +98,7 @@ if ($missing.Count -gt 0) {
 if ($JwtSecret.Length -lt 32) { Write-Host 'WARN: JWT_SECRET 建议至少 32 字符' -ForegroundColor Yellow }
 if ($DataKey.Length -lt 40) { Write-Host 'WARN: DATA_KEY 应为 32 字节的 Base64（约 44 字符）' -ForegroundColor Yellow }
 if ($TicketIdHmacKey.Length -lt 32) { Write-Host 'WARN: TICKET_ID_HMAC_KEY 至少 32 字符' -ForegroundColor Yellow }
+if ($TicketQrSigningKey.Length -lt 32) { Write-Host 'WARN: TICKET_QR_SIGNING_KEY 至少 32 字符' -ForegroundColor Yellow }
 
 # 使用本机 Maven 默认仓库；如需指定仓库，请在运行前自行设置 MAVEN_OPTS
 & (Join-Path $root 'tools/use-java21.ps1')

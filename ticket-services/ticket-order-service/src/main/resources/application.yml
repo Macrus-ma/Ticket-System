@@ -103,6 +103,10 @@ ticket:
       d_order_event:
         table-prefix: d_order_event_
         sharding-columns: order_number
+      # 支付成功发件箱：同样按订单号基因分片，支付成功事务与事件同库同表提交
+      d_order_paid_event:
+        table-prefix: d_order_paid_event_
+        sharding-columns: order_number
       d_order_request:
         table-prefix: d_order_request_
         sharding-columns: user_id,order_number

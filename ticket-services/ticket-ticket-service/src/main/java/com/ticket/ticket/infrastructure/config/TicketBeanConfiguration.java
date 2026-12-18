@@ -3,6 +3,7 @@ package com.ticket.ticket.infrastructure.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.ticket.domain.service.IdNumberHasher;
 import com.ticket.ticket.domain.service.RiskRuleEngine;
+import com.ticket.ticket.domain.service.TicketQrSigner;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,5 +24,10 @@ public class TicketBeanConfiguration {
     @Bean
     public RiskRuleEngine riskRuleEngine(ObjectMapper objectMapper) {
         return new RiskRuleEngine(objectMapper);
+    }
+
+    @Bean
+    public TicketQrSigner ticketQrSigner(TicketProperties properties) {
+        return new TicketQrSigner(properties.getQrSigningKey());
     }
 }

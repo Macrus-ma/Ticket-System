@@ -27,6 +27,9 @@ public interface QuotaRepository {
     /** 仅当当前状态为 fromState 时更新为 toState，成功返回 true；用于释放/确认的并发幂等 */
     boolean transitionState(Long holderId, int fromState, int toState);
 
+    /** 付费成功后强制把占位置为已确认（即使曾被过期回收），配合额度重新计入使用 */
+    void forceConfirmed(Long holderId);
+
     /** 某证件的占用记录在窗口内关联到的不同账号数（包含已释放记录与当前账号），用于识别黄牛关联 */
     int countDistinctUsersByIdHashSince(String idHash, Long currentUserId, LocalDateTime since);
 

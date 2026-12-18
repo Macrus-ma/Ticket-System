@@ -19,4 +19,5 @@ public class OrderTicketUserPO extends BasePO {
     private String name;
     private String idNumber;
     private String seatInfo;
+    private String seatNo;
 }

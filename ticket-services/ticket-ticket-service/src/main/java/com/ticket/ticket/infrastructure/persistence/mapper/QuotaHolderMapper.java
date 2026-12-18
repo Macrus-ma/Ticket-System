@@ -43,4 +43,11 @@ public interface QuotaHolderMapper extends BaseMapper<QuotaHolderPO> {
             WHERE id = #{id} AND state = #{fromState} AND deleted = 0
             """)
     int transitionState(@Param("id") Long id, @Param("fromState") int fromState, @Param("toState") int toState);
+
+    @Update("""
+            UPDATE d_ticket_quota_holder
+            SET state = 2, expire_at = NULL, version = version + 1, update_time = NOW()
+            WHERE id = #{id} AND deleted = 0
+            """)
+    int forceConfirmed(@Param("id") Long id);
 }

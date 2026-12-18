@@ -2,14 +2,18 @@ package com.ticket.order.application;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.api.ticket.event.OrderPaidEvent;
+import com.ticket.api.ticket.event.OrderPaidTicket;
 import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderOutboxEvent;
+import com.ticket.order.domain.model.OrderPaidOutboxEvent;
 import com.ticket.order.domain.model.OrderRequest;
 import com.ticket.order.domain.model.OrderStockTask;
 import com.ticket.order.domain.repository.OrderOutboxRepository;
+import com.ticket.order.domain.repository.OrderPaidEventRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
 import com.ticket.order.infrastructure.persistence.mapper.OrderStockTaskMapper;
@@ -18,7 +22,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 
 @Service
 public class OrderPersistenceService {
@@ -26,18 +32,21 @@ public class OrderPersistenceService {
     private final OrderRepository orders;
     private final OrderRequestMapper requests;
     private final OrderOutboxRepository outbox;
+    private final OrderPaidEventRepository paidEvents;
     private final OrderStockTaskMapper stockTasks;
     private final ObjectMapper objectMapper;
     private final long timeoutMinutes;
     private final TaskTracing tracing;
 
     public OrderPersistenceService(OrderRepository orders, OrderRequestMapper requests,
-                                   OrderOutboxRepository outbox, OrderStockTaskMapper stockTasks,
+                                   OrderOutboxRepository outbox, OrderPaidEventRepository paidEvents,
+                                   OrderStockTaskMapper stockTasks,
                                    ObjectMapper objectMapper, TaskTracing tracing,
                                    @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
         this.orders = orders;
         this.requests = requests;
         this.outbox = outbox;
+        this.paidEvents = paidEvents;
         this.stockTasks = stockTasks;
         this.objectMapper = objectMapper;
         this.timeoutMinutes = timeoutMinutes;
@@ -121,6 +130,7 @@ public class OrderPersistenceService {
         boolean updated = orders.markPaid(order.getOrderNumber(), payTime);
         if (updated) {
             enqueue(order, OrderStockTask.CONFIRM);
+            enqueuePaidEvent(order, payTime);
         }
         return updated;
     }
@@ -148,5 +158,29 @@ public class OrderPersistenceService {
         task.setOperation(operation);
         task.setTraceparent(tracing.capture());
         stockTasks.insert(task, LocalDateTime.now());
+    }
+
+    /**
+     * 与订单置为已支付同一事务写入发件箱，保证不会出现「订单已支付但出票事件永久丢失」；
+     * 投递由独立任务完成，避免远程调用进入订单事务。
+     */
+    private void enqueuePaidEvent(Order order, LocalDateTime payTime) {
+        OrderItem item = order.getItems().getFirst();
+        List<OrderPaidTicket> tickets = order.getTickets().stream().
+                map(ticket -> new OrderPaidTicket(ticket.getTicketUserId(), ticket.getName(),
+                        ticket.getIdNumber(), ticket.getSeatNo(), ticket.getSeatInfo())).
+                toList();
+        LocalDateTime eventPayTime = payTime == null ? LocalDateTime.now() : payTime;
+        OrderPaidEvent event = new OrderPaidEvent(UUID.randomUUID().toString(), order.getOrderNumber(),
+                order.getUserId(), order.getProgramId(), order.getProgramTitle(), order.getVenueName(),
+                order.getShowTimeId(), order.getShowTime(), item.getCategoryId(), item.getCategoryName(),
+                item.getPrice(), item.getQuantity(), order.getTotalAmount(), eventPayTime, tickets);
+        try {
+            String payload = objectMapper.writeValueAsString(event);
+            paidEvents.insert(new OrderPaidOutboxEvent(order.getOrderNumber(), event.eventId(), payload,
+                    0, LocalDateTime.now()));
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("无法序列化支付成功事件 orderNumber=" + order.getOrderNumber(), e);
+        }
     }
 }
