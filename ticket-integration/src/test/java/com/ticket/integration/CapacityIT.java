@@ -98,6 +98,10 @@ class CapacityIT {
             if (Boolean.getBoolean("ticket.benchmark.localComplete")) {
                 orderArguments.add("--ticket.order.local-complete-enabled=true");
             }
+            int orderPoolSize = Integer.getInteger("ticket.benchmark.orderPoolSize", 0);
+            if (orderPoolSize > 0) {
+                orderArguments.add("--ticket.sharding.maximum-pool-size=" + orderPoolSize);
+            }
             if (!orderArguments.isEmpty()) {
                 serviceArguments.put("order", orderArguments);
             }
