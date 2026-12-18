@@ -6,19 +6,25 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.ticket.application.TicketQrCodeService;
 import com.ticket.ticket.application.TicketQueryService;
 import com.ticket.ticket.application.TicketRefundService;
+import com.ticket.ticket.application.TicketChangeService;
 import com.ticket.ticket.domain.model.Ticket;
+import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.model.TicketRefund;
+import com.ticket.ticket.interfaces.dto.ChangeTicketRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 用户电子票接口：票夹、详情与二维码。所有接口都只允许查看自己的票。
@@ -31,12 +37,15 @@ public class TicketController {
     private final TicketQueryService queryService;
     private final TicketQrCodeService qrCodeService;
     private final TicketRefundService ticketRefundService;
+    private final TicketChangeService ticketChangeService;
 
     public TicketController(TicketQueryService queryService, TicketQrCodeService qrCodeService,
-                            TicketRefundService ticketRefundService) {
+                            TicketRefundService ticketRefundService,
+                            TicketChangeService ticketChangeService) {
         this.queryService = queryService;
         this.qrCodeService = qrCodeService;
         this.ticketRefundService = ticketRefundService;
+        this.ticketChangeService = ticketChangeService;
     }
 
     @Operation(summary = "我的电子票分页", description = "可按票状态筛选，size 最大 100")
@@ -79,6 +88,31 @@ public class TicketController {
                 refundNo, UserContext.requireUserId())));
     }
 
+    @Operation(summary = "同价改签", description = "仅同节目、同票档名、同价格、每票一次、开演前 2 小时；需传目标场次与座位")
+    @PostMapping("/tickets/{ticketCode}/change")
+    public Result<ChangeView> change(@PathVariable("ticketCode") String ticketCode,
+                                     @Valid @RequestBody ChangeTicketRequest request) {
+        return Result.ok(toChangeView(ticketChangeService.requestChange(ticketCode,
+                UserContext.requireUserId(), request.toShowTimeId(), request.toSeatNos())));
+    }
+
+    @Operation(summary = "可用改签场次", description = "返回同票档名同价且仍可售的目标场次，供前端选座前展示")
+    @GetMapping("/tickets/{ticketCode}/change-options")
+    public Result<List<ChangeOptionView>> changeOptions(@PathVariable("ticketCode") String ticketCode) {
+        return Result.ok(ticketChangeService.listChangeOptions(ticketCode, UserContext.requireUserId()).
+                stream().
+                map(option -> new ChangeOptionView(option.showTimeId(), option.showTime(),
+                        option.categoryId(), option.categoryName(), option.price())).
+                toList());
+    }
+
+    @Operation(summary = "查询改签申请", description = "只能查看自己的改签申请")
+    @GetMapping("/changes/{changeNo}")
+    public Result<ChangeView> changeDetail(@PathVariable("changeNo") String changeNo) {
+        return Result.ok(toChangeView(ticketChangeService.getOwnedChange(
+                changeNo, UserContext.requireUserId())));
+    }
+
     private TicketView toView(Ticket ticket) {
         return new TicketView(ticket.ticketCode(), ticket.orderNumber(), ticket.programTitle(), ticket.venueName(),
                 ticket.showTime(), ticket.categoryName(), ticket.seatInfo(), ticket.holderName(), ticket.price(),
@@ -101,6 +135,26 @@ public class TicketController {
             case TicketRefund.STATUS_PROCESSING -> "退款处理中";
             case TicketRefund.STATUS_SUCCESS -> "退款成功";
             case TicketRefund.STATUS_FAILED -> "退款失败";
+            default -> "未知状态";
+        };
+    }
+
+    private ChangeView toChangeView(TicketChange change) {
+        return new ChangeView(change.changeNo(), change.ticketCode(), change.status(),
+                changeStatusDescription(change.status()), change.fromShowTimeId(), change.toShowTimeId(),
+                change.fromShowTime(), change.toShowTime(), change.fromCategoryName(), change.toCategoryName(),
+                change.fromSeatInfo(), change.toSeatInfo(), change.failReason(), change.retryCount(),
+                change.completedAt());
+    }
+
+    private String changeStatusDescription(Integer status) {
+        if (status == null) {
+            return "未知状态";
+        }
+        return switch (status) {
+            case TicketChange.STATUS_PROCESSING -> "改签处理中";
+            case TicketChange.STATUS_SUCCESS -> "改签成功";
+            case TicketChange.STATUS_FAILED -> "改签失败";
             default -> "未知状态";
         };
     }
@@ -136,6 +190,28 @@ public class TicketController {
             Integer status,
             String statusDescription,
             String reason,
+            String failReason,
+            Integer retryCount,
+            LocalDateTime completedAt) {
+    }
+
+    public record ChangeOptionView(Long showTimeId, LocalDateTime showTime, Long categoryId,
+                                   String categoryName, BigDecimal price) {
+    }
+
+    public record ChangeView(
+            String changeNo,
+            String ticketCode,
+            Integer status,
+            String statusDescription,
+            Long fromShowTimeId,
+            Long toShowTimeId,
+            LocalDateTime fromShowTime,
+            LocalDateTime toShowTime,
+            String fromCategoryName,
+            String toCategoryName,
+            String fromSeatInfo,
+            String toSeatInfo,
             String failReason,
             Integer retryCount,
             LocalDateTime completedAt) {

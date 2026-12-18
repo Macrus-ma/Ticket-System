@@ -3,6 +3,7 @@ package com.ticket.ticket.infrastructure.persistence.mapper;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
 
 @Mapper
@@ -31,4 +32,10 @@ public interface QuotaIdentityMapper {
             """)
     int decrease(@Param("showTimeId") Long showTimeId, @Param("idHash") String idHash,
                  @Param("quantity") int quantity);
+
+    @Select("""
+            SELECT COALESCE(MAX(used_count), 0) FROM d_ticket_quota_identity
+            WHERE show_time_id = #{showTimeId} AND id_hash = #{idHash} AND deleted = 0
+            """)
+    int findUsedCount(@Param("showTimeId") Long showTimeId, @Param("idHash") String idHash);
 }

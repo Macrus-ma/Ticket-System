@@ -50,4 +50,13 @@ public interface QuotaHolderMapper extends BaseMapper<QuotaHolderPO> {
             WHERE id = #{id} AND deleted = 0
             """)
     int forceConfirmed(@Param("id") Long id);
+
+    /** 改签额度迁移：已确认占位随票迁移到目标场次；条件更新防止并发重复迁移 */
+    @Update("""
+            UPDATE d_ticket_quota_holder
+            SET show_time_id = #{toShowTimeId}, version = version + 1, update_time = NOW()
+            WHERE id = #{id} AND show_time_id = #{fromShowTimeId} AND state = 2 AND deleted = 0
+            """)
+    int migrateShowTime(@Param("id") Long id, @Param("fromShowTimeId") Long fromShowTimeId,
+                        @Param("toShowTimeId") Long toShowTimeId);
 }

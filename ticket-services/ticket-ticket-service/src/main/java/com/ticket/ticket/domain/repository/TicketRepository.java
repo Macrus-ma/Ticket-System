@@ -28,4 +28,13 @@ public interface TicketRepository {
 
     /** 退款失败：退款中 → 可入场（仅当支付侧明确失败时调用） */
     boolean unfreezeRefund(Long ticketId);
+
+    /** 可入场 → 改签中，CAS 防止同一张票并发发起改签/退票 */
+    boolean beginChange(Long ticketId);
+
+    /** 改签失败：改签中 → 可入场 */
+    boolean revertChange(Long ticketId);
+
+    /** 改签完成：改签中 → 可入场并替换场次/票档/座位快照，改签次数 +1；要求原改签次数为 0 */
+    boolean completeChange(Ticket changedTicket);
 }

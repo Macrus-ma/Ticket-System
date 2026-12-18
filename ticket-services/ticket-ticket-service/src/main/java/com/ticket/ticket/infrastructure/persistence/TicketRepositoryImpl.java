@@ -93,6 +93,44 @@ public class TicketRepositoryImpl implements TicketRepository {
         return current != null && Objects.equals(current.getStatus(), Ticket.STATUS_VALID);
     }
 
+    @Override
+    public boolean beginChange(Long ticketId) {
+        return tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_VALID).
+                eq(TicketPO::getChangeCount, 0).
+                set(TicketPO::getStatus, Ticket.STATUS_CHANGING)) > 0;
+    }
+
+    @Override
+    public boolean revertChange(Long ticketId) {
+        int updated = tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_CHANGING).
+                set(TicketPO::getStatus, Ticket.STATUS_VALID));
+        if (updated > 0) {
+            return true;
+        }
+        TicketPO current = tickets.selectById(ticketId);
+        return current != null && Objects.equals(current.getStatus(), Ticket.STATUS_VALID);
+    }
+
+    @Override
+    public boolean completeChange(Ticket changedTicket) {
+        return tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, changedTicket.id()).
+                eq(TicketPO::getStatus, Ticket.STATUS_CHANGING).
+                eq(TicketPO::getChangeCount, changedTicket.changeCount() - 1).
+                set(TicketPO::getStatus, Ticket.STATUS_VALID).
+                set(TicketPO::getChangeCount, changedTicket.changeCount()).
+                set(TicketPO::getShowTimeId, changedTicket.showTimeId()).
+                set(TicketPO::getShowTime, changedTicket.showTime()).
+                set(TicketPO::getCategoryId, changedTicket.categoryId()).
+                set(TicketPO::getCategoryName, changedTicket.categoryName() == null ? "" : changedTicket.categoryName()).
+                set(TicketPO::getSeatNo, changedTicket.seatNo()).
+                set(TicketPO::getSeatInfo, changedTicket.seatInfo() == null ? "" : changedTicket.seatInfo())) > 0;
+    }
+
     private Ticket toDomain(TicketPO po) {
         return new Ticket(po.getId(), po.getTicketCode(), po.getOrderNumber(), po.getTicketUserId(), po.getUserId(),
                 po.getProgramId(), po.getShowTimeId(), po.getCategoryId(), po.getCategoryName(), po.getProgramTitle(),

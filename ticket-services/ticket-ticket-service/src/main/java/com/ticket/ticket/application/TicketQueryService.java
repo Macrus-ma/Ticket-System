@@ -22,7 +22,7 @@ public class TicketQueryService {
     }
 
     public PageResult<Ticket> listMine(Long userId, Integer status, int page, int size) {
-        if (status != null && (status < Ticket.STATUS_VALID || status > Ticket.STATUS_REFUNDED)) {
+        if (status != null && (status < Ticket.STATUS_VALID || status > Ticket.STATUS_CHANGING)) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "电子票状态参数不合法");
         }
         int safePage = Math.max(1, page);

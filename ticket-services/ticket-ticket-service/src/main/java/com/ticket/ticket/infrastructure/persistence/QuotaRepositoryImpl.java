@@ -97,6 +97,21 @@ public class QuotaRepositoryImpl implements QuotaRepository {
         return holders.findExpiredHeldOrderNumbers(now, Math.max(1, limit));
     }
 
+    @Override
+    public int accountUsage(Long showTimeId, Long userId) {
+        return accounts.findUsedCount(showTimeId, userId);
+    }
+
+    @Override
+    public int identityUsage(Long showTimeId, String idHash) {
+        return identities.findUsedCount(showTimeId, idHash);
+    }
+
+    @Override
+    public boolean migrateHolderShowTime(Long holderId, Long fromShowTimeId, Long toShowTimeId) {
+        return holders.migrateShowTime(holderId, fromShowTimeId, toShowTimeId) > 0;
+    }
+
     private QuotaHolder toDomain(QuotaHolderPO po) {
         return new QuotaHolder(po.getId(), po.getOrderNumber(), po.getTicketUserId(), po.getUserId(),
                 po.getProgramId(), po.getShowTimeId(), po.getHolderName(), po.getIdType(), po.getIdLast4(),

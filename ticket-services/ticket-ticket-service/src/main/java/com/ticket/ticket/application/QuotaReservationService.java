@@ -78,4 +78,65 @@ public class QuotaReservationService {
             }
         }
     }
+
+    /**
+     * 改签前检查目标场次额度：账号与证件在该场次仍有余量才能迁入；
+     * 无 admission 占位（历史补票）无需迁移，直接放行。
+     */
+    public void checkChangeQuota(String orderNumber, Long ticketUserId, Long toShowTimeId,
+                                 int maxPerAccount, int maxPerId) {
+        QuotaHolder holder = findConfirmedHolder(orderNumber, ticketUserId);
+        if (holder == null || holder.showTimeId().equals(toShowTimeId)) {
+            return;
+        }
+        if (quotaRepository.accountUsage(toShowTimeId, holder.userId()) + 1 > maxPerAccount) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED,
+                    "目标场次超出每账号限购数量，无法改签");
+        }
+        if (holder.idHash() != null
+                && quotaRepository.identityUsage(toShowTimeId, holder.idHash()) + 1 > maxPerId) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED,
+                    "该证件在目标场次已有门票，无法改签");
+        }
+    }
+
+    /**
+     * 改签成功后迁移额度：扣减原场次计数、计入目标场次（带上下限），并把占位迁移到目标场次。
+     * 整个本地事务失败会回滚；已迁移过的重复调用直接返回，便于改签补偿重试。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void migrateForChange(String orderNumber, Long ticketUserId, Long fromShowTimeId, Long toShowTimeId,
+                                 int maxPerAccount, int maxPerId) {
+        QuotaHolder holder = findConfirmedHolder(orderNumber, ticketUserId);
+        if (holder == null || holder.showTimeId().equals(toShowTimeId)) {
+            return;
+        }
+        if (!holder.showTimeId().equals(fromShowTimeId)) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED, "电子票额度已发生变化，无法改签");
+        }
+        quotaRepository.decreaseAccountUsage(fromShowTimeId, holder.userId(), 1);
+        if (holder.idHash() != null) {
+            quotaRepository.decreaseIdentityUsage(fromShowTimeId, holder.idHash(), 1);
+        }
+        if (!quotaRepository.increaseAccountUsage(toShowTimeId, holder.userId(), 1, maxPerAccount)) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED, "目标场次超出每账号限购数量，无法改签");
+        }
+        if (holder.idHash() != null
+                && !quotaRepository.increaseIdentityUsage(toShowTimeId, holder.idHash(), 1, maxPerId)) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED, "该证件在目标场次已有门票，无法改签");
+        }
+        if (!quotaRepository.migrateHolderShowTime(holder.id(), fromShowTimeId, toShowTimeId)) {
+            throw new BusinessException(ResultCode.TICKET_CHANGE_NOT_ALLOWED, "额度迁移失败，请重试");
+        }
+    }
+
+    private QuotaHolder findConfirmedHolder(String orderNumber, Long ticketUserId) {
+        for (QuotaHolder holder : quotaRepository.findByOrderNumber(orderNumber)) {
+            if (Objects.equals(holder.ticketUserId(), ticketUserId)
+                    && holder.state() == QuotaHolder.STATE_CONFIRMED) {
+                return holder;
+            }
+        }
+        return null;
+    }
 }

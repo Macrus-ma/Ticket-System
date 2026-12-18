@@ -35,4 +35,11 @@ public interface QuotaRepository {
 
     /** 过期仍处于 HELD 的订单号（去重），供过期回收任务处理 */
     List<String> findExpiredHeldOrderNumbers(LocalDateTime now, int limit);
+
+    int accountUsage(Long showTimeId, Long userId);
+
+    int identityUsage(Long showTimeId, String idHash);
+
+    /** 已确认占位迁移到目标场次，返回是否命中（并发/状态变化时 false） */
+    boolean migrateHolderShowTime(Long holderId, Long fromShowTimeId, Long toShowTimeId);
 }

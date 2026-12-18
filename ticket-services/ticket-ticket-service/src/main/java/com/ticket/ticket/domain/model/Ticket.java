@@ -38,6 +38,7 @@ public record Ticket(
     public static final int STATUS_USED = 2;
     public static final int STATUS_REFUNDING = 3;
     public static final int STATUS_REFUNDED = 4;
+    public static final int STATUS_CHANGING = 5;
 
     public static String statusDescription(Integer status) {
         if (status == null) {
@@ -48,7 +49,17 @@ public record Ticket(
             case STATUS_USED -> "已核销";
             case STATUS_REFUNDING -> "退款中";
             case STATUS_REFUNDED -> "已退款";
+            case STATUS_CHANGING -> "改签处理中";
             default -> "未知状态";
         };
+    }
+
+    /** 改签完成后的票面：场次、票档、座位快照替换为目标场次，改签次数加一，状态恢复可入场 */
+    public Ticket afterChange(Long newShowTimeId, LocalDateTime newShowTime, Long newCategoryId,
+                              String newCategoryName, String newSeatNo, String newSeatInfo) {
+        return new Ticket(id, ticketCode, orderNumber, ticketUserId, userId, programId, newShowTimeId,
+                newCategoryId, newCategoryName, programTitle, venueName, newShowTime, newSeatNo, newSeatInfo,
+                price, holderName, idType, idLast4, idHash, STATUS_VALID,
+                (changeCount == null ? 0 : changeCount) + 1, issuedAt, usedAt, refundedAt);
     }
 }
