@@ -8,16 +8,24 @@ import com.ticket.ticket.infrastructure.persistence.mapper.QuotaHolderMapper;
 import com.ticket.ticket.infrastructure.persistence.mapper.QuotaIdentityMapper;
 import com.ticket.ticket.infrastructure.persistence.po.QuotaHolderPO;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Repository
 public class QuotaRepositoryImpl implements QuotaRepository {
 
+    private static final int MAX_CACHED_ROWS = 50_000;
+
     private final QuotaHolderMapper holders;
     private final QuotaAccountMapper accounts;
     private final QuotaIdentityMapper identities;
+    // 额度计数行一旦创建不会删除；只缓存已成功提交的行，事务回滚不会污染缓存。
+    private final ConcurrentHashMap<AccountRowKey, Boolean> existingAccountRows = new ConcurrentHashMap<>();
+    private final ConcurrentHashMap<IdentityRowKey, Boolean> existingIdentityRows = new ConcurrentHashMap<>();
 
     public QuotaRepositoryImpl(QuotaHolderMapper holders, QuotaAccountMapper accounts,
                                QuotaIdentityMapper identities) {
@@ -57,7 +65,11 @@ public class QuotaRepositoryImpl implements QuotaRepository {
 
     @Override
     public boolean increaseAccountUsage(Long showTimeId, Long userId, int quantity, int limit) {
-        accounts.ensureRow(showTimeId, userId);
+        AccountRowKey key = new AccountRowKey(showTimeId, userId);
+        if (!existingAccountRows.containsKey(key)) {
+            accounts.ensureRow(showTimeId, userId);
+            rememberAfterCommit(existingAccountRows, key);
+        }
         return accounts.increase(showTimeId, userId, quantity, limit) > 0;
     }
 
@@ -68,7 +80,11 @@ public class QuotaRepositoryImpl implements QuotaRepository {
 
     @Override
     public boolean increaseIdentityUsage(Long showTimeId, String idHash, int quantity, int limit) {
-        identities.ensureRow(showTimeId, idHash);
+        IdentityRowKey key = new IdentityRowKey(showTimeId, idHash);
+        if (!existingIdentityRows.containsKey(key)) {
+            identities.ensureRow(showTimeId, idHash);
+            rememberAfterCommit(existingIdentityRows, key);
+        }
         return identities.increase(showTimeId, idHash, quantity, limit) > 0;
     }
 
@@ -116,5 +132,29 @@ public class QuotaRepositoryImpl implements QuotaRepository {
         return new QuotaHolder(po.getId(), po.getOrderNumber(), po.getTicketUserId(), po.getUserId(),
                 po.getProgramId(), po.getShowTimeId(), po.getHolderName(), po.getIdType(), po.getIdLast4(),
                 po.getIdHash(), po.getState(), po.getExpireAt());
+    }
+
+    private <K> void rememberAfterCommit(ConcurrentHashMap<K, Boolean> cache, K key) {
+        Runnable remember = () -> {
+            if (cache.size() < MAX_CACHED_ROWS || cache.containsKey(key)) {
+                cache.put(key, Boolean.TRUE);
+            }
+        };
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    remember.run();
+                }
+            });
+        } else {
+            remember.run();
+        }
+    }
+
+    private record AccountRowKey(Long showTimeId, Long userId) {
+    }
+
+    private record IdentityRowKey(Long showTimeId, String idHash) {
     }
 }
