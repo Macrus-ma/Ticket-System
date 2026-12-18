@@ -73,10 +73,6 @@ public class OrderPersistenceService {
             return Optional.empty();
         }
         savePendingOutbox(event);
-        Optional<Order> existing = orders.findByOrderNumber(orderNumber);
-        if (existing.isPresent()) {
-            return existing;
-        }
         Order order = event.toOrder();
         order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));
         orders.save(order);

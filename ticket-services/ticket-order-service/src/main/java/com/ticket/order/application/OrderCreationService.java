@@ -153,7 +153,8 @@ public class OrderCreationService {
      * 查不到再返回 pending，客户端自行轮询。配置为 0 时跳过等待。
      */
     private Order readCreated(OrderRequest request) {
-        if (confirmTimeoutMs <= 0) {
+        if (localComplete || confirmTimeoutMs <= 0) {
+            // 本地落单已在请求线程提交，直接读一次即可；不注册等待器，也不做 200ms 兜底等待。
             return orderRepository.findByOrderNumber(request.getOrderNumber()).orElseGet(request::pendingOrder);
         }
         OrderCreateWaiter.Waiter waiter = createWaiter.register(request.getOrderNumber());
