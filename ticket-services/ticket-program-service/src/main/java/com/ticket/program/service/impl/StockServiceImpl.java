@@ -8,6 +8,7 @@ import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import com.ticket.program.application.StockDeductBatcher;
 import com.ticket.program.application.StockDbService;
 import com.ticket.program.infrastructure.metrics.StockMetrics;
 import com.ticket.program.service.StockService;
@@ -17,10 +18,13 @@ import org.springframework.stereotype.Service;
 public class StockServiceImpl implements StockService {
 
     private final StockDbService stock;
+    private final StockDeductBatcher stockDeductBatcher;
     private final StockMetrics stockMetrics;
 
-    public StockServiceImpl(StockDbService stock, StockMetrics stockMetrics) {
+    public StockServiceImpl(StockDbService stock, StockDeductBatcher stockDeductBatcher,
+                            StockMetrics stockMetrics) {
         this.stock = stock;
+        this.stockDeductBatcher = stockDeductBatcher;
         this.stockMetrics = stockMetrics;
     }
 
@@ -29,7 +33,9 @@ public class StockServiceImpl implements StockService {
         SeatMode mode = request.seatMode() == null ? SeatMode.NONE : request.seatMode();
         mode.validateSelection(request.seatNos(), request.quantity());
         try {
-            StockDeductResult result = stock.deduct(request, mode);
+            StockDeductResult result = mode == SeatMode.NONE && stockDeductBatcher.isEnabled()
+                    ? stockDeductBatcher.deduct(request)
+                    : stock.deduct(request, mode);
             stockMetrics.countDeduct(StockMetrics.RESULT_SUCCESS);
             return result;
         } catch (RuntimeException e) {

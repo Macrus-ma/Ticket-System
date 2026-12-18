@@ -28,10 +28,15 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 @Service
 public class StockDbService {
@@ -82,6 +87,135 @@ public class StockDbService {
                 findFirst().
                 map(previous -> replay(previous, request, mode)).
                 orElseGet(() -> deductFirstTime(request, mode, number));
+    }
+
+    /**
+     * 同一票档的无座库存批量扣减。一次事务只锁一次票档行，把多个订单的余量扣减合并成一条 UPDATE，
+     * 每条订单仍独立校验幂等、写库存流水并返回结果；单条业务失败不抛异常，只有事务级失败才抛异常回滚。
+     * <p>调用方必须保证 requests 中订单号不重复；批量事务按订单号排序锁定库存行，避免与单笔请求或另一批请求死锁。</p>
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public List<StockDeductOutcome> deductBatch(List<StockDeductRequest> requests, SeatMode mode) {
+        if (mode != SeatMode.NONE) {
+            throw new IllegalArgumentException("批量库存扣减只支持无座订单");
+        }
+        if (requests.isEmpty()) {
+            return List.of();
+        }
+        Long categoryId = requests.getFirst().categoryId();
+        if (requests.stream().anyMatch(request -> !Objects.equals(request.categoryId(), categoryId))) {
+            throw new IllegalArgumentException("批量库存扣减的票档必须一致");
+        }
+
+        List<String> orderNumbers = requests.stream().map(StockDeductRequest::orderNumber).sorted().toList();
+        reservations.lockBatch(orderNumbers);
+        Set<String> released = new HashSet<>(reservations.findReleased(orderNumbers));
+
+        List<String> operationIds = new ArrayList<>(requests.size() * 2);
+        for (StockDeductRequest request : requests) {
+            operationIds.add(legacyOperation(request.orderNumber(), StockLog.TYPE_DEDUCT));
+            operationIds.add(legacyOperation(request.orderNumber(), StockLog.TYPE_RELEASE));
+        }
+        Map<String, StockLog> existingLogs = new HashMap<>();
+        for (StockLog log : logs.findByOperationIds(operationIds)) {
+            existingLogs.put(log.operationId(), log);
+        }
+
+        StockDeductOutcome[] outcomes = new StockDeductOutcome[requests.size()];
+        List<PendingBatchItem> pending = new ArrayList<>();
+        for (int index = 0; index < requests.size(); index++) {
+            StockDeductRequest request = requests.get(index);
+            String number = request.orderNumber();
+            String releaseOperation = legacyOperation(number, StockLog.TYPE_RELEASE);
+            if (released.contains(number) || existingLogs.containsKey(releaseOperation)) {
+                outcomes[index] = StockDeductOutcome.failure(ResultCode.CONFLICT.getCode(), "该订单的库存已经释放");
+                continue;
+            }
+            StockLog previous = existingLogs.get(legacyOperation(number, StockLog.TYPE_DEDUCT));
+            if (previous != null) {
+                try {
+                    outcomes[index] = StockDeductOutcome.success(replay(previous, request, mode));
+                } catch (BusinessException e) {
+                    outcomes[index] = StockDeductOutcome.failure(e.getCode(), e.getMessage());
+                }
+                continue;
+            }
+            pending.add(new PendingBatchItem(index, request));
+        }
+
+        if (!pending.isEmpty()) {
+            Map<Long, Program> programs = new HashMap<>();
+            Map<String, ProgramShowTime> shows = new HashMap<>();
+            List<CandidateBatchItem> candidates = new ArrayList<>();
+            for (PendingBatchItem item : pending) {
+                StockDeductRequest request = item.request();
+                try {
+                    Program program = programs.computeIfAbsent(request.programId(), this::requireProgram);
+                    String showKey = request.programId() + ":" + request.showTimeId();
+                    ProgramShowTime show = shows.computeIfAbsent(showKey,
+                            key -> showTimes.resolve(program.id(), request.showTimeId()));
+                    candidates.add(new CandidateBatchItem(item.index(), request, program, show));
+                } catch (BusinessException e) {
+                    outcomes[item.index()] = StockDeductOutcome.failure(e.getCode(), e.getMessage());
+                }
+            }
+            if (!candidates.isEmpty()) {
+                TicketCategory category = categories.findByIdForUpdate(categoryId).orElse(null);
+                if (category == null) {
+                    for (CandidateBatchItem candidate : candidates) {
+                        outcomes[candidate.index()] = StockDeductOutcome.failure(
+                                ResultCode.PROGRAM_NOT_FOUND.getCode(), "票档不存在");
+                    }
+                } else {
+                    allocateBatch(category, candidates, outcomes, mode);
+                }
+            }
+        }
+        return Arrays.asList(outcomes);
+    }
+
+    private void allocateBatch(TicketCategory category, List<CandidateBatchItem> candidates,
+                               StockDeductOutcome[] outcomes, SeatMode mode) {
+        int remain = category.remainStock() == null ? 0 : category.remainStock();
+        int allocatedTotal = 0;
+        List<CandidateBatchItem> allocated = new ArrayList<>();
+        for (CandidateBatchItem candidate : candidates) {
+            try {
+                verifySale(category, candidate.program(), candidate.show());
+            } catch (BusinessException e) {
+                outcomes[candidate.index()] = StockDeductOutcome.failure(e.getCode(), e.getMessage());
+                continue;
+            }
+            int quantity = candidate.request().quantity();
+            if (remain < quantity) {
+                outcomes[candidate.index()] = StockDeductOutcome.failure(
+                        ResultCode.STOCK_NOT_ENOUGH.getCode(), ResultCode.STOCK_NOT_ENOUGH.getMessage());
+                continue;
+            }
+            remain -= quantity;
+            allocatedTotal += quantity;
+            allocated.add(candidate);
+        }
+        if (allocatedTotal == 0) {
+            return;
+        }
+        if (categories.deductStock(category.id(), allocatedTotal) == 0) {
+            throw new IllegalStateException("批量扣减库存失败，票档余量在锁定后发生变化");
+        }
+        int allocatedRemain = category.remainStock();
+        for (CandidateBatchItem candidate : allocated) {
+            int remainingAfter = allocatedRemain - candidate.request().quantity();
+            StockDeductResult result = recordDeduction(candidate.request(), mode, candidate.request().orderNumber(),
+                    category, candidate.show(), remainingAfter, List.of());
+            outcomes[candidate.index()] = StockDeductOutcome.success(result);
+            allocatedRemain = remainingAfter;
+        }
+    }
+
+    private record PendingBatchItem(int index, StockDeductRequest request) {
+    }
+
+    private record CandidateBatchItem(int index, StockDeductRequest request, Program program, ProgramShowTime show) {
     }
 
     private StockDeductResult deductFirstTime(StockDeductRequest request, SeatMode mode, String number) {
