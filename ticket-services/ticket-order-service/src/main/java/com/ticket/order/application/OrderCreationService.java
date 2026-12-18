@@ -41,24 +41,27 @@ public class OrderCreationService {
     private final OrderPersistenceService persistence;
     private final OrderRequestMapper requests;
     private final OrderReservationService reservations;
+    private final OrderAdmissionService admissionService;
     private final OrderOutboxService outboxService;
     private final ObjectMapper objectMapper;
     private final long confirmTimeoutMs;
 
     public OrderCreationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                 OrderRequestMapper requests, OrderReservationService reservations,
-                                OrderOutboxService outboxService, ObjectMapper objectMapper,
+                                OrderAdmissionService admissionService, OrderOutboxService outboxService,
+                                ObjectMapper objectMapper,
                                 @Value("${ticket.order.async.confirm-timeout-ms:200}") long confirmTimeoutMs) {
         this.orderRepository = orderRepository;
         this.persistence = persistence;
         this.requests = requests;
         this.reservations = reservations;
+        this.admissionService = admissionService;
         this.outboxService = outboxService;
         this.objectMapper = objectMapper;
         this.confirmTimeoutMs = confirmTimeoutMs;
     }
 
-    public Order create(OrderCreateCommand normalized) {
+    public Order create(OrderCreateCommand normalized, OrderAdmissionContext context) {
         String json = encode(normalized);
         String fingerprint = fingerprint(json);
 
@@ -72,14 +75,26 @@ public class OrderCreationService {
         if (legacy.isPresent()) {
             return legacy.get();
         }
-        OrderRequest request = saveRequest(userId, token, json, fingerprint);
+        String orderNumber = SnowflakeIdGenerator.getInstance().nextOrderNumber(userId);
+        admissionService.admit(orderNumber, normalized, context);
+        OrderRequest request;
+        try {
+            request = saveRequest(orderNumber, userId, token, json, fingerprint);
+        } catch (DuplicateKeyException e) {
+            // 同一用户并发提交：另一个请求已抢到该 clientToken，释放本次为孤儿订单号预占的额度
+            admissionService.release(orderNumber);
+            request = requests.findByToken(userId, token).orElseThrow(() -> e);
+        } catch (RuntimeException e) {
+            admissionService.release(orderNumber);
+            throw e;
+        }
         return continueCreation(request, normalized, fingerprint);
     }
 
-    private OrderRequest saveRequest(Long userId, String token, String json, String fingerprint) {
+    private OrderRequest saveRequest(String orderNumber, Long userId, String token, String json, String fingerprint) {
         LocalDateTime now = LocalDateTime.now();
         OrderRequest request = new OrderRequest();
-        request.setOrderNumber(SnowflakeIdGenerator.getInstance().nextOrderNumber(userId));
+        request.setOrderNumber(orderNumber);
         request.setUserId(userId);
         request.setClientToken(token);
         request.setFingerprint(fingerprint);
@@ -87,12 +102,7 @@ public class OrderCreationService {
         request.setState(OrderRequest.REQUESTED);
         request.setNextAttemptAt(now);
         request.setDeadlineAt(now.plusMinutes(5));
-        try {
-            requests.insert(request);
-        } catch (DuplicateKeyException e) {
-            // 同一用户并发提交时，用成功插入的请求继续幂等校验。
-            return requests.findByToken(userId, token).orElseThrow(() -> e);
-        }
+        requests.insert(request);
         return request;
     }
 

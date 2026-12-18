@@ -5,7 +5,9 @@ import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.Result;
+import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.context.UserContext;
+import com.ticket.order.application.OrderAdmissionContext;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderPage;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
@@ -21,6 +23,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -46,7 +49,9 @@ public class OrderController {
     @PostMapping
     public Result<OrderDTO> create(
             @Valid
-            @RequestBody CreateOrderRequest request) {
+            @RequestBody CreateOrderRequest request,
+            @RequestHeader(value = CommonConstants.HEADER_CLIENT_IP, required = false) String clientIp,
+            @RequestHeader(value = CommonConstants.HEADER_DEVICE_ID, required = false) String deviceId) {
         // 对外下单由服务使用认证上下文中的用户 ID。
         OrderCreateCommand command = new OrderCreateCommand(
                 null,
@@ -57,7 +62,9 @@ public class OrderController {
                 request.clientToken(),
                 request.seatNos(),
                 request.seatMode(), request.showTimeId());
-        Order order = orderService.create(command);
+        OrderAdmissionContext context = new OrderAdmissionContext(
+                request.captchaId(), request.captchaCode(), deviceId, clientIp);
+        Order order = orderService.create(command, context);
         return Result.ok(OrderAssembler.toDTO(order));
     }
 

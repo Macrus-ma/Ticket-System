@@ -12,6 +12,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.order.application.OrderCreationService;
+import com.ticket.order.application.OrderAdmissionContext;
 import com.ticket.order.application.OrderPersistenceService;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.repository.OrderRepository;
@@ -48,8 +49,14 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Order create(OrderCreateCommand command) {
+        return create(command, OrderAdmissionContext.empty());
+    }
+
+    @Override
+    public Order create(OrderCreateCommand command, OrderAdmissionContext context) {
         try {
-            Order order = creation.create(normalize(command));
+            Order order = creation.create(normalize(command),
+                    context == null ? OrderAdmissionContext.empty() : context);
             orderMetrics.countCreate(order.getFailureCode() == null
                     ? OrderMetrics.RESULT_SUCCESS : createResult(order.getFailureCode()));
             return order;

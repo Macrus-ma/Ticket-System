@@ -2,8 +2,7 @@ package com.ticket.gateway.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.context.CurrentUser;
-import io.netty.util.NetUtil;
-import org.springframework.beans.factory.annotation.Value;
+import com.ticket.gateway.config.ClientIpResolver;
 import com.ticket.gateway.config.RateLimitDimension;
 import com.ticket.gateway.config.RateLimitProperties;
 import com.ticket.gateway.config.RateLimitRuleProvider;
@@ -23,11 +22,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.net.InetSocketAddress;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Set;
-import java.util.stream.Collectors;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
@@ -52,7 +47,7 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
 
     private final GatewayRateLimiter rateLimiter;
 
-    private final Set<String> trustedProxies;
+    private final ClientIpResolver clientIpResolver;
 
     private final MeterRegistry meterRegistry;
 
@@ -63,17 +58,12 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
                                  GatewayRateLimiter rateLimiter,
                                  MeterRegistry meterRegistry,
                                  ObjectProvider<RateLimitRuleProvider> ruleProvider,
-                                 @Value("${ticket.gateway.trusted-ip-proxies:}")
-                                 String configuredProxies) {
+                                 ClientIpResolver clientIpResolver) {
         this.properties = properties;
         this.rateLimiter = rateLimiter;
         this.meterRegistry = meterRegistry;
         this.ruleProvider = ruleProvider;
-        this.trustedProxies = Arrays.stream(configuredProxies.split(",")).
-                map(String::trim).
-                filter(address -> !address.isEmpty()).
-                map(RateLimitGlobalFilter::canonicalAddress).
-                collect(Collectors.toUnmodifiableSet());
+        this.clientIpResolver = clientIpResolver;
     }
 
     @Override
@@ -97,7 +87,7 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
         RateLimitRuleResolver.Decision decision = RateLimitRuleResolver.resolve(effective, rulePath, userId != null);
         String identity = userId != null && decision.dimension() == RateLimitDimension.USER
                 ? "user:" + userId
-                : "ip:" + resolveIp(exchange);
+                : "ip:" + clientIpResolver.resolve(exchange.getRequest());
         String key = LIMIT_KEY_PREFIX + decision.ruleName() + ":" + identity;
 
         return rateLimiter.acquire(key, decision.limit(), decision.windowSeconds()).
@@ -148,32 +138,6 @@ public class RateLimitGlobalFilter implements GlobalFilter, Ordered {
         rules.addAll(properties.getRules());
         effective.setRules(rules);
         return effective;
-    }
-
-    private String resolveIp(ServerWebExchange exchange) {
-        InetSocketAddress remote = exchange.getRequest().getRemoteAddress();
-        if (remote == null || remote.isUnresolved()) {
-            return "unknown";
-        }
-        String source = remote.getAddress().getHostAddress();
-        if (trustedProxies.contains(NetUtil.bytesToIpAddress(remote.getAddress().getAddress()))) {
-            var values = exchange.getRequest().getHeaders().get("X-Forwarded-For");
-            if (values != null && values.size() == 1) {
-                byte[] address = NetUtil.createByteArrayFromIpAddressString(values.getFirst().trim());
-                if (address != null) {
-                    return NetUtil.bytesToIpAddress(address);
-                }
-            }
-        }
-        return source;
-    }
-
-    private static String canonicalAddress(String configured) {
-        byte[] address = NetUtil.createByteArrayFromIpAddressString(configured);
-        if (address == null) {
-            throw new IllegalArgumentException("可信代理配置只接受 IP 地址");
-        }
-        return NetUtil.bytesToIpAddress(address);
     }
 
     private Mono<Void> tooManyRequests(ServerWebExchange exchange, long retryAfterSeconds, String ruleName) {

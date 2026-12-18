@@ -25,6 +25,8 @@ public record CreateOrderRequest(
         @Size(max = 64, message = "clientToken 长度不能超过 64") String clientToken,
         List<@NotBlank(message = "座位号不能为空") String> seatNos,
         String seatMode,
-        Long showTimeId
+        Long showTimeId,
+        @Size(max = 64, message = "验证码ID长度不能超过 64") String captchaId,
+        @Size(max = 16, message = "验证码长度不能超过 16") String captchaCode
 ) {
 }

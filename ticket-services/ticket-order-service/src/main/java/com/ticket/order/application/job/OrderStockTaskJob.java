@@ -5,6 +5,7 @@ import com.ticket.api.program.dto.SeatConfirmRequest;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.common.core.api.RemoteResults;
+import com.ticket.order.application.OrderAdmissionService;
 import com.ticket.order.domain.model.OrderStockTask;
 import com.ticket.order.infrastructure.persistence.mapper.OrderStockTaskMapper;
 import org.slf4j.Logger;
@@ -20,11 +21,14 @@ public class OrderStockTaskJob {
     private static final Logger log = LoggerFactory.getLogger(OrderStockTaskJob.class);
     private final OrderStockTaskMapper tasks;
     private final ProgramClient programClient;
+    private final OrderAdmissionService admissionService;
     private final TaskTracing tracing;
 
-    public OrderStockTaskJob(OrderStockTaskMapper tasks, ProgramClient programClient, TaskTracing tracing) {
+    public OrderStockTaskJob(OrderStockTaskMapper tasks, ProgramClient programClient,
+                             OrderAdmissionService admissionService, TaskTracing tracing) {
         this.tasks = tasks;
         this.programClient = programClient;
+        this.admissionService = admissionService;
         this.tracing = tracing;
     }
 
@@ -52,6 +56,8 @@ public class OrderStockTaskJob {
         } else if (OrderStockTask.RELEASE.equals(task.getOperation())) {
             RemoteResults.requireSuccess(programClient.releaseStock(new StockReleaseRequest(
                     task.getProgramId(), task.getCategoryId(), task.getQuantity(), orderNumber)));
+            // 订单取消/超时/退款释放库存时同步释放实名限购额度；失败由票务侧过期回收兜底
+            admissionService.release(orderNumber);
         } else {
             throw new IllegalStateException("未知库存任务类型 " + task.getOperation());
         }

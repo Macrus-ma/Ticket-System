@@ -6,6 +6,7 @@ import com.ticket.common.core.exception.UnauthorizedException;
 import com.ticket.common.security.jwt.JwtTokenProvider;
 import com.ticket.common.security.jwt.LoginSessions;
 import com.ticket.gateway.config.BrowserOrigins;
+import com.ticket.gateway.config.ClientIpResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -59,16 +60,19 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private final JwtTokenProvider jwtTokenProvider;
     private final ReactiveStringRedisTemplate redis;
     private final BrowserOrigins browserOrigins;
+    private final ClientIpResolver clientIpResolver;
 
     public JwtAuthGlobalFilter(JwtTokenProvider jwtTokenProvider, ReactiveStringRedisTemplate redis,
-                               BrowserOrigins browserOrigins) {
+                               BrowserOrigins browserOrigins, ClientIpResolver clientIpResolver) {
         this.jwtTokenProvider = jwtTokenProvider;
         this.redis = redis;
         this.browserOrigins = browserOrigins;
+        this.clientIpResolver = clientIpResolver;
     }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
+        String clientIp = clientIpResolver.resolve(exchange.getRequest());
         ServerHttpRequest request = exchange.getRequest().
                 mutate().
                 headers(headers -> {
@@ -76,6 +80,9 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                     headers.remove(CommonConstants.HEADER_USER_ROLE);
                     headers.remove(CommonConstants.HEADER_SERVICE_TOKEN);
                     headers.remove(CommonConstants.HEADER_GATEWAY_TOKEN);
+                    // 客户端自带的 IP 头一律丢弃，换成网关按可信代理链解析的结果
+                    headers.remove(CommonConstants.HEADER_CLIENT_IP);
+                    headers.set(CommonConstants.HEADER_CLIENT_IP, clientIp);
                 }).
                 build();
         ServerWebExchange sanitized = exchange.mutate().request(request).build();

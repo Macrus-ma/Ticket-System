@@ -20,6 +20,10 @@ public final class CommonConstants {
     public static final String HEADER_USER_ROLE = "X-User-Role";
     /** 内部服务调用令牌（Feign 拦截器写入） */
     public static final String HEADER_SERVICE_TOKEN = "X-Service-Token";
+    /** 网关按可信代理链解析后写入的真实客户端 IP，业务服务不得信任客户端自带的同名头 */
+    public static final String HEADER_CLIENT_IP = "X-Client-Ip";
+    /** 前端生成的匿名设备标识，仅作风控信号，服务端必须哈希后存储 */
+    public static final String HEADER_DEVICE_ID = "X-Device-Id";
     /** 幂等键，前端下单时传入 */
     public static final String HEADER_IDEMPOTENCY_KEY = "X-Idempotency-Key";
 

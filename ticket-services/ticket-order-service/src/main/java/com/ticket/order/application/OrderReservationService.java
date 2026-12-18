@@ -9,7 +9,6 @@ import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.enums.SeatMode;
-import com.ticket.api.user.client.UserClient;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
@@ -30,18 +29,21 @@ import java.util.Objects;
 @Service
 public class OrderReservationService {
 
-    private final UserClient userClient;
+    private final OrderTicketUserService ticketUserService;
     private final ProgramClient programClient;
     private final TaskTracing tracing;
+    private final OrderAdmissionService admissionService;
 
-    public OrderReservationService(UserClient userClient, ProgramClient programClient, TaskTracing tracing) {
-        this.userClient = userClient;
+    public OrderReservationService(OrderTicketUserService ticketUserService, ProgramClient programClient,
+                                   TaskTracing tracing, OrderAdmissionService admissionService) {
+        this.ticketUserService = ticketUserService;
         this.programClient = programClient;
         this.tracing = tracing;
+        this.admissionService = admissionService;
     }
 
     OrderCreateEvent reserve(String orderNumber, OrderCreateCommand command) {
-        List<TicketUserDTO> ticketUsers = loadAndValidateTicketUsers(command.userId(), command.ticketUserIds());
+        List<TicketUserDTO> ticketUsers = ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds());
         ProgramDTO program = Objects.requireNonNull(RemoteResults.requireSuccess(programClient.getProgram(command.programId())),
                 "节目服务成功响应缺少节目数据");
         StockDeductRequest stockRequest = new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(),
@@ -53,26 +55,9 @@ public class OrderReservationService {
     }
 
     void release(String number, OrderCreateCommand command) {
+        admissionService.release(number);
         RemoteResults.requireSuccess(programClient.releaseStock(new StockReleaseRequest(
                 command.programId(), command.categoryId(), command.quantity(), number)));
-    }
-
-    /** 校验购票人全部属于当前用户，避免伪造他人实名信息下单 */
-    private List<TicketUserDTO> loadAndValidateTicketUsers(Long userId, List<Long> ticketUserIds) {
-        List<TicketUserDTO> owned = Objects.requireNonNull(RemoteResults.requireSuccess(userClient.listTicketUsers(userId)),
-                "用户服务成功响应缺少购票人列表");
-        if (owned.isEmpty()) {
-            throw new BusinessException(ResultCode.TICKET_USER_NOT_FOUND, "请先添加购票人");
-        }
-        List<TicketUserDTO> selected = new ArrayList<>(ticketUserIds.size());
-        for (Long ticketUserId : ticketUserIds) {
-            TicketUserDTO matched = owned.stream().
-                    filter(dto -> dto.id().equals(ticketUserId)).
-                    findFirst().
-                    orElseThrow(() -> new BusinessException(ResultCode.TICKET_USER_NOT_FOUND, "存在不属于当前用户的购票人"));
-            selected.add(matched);
-        }
-        return selected;
     }
 
     private Order buildOrder(OrderCreateCommand command, String orderNumber, ProgramDTO program,

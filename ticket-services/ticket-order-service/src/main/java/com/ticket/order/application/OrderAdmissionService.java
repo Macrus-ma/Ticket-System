@@ -1,0 +1,70 @@
+package com.ticket.order.application;
+
+import com.ticket.api.order.dto.OrderCreateCommand;
+import com.ticket.api.ticket.client.TicketClient;
+import com.ticket.api.ticket.dto.PurchaseAdmissionCommand;
+import com.ticket.api.ticket.dto.PurchaseTicketUser;
+import com.ticket.api.user.dto.TicketUserDTO;
+import com.ticket.common.core.api.RemoteResults;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDateTime;
+import java.util.List;
+
+/**
+ * 调票务服务完成下单准入（风控 + 验证码 + 实名限购额度预占）与额度释放。
+ * 准入失败会直接抛出业务异常，调用方不得继续扣库存或落单。
+ */
+@Service
+public class OrderAdmissionService {
+
+    private static final Logger log = LoggerFactory.getLogger(OrderAdmissionService.class);
+
+    private final OrderTicketUserService ticketUserService;
+    private final TicketClient ticketClient;
+    private final long timeoutMinutes;
+
+    public OrderAdmissionService(OrderTicketUserService ticketUserService, TicketClient ticketClient,
+                                 @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
+        this.ticketUserService = ticketUserService;
+        this.ticketClient = ticketClient;
+        this.timeoutMinutes = timeoutMinutes;
+    }
+
+    public void admit(String orderNumber, OrderCreateCommand command, OrderAdmissionContext context) {
+        OrderAdmissionContext effective = context == null ? OrderAdmissionContext.empty() : context;
+        List<TicketUserDTO> ticketUsers = ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds());
+        List<PurchaseTicketUser> buyers = ticketUsers.stream().
+                map(user -> new PurchaseTicketUser(user.id(), user.name(), user.idType(), user.idNumber())).
+                toList();
+        PurchaseAdmissionCommand admission = new PurchaseAdmissionCommand(
+                orderNumber,
+                command.userId(),
+                command.programId(),
+                command.showTimeId(),
+                command.categoryId(),
+                command.quantity(),
+                buyers,
+                effective.clientIp(),
+                effective.deviceId(),
+                effective.captchaId(),
+                effective.captchaCode(),
+                LocalDateTime.now().plusMinutes(timeoutMinutes));
+        RemoteResults.requireSuccess(ticketClient.admitPurchase(admission));
+    }
+
+    /**
+     * 释放未支付订单的额度预占。失败只记录告警：票务侧有过期回收兜底，
+     * 不能因为额度释放失败阻断库存释放或取消订单。
+     */
+    public void release(String orderNumber) {
+        try {
+            RemoteResults.requireSuccess(ticketClient.releasePurchase(orderNumber));
+        } catch (RuntimeException e) {
+            log.warn("释放实名限购额度失败，票务侧将按过期时间兜底回收 orderNumber={}", orderNumber, e);
+        }
+    }
+}
