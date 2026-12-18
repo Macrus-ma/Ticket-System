@@ -9,10 +9,12 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface QuotaIdentityMapper {
 
+    /** 与账号用量行同理，避免 INSERT IGNORE 共享锁升级与后续 UPDATE 形成死锁。 */
     @Insert("""
-            INSERT IGNORE INTO d_ticket_quota_identity
+            INSERT INTO d_ticket_quota_identity
                 (show_time_id, id_hash, used_count, version, create_time, update_time)
             VALUES (#{showTimeId}, #{idHash}, 0, 0, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE update_time = update_time
             """)
     int ensureRow(@Param("showTimeId") Long showTimeId, @Param("idHash") String idHash);
 

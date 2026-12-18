@@ -9,10 +9,15 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface QuotaAccountMapper {
 
+    /**
+     * 必须用 ON DUPLICATE KEY UPDATE 直接拿排他锁：INSERT IGNORE 命中已有行时先拿共享锁，
+     * 随后的 UPDATE 再升级排他锁，单账号高并发下多个事务会形成共享锁互相等待的死锁环。
+     */
     @Insert("""
-            INSERT IGNORE INTO d_ticket_quota_account
+            INSERT INTO d_ticket_quota_account
                 (show_time_id, user_id, used_count, version, create_time, update_time)
             VALUES (#{showTimeId}, #{userId}, 0, 0, NOW(), NOW())
+            ON DUPLICATE KEY UPDATE update_time = update_time
             """)
     int ensureRow(@Param("showTimeId") Long showTimeId, @Param("userId") Long userId);
 
