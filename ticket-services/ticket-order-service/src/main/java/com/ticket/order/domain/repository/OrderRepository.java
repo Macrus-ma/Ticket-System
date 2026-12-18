@@ -50,6 +50,13 @@ public interface OrderRepository {
     List<Order> findCreatedBetween(LocalDateTime from, LocalDateTime to,
                                    LocalDateTime cursorCreateTime, String cursorOrderNumber, int limit);
 
+    /**
+     * 按支付时间 keyset 游标查询已支付订单（票务补票/出票超时检查）。
+     * 不带分片列，会广播到全部分片；调用方必须限制时间窗口与条数。
+     */
+    List<Order> findPaidAfter(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                              String afterOrderNumber, int limit);
+
     List<String> findExpired(LocalDateTime now, int limit);
 
     boolean cancelExpired(String orderNumber, LocalDateTime now);

@@ -7,6 +7,7 @@ public record OrderTicketDTO(
         Long ticketUserId,
         String name,
         String idNumber,
-        String seatInfo
+        String seatInfo,
+        String seatNo
 ) {
 }

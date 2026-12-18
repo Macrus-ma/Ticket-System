@@ -4,6 +4,8 @@ import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.common.core.api.Result;
+import com.ticket.common.core.api.ResultCode;
+import com.ticket.common.core.exception.BusinessException;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
 import com.ticket.order.service.OrderQueryService;
@@ -16,7 +18,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
+import java.util.List;
 
 /**
  * 订单内部接口，路径必须与 ticket-api 的 OrderClient 完全一致。
@@ -71,5 +78,30 @@ public class OrderInternalController {
     public Result<OrderDTO> getLatestOrder(@PathVariable("userId") Long userId) {
         // “没有订单”的业务判断在应用服务内（getLatest 抛 ORDER_NOT_FOUND），Controller 不重复判空
         return Result.ok(OrderAssembler.toDTO(orderQueryService.getLatest(userId)));
+    }
+
+    @Operation(summary = "按支付时间查询已支付订单（内部）", description = "票务服务补票与出票超时检查使用；时间参数为 ISO 本地时间字符串")
+    @GetMapping("/paid")
+    public Result<List<OrderDTO>> listPaidOrders(
+            @RequestParam("fromPayTime") String fromPayTime,
+            @RequestParam(value = "afterPayTime", required = false) String afterPayTime,
+            @RequestParam(value = "afterOrderNumber", required = false) String afterOrderNumber,
+            @RequestParam(value = "limit", defaultValue = "100") int limit) {
+        LocalDateTime from = parseTime(fromPayTime, "fromPayTime");
+        LocalDateTime cursor = parseTime(afterPayTime, "afterPayTime");
+        return Result.ok(orderQueryService.listPaidOrders(from, cursor, afterOrderNumber, limit).stream().
+                map(OrderAssembler::toDTO).
+                toList());
+    }
+
+    private LocalDateTime parseTime(String value, String name) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, name + " 时间格式不正确，应为 ISO 本地时间");
+        }
     }
 }

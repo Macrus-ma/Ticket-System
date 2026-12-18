@@ -25,6 +25,8 @@ public class TicketProperties {
 
     private Verify verify = new Verify();
 
+    private Issue issue = new Issue();
+
     @Getter
     @Setter
     public static class Quota {
@@ -51,5 +53,28 @@ public class TicketProperties {
 
         /** 默认开演后多少分钟内仍可核销 */
         private int lateMinutes = 30;
+    }
+
+    @Getter
+    @Setter
+    public static class Issue {
+
+        /** 支付成功超过多少分钟仍未出票时，自动发起整单退款 */
+        private int autoRefundDelayMinutes = 15;
+
+        /** 已支付订单补票/出票超时巡检间隔（毫秒） */
+        private long reconcileIntervalMs = 60_000L;
+
+        /** 巡检默认回看的小时数；管理端手动补票可指定更早时间 */
+        private int reconcileLookbackHours = 24;
+
+        /** 巡检每批拉取的已支付订单数 */
+        private int reconcileBatchSize = 100;
+
+        /** 退款任务重试扫描间隔（毫秒） */
+        private long refundRetryIntervalMs = 10_000L;
+
+        /** 出票失败自动退款的最大失败重试次数 */
+        private int refundMaxRetries = 5;
     }
 }

@@ -2,6 +2,7 @@ package com.ticket.order.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
@@ -143,6 +144,27 @@ public class OrderRepositoryImpl implements OrderRepository {
         for (OrderPO po : orderMapper.selectList(wrapper)) {
             orders.add(orderConverter.toDomain(po));
         }
+        return orders;
+    }
+
+    @Override
+    public List<Order> findPaidAfter(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                                     String afterOrderNumber, int limit) {
+        LambdaQueryWrapper<OrderPO> wrapper = new LambdaQueryWrapper<OrderPO>().
+                eq(OrderPO::getStatus, OrderStatus.PAID.getCode()).
+                ge(fromPayTime != null, OrderPO::getPayTime, fromPayTime).
+                and(afterPayTime != null, condition -> condition.
+                        gt(OrderPO::getPayTime, afterPayTime).
+                        or(sameTime -> sameTime.
+                                eq(OrderPO::getPayTime, afterPayTime).
+                                gt(OrderPO::getOrderNumber, afterOrderNumber == null ? "" : afterOrderNumber))).
+                orderByAsc(OrderPO::getPayTime, OrderPO::getOrderNumber).
+                last("LIMIT " + Math.max(1, limit));
+        List<Order> orders = new ArrayList<>();
+        for (OrderPO po : orderMapper.selectList(wrapper)) {
+            orders.add(orderConverter.toDomain(po));
+        }
+        attachChildren(orders);
         return orders;
     }
 

@@ -9,6 +9,9 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+
+import java.util.List;
 
 /**
  * 订单服务内部接口：支付服务回写状态、AI 助手查询/创建订单。
@@ -37,4 +40,15 @@ public interface OrderClient {
     /** 查询指定用户最近一笔订单 */
     @GetMapping("/internal/orders/users/{userId}/latest")
     Result<OrderDTO> getLatestOrder(@PathVariable("userId") Long userId);
+
+    /**
+     * 按支付时间游标查询已支付订单（票务补票与出票超时检查专用）。
+     * 时间使用 ISO 字符串传输，避免 Feign 对 LocalDateTime 查询参数的格式化差异。
+     */
+    @GetMapping("/internal/orders/paid")
+    Result<List<OrderDTO>> listPaidOrders(@RequestParam("fromPayTime") String fromPayTime,
+                                          @RequestParam(value = "afterPayTime", required = false) String afterPayTime,
+                                          @RequestParam(value = "afterOrderNumber", required = false)
+                                          String afterOrderNumber,
+                                          @RequestParam("limit") int limit);
 }

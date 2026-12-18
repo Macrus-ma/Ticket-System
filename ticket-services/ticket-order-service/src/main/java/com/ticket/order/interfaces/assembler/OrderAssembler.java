@@ -77,6 +77,7 @@ public final class OrderAssembler {
     }
 
     private static OrderTicketDTO toTicketDTO(OrderTicketUser ticket) {
-        return new OrderTicketDTO(ticket.getTicketUserId(), ticket.getName(), ticket.getIdNumber(), ticket.getSeatInfo());
+        return new OrderTicketDTO(ticket.getTicketUserId(), ticket.getName(), ticket.getIdNumber(),
+                ticket.getSeatInfo(), ticket.getSeatNo());
     }
 }

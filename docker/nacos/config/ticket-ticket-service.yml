@@ -12,3 +12,10 @@ ticket:
     verify:
       early-minutes: ${TICKET_VERIFY_EARLY_MINUTES:120}
       late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}
+    issue:
+      auto-refund-delay-minutes: ${TICKET_AUTO_REFUND_DELAY_MINUTES:15}
+      reconcile-interval-ms: ${TICKET_RECONCILE_INTERVAL_MS:60000}
+      reconcile-lookback-hours: ${TICKET_RECONCILE_LOOKBACK_HOURS:24}
+      reconcile-batch-size: ${TICKET_RECONCILE_BATCH_SIZE:100}
+      refund-retry-interval-ms: ${TICKET_REFUND_RETRY_INTERVAL_MS:10000}
+      refund-max-retries: ${TICKET_REFUND_MAX_RETRIES:5}

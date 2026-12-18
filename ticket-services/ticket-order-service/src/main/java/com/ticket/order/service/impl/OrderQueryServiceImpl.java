@@ -11,6 +11,8 @@ import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
 import com.ticket.order.service.OrderQueryService;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -70,6 +72,13 @@ public class OrderQueryServiceImpl implements OrderQueryService {
     public Order getLatest(Long userId) {
         return orderRepository.findLatestByUserId(userId).
                 orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND, "该用户还没有订单"));
+    }
+
+    @Override
+    public List<Order> listPaidOrders(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                                      String afterOrderNumber, int limit) {
+        return orderRepository.findPaidAfter(fromPayTime, afterPayTime, afterOrderNumber,
+                Math.min(Math.max(limit, 1), 200));
     }
 
     private void validateStatus(Integer status) {
