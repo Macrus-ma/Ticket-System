@@ -176,6 +176,42 @@ class CapacityIT {
         }
     }
 
+    @Test
+    @EnabledIfSystemProperty(named = "ticket.benchmark.read", matches = "true")
+    @DisplayName("节目读接口高并发容量阶梯")
+    void measuresReadCapacity() throws Exception {
+        Path reports = reportsDirectory();
+        int seconds = Integer.getInteger("ticket.benchmark.readSeconds", 30);
+        assertThat(seconds).isBetween(10, 120);
+        String[] levels = System.getProperty("ticket.benchmark.readConcurrency", "20,50,100").split(",");
+        try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-read")))) {
+            stack.start(true, false, Map.of());
+            stack.get("gateway", "/api/program/programs?page=1&size=10", null).data();
+            for (String level : levels) {
+                int concurrency = Integer.parseInt(level.trim());
+                assertThat(concurrency).isBetween(1, 2000);
+                String stage = "read-programs-" + concurrency;
+                Path report = reports.resolve(stage + ".json");
+                var command = new ArrayList<>(List.of(TicketStack.javaExecutable(),
+                        TicketStack.ROOT.resolve("tools/loadtest/LoadTest.java").toString(),
+                        "--scenario", "read-programs", "--base-url", stack.url("gateway"),
+                        "--concurrency", String.valueOf(concurrency), "--duration-seconds", String.valueOf(seconds),
+                        "--timeout-ms", "3000", "--output-json", report.toString()));
+                Process load = new ProcessBuilder(command).redirectErrorStream(true).
+                        redirectOutput(reports.resolve(stage + ".log").toFile()).start();
+                try {
+                    assertThat(load.waitFor(seconds + 45L, TimeUnit.SECONDS)).as("读压测超时 %s", stage).isTrue();
+                    assertThat(load.exitValue()).as("读压测启动失败 %s，日志见 %s", stage, reports).isLessThanOrEqualTo(1);
+                } finally {
+                    load.destroyForcibly();
+                }
+                var result = stack.json.readTree(report.toFile()).path("result");
+                assertThat(result.path("totalRequests").asLong()).as(stage).isPositive();
+                assertThat(result.path("successRate").asDouble()).as(stage + " " + result).isGreaterThanOrEqualTo(0.99);
+            }
+        }
+    }
+
     private Path reportsDirectory() throws Exception {
         String label = System.getProperty("ticket.benchmark.label", "local");
         assertThat(label).matches("[a-zA-Z0-9_-]+");
