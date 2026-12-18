@@ -10,11 +10,16 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.TimeUnit;
 
 @Repository
 public class RiskRuleRepositoryImpl implements RiskRuleRepository {
 
+    private static final long ENABLED_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(1);
+
     private final RiskRuleMapper rules;
+    // 管理端修改会主动失效；多实例部署时其他实例最多延迟 1 秒看到规则变更。
+    private volatile CachedRules enabledCache;
 
     public RiskRuleRepositoryImpl(RiskRuleMapper rules) {
         this.rules = rules;
@@ -32,13 +37,20 @@ public class RiskRuleRepositoryImpl implements RiskRuleRepository {
 
     @Override
     public List<RiskRule> findEnabled() {
-        return rules.selectList(Wrappers.<RiskRulePO>lambdaQuery().
+        long now = System.nanoTime();
+        CachedRules cached = enabledCache;
+        if (cached != null && now < cached.expiresAtNanos()) {
+            return cached.rules();
+        }
+        List<RiskRule> loaded = rules.selectList(Wrappers.<RiskRulePO>lambdaQuery().
                         eq(RiskRulePO::getEnabled, 1).
                         orderByAsc(RiskRulePO::getPriority).
                         orderByAsc(RiskRulePO::getId)).
                 stream().
                 map(this::toDomain).
                 toList();
+        enabledCache = new CachedRules(loaded, now + ENABLED_CACHE_TTL_NANOS);
+        return loaded;
     }
 
     @Override
@@ -59,16 +71,19 @@ public class RiskRuleRepositoryImpl implements RiskRuleRepository {
             po.setId(SnowflakeIdGenerator.getInstance().nextId());
         }
         rules.insert(po);
+        enabledCache = null;
     }
 
     @Override
     public void update(RiskRule rule) {
         rules.updateById(toPO(rule));
+        enabledCache = null;
     }
 
     @Override
     public void deleteById(Long id) {
         rules.physicalDelete(id);
+        enabledCache = null;
     }
 
     private RiskRulePO toPO(RiskRule rule) {
@@ -89,5 +104,8 @@ public class RiskRuleRepositoryImpl implements RiskRuleRepository {
         return new RiskRule(po.getId(), po.getRuleCode(), po.getRuleName(), po.getRuleType(), po.getParamsJson(),
                 po.getAction(), po.getPriority(), po.getEnabled() != null && po.getEnabled() == 1,
                 po.getDescription());
+    }
+
+    private record CachedRules(List<RiskRule> rules, long expiresAtNanos) {
     }
 }
