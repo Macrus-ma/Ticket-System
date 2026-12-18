@@ -17,9 +17,11 @@ CREATE TABLE `d_order` (
   `expire_at` DATETIME NULL,
   `show_time`     DATETIME      NULL COMMENT '开演时间快照',
   `total_amount`  DECIMAL(10,2) NOT NULL COMMENT '订单总额',
-  `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款',
+  `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款 5部分退款',
   `pay_time`      DATETIME      NULL COMMENT '支付时间',
   `cancel_time`   DATETIME      NULL COMMENT '取消时间',
+  `refunded_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '累计已退款金额（净退款，不含手续费）',
+  `refunded_ticket_count` INT NOT NULL DEFAULT 0 COMMENT '累计已退款票数',
   `version`       INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
   `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -103,6 +105,24 @@ CREATE TABLE `d_order_paid_event` (
   UNIQUE KEY `uk_order_number` (`order_number`),
   KEY `idx_status_retry` (`status`, `next_retry_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付成功发件箱';
+
+DROP TABLE IF EXISTS `d_order_refund_ledger`;
+CREATE TABLE `d_order_refund_ledger` (
+  `id`              BIGINT        NOT NULL,
+  `order_number`    VARCHAR(64)   NOT NULL,
+  `ticket_refund_no` VARCHAR(64)  NOT NULL,
+  `ticket_id`       BIGINT        NOT NULL,
+  `ticket_code`     VARCHAR(32)   NOT NULL,
+  `refund_amount`   DECIMAL(10,2) NOT NULL,
+  `fee_amount`      DECIMAL(10,2) NOT NULL DEFAULT 0,
+  `refunded_at`     DATETIME      NOT NULL,
+  `create_time`     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`         TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_refund_no` (`ticket_refund_no`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单退款台账';
 
 -- 三方对账结果表（single-db 模式）：与分片版字段一致，只是不分表。
 -- 单库 profile 下对账落库失败会被应用层捕获不影响扫描，但补表后即可正常留存报告。

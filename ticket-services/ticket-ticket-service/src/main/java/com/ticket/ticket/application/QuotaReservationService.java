@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 /**
  * 限购额度的本地事务边界：计数与占位记录必须同成同败。
@@ -53,6 +54,27 @@ public class QuotaReservationService {
             if (quotaRepository.transitionState(holder.id(), QuotaHolder.STATE_HELD, QuotaHolder.STATE_RELEASED)) {
                 quotaRepository.decreaseAccountUsage(holder.showTimeId(), holder.userId(), 1);
                 quotaRepository.decreaseIdentityUsage(holder.showTimeId(), holder.idHash(), 1);
+            }
+        }
+    }
+
+    /**
+     * 按票退票成功后释放该票对应的已确认额度；同一张票重复调用只会释放一次。
+     * 补票 Ticket 可能没有 admission 占位，找不到时静默跳过。
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void releaseConfirmed(String orderNumber, Long ticketUserId) {
+        for (QuotaHolder holder : quotaRepository.findByOrderNumber(orderNumber)) {
+            if (!Objects.equals(holder.ticketUserId(), ticketUserId)
+                    || holder.state() != QuotaHolder.STATE_CONFIRMED) {
+                continue;
+            }
+            if (quotaRepository.transitionState(holder.id(), QuotaHolder.STATE_CONFIRMED,
+                    QuotaHolder.STATE_RELEASED)) {
+                quotaRepository.decreaseAccountUsage(holder.showTimeId(), holder.userId(), 1);
+                if (holder.idHash() != null) {
+                    quotaRepository.decreaseIdentityUsage(holder.showTimeId(), holder.idHash(), 1);
+                }
             }
         }
     }

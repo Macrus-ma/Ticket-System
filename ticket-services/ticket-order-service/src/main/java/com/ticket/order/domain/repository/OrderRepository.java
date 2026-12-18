@@ -69,4 +69,11 @@ public interface OrderRepository {
 
     /** CAS 已支付 → 已退款 */
     boolean markRefunded(String orderNumber);
+
+    /** 对订单行加锁后查询，退款台账汇总等需要事务串行化的场景使用 */
+    Optional<Order> lockByOrderNumber(String orderNumber);
+
+    /** CAS 累加退款金额与张数并更新订单状态，返回是否成功 */
+    boolean applyRefund(String orderNumber, int expectedStatus, int newStatus,
+                        java.math.BigDecimal amount, int ticketCount);
 }

@@ -17,6 +17,8 @@ public interface TicketRefundRepository {
 
     Optional<TicketRefund> findByOrderNumberAndType(String orderNumber, int refundType);
 
+    Optional<TicketRefund> findLatestByTicketIdAndType(Long ticketId, int refundType);
+
     List<TicketRefund> findDue(LocalDateTime now, int limit);
 
     int markSuccess(Long id, LocalDateTime completedAt);

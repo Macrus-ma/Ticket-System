@@ -5,6 +5,7 @@ import com.ticket.ticket.domain.model.Ticket;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 /**
  * 电子票仓储。
@@ -18,4 +19,13 @@ public interface TicketRepository {
     void insert(Ticket ticket);
 
     PageResult<Ticket> pageByUser(Long userId, Integer status, int page, int size);
+
+    /** 可入场 → 退款中，CAS 防止同一张票并发发起两笔退票 */
+    boolean freezeForRefund(Long ticketId);
+
+    /** 退款中 → 已退款；已退款时幂等返回 true */
+    boolean markRefunded(Long ticketId, LocalDateTime refundedAt);
+
+    /** 退款失败：退款中 → 可入场（仅当支付侧明确失败时调用） */
+    boolean unfreezeRefund(Long ticketId);
 }

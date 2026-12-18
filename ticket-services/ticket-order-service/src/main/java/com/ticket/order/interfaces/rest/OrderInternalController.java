@@ -3,10 +3,12 @@ package com.ticket.order.interfaces.rest;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderPaidCommand;
+import com.ticket.api.order.dto.OrderRefundLedgerCommand;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.order.domain.model.Order;
+import com.ticket.order.application.OrderRefundService;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
 import com.ticket.order.service.OrderQueryService;
 import com.ticket.order.service.OrderService;
@@ -36,10 +38,13 @@ public class OrderInternalController {
 
     private final OrderService orderService;
     private final OrderQueryService orderQueryService;
+    private final OrderRefundService orderRefundService;
 
-    public OrderInternalController(OrderService orderService, OrderQueryService orderQueryService) {
+    public OrderInternalController(OrderService orderService, OrderQueryService orderQueryService,
+                                   OrderRefundService orderRefundService) {
         this.orderService = orderService;
         this.orderQueryService = orderQueryService;
+        this.orderRefundService = orderRefundService;
     }
 
     @Operation(summary = "订单详情（内部）", description = "不做用户归属校验，调用方已确认 userId")
@@ -103,5 +108,11 @@ public class OrderInternalController {
         } catch (DateTimeParseException e) {
             throw new BusinessException(ResultCode.PARAM_ERROR, name + " 时间格式不正确，应为 ISO 本地时间");
         }
+    }
+
+    @Operation(summary = "写订单退款台账（内部）", description = "票务按票退款成功后调用；按 ticketRefundNo 幂等累计退款金额/张数与订单状态")
+    @PostMapping("/refunds")
+    public Result<OrderDTO> applyTicketRefund(@Valid @RequestBody OrderRefundLedgerCommand command) {
+        return Result.ok(OrderAssembler.toDTO(orderRefundService.applyTicketRefund(command)));
     }
 }

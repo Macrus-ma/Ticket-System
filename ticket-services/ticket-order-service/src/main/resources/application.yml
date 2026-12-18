@@ -107,6 +107,10 @@ ticket:
       d_order_paid_event:
         table-prefix: d_order_paid_event_
         sharding-columns: order_number
+      # 票级退款台账：与订单同分片，订单退款汇总通过 order_number 点查
+      d_order_refund_ledger:
+        table-prefix: d_order_refund_ledger_
+        sharding-columns: order_number
       d_order_request:
         table-prefix: d_order_request_
         sharding-columns: user_id,order_number

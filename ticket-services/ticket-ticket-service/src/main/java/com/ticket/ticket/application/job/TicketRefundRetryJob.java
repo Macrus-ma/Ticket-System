@@ -1,6 +1,7 @@
 package com.ticket.ticket.application.job;
 
 import com.ticket.ticket.application.TicketIssueFailureRefundService;
+import com.ticket.ticket.application.TicketRefundService;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import org.slf4j.Logger;
@@ -22,11 +23,14 @@ public class TicketRefundRetryJob {
 
     private final TicketRefundRepository refunds;
     private final TicketIssueFailureRefundService issueFailureRefundService;
+    private final TicketRefundService ticketRefundService;
 
     public TicketRefundRetryJob(TicketRefundRepository refunds,
-                                TicketIssueFailureRefundService issueFailureRefundService) {
+                                TicketIssueFailureRefundService issueFailureRefundService,
+                                TicketRefundService ticketRefundService) {
         this.refunds = refunds;
         this.issueFailureRefundService = issueFailureRefundService;
+        this.ticketRefundService = ticketRefundService;
     }
 
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.refund-retry-interval-ms:10000}")
@@ -42,6 +46,8 @@ public class TicketRefundRetryJob {
             try {
                 if (refund.refundType() == TicketRefund.TYPE_ISSUE_FAILURE) {
                     issueFailureRefundService.process(refund);
+                } else if (refund.refundType() == TicketRefund.TYPE_TICKET) {
+                    ticketRefundService.process(refund);
                 }
             } catch (RuntimeException e) {
                 log.warn("退款任务处理失败 refundNo={}", refund.refundNo(), e);

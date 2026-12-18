@@ -193,6 +193,17 @@ public class OrderRepositoryImpl implements OrderRepository {
         return orderMapper.refundByOrderNumber(orderNumber) > 0;
     }
 
+    @Override
+    public Optional<Order> lockByOrderNumber(String orderNumber) {
+        return attachChildren(orderMapper.lockByOrderNumber(orderNumber));
+    }
+
+    @Override
+    public boolean applyRefund(String orderNumber, int expectedStatus, int newStatus,
+                               java.math.BigDecimal amount, int ticketCount) {
+        return orderMapper.applyRefund(orderNumber, expectedStatus, newStatus, amount, ticketCount) > 0;
+    }
+
     private Optional<Order> attachChildren(OrderPO po) {
         return Optional.ofNullable(po).map(converted -> {
             Order order = orderConverter.toDomain(converted);

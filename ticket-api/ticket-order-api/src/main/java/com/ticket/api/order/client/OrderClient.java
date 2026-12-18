@@ -3,6 +3,7 @@ package com.ticket.api.order.client;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderPaidCommand;
+import com.ticket.api.order.dto.OrderRefundLedgerCommand;
 import com.ticket.common.core.api.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -51,4 +52,8 @@ public interface OrderClient {
                                           @RequestParam(value = "afterOrderNumber", required = false)
                                           String afterOrderNumber,
                                           @RequestParam("limit") int limit);
+
+    /** 票务按票退款成功后写订单退款台账并累计退款金额/张数与订单状态（按 ticketRefundNo 幂等） */
+    @PostMapping("/internal/orders/refunds")
+    Result<OrderDTO> applyTicketRefund(@RequestBody OrderRefundLedgerCommand command);
 }

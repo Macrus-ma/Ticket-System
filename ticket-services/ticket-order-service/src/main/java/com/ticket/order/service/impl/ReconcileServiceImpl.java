@@ -188,6 +188,7 @@ public class ReconcileServiceImpl implements ReconcileService {
                 () -> payClient.getBillByOrderNumber(orderNumber), "支付单", orderNumber);
         // 退款单只在已退款订单上查询，避免对账给支付服务制造无意义的额外流量
         Evidence<RefundBillDTO> refundBill = order.getStatus() == OrderStatus.REFUNDED
+                || order.getStatus() == OrderStatus.PARTIALLY_REFUNDED
                 ? fetchEvidence(() -> payClient.getRefundBillByOrderNumber(orderNumber), "退款单", orderNumber)
                 : Evidence.unavailable();
 

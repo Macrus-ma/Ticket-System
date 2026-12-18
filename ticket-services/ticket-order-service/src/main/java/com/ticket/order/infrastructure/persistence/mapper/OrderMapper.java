@@ -6,7 +6,11 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.order.infrastructure.persistence.po.OrderPO;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -46,6 +50,32 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
     default int refundByOrderNumber(String orderNumber) {
         return update(transition(orderNumber, OrderStatus.PAID, OrderStatus.REFUNDED));
     }
+
+    /** 订单退款台账更新前加行锁，串行化同一订单的并发按票退款汇总 */
+    @Select("SELECT * FROM d_order WHERE order_number = #{orderNumber} AND deleted = 0 FOR UPDATE")
+    OrderPO lockByOrderNumber(@Param("orderNumber") String orderNumber);
+
+    /**
+     * 原子累加退款金额/张数并按期望状态迁移；CAS 失败由应用层转成状态冲突，
+     * 全部票退完时目标状态为 REFUNDED，否则为 PARTIALLY_REFUNDED。
+     */
+    @Update("""
+            UPDATE d_order
+               SET status = #{newStatus},
+                   refunded_amount = refunded_amount + #{amount},
+                   refunded_ticket_count = refunded_ticket_count + #{ticketCount},
+                   version = version + 1,
+                   update_time = NOW()
+             WHERE order_number = #{orderNumber}
+               AND status = #{expectedStatus}
+               AND refunded_amount + #{amount} <= total_amount
+               AND deleted = 0
+            """)
+    int applyRefund(@Param("orderNumber") String orderNumber,
+                    @Param("expectedStatus") int expectedStatus,
+                    @Param("newStatus") int newStatus,
+                    @Param("amount") BigDecimal amount,
+                    @Param("ticketCount") int ticketCount);
 
     private LambdaUpdateWrapper<OrderPO> cancelOrder(String orderNumber, LocalDateTime cancelTime) {
         return transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.CANCEL).

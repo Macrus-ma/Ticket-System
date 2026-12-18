@@ -45,7 +45,9 @@ public final class OrderAssembler {
                 order.getFailureCode(),
                 order.getFailureReason(),
                 order.getShowTimeId(),
-                order.getExpireAt());
+                order.getExpireAt(),
+                order.getRefundedAmount(),
+                order.getRefundedTicketCount());
     }
 
     public static PageResult<OrderDTO> toPageResult(OrderPage page) {

@@ -88,7 +88,8 @@ public class OrderServiceImpl implements OrderService {
         if (order.getTotalAmount().compareTo(command.payAmount()) != 0) {
             throw new BusinessException(ResultCode.CONFLICT, "实付金额与订单金额不一致");
         }
-        if (order.isPaid() || order.isRefunded()) {
+        if (order.isPaid() || order.isRefunded()
+                || order.getStatus() == OrderStatus.PARTIALLY_REFUNDED) {
             return;
         }
         order.pay(command.payTime());

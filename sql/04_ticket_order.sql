@@ -37,9 +37,11 @@ CREATE TABLE IF NOT EXISTS `d_order_0` (
   `expire_at` DATETIME NULL,
   `show_time`     DATETIME      NULL COMMENT '开演时间快照',
   `total_amount`  DECIMAL(10,2) NOT NULL COMMENT '订单总额',
-  `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款',
+  `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款 5部分退款',
   `pay_time`      DATETIME      NULL COMMENT '支付时间',
   `cancel_time`   DATETIME      NULL COMMENT '取消时间',
+  `refunded_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '累计已退款金额（净退款，不含手续费）',
+  `refunded_ticket_count` INT NOT NULL DEFAULT 0 COMMENT '累计已退款票数',
   `version`       INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
   `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -127,6 +129,25 @@ CREATE TABLE IF NOT EXISTS `d_order_paid_event_0` (
   KEY `idx_status_retry` (`status`, `next_retry_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付成功发件箱（分片 0-0）';
 
+-- ---------- 订单退款台账模板（ds_0.d_order_refund_ledger_0）----------
+-- 与订单主表同分片；每成功一张票的退款记一行，ticket_refund_no 唯一保证票务补单重试幂等。
+CREATE TABLE IF NOT EXISTS `d_order_refund_ledger_0` (
+  `id`              BIGINT        NOT NULL,
+  `order_number`    VARCHAR(64)   NOT NULL COMMENT '业务订单号（分片基因）',
+  `ticket_refund_no` VARCHAR(64)  NOT NULL COMMENT '票务退款请求号（幂等键）',
+  `ticket_id`       BIGINT        NOT NULL,
+  `ticket_code`     VARCHAR(32)   NOT NULL,
+  `refund_amount`   DECIMAL(10,2) NOT NULL COMMENT '实际退款金额',
+  `fee_amount`      DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '手续费',
+  `refunded_at`     DATETIME      NOT NULL,
+  `create_time`     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`     DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`         TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_ticket_refund_no` (`ticket_refund_no`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '订单退款台账（分片 0-0）';
+
 -- ---------- ds_0 的分片 1..3：结构与 d_*_0 完全一致 ----------
 CREATE TABLE IF NOT EXISTS `d_order_1` LIKE `d_order_0`;
 CREATE TABLE IF NOT EXISTS `d_order_2` LIKE `d_order_0`;
@@ -147,6 +168,10 @@ CREATE TABLE IF NOT EXISTS `d_order_event_3` LIKE `d_order_event_0`;
 CREATE TABLE IF NOT EXISTS `d_order_paid_event_1` LIKE `d_order_paid_event_0`;
 CREATE TABLE IF NOT EXISTS `d_order_paid_event_2` LIKE `d_order_paid_event_0`;
 CREATE TABLE IF NOT EXISTS `d_order_paid_event_3` LIKE `d_order_paid_event_0`;
+
+CREATE TABLE IF NOT EXISTS `d_order_refund_ledger_1` LIKE `d_order_refund_ledger_0`;
+CREATE TABLE IF NOT EXISTS `d_order_refund_ledger_2` LIKE `d_order_refund_ledger_0`;
+CREATE TABLE IF NOT EXISTS `d_order_refund_ledger_3` LIKE `d_order_refund_ledger_0`;
 
 -- ---------- ds_1：从 ds_0 复制全部 16 张分表 ----------
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_0` LIKE `ticket_order_0`.`d_order_0`;
@@ -173,6 +198,11 @@ CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_0` LIKE `ticket_
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_1` LIKE `ticket_order_0`.`d_order_paid_event_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_2` LIKE `ticket_order_0`.`d_order_paid_event_0`;
 CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_paid_event_3` LIKE `ticket_order_0`.`d_order_paid_event_0`;
+
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_refund_ledger_0` LIKE `ticket_order_0`.`d_order_refund_ledger_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_refund_ledger_1` LIKE `ticket_order_0`.`d_order_refund_ledger_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_refund_ledger_2` LIKE `ticket_order_0`.`d_order_refund_ledger_0`;
+CREATE TABLE IF NOT EXISTS `ticket_order_1`.`d_order_refund_ledger_3` LIKE `ticket_order_0`.`d_order_refund_ledger_0`;
 
 -- ---------- 自检：8 个分片的行数分布（按需手工执行）----------
 -- SELECT 'ds_0.d_order_0' AS shard, COUNT(*) FROM ticket_order_0.d_order_0

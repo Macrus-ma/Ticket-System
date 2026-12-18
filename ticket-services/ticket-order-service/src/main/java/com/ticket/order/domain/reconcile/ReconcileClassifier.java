@@ -78,7 +78,8 @@ public final class ReconcileClassifier {
     private void checkPayment(ReconcileSnapshot snapshot, OrderStatus status, List<ReconcileFinding> findings) {
         // 只有「钱必须已经到账」或「钱必须已经退回」的状态才强制要求支付单证据；
         // 待支付/已取消订单可以根本没有支付单，不能把“没有支付单”误判成异常。
-        boolean paymentEvidenceRequired = status == OrderStatus.PAID || status == OrderStatus.REFUNDED;
+        boolean paymentEvidenceRequired = status == OrderStatus.PAID || status == OrderStatus.REFUNDED
+                || status == OrderStatus.PARTIALLY_REFUNDED;
         if (!snapshot.payBillAvailable()) {
             if (paymentEvidenceRequired) {
                 findings.add(ReconcileFinding.unknown("支付单查询失败，无法核对支付状态与金额"));
@@ -97,6 +98,7 @@ public final class ReconcileClassifier {
         switch (status) {
             case PAID -> checkPaidOrder(payBill, findings);
             case REFUNDED -> checkRefundedOrder(snapshot, payBill, findings);
+            case PARTIALLY_REFUNDED -> checkPartiallyRefundedOrder(snapshot, payBill, findings);
             case CANCEL -> checkCancelledOrder(payBill, findings);
             case NO_PAY -> checkUnpaidOrder(payBill, findings);
             default -> {
@@ -145,6 +147,31 @@ public final class ReconcileClassifier {
                         + " 且没有成功的退款单"));
     }
 
+    /**
+     * 部分退款由票务服务编排：支付单保持已支付（钱只退了一部分），必须能看到成功的票级退款单；
+     * 整单是否全部退完由订单状态 4 表达，不在分类器里用金额猜测。
+     */
+    private void checkPartiallyRefundedOrder(ReconcileSnapshot snapshot, PayBillDTO payBill,
+                                             List<ReconcileFinding> findings) {
+        if (!isPayStatus(payBill, PayStatus.PAID)) {
+            findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
+                    "订单状态部分退款，但支付单状态=" + describePayStatus(payBill.status())));
+            return;
+        }
+        if (!snapshot.refundBillAvailable()) {
+            findings.add(ReconcileFinding.unknown("退款单查询失败，部分退款证据不完整，无法判定"));
+            return;
+        }
+        boolean refundBillSuccess = Optional.ofNullable(snapshot.refundBill()).
+                map(RefundBillDTO::status).
+                filter(status -> Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(status)).
+                isPresent();
+        if (!refundBillSuccess) {
+            findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
+                    "订单状态部分退款，但支付侧找不到成功的退款单"));
+        }
+    }
+
     private void checkCancelledOrder(PayBillDTO payBill, List<ReconcileFinding> findings) {
         if (isPayStatus(payBill, PayStatus.PAID)) {
             findings.add(new ReconcileFinding(PAY_STATUS_MISMATCH, ERROR,
@@ -171,11 +198,13 @@ public final class ReconcileClassifier {
      * 已取消不要求扣减（可能从未扣成功，例如下单校验阶段失败）。
      */
     private boolean requiresDeduct(OrderStatus status) {
-        return status == OrderStatus.NO_PAY || status == OrderStatus.PAID || status == OrderStatus.REFUNDED;
+        return status == OrderStatus.NO_PAY || status == OrderStatus.PAID || status == OrderStatus.REFUNDED
+                || status == OrderStatus.PARTIALLY_REFUNDED;
     }
 
     private boolean requiresRelease(OrderStatus status) {
-        return status == OrderStatus.CANCEL || status == OrderStatus.REFUNDED;
+        return status == OrderStatus.CANCEL || status == OrderStatus.REFUNDED
+                || status == OrderStatus.PARTIALLY_REFUNDED;
     }
 
     private boolean hasLog(List<StockLogDTO> stockLogs, int type) {

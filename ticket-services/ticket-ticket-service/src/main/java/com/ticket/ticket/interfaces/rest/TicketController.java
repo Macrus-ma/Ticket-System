@@ -5,11 +5,14 @@ import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.ticket.application.TicketQrCodeService;
 import com.ticket.ticket.application.TicketQueryService;
+import com.ticket.ticket.application.TicketRefundService;
 import com.ticket.ticket.domain.model.Ticket;
+import com.ticket.ticket.domain.model.TicketRefund;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,10 +30,13 @@ public class TicketController {
 
     private final TicketQueryService queryService;
     private final TicketQrCodeService qrCodeService;
+    private final TicketRefundService ticketRefundService;
 
-    public TicketController(TicketQueryService queryService, TicketQrCodeService qrCodeService) {
+    public TicketController(TicketQueryService queryService, TicketQrCodeService qrCodeService,
+                            TicketRefundService ticketRefundService) {
         this.queryService = queryService;
         this.qrCodeService = qrCodeService;
+        this.ticketRefundService = ticketRefundService;
     }
 
     @Operation(summary = "我的电子票分页", description = "可按票状态筛选，size 最大 100")
@@ -59,11 +65,44 @@ public class TicketController {
         return Result.ok(new QrCodeView(ticket.ticketCode(), content, qrCodeService.pngBase64(content)));
     }
 
+    @Operation(summary = "申请按票退票", description = "按距开演时间计算手续费并冻结票，随后调用支付部分退款、释放库存与额度、回写订单台账")
+    @PostMapping("/tickets/{ticketCode}/refund")
+    public Result<RefundView> refund(@PathVariable("ticketCode") String ticketCode) {
+        return Result.ok(toRefundView(ticketRefundService.requestRefund(
+                ticketCode, UserContext.requireUserId())));
+    }
+
+    @Operation(summary = "查询退款申请", description = "只能查看自己的退款申请，用于退款处理中轮询")
+    @GetMapping("/refunds/{refundNo}")
+    public Result<RefundView> refundDetail(@PathVariable("refundNo") String refundNo) {
+        return Result.ok(toRefundView(ticketRefundService.getOwnedRefund(
+                refundNo, UserContext.requireUserId())));
+    }
+
     private TicketView toView(Ticket ticket) {
         return new TicketView(ticket.ticketCode(), ticket.orderNumber(), ticket.programTitle(), ticket.venueName(),
                 ticket.showTime(), ticket.categoryName(), ticket.seatInfo(), ticket.holderName(), ticket.price(),
                 ticket.status(), Ticket.statusDescription(ticket.status()), ticket.changeCount(),
                 ticket.issuedAt(), ticket.usedAt());
+    }
+
+    private RefundView toRefundView(TicketRefund refund) {
+        return new RefundView(refund.refundNo(), refund.ticketCode(), refund.orderNumber(),
+                refund.paidAmount(), refund.feeAmount(), refund.refundAmount(), refund.feeRate(),
+                refund.status(), refundStatusDescription(refund.status()), refund.reason(),
+                refund.failReason(), refund.retryCount(), refund.completedAt());
+    }
+
+    private String refundStatusDescription(Integer status) {
+        if (status == null) {
+            return "未知状态";
+        }
+        return switch (status) {
+            case TicketRefund.STATUS_PROCESSING -> "退款处理中";
+            case TicketRefund.STATUS_SUCCESS -> "退款成功";
+            case TicketRefund.STATUS_FAILED -> "退款失败";
+            default -> "未知状态";
+        };
     }
 
     public record TicketView(
@@ -84,5 +123,21 @@ public class TicketController {
     }
 
     public record QrCodeView(String ticketCode, String content, String imageBase64) {
+    }
+
+    public record RefundView(
+            String refundNo,
+            String ticketCode,
+            String orderNumber,
+            BigDecimal paidAmount,
+            BigDecimal feeAmount,
+            BigDecimal refundAmount,
+            BigDecimal feeRate,
+            Integer status,
+            String statusDescription,
+            String reason,
+            String failReason,
+            Integer retryCount,
+            LocalDateTime completedAt) {
     }
 }

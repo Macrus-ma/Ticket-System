@@ -3,15 +3,16 @@ package com.ticket.api.order.enums;
 import java.time.LocalDateTime;
 
 /**
- * 订单状态。与参考实现保持一致：1 未支付、2 已取消、3 已支付、4 已退款。
- * 合法流转：1→2（取消/超时）、1→3（支付成功）、3→4（退款成功）。
+ * 订单状态：1 未支付、2 已取消、3 已支付、4 已退款、5 部分退款（票级售后退款中累计）。
+ * 合法流转：1→2（取消/超时）、1→3（支付成功）、3→4/5（退款成功）、5→4/5（继续按票退款）。
  */
 public enum OrderStatus {
 
     NO_PAY(1, "待支付"),
     CANCEL(2, "已取消"),
     PAID(3, "已支付"),
-    REFUNDED(4, "已退款");
+    REFUNDED(4, "已退款"),
+    PARTIALLY_REFUNDED(5, "部分退款");
 
     private final int code;
     private final String description;

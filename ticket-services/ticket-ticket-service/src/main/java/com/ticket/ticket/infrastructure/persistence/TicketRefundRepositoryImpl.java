@@ -61,6 +61,15 @@ public class TicketRefundRepositoryImpl implements TicketRefundRepository {
     }
 
     @Override
+    public Optional<TicketRefund> findLatestByTicketIdAndType(Long ticketId, int refundType) {
+        return Optional.ofNullable(refunds.selectOne(Wrappers.<TicketRefundPO>lambdaQuery().
+                eq(TicketRefundPO::getTicketId, ticketId).
+                eq(TicketRefundPO::getRefundType, refundType).
+                orderByDesc(TicketRefundPO::getId).
+                last("LIMIT 1"))).map(this::toDomain);
+    }
+
+    @Override
     public List<TicketRefund> findDue(LocalDateTime now, int limit) {
         return refunds.selectList(Wrappers.<TicketRefundPO>lambdaQuery().
                         eq(TicketRefundPO::getStatus, TicketRefund.STATUS_PROCESSING).

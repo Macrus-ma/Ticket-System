@@ -33,6 +33,8 @@ public class Order {
     private LocalDateTime payTime;
     private LocalDateTime cancelTime;
     private LocalDateTime createTime;
+    private BigDecimal refundedAmount = BigDecimal.ZERO;
+    private Integer refundedTicketCount = 0;
     private List<OrderItem> items = new ArrayList<>();
     private List<OrderTicketUser> tickets = new ArrayList<>();
 
@@ -59,6 +61,18 @@ public class Order {
     public void refund() {
         OrderStateMachine.requireTransition(status, OrderStatus.REFUNDED);
         this.status = OrderStatus.REFUNDED;
+    }
+
+    /**
+     * 按票退款台账落地：允许从已支付/部分退款继续累计，全部票退完或累计退款达到实付时进入已退款。
+     * 退款金额与张数在模型内累加，调用方只需给出本次退款额与是否已全部退完。
+     */
+    public void applyTicketRefund(BigDecimal amount, int ticketCount, boolean allRefunded) {
+        OrderStatus target = allRefunded ? OrderStatus.REFUNDED : OrderStatus.PARTIALLY_REFUNDED;
+        OrderStateMachine.requireTransition(status, target);
+        this.status = target;
+        this.refundedAmount = (refundedAmount == null ? BigDecimal.ZERO : refundedAmount).add(amount);
+        this.refundedTicketCount = (refundedTicketCount == null ? 0 : refundedTicketCount) + ticketCount;
     }
 
     public boolean isPaid() {

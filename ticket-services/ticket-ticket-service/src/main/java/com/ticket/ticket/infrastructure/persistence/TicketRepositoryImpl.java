@@ -12,6 +12,8 @@ import org.springframework.stereotype.Repository;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
+import java.util.Objects;
 
 @Repository
 public class TicketRepositoryImpl implements TicketRepository {
@@ -54,6 +56,41 @@ public class TicketRepositoryImpl implements TicketRepository {
         Page<TicketPO> result = tickets.selectPage(new Page<>(page, size), wrapper);
         return PageResult.of(result.getRecords().stream().map(this::toDomain).toList(),
                 result.getTotal(), page, size);
+    }
+
+    @Override
+    public boolean freezeForRefund(Long ticketId) {
+        return tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_VALID).
+                set(TicketPO::getStatus, Ticket.STATUS_REFUNDING)) > 0;
+    }
+
+    @Override
+    public boolean markRefunded(Long ticketId, LocalDateTime refundedAt) {
+        int updated = tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_REFUNDING).
+                set(TicketPO::getStatus, Ticket.STATUS_REFUNDED).
+                set(TicketPO::getRefundedAt, refundedAt));
+        if (updated > 0) {
+            return true;
+        }
+        TicketPO current = tickets.selectById(ticketId);
+        return current != null && Objects.equals(current.getStatus(), Ticket.STATUS_REFUNDED);
+    }
+
+    @Override
+    public boolean unfreezeRefund(Long ticketId) {
+        int updated = tickets.update(Wrappers.<TicketPO>lambdaUpdate().
+                eq(TicketPO::getId, ticketId).
+                eq(TicketPO::getStatus, Ticket.STATUS_REFUNDING).
+                set(TicketPO::getStatus, Ticket.STATUS_VALID));
+        if (updated > 0) {
+            return true;
+        }
+        TicketPO current = tickets.selectById(ticketId);
+        return current != null && Objects.equals(current.getStatus(), Ticket.STATUS_VALID);
     }
 
     private Ticket toDomain(TicketPO po) {

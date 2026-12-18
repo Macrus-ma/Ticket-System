@@ -30,6 +30,8 @@ public record OrderDTO(
         Integer failureCode,
         String failureReason,
         Long showTimeId,
-        LocalDateTime expireAt
+        LocalDateTime expireAt,
+        BigDecimal refundedAmount,
+        Integer refundedTicketCount
 ) {
 }

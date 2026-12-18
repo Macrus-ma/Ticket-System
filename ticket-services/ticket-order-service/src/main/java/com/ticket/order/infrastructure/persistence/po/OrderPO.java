@@ -29,5 +29,7 @@ public class OrderPO extends BasePO {
     private Integer status;
     private LocalDateTime payTime;
     private LocalDateTime cancelTime;
+    private BigDecimal refundedAmount;
+    private Integer refundedTicketCount;
     private Integer version;
 }
