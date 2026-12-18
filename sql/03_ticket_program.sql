@@ -91,6 +91,7 @@ DROP TABLE IF EXISTS `d_stock_log`;
 CREATE TABLE `d_stock_log` (
   `id`           BIGINT       NOT NULL,
   `order_number` VARCHAR(64)  NOT NULL COMMENT '订单号',
+  `operation_id` VARCHAR(96)  NOT NULL COMMENT '库存操作幂等号：旧接口为 订单号:1/2，按票与改签操作由售后单生成',
   `program_id`   BIGINT       NOT NULL,
   `category_id`  BIGINT       NOT NULL,
   `show_time_id` BIGINT      NULL,
@@ -106,7 +107,8 @@ CREATE TABLE `d_stock_log` (
   `update_time`  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`      TINYINT      NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_order_type` (`order_number`, `type`),
+  UNIQUE KEY `uk_operation_id` (`operation_id`),
+  KEY `idx_order_number` (`order_number`),
   KEY `idx_type_created` (`type`, `create_time`, `id`),
   KEY `idx_program_category` (`program_id`, `category_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '库存扣减/释放流水（幂等与对账）';

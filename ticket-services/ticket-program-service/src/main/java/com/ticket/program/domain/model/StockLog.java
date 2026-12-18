@@ -10,6 +10,7 @@ import java.time.LocalDateTime;
 public record StockLog(
         Long id,
         String orderNumber,
+        String operationId,
         Long programId,
         Long categoryId,
         Integer quantity,

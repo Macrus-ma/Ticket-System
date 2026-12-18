@@ -69,4 +69,41 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
                AND sell_status IN (1, 2)
             """)
     int releaseSeats(@Param("orderNumber") String orderNumber);
+
+    @Update("""
+            <script>
+            UPDATE d_seat
+               SET sell_status = 2,
+                   order_number = #{orderNumber},
+                   version = version + 1,
+                   update_time = NOW()
+             WHERE show_time_id = #{showTimeId}
+               AND category_id = #{categoryId}
+               AND deleted = 0
+               AND sell_status = 0
+               AND seat_no IN
+               <foreach collection="seatNos" item="seatNo" open="(" separator="," close=")">#{seatNo}</foreach>
+            </script>
+            """)
+    int sellSeats(@Param("categoryId") Long categoryId, @Param("showTimeId") Long showTimeId,
+                  @Param("seatNos") List<String> seatNos, @Param("orderNumber") String orderNumber);
+
+    @Update("""
+            <script>
+            UPDATE d_seat
+               SET sell_status = 0,
+                   order_number = NULL,
+                   version = version + 1,
+                   update_time = NOW()
+             WHERE show_time_id = #{showTimeId}
+               AND category_id = #{categoryId}
+               AND order_number = #{orderNumber}
+               AND deleted = 0
+               AND sell_status IN (1, 2)
+               AND seat_no IN
+               <foreach collection="seatNos" item="seatNo" open="(" separator="," close=")">#{seatNo}</foreach>
+            </script>
+            """)
+    int releaseSpecificSeats(@Param("categoryId") Long categoryId, @Param("showTimeId") Long showTimeId,
+                             @Param("seatNos") List<String> seatNos, @Param("orderNumber") String orderNumber);
 }

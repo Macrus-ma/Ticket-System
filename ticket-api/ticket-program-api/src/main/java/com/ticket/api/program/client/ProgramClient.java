@@ -8,6 +8,8 @@ import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.dto.TicketCategoryDTO;
+import com.ticket.api.program.dto.TicketStockDeductRequest;
+import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.common.core.api.Result;
 import org.springframework.cloud.openfeign.FeignClient;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -43,6 +45,14 @@ public interface ProgramClient {
     /** 释放订单预扣的库存与锁定座位（取消/超时关单/退款时调用） */
     @PostMapping("/internal/programs/stock/release")
     Result<Void> releaseStock(@RequestBody StockReleaseRequest request);
+
+    /** 按操作幂等扣减库存并售出座位（改签/按票占座使用，不影响原订单整单语义） */
+    @PostMapping("/internal/programs/stock/ticket-deduct")
+    Result<StockDeductResult> deductTicketStock(@RequestBody TicketStockDeductRequest request);
+
+    /** 按操作幂等释放库存并回收座位（按票退票/改签释放使用） */
+    @PostMapping("/internal/programs/stock/ticket-release")
+    Result<Void> releaseTicketStock(@RequestBody TicketStockReleaseRequest request);
 
     /**
      * 支付成功后把锁定座位迁移为已售（不改变余票，余票在下单时已扣）。

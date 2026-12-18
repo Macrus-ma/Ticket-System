@@ -6,6 +6,8 @@ import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
 import com.ticket.api.program.dto.TicketCategoryDTO;
+import com.ticket.api.program.dto.TicketStockDeductRequest;
+import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.common.core.api.Result;
 import com.ticket.program.service.ProgramQueryService;
 import com.ticket.program.service.StockService;
@@ -85,6 +87,23 @@ public class ProgramInternalController {
             @Valid
             @RequestBody SeatConfirmRequest request) {
         stockService.confirmSeats(request.orderNumber());
+        return Result.ok();
+    }
+
+    @Operation(summary = "按票扣减库存（内部）", description = "改签占座使用；按 operationId 幂等，支持同一订单多次扣减")
+    @PostMapping("/stock/ticket-deduct")
+    public Result<StockDeductResult> deductTicketStock(
+            @Valid
+            @RequestBody TicketStockDeductRequest request) {
+        return Result.ok(stockService.ticketDeduct(request));
+    }
+
+    @Operation(summary = "按票释放库存（内部）", description = "按票退票/改签释放使用；按 operationId 幂等，支持同一订单多次部分释放")
+    @PostMapping("/stock/ticket-release")
+    public Result<Void> releaseTicketStock(
+            @Valid
+            @RequestBody TicketStockReleaseRequest request) {
+        stockService.ticketRelease(request);
         return Result.ok();
     }
 }

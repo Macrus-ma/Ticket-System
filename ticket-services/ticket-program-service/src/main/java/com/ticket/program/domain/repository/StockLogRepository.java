@@ -11,7 +11,8 @@ import java.util.Optional;
  */
 public interface StockLogRepository {
 
-    Optional<StockLog> findByOrderNumberAndType(String orderNumber, int type);
+    /** 按库存操作幂等号查询；旧整单接口使用 订单号:1/2，按票与改签操作使用售后单生成的唯一号 */
+    Optional<StockLog> findByOperationId(String operationId);
 
     /**
      * 按订单号查询全部流水（扣减 + 释放）。

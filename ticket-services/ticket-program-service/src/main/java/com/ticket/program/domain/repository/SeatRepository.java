@@ -23,4 +23,10 @@ public interface SeatRepository {
 
     /** 锁定/已售 → 未售：只释放该订单名下的座位 */
     int releaseSeats(String orderNumber);
+
+    /** 改签占座：把指定场次/票档的未售座位直接售出并归到订单名下，返回实际售出数 */
+    int sellSeats(Long categoryId, Long showTimeId, List<String> seatNos, String orderNumber);
+
+    /** 按票释放：只释放该订单在指定场次/票档下的指定座位，返回实际释放数 */
+    int releaseSpecificSeats(Long categoryId, Long showTimeId, List<String> seatNos, String orderNumber);
 }

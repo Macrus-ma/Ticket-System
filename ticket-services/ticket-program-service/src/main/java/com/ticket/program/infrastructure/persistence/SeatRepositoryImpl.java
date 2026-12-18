@@ -81,4 +81,21 @@ public class SeatRepositoryImpl implements SeatRepository {
     public int releaseSeats(String orderNumber) {
         return seatMapper.releaseSeats(orderNumber);
     }
+
+    @Override
+    public int sellSeats(Long categoryId, Long showTimeId, List<String> seatNos, String orderNumber) {
+        if (seatNos == null || seatNos.isEmpty()) {
+            return 0;
+        }
+        return seatMapper.sellSeats(categoryId, showTimeId, seatNos, orderNumber);
+    }
+
+    @Override
+    public int releaseSpecificSeats(Long categoryId, Long showTimeId, List<String> seatNos,
+                                    String orderNumber) {
+        if (seatNos == null || seatNos.isEmpty()) {
+            return 0;
+        }
+        return seatMapper.releaseSpecificSeats(categoryId, showTimeId, seatNos, orderNumber);
+    }
 }

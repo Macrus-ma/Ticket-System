@@ -3,6 +3,8 @@ package com.ticket.program.service;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
+import com.ticket.api.program.dto.TicketStockDeductRequest;
+import com.ticket.api.program.dto.TicketStockReleaseRequest;
 
 public interface StockService {
 
@@ -11,4 +13,8 @@ public interface StockService {
     void release(StockReleaseRequest request);
 
     void confirmSeats(String orderNumber);
+
+    StockDeductResult ticketDeduct(TicketStockDeductRequest request);
+
+    void ticketRelease(TicketStockReleaseRequest request);
 }

@@ -20,7 +20,7 @@ class StockLogConverterTest {
     void mapsStockSnapshotAndLeavesInsertAuditFieldsForMyBatisPlus() {
         LocalDateTime createdAt = LocalDateTime.of(2026, 12, 12, 10, 30);
         LocalDateTime showTime = createdAt.plusDays(1);
-        StockLog log = new StockLog(1L, "202612120001", 2L, 3L, 4, StockLog.TYPE_DEDUCT, 15,
+        StockLog log = new StockLog(1L, "202612120001", "202612120001:1", 2L, 3L, 4, StockLog.TYPE_DEDUCT, 15,
                 "SPECIFIC", "A-01,A-02,A-03,A-04", createdAt, 5L, showTime, "看台票", new BigDecimal("180.00"));
 
         StockLogPO po = converter.toPO(log);
@@ -41,6 +41,7 @@ class StockLogConverterTest {
         StockLogPO po = new StockLogPO();
         po.setId(1L);
         po.setOrderNumber("202612120002");
+        po.setOperationId("202612120002:2");
         po.setType(StockLog.TYPE_RELEASE);
         po.setCreateTime(LocalDateTime.of(2026, 12, 11, 10, 30));
 

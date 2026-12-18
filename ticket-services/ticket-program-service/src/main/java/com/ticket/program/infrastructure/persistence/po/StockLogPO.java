@@ -14,6 +14,7 @@ import lombok.Setter;
 public class StockLogPO extends BasePO {
 
     private String orderNumber;
+    private String operationId;
     private Long programId;
     private Long categoryId;
     private Long showTimeId;

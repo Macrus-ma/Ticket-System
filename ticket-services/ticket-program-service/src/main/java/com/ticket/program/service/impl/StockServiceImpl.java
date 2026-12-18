@@ -3,6 +3,8 @@ package com.ticket.program.service.impl;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
+import com.ticket.api.program.dto.TicketStockDeductRequest;
+import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
@@ -52,5 +54,30 @@ public class StockServiceImpl implements StockService {
     @Override
     public void confirmSeats(String orderNumber) {
         stock.confirm(orderNumber);
+    }
+
+    @Override
+    public StockDeductResult ticketDeduct(TicketStockDeductRequest request) {
+        try {
+            StockDeductResult result = stock.ticketDeduct(request);
+            stockMetrics.countDeduct(StockMetrics.RESULT_SUCCESS);
+            return result;
+        } catch (RuntimeException e) {
+            boolean shortage = e instanceof BusinessException business
+                    && business.getCode() == ResultCode.STOCK_NOT_ENOUGH.getCode();
+            stockMetrics.countDeduct(shortage ? StockMetrics.RESULT_NOT_ENOUGH : StockMetrics.RESULT_ERROR);
+            throw e;
+        }
+    }
+
+    @Override
+    public void ticketRelease(TicketStockReleaseRequest request) {
+        try {
+            stock.ticketRelease(request);
+            stockMetrics.countRelease(StockMetrics.RESULT_SUCCESS);
+        } catch (RuntimeException e) {
+            stockMetrics.countRelease(StockMetrics.RESULT_ERROR);
+            throw e;
+        }
     }
 }

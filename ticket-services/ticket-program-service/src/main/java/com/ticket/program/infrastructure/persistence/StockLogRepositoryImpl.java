@@ -28,10 +28,9 @@ public class StockLogRepositoryImpl implements StockLogRepository {
     }
 
     @Override
-    public Optional<StockLog> findByOrderNumberAndType(String orderNumber, int type) {
-        LambdaQueryWrapper<StockLogPO> query = queryByOrderNumber(orderNumber).
-                eq(StockLogPO::getType, type);
-        return Optional.ofNullable(stockLogMapper.selectOne(query)).
+    public Optional<StockLog> findByOperationId(String operationId) {
+        return Optional.ofNullable(stockLogMapper.selectOne(Wrappers.<StockLogPO>lambdaQuery().
+                eq(StockLogPO::getOperationId, operationId))).
                 map(stockLogConverter::toDomain);
     }
 
