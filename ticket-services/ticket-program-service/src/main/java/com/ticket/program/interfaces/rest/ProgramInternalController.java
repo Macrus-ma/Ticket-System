@@ -5,11 +5,13 @@ import com.ticket.api.program.dto.SeatConfirmRequest;
 import com.ticket.api.program.dto.StockDeductRequest;
 import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.dto.StockReleaseRequest;
+import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
 import com.ticket.api.program.dto.TicketStockDeductRequest;
 import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.common.core.api.Result;
 import com.ticket.program.service.ProgramQueryService;
+import com.ticket.program.service.ProgramShowTimeService;
 import com.ticket.program.service.StockService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -34,11 +36,14 @@ import java.util.List;
 public class ProgramInternalController {
 
     private final ProgramQueryService programQueryService;
+    private final ProgramShowTimeService programShowTimeService;
     private final StockService stockService;
 
     public ProgramInternalController(ProgramQueryService programQueryService,
+                                     ProgramShowTimeService programShowTimeService,
                                      StockService stockService) {
         this.programQueryService = programQueryService;
+        this.programShowTimeService = programShowTimeService;
         this.stockService = stockService;
     }
 
@@ -52,6 +57,12 @@ public class ProgramInternalController {
     @GetMapping("/{id}/categories")
     public Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id) {
         return Result.ok(programQueryService.listTicketCategories(id));
+    }
+
+    @Operation(summary = "启用中的演出场次（内部）", description = "票务服务改签校验目标场次使用")
+    @GetMapping("/{id}/show-times")
+    public Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id) {
+        return Result.ok(programShowTimeService.listEnabledShowTimes(id));
     }
 
     @Operation(summary = "节目搜索（内部）", description = "供 AI 助手的 Function Calling 使用，不分页返回卡片，直接返回 ProgramDTO 列表")

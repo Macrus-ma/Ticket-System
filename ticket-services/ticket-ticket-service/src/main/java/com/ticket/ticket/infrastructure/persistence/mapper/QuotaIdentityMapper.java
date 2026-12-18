@@ -37,7 +37,7 @@ public interface QuotaIdentityMapper {
 
     @Select("""
             SELECT COALESCE(MAX(used_count), 0) FROM d_ticket_quota_identity
-            WHERE show_time_id = #{showTimeId} AND id_hash = #{idHash} AND deleted = 0
+            WHERE show_time_id = #{showTimeId} AND id_hash = #{idHash}
             """)
     int findUsedCount(@Param("showTimeId") Long showTimeId, @Param("idHash") String idHash);
 }

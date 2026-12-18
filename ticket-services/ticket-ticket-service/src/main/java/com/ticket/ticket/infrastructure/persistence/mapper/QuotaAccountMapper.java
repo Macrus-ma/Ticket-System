@@ -43,7 +43,7 @@ public interface QuotaAccountMapper {
 
     @Select("""
             SELECT COALESCE(MAX(used_count), 0) FROM d_ticket_quota_account
-            WHERE show_time_id = #{showTimeId} AND user_id = #{userId} AND deleted = 0
+            WHERE show_time_id = #{showTimeId} AND user_id = #{userId}
             """)
     int findUsedCount(@Param("showTimeId") Long showTimeId, @Param("userId") Long userId);
 }

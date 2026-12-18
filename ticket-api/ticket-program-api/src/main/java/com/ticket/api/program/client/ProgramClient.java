@@ -35,7 +35,7 @@ public interface ProgramClient {
     Result<List<TicketCategoryDTO>> listCategories(@PathVariable("id") Long id);
 
     /** 查询节目场次，按开演时间升序返回 */
-    @GetMapping("/program/programs/{id}/show-times")
+    @GetMapping("/internal/programs/{id}/show-times")
     Result<List<ShowTimeDTO>> listShowTimes(@PathVariable("id") Long id);
 
     /** 扣减库存（预扣）：orderNumber 幂等，选座模式下同时锁定座位 */
