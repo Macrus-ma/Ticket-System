@@ -1,5 +1,7 @@
 package com.ticket.gateway.filter;
 
+import com.auth0.jwt.JWT;
+import com.auth0.jwt.exceptions.JWTDecodeException;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.context.CurrentUser;
 import com.ticket.common.core.exception.UnauthorizedException;
@@ -28,6 +30,7 @@ import reactor.core.publisher.Mono;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Component
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
@@ -39,6 +42,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private static final Logger log = LoggerFactory.getLogger(JwtAuthGlobalFilter.class);
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String MONITOR = "/api/admin/monitor/";
+    private static final int MAX_CACHED_TOKENS = 10_000;
     private static final Map<HttpMethod, List<String>> PUBLIC_PATHS = Map.of(
             HttpMethod.GET, List.of("/api/user/auth/captcha",
                     "/api/base-data/areas/tree", "/api/base-data/areas/hot", "/api/base-data/areas/*",
@@ -49,8 +53,8 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
             HttpMethod.POST, List.of("/api/user/auth/login", BROWSER_LOGIN, "/api/user/auth/register",
                     "/api/pay/callback/mock"));
     private static final RedisScript<Long> CHECK_SESSION = RedisScript.of("""
-            local generation = redis.call('GET', KEYS[1])
-            if generation and generation == redis.call('GET', KEYS[2]) then
+            local values = redis.call('MGET', KEYS[1], KEYS[2])
+            if values[1] and values[1] == values[2] then
                 return 1
             end
             return 0
@@ -61,6 +65,8 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private final ReactiveStringRedisTemplate redis;
     private final BrowserOrigins browserOrigins;
     private final ClientIpResolver clientIpResolver;
+    // JWT 签名和声明不可变；缓存解析结果仍需每次校验 Redis 会话，登出/改密立即失效。
+    private final ConcurrentHashMap<String, CachedUser> tokenCache = new ConcurrentHashMap<>();
 
     public JwtAuthGlobalFilter(JwtTokenProvider jwtTokenProvider, ReactiveStringRedisTemplate redis,
                                BrowserOrigins browserOrigins, ClientIpResolver clientIpResolver) {
@@ -118,7 +124,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         }
         CurrentUser user;
         try {
-            user = jwtTokenProvider.parse(bearer == null ? cookie.getValue() : bearer);
+            user = parseCached(bearer == null ? cookie.getValue() : bearer);
         } catch (UnauthorizedException e) {
             return reject(exchange, HttpStatus.UNAUTHORIZED, 40100, e.getMessage());
         }
@@ -146,7 +152,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private Mono<Long> programRateLimitUser(String credential, String path) {
         CurrentUser user;
         try {
-            user = jwtTokenProvider.parse(credential);
+            user = parseCached(credential);
         } catch (UnauthorizedException e) {
             return Mono.empty();
         }
@@ -160,6 +166,29 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
         return user.sessionId() != null && !user.sessionId().isBlank();
     }
 
+    private CurrentUser parseCached(String credential) {
+        long now = System.currentTimeMillis();
+        CachedUser cached = tokenCache.get(credential);
+        if (cached != null && cached.expiresAtMillis() > now) {
+            return cached.user();
+        }
+        CurrentUser user = jwtTokenProvider.parse(credential);
+        try {
+            var expiresAt = JWT.decode(credential).getExpiresAt();
+            if (expiresAt != null) {
+                if (tokenCache.size() >= MAX_CACHED_TOKENS) {
+                    tokenCache.entrySet().removeIf(entry -> entry.getValue().expiresAtMillis() <= now);
+                }
+                if (tokenCache.size() < MAX_CACHED_TOKENS) {
+                    tokenCache.put(credential, new CachedUser(user, expiresAt.getTime()));
+                }
+            }
+        } catch (JWTDecodeException e) {
+            // 签名已通过时解码过期时间理论上不会失败；失败时退化为每次校验，不影响鉴权结果。
+        }
+        return user;
+    }
+
     private Mono<Long> checkSession(CurrentUser user, String path) {
         return redis.execute(CHECK_SESSION, LoginSessions.keys(user)).
                 next().
@@ -168,6 +197,9 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                     log.warn("无法校验登录会话 path={}", path, error);
                     return Mono.just(-1L);
                 });
+    }
+
+    private record CachedUser(CurrentUser user, long expiresAtMillis) {
     }
 
     private boolean isPublic(HttpMethod method, String path) {
