@@ -20,7 +20,6 @@ import com.ticket.order.domain.reconcile.ReconcileSnapshot;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.domain.repository.ReconcileRecordRepository;
 import com.ticket.order.infrastructure.metrics.OrderMetrics;
-import com.ticket.order.application.ReconcileService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

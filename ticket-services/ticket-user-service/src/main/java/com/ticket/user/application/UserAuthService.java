@@ -1,7 +1,5 @@
 package com.ticket.user.application;
 
-import com.ticket.user.application.CaptchaResult;
-import com.ticket.user.application.LoginResult;
 import com.ticket.user.application.command.LoginCommand;
 import com.ticket.user.application.command.RegisterCommand;
 import com.ticket.user.domain.model.User;

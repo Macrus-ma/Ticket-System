@@ -4,7 +4,6 @@ import com.ticket.agent.application.eval.AnswerQualityEvaluator;
 import com.ticket.agent.application.eval.AnswerQualityReport;
 import com.ticket.agent.application.eval.EvalReport;
 import com.ticket.agent.application.eval.RagEvaluator;
-import com.ticket.agent.application.AgentEvaluationService;
 import com.ticket.common.core.context.UserContext;
 import org.springframework.stereotype.Service;
 

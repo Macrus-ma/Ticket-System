@@ -10,7 +10,6 @@ import com.ticket.user.domain.model.TicketUser;
 import com.ticket.user.domain.repository.TicketUserRepository;
 import com.ticket.user.domain.service.IdNumberMasker;
 import com.ticket.user.domain.service.TicketUserPolicy;
-import com.ticket.user.application.TicketUserService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

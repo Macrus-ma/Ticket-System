@@ -6,7 +6,6 @@ import com.ticket.common.core.exception.NotFoundException;
 import com.ticket.user.application.command.UpdateProfileCommand;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.domain.repository.UserRepository;
-import com.ticket.user.application.UserProfileService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

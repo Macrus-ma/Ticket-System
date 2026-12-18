@@ -9,7 +9,6 @@ import com.ticket.program.domain.model.ProgramShowTime;
 import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.ProgramShowTimeRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
-import com.ticket.program.application.ProgramShowTimeService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

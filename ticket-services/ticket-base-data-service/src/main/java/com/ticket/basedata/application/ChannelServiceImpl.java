@@ -4,7 +4,6 @@ import com.ticket.basedata.application.command.ChannelSaveCommand;
 import com.ticket.basedata.domain.model.Channel;
 import com.ticket.basedata.domain.repository.ChannelCacheRepository;
 import com.ticket.basedata.domain.repository.ChannelRepository;
-import com.ticket.basedata.application.ChannelService;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.exception.NotFoundException;

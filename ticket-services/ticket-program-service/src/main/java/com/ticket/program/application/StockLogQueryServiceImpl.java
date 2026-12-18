@@ -3,7 +3,6 @@ package com.ticket.program.application;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.repository.StockLogRepository;
-import com.ticket.program.application.StockLogQueryService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;

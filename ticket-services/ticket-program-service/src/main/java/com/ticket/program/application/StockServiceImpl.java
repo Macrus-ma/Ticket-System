@@ -8,10 +8,7 @@ import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.program.application.StockDeductBatcher;
-import com.ticket.program.application.StockDbService;
 import com.ticket.program.infrastructure.metrics.StockMetrics;
-import com.ticket.program.application.StockService;
 import org.springframework.stereotype.Service;
 
 @Service

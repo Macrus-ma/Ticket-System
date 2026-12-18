@@ -11,13 +11,9 @@ import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.order.application.OrderCreationService;
-import com.ticket.order.application.OrderAdmissionContext;
-import com.ticket.order.application.OrderPersistenceService;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.metrics.OrderMetrics;
-import com.ticket.order.application.OrderService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;

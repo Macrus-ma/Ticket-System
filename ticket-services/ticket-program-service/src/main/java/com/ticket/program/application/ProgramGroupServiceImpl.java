@@ -7,7 +7,6 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.program.application.command.ProgramGroupSaveCommand;
 import com.ticket.program.domain.model.ProgramGroup;
 import com.ticket.program.domain.repository.ProgramGroupRepository;
-import com.ticket.program.application.ProgramGroupService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

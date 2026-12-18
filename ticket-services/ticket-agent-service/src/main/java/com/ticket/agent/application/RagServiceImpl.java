@@ -5,7 +5,6 @@ import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.RagResult;
 import com.ticket.agent.interfaces.dto.ModelInfoResponse;
 import com.ticket.agent.interfaces.dto.RagSearchResponse;
-import com.ticket.agent.application.RagService;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

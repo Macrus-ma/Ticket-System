@@ -8,7 +8,6 @@ import com.ticket.agent.infrastructure.mcp.McpToolCatalog;
 import com.ticket.agent.interfaces.dto.ConversationStatResponse;
 import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
-import com.ticket.agent.application.ObservabilityService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;

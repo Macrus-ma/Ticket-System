@@ -15,8 +15,6 @@ import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.domain.repository.ProgramShowTimeRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
-import com.ticket.program.application.ProgramAdminService;
-import com.ticket.program.application.ProgramSearchService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

@@ -1,6 +1,5 @@
 package com.ticket.mcp.application;
 
-import com.ticket.mcp.application.McpToolService;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.stereotype.Service;

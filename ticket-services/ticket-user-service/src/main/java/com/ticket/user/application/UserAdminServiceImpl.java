@@ -9,7 +9,6 @@ import com.ticket.common.core.exception.NotFoundException;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.domain.repository.LoginSessionRepository;
 import com.ticket.user.domain.repository.UserRepository;
-import com.ticket.user.application.UserAdminService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

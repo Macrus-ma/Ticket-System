@@ -1,7 +1,6 @@
 package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
-import com.ticket.admin.application.MonitorService;
 import com.ticket.common.redis.lock.RedisLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;

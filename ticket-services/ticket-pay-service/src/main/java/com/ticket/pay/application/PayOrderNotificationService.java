@@ -10,7 +10,6 @@ import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.PayOrderNotificationMapper;
-import com.ticket.pay.application.RefundService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;

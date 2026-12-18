@@ -3,7 +3,6 @@ package com.ticket.order.application;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.order.dto.OrderPaidCommand;
 import com.ticket.api.pay.dto.PayBillDTO;
-import com.ticket.order.application.OrderAdmissionContext;
 import com.ticket.order.domain.model.Order;
 
 public interface OrderService {

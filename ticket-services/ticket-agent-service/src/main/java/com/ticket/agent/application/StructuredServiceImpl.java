@@ -1,15 +1,10 @@
 package com.ticket.agent.application;
 
-import com.ticket.agent.application.AiTraceRecorder;
-import com.ticket.agent.application.IntentModelResult;
-import com.ticket.agent.application.RecommendModelResult;
-import com.ticket.agent.application.TokenUsage;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.interfaces.dto.IntentResponse;
 import com.ticket.agent.interfaces.dto.RecommendResponse;
-import com.ticket.agent.application.StructuredService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;

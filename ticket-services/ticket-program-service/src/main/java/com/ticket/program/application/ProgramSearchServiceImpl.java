@@ -12,7 +12,6 @@ import com.ticket.program.domain.search.ProgramSearchDocument;
 import com.ticket.program.domain.search.ProgramSearchPage;
 import com.ticket.program.domain.search.ProgramSearchQuery;
 import com.ticket.program.infrastructure.config.ProgramSearchProperties;
-import com.ticket.program.application.ProgramSearchService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;

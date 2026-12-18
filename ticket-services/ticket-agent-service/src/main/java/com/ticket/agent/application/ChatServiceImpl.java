@@ -1,10 +1,5 @@
 package com.ticket.agent.application;
 
-import com.ticket.agent.application.AiTraceRecorder;
-import com.ticket.agent.application.CitationFormatter;
-import com.ticket.agent.application.GuardrailService;
-import com.ticket.agent.application.QueryRewriter;
-import com.ticket.agent.application.TokenUsage;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.domain.model.ChatMessage;
 import com.ticket.agent.domain.model.ChatSession;
@@ -26,7 +21,6 @@ import com.ticket.agent.infrastructure.rag.KnowledgeBase;
 import com.ticket.agent.infrastructure.rag.RagResult;
 import com.ticket.agent.interfaces.dto.ChatRequest;
 import com.ticket.agent.interfaces.dto.ChatSyncResponse;
-import com.ticket.agent.application.ChatService;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.user.client.UserClient;

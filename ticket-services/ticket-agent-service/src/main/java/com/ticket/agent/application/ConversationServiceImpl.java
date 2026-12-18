@@ -5,7 +5,6 @@ import com.ticket.agent.domain.repository.ChatMessageRepository;
 import com.ticket.agent.domain.repository.ChatSessionRepository;
 import com.ticket.agent.interfaces.dto.MessageResponse;
 import com.ticket.agent.interfaces.dto.SessionResponse;
-import com.ticket.agent.application.ConversationService;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import org.springframework.stereotype.Service;

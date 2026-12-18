@@ -7,7 +7,6 @@ import com.ticket.customize.application.command.RateLimitRuleCommand;
 import com.ticket.customize.domain.model.RateLimitRule;
 import com.ticket.customize.domain.repository.RateLimitRuleRepository;
 import com.ticket.customize.infrastructure.cache.RateLimitRuleRedisPublisher;
-import com.ticket.customize.application.RateLimitRuleService;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 

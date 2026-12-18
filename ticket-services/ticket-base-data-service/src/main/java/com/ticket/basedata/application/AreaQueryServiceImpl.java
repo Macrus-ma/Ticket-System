@@ -3,7 +3,6 @@ package com.ticket.basedata.application;
 import com.ticket.basedata.domain.model.Area;
 import com.ticket.basedata.domain.repository.AreaCacheRepository;
 import com.ticket.basedata.domain.repository.AreaRepository;
-import com.ticket.basedata.application.AreaQueryService;
 import com.ticket.common.core.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 

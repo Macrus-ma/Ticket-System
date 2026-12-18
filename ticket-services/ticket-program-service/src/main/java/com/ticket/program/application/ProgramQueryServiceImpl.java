@@ -7,7 +7,6 @@ import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.program.application.ShowTimeResolver;
 import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.model.Program;
 import com.ticket.program.domain.model.ProgramCategory;
@@ -18,8 +17,6 @@ import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.LocalKeyLocks;
 import com.ticket.program.infrastructure.cache.ProgramBloomFilter;
 import com.ticket.program.infrastructure.cache.ProgramListCacheKey;
-import com.ticket.program.application.ProgramQueryService;
-import com.ticket.program.application.ProgramSearchService;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 

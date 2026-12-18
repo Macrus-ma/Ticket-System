@@ -8,7 +8,6 @@ import com.ticket.order.domain.model.OrderPage;
 import com.ticket.order.domain.model.OrderRequest;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
-import com.ticket.order.application.OrderQueryService;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
