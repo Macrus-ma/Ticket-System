@@ -532,6 +532,9 @@ MySQL 热行锁、Kafka 单分区积压、节目服务连接池等待和落库�
 - 新建下单请求跳过重复认领更新（`64039e1`）：`next_attempt_at` 写入时推后 30 秒，当前线程直接推进；
   32 并发 60 秒单轮 63.13 QPS、p50 485ms、p95 771ms（上一轮同口径 58.19/505/926），
   CommerceIT、ConcurrencyIT、TicketIT 通过。
+- 本地落单读取快路径（`bc90bd0`）：不再在本地落单事务内查询订单是否已存在，读己之写少注册一次等待器；
+  32 并发 60 秒单轮 68.58 QPS、p50 443ms、p95 688ms、p99 953ms，本地落单阶段约 62ms，
+  CommerceIT、ConcurrencyIT、TicketIT 通过。
 - 缓存已提交的额度计数行（`e64044e`）：账号/证件计数行创建后不删除，缓存只在事务成功提交后生效；
   两次 32 并发 60 秒实测为 41.66/71.20 QPS、p50 668/369ms，环境波动较大；
   第二轮票务准入平均约 105ms，CommerceIT、ConcurrencyIT、TicketIT 通过。
