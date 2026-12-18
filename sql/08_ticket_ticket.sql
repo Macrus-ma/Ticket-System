@@ -174,6 +174,7 @@ CREATE TABLE IF NOT EXISTS `d_ticket_verify_log` (
   `create_time`    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (`id`),
   KEY `idx_ticket_time` (`ticket_id`, `create_time`),
+  KEY `idx_ticket_code_time` (`ticket_code`, `create_time`),
   KEY `idx_operator_time` (`operator_id`, `create_time`),
   KEY `idx_create_time` (`create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '核销记录与审计';
