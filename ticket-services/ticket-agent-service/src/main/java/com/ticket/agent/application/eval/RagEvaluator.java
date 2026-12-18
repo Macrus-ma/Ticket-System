@@ -3,6 +3,7 @@ package com.ticket.agent.application.eval;
 import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.RagResult;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -25,6 +26,7 @@ import java.util.Locale;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class RagEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RagEvaluator.class);
@@ -35,11 +37,6 @@ public class RagEvaluator {
     private final RagEvalDataset dataset;
 
     private final HybridRetriever hybridRetriever;
-
-    public RagEvaluator(RagEvalDataset dataset, HybridRetriever hybridRetriever) {
-        this.dataset = dataset;
-        this.hybridRetriever = hybridRetriever;
-    }
 
     /**
      * 跑一遍全量评测。

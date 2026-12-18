@@ -3,6 +3,7 @@ package com.ticket.common.redis.lock;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.core.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -33,17 +34,13 @@ import java.util.concurrent.locks.ReentrantLock;
 @Aspect
 @Component
 @Order(Ordered.LOWEST_PRECEDENCE - 100)
+@RequiredArgsConstructor
 public class DistributedLockAspect {
 
     private final RedisLock redisLock;
     private final LocalLockRegistry localLockRegistry;
     private final ExpressionParser parser = new SpelExpressionParser();
     private final DefaultParameterNameDiscoverer parameterNameDiscoverer = new DefaultParameterNameDiscoverer();
-
-    public DistributedLockAspect(RedisLock redisLock, LocalLockRegistry localLockRegistry) {
-        this.redisLock = redisLock;
-        this.localLockRegistry = localLockRegistry;
-    }
 
     @Around("@annotation(lock)")
     public Object around(ProceedingJoinPoint joinPoint, DistributedLock lock) throws Throwable {

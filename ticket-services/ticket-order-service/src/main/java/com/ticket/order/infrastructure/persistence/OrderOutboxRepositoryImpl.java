@@ -8,6 +8,7 @@ import com.ticket.order.domain.repository.OrderOutboxRepository;
 import com.ticket.order.infrastructure.persistence.converter.OrderOutboxEventConverter;
 import com.ticket.order.infrastructure.persistence.mapper.OrderOutboxEventMapper;
 import com.ticket.order.infrastructure.persistence.po.OrderOutboxEventPO;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -26,6 +27,7 @@ import java.util.Optional;
  * </p>
  */
 @Repository
+@RequiredArgsConstructor
 public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
 
     private static final Logger log = LoggerFactory.getLogger(OrderOutboxRepositoryImpl.class);
@@ -38,11 +40,6 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
 
     private final OrderOutboxEventMapper outboxEventMapper;
     private final OrderOutboxEventConverter orderOutboxEventConverter;
-
-    public OrderOutboxRepositoryImpl(OrderOutboxEventMapper outboxEventMapper, OrderOutboxEventConverter orderOutboxEventConverter) {
-        this.outboxEventMapper = outboxEventMapper;
-        this.orderOutboxEventConverter = orderOutboxEventConverter;
-    }
 
     @Override
     public void save(OrderOutboxEvent event) {

@@ -4,6 +4,7 @@ import com.ticket.agent.application.eval.AnswerQualityReport;
 import com.ticket.agent.application.eval.EvalReport;
 import com.ticket.agent.application.AgentEvaluationService;
 import com.ticket.common.core.api.Result;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -14,13 +15,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "AI 助手-管理端", description = "RAG 离线评测（需要 ADMIN 角色）")
 @RestController
 @RequestMapping("/agent/admin")
+@RequiredArgsConstructor
 public class AgentAdminController {
 
     private final AgentEvaluationService evaluationService;
-
-    public AgentAdminController(AgentEvaluationService evaluationService) {
-        this.evaluationService = evaluationService;
-    }
 
     /**
      * 跑一遍离线 RAG 评测并返回报告。

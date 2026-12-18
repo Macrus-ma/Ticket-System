@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,15 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
  * 防止同一张票并发发起两笔退票或冻结后没有可重试的退款任务。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketRefundPersistenceService {
 
     private final TicketRepository tickets;
     private final TicketRefundRepository refunds;
-
-    public TicketRefundPersistenceService(TicketRepository tickets, TicketRefundRepository refunds) {
-        this.tickets = tickets;
-        this.refunds = refunds;
-    }
 
     @Transactional(rollbackFor = Exception.class)
     public void freezeAndCreate(Ticket ticket, TicketRefund refund) {

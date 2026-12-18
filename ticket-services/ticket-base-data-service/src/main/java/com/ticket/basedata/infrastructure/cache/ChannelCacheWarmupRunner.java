@@ -1,6 +1,7 @@
 package com.ticket.basedata.infrastructure.cache;
 
 import com.ticket.basedata.application.ChannelService;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
@@ -20,15 +21,12 @@ import org.springframework.stereotype.Component;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class ChannelCacheWarmupRunner implements ApplicationRunner {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelCacheWarmupRunner.class);
 
     private final ChannelService channelService;
-
-    public ChannelCacheWarmupRunner(ChannelService channelService) {
-        this.channelService = channelService;
-    }
 
     @Override
     public void run(ApplicationArguments args) {

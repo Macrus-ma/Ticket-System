@@ -6,6 +6,7 @@ import com.ticket.basedata.domain.repository.ChannelRepository;
 import com.ticket.basedata.infrastructure.persistence.converter.ChannelConverter;
 import com.ticket.basedata.infrastructure.persistence.mapper.ChannelMapper;
 import com.ticket.basedata.infrastructure.persistence.po.ChannelPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.Optional;
  * 渠道仓储实现：PO 与领域模型转换集中在这里。
  */
 @Repository
+@RequiredArgsConstructor
 public class ChannelRepositoryImpl implements ChannelRepository {
 
     /** d_channel.status：1 启用、0 禁用 */
@@ -22,11 +24,6 @@ public class ChannelRepositoryImpl implements ChannelRepository {
 
     private final ChannelMapper channelMapper;
     private final ChannelConverter channelConverter;
-
-    public ChannelRepositoryImpl(ChannelMapper channelMapper, ChannelConverter channelConverter) {
-        this.channelMapper = channelMapper;
-        this.channelConverter = channelConverter;
-    }
 
     @Override
     public Optional<Channel> findById(Long id) {

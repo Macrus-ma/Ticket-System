@@ -8,6 +8,7 @@ import com.ticket.customize.domain.repository.RateLimitRuleRepository;
 import com.ticket.customize.infrastructure.persistence.converter.RateLimitRuleConverter;
 import com.ticket.customize.infrastructure.persistence.mapper.RateLimitRuleMapper;
 import com.ticket.customize.infrastructure.persistence.po.RateLimitRulePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -19,15 +20,11 @@ import static com.ticket.customize.infrastructure.persistence.converter.RateLimi
  * 限流规则仓储实现。
  */
 @Repository
+@RequiredArgsConstructor
 public class RateLimitRuleRepositoryImpl implements RateLimitRuleRepository {
 
     private final RateLimitRuleMapper rateLimitRuleMapper;
     private final RateLimitRuleConverter rateLimitRuleConverter;
-
-    public RateLimitRuleRepositoryImpl(RateLimitRuleMapper rateLimitRuleMapper, RateLimitRuleConverter rateLimitRuleConverter) {
-        this.rateLimitRuleMapper = rateLimitRuleMapper;
-        this.rateLimitRuleConverter = rateLimitRuleConverter;
-    }
 
     @Override
     public List<RateLimitRule> findAll() {

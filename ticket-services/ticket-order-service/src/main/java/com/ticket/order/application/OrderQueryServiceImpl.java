@@ -8,6 +8,7 @@ import com.ticket.order.domain.model.OrderPage;
 import com.ticket.order.domain.model.OrderRequest;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,16 +19,12 @@ import java.util.Optional;
  * 订单查询应用服务。对外接口的归属校验放在这里，Controller 不做业务判断。
  */
 @Service
+@RequiredArgsConstructor
 public class OrderQueryServiceImpl implements OrderQueryService {
 
     private final OrderRepository orderRepository;
 
     private final OrderRequestMapper requests;
-
-    public OrderQueryServiceImpl(OrderRepository orderRepository, OrderRequestMapper requests) {
-        this.orderRepository = orderRepository;
-        this.requests = requests;
-    }
 
     @Override
     public Order getOrder(String orderNumber) {

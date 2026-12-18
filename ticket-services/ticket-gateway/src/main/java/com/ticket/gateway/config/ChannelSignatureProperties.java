@@ -1,7 +1,6 @@
 package com.ticket.gateway.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -15,8 +14,7 @@ import java.util.List;
  * {@code ticket.gateway.signature} 段，字段名通过 Spring Boot 松散绑定映射（如 required-paths → requiredPaths）。
  * </p>
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.gateway.signature")
 public class ChannelSignatureProperties {
 
@@ -41,8 +39,7 @@ public class ChannelSignatureProperties {
     /** 签名相关请求头名，做成配置以便兼容不同渠道的既有约定 */
     private Headers headers = new Headers();
 
-    @Getter
-    @Setter
+    @Data
     public static class Headers {
 
         /** 渠道编码 */

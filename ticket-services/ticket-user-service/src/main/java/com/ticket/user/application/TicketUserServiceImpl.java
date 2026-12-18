@@ -10,6 +10,7 @@ import com.ticket.user.domain.model.TicketUser;
 import com.ticket.user.domain.repository.TicketUserRepository;
 import com.ticket.user.domain.service.IdNumberMasker;
 import com.ticket.user.domain.service.TicketUserPolicy;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,13 +20,10 @@ import java.util.List;
  * 购票人管理：列表只返回脱敏证件号；内部接口才返回解密后的明文。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketUserServiceImpl implements TicketUserService {
 
     private final TicketUserRepository ticketUserRepository;
-
-    public TicketUserServiceImpl(TicketUserRepository ticketUserRepository) {
-        this.ticketUserRepository = ticketUserRepository;
-    }
 
     @Override
     public List<TicketUser> listMine() {

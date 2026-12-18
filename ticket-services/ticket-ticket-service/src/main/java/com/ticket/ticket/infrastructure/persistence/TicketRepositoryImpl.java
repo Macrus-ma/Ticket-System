@@ -8,6 +8,7 @@ import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.TicketMapper;
 import com.ticket.ticket.infrastructure.persistence.po.TicketPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -16,13 +17,10 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 @Repository
+@RequiredArgsConstructor
 public class TicketRepositoryImpl implements TicketRepository {
 
     private final TicketMapper tickets;
-
-    public TicketRepositoryImpl(TicketMapper tickets) {
-        this.tickets = tickets;
-    }
 
     @Override
     public List<Ticket> findByOrderNumber(String orderNumber) {

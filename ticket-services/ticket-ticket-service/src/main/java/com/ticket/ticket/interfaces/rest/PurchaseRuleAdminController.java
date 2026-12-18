@@ -5,6 +5,7 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.ticket.application.PurchaseRuleAdminService;
 import com.ticket.ticket.domain.model.PurchaseRule;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,15 +27,11 @@ import java.util.List;
 @Tag(name = "票务服务-管理端-限购规则", description = "节目级限购数量与核销时间窗覆盖")
 @RestController
 @RequestMapping("/ticket/admin/purchase-rules")
+@RequiredArgsConstructor
 public class PurchaseRuleAdminController {
 
     private final PurchaseRuleAdminService service;
     private final TicketProperties properties;
-
-    public PurchaseRuleAdminController(PurchaseRuleAdminService service, TicketProperties properties) {
-        this.service = service;
-        this.properties = properties;
-    }
 
     @Operation(summary = "查询默认规则与节目覆盖")
     @GetMapping

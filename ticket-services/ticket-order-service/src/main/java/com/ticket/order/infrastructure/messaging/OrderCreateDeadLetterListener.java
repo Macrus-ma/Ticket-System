@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.order.application.OrderOutboxService;
 import com.ticket.order.application.event.OrderCreateEvent;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -13,17 +14,13 @@ import org.springframework.stereotype.Component;
 /** 死信推动请求进入可重试的库存补偿状态。 */
 @Component
 @ConditionalOnProperty(prefix = "ticket.order.async", name = "enabled", havingValue = "true", matchIfMissing = true)
+@RequiredArgsConstructor
 public class OrderCreateDeadLetterListener {
 
     private static final Logger log = LoggerFactory.getLogger(OrderCreateDeadLetterListener.class);
 
     private final ObjectMapper objectMapper;
     private final OrderOutboxService outboxService;
-
-    public OrderCreateDeadLetterListener(ObjectMapper objectMapper, OrderOutboxService outboxService) {
-        this.objectMapper = objectMapper;
-        this.outboxService = outboxService;
-    }
 
     @KafkaListener(
             topics = "${ticket.order.async.topic:order-create}.DLT",

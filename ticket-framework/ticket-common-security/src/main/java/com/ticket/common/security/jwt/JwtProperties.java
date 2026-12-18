@@ -1,14 +1,12 @@
 package com.ticket.common.security.jwt;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * JWT 配置。密钥只能通过环境变量注入，禁止写进受版本控制的配置文件。
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.jwt")
 public class JwtProperties {
 

@@ -1,7 +1,6 @@
 package com.ticket.agent.infrastructure.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -16,8 +15,7 @@ import java.util.List;
  *     <li>{@code embedding} 向量化配置：默认本地哈希 embedding，零依赖可离线跑；也可切到远程 embedding 接口。</li>
  * </ul>
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.ai")
 public class AgentAiProperties {
 
@@ -36,8 +34,7 @@ public class AgentAiProperties {
 
     private CircuitBreakerSpec circuitBreaker = new CircuitBreakerSpec();
 
-    @Getter
-    @Setter
+    @Data
     public static class ModelSpec {
 
         /** 对外暴露的模型标识，聊天请求用它切换模型 */
@@ -59,8 +56,7 @@ public class AgentAiProperties {
         }
     }
 
-    @Getter
-    @Setter
+    @Data
     public static class RagSpec {
 
         /** 1：仅关键词 BM25；2：向量 + 关键词混合检索 + 重排 */
@@ -89,8 +85,7 @@ public class AgentAiProperties {
         private double vectorWeight = 0.20d;
     }
 
-    @Getter
-    @Setter
+    @Data
     public static class EmbeddingSpec {
 
         /** local：本地哈希向量（离线可用）；openai：任意 OpenAI 兼容 /embeddings 接口 */
@@ -109,8 +104,7 @@ public class AgentAiProperties {
      * 模型熔断参数。为什么可配：不同模型的故障恢复时间差异很大，
      * 线上需要按真实成功率调整阈值与冷却期，而不是硬编码。
      */
-    @Getter
-    @Setter
+    @Data
     public static class CircuitBreakerSpec {
 
         /** 连续失败多少次打开熔断 */

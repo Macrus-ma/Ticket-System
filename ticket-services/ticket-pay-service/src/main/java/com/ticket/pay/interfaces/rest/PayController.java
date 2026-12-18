@@ -18,6 +18,7 @@ import com.ticket.pay.interfaces.dto.PayInfoResponse;
 import com.ticket.pay.interfaces.dto.RefundRequest;
 import com.ticket.pay.application.PaymentService;
 import com.ticket.pay.application.RefundService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,18 +35,12 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "支付服务", description = "支付单创建/查询、Mock 渠道回调、退款")
 @RestController
 @RequestMapping("/pay")
+@RequiredArgsConstructor
 public class PayController {
 
     private final PaymentService paymentService;
     private final RefundService refundService;
     private final TicketClient ticketClient;
-
-    public PayController(PaymentService paymentService,
-                         RefundService refundService, TicketClient ticketClient) {
-        this.paymentService = paymentService;
-        this.refundService = refundService;
-        this.ticketClient = ticketClient;
-    }
 
     @Operation(summary = "创建支付单", description = "支付单幂等：同一订单重复调用复用已有支付单；channel=mock 时直接返回模拟收银台地址")
     @PostMapping("/payments")

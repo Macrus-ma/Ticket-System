@@ -1,6 +1,7 @@
 package com.ticket.agent.infrastructure.ai;
 
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class AiModelRegistry {
 
     private static final Logger log = LoggerFactory.getLogger(AiModelRegistry.class);
@@ -34,10 +36,6 @@ public class AiModelRegistry {
     private final AgentAiProperties properties;
 
     private final Map<String, ChatClient> clients = new ConcurrentHashMap<>();
-
-    public AiModelRegistry(AgentAiProperties properties) {
-        this.properties = properties;
-    }
 
     /** 可切换的模型清单（含不可用项，便于前端提示） */
     public List<ModelInfo> list() {

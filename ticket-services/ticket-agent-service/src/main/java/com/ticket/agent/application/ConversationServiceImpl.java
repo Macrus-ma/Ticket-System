@@ -7,6 +7,7 @@ import com.ticket.agent.interfaces.dto.MessageResponse;
 import com.ticket.agent.interfaces.dto.SessionResponse;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.List;
  * 会话与消息查询用例。所有操作都校验会话归属，防止越权读取他人会话。
  */
 @Service
+@RequiredArgsConstructor
 public class ConversationServiceImpl implements ConversationService {
 
     private static final int SESSION_LIMIT = 50;
@@ -22,12 +24,6 @@ public class ConversationServiceImpl implements ConversationService {
     private final ChatSessionRepository chatSessionRepository;
 
     private final ChatMessageRepository chatMessageRepository;
-
-    public ConversationServiceImpl(ChatSessionRepository chatSessionRepository,
-                                          ChatMessageRepository chatMessageRepository) {
-        this.chatSessionRepository = chatSessionRepository;
-        this.chatMessageRepository = chatMessageRepository;
-    }
 
     @Override
     public List<SessionResponse> listSessions(Long userId) {

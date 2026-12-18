@@ -8,6 +8,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.exception.NotFoundException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -27,6 +28,7 @@ import java.util.Objects;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class ChannelServiceImpl implements ChannelService {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelServiceImpl.class);
@@ -36,12 +38,6 @@ public class ChannelServiceImpl implements ChannelService {
 
     private final ChannelRepository channelRepository;
     private final ChannelCacheRepository channelCacheRepository;
-
-    public ChannelServiceImpl(ChannelRepository channelRepository,
-                                     ChannelCacheRepository channelCacheRepository) {
-        this.channelRepository = channelRepository;
-        this.channelCacheRepository = channelCacheRepository;
-    }
 
     /** 管理端列表（含禁用渠道，供运营查看与切换状态） */
     @Override

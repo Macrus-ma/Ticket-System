@@ -14,6 +14,7 @@ import com.ticket.pay.domain.channel.PayCreateResult;
 import com.ticket.pay.domain.channel.PaymentChannel;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
@@ -29,6 +30,7 @@ import java.util.Optional;
  * 因此重复发起支付是幂等的，不需要额外幂等表。
  */
 @Service
+@RequiredArgsConstructor
 public class PaymentServiceImpl implements PaymentService {
 
     private static final Logger log = LoggerFactory.getLogger(PaymentServiceImpl.class);
@@ -37,14 +39,6 @@ public class PaymentServiceImpl implements PaymentService {
     private final PayBillRepository payBillRepository;
     private final PaymentChannelRegistry channelRegistry;
     private final OrderClient orderClient;
-
-    public PaymentServiceImpl(PayBillRepository payBillRepository,
-                              PaymentChannelRegistry channelRegistry,
-                              OrderClient orderClient) {
-        this.payBillRepository = payBillRepository;
-        this.channelRegistry = channelRegistry;
-        this.orderClient = orderClient;
-    }
 
     /** 对外接口：用户为自己的待支付订单创建支付，返回收银台地址 */
     @Override

@@ -7,6 +7,7 @@ import com.ticket.program.domain.repository.SeatRepository;
 import com.ticket.program.infrastructure.persistence.converter.SeatConverter;
 import com.ticket.program.infrastructure.persistence.mapper.SeatMapper;
 import com.ticket.program.infrastructure.persistence.po.SeatPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -16,17 +17,13 @@ import java.util.List;
  * 座位仓储实现。批量插入按 500 条分片，避免单条 SQL 过长。
  */
 @Repository
+@RequiredArgsConstructor
 public class SeatRepositoryImpl implements SeatRepository {
 
     private static final int BATCH_SIZE = 500;
 
     private final SeatMapper seatMapper;
     private final SeatConverter seatConverter;
-
-    public SeatRepositoryImpl(SeatMapper seatMapper, SeatConverter seatConverter) {
-        this.seatMapper = seatMapper;
-        this.seatConverter = seatConverter;
-    }
 
     @Override
     public List<Seat> findByProgramAndCategory(Long programId, Long categoryId) {

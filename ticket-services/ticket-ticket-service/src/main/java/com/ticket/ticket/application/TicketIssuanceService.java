@@ -9,6 +9,7 @@ import com.ticket.ticket.domain.repository.QuotaRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.domain.service.IdNumberHasher;
 import com.ticket.ticket.domain.service.TicketCodeGenerator;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -26,17 +27,13 @@ import java.util.stream.Collectors;
  * 付费订单不能因为额度过期回收而拒绝出票，额度曾被回收时在出票事务内重新计入。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketIssuanceService {
 
     private static final Logger log = LoggerFactory.getLogger(TicketIssuanceService.class);
 
     private final TicketRepository tickets;
     private final QuotaRepository quotaRepository;
-
-    public TicketIssuanceService(TicketRepository tickets, QuotaRepository quotaRepository) {
-        this.tickets = tickets;
-        this.quotaRepository = quotaRepository;
-    }
 
     @Transactional(rollbackFor = Exception.class)
     public void issue(OrderPaidEvent event) {

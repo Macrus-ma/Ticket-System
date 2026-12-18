@@ -8,6 +8,7 @@ import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.UpdateUserRoleRequest;
 import com.ticket.user.interfaces.dto.UserResponse;
 import com.ticket.user.application.UserAdminService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,13 +26,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "用户-管理端", description = "用户搜索与角色管理（仅 ADMIN）")
 @RestController
 @RequestMapping("/user/admin")
+@RequiredArgsConstructor
 public class UserAdminController {
 
     private final UserAdminService userAdminService;
-
-    public UserAdminController(UserAdminService userAdminService) {
-        this.userAdminService = userAdminService;
-    }
 
     @Operation(summary = "搜索用户", description = "按手机号/昵称/邮箱模糊搜索或用户ID精确搜索，仅 ADMIN")
     @GetMapping("/users")

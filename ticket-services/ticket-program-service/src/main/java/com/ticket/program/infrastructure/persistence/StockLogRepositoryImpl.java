@@ -7,6 +7,7 @@ import com.ticket.program.domain.repository.StockLogRepository;
 import com.ticket.program.infrastructure.persistence.converter.StockLogConverter;
 import com.ticket.program.infrastructure.persistence.mapper.StockLogMapper;
 import com.ticket.program.infrastructure.persistence.po.StockLogPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -18,15 +19,11 @@ import java.util.Optional;
  * 库存流水仓储实现。依赖唯一索引 uk_order_type 兜底幂等。
  */
 @Repository
+@RequiredArgsConstructor
 public class StockLogRepositoryImpl implements StockLogRepository {
 
     private final StockLogMapper stockLogMapper;
     private final StockLogConverter stockLogConverter;
-
-    public StockLogRepositoryImpl(StockLogMapper stockLogMapper, StockLogConverter stockLogConverter) {
-        this.stockLogMapper = stockLogMapper;
-        this.stockLogConverter = stockLogConverter;
-    }
 
     @Override
     public Optional<StockLog> findByOperationId(String operationId) {

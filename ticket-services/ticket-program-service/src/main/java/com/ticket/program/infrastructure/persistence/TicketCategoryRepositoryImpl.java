@@ -8,6 +8,7 @@ import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.persistence.converter.TicketCategoryConverter;
 import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
 import com.ticket.program.infrastructure.persistence.po.TicketCategoryPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -18,15 +19,11 @@ import java.util.Optional;
  * 票档仓储实现。
  */
 @Repository
+@RequiredArgsConstructor
 public class TicketCategoryRepositoryImpl implements TicketCategoryRepository {
 
     private final TicketCategoryMapper ticketCategoryMapper;
     private final TicketCategoryConverter ticketCategoryConverter;
-
-    public TicketCategoryRepositoryImpl(TicketCategoryMapper ticketCategoryMapper, TicketCategoryConverter ticketCategoryConverter) {
-        this.ticketCategoryMapper = ticketCategoryMapper;
-        this.ticketCategoryConverter = ticketCategoryConverter;
-    }
 
     @Override
     public Optional<TicketCategory> findById(Long id) {

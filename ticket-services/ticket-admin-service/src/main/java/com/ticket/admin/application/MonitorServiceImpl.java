@@ -1,6 +1,7 @@
 package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.client.ServiceInstance;
@@ -34,6 +35,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class MonitorServiceImpl implements MonitorService {
 
     private static final Logger log = LoggerFactory.getLogger(MonitorServiceImpl.class);
@@ -65,18 +67,6 @@ public class MonitorServiceImpl implements MonitorService {
     private final AtomicReference<Summary> snapshot = new AtomicReference<>(Summary.empty());
 
     private volatile long lastRefreshAt;
-
-    public MonitorServiceImpl(DiscoveryClient discoveryClient, RestClient restClient, AdminProperties properties,
-                                     MetricHistoryStore metricHistoryStore,
-                                     BusinessMetricHistoryStore businessMetricHistoryStore,
-                                     AlertEventStore alertEventStore) {
-        this.discoveryClient = discoveryClient;
-        this.restClient = restClient;
-        this.properties = properties;
-        this.metricHistoryStore = metricHistoryStore;
-        this.businessMetricHistoryStore = businessMetricHistoryStore;
-        this.alertEventStore = alertEventStore;
-    }
 
     /** 读快照；缓存过期或 forceRefresh 时重新拉取 */
     @Override

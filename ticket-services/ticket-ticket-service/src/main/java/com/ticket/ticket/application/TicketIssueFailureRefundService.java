@@ -8,6 +8,7 @@ import com.ticket.common.core.api.RemoteResults;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,7 @@ import java.util.Optional;
  * 这里再主动释放一次未支付的额度占位（幂等，抢在订单回写之前）。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketIssueFailureRefundService {
 
     private static final Logger log = LoggerFactory.getLogger(TicketIssueFailureRefundService.class);
@@ -31,15 +33,6 @@ public class TicketIssueFailureRefundService {
     private final PayClient payClient;
     private final TicketProperties properties;
     private final QuotaReservationService quotaReservationService;
-
-    public TicketIssueFailureRefundService(TicketRefundRepository refunds, PayClient payClient,
-                                           TicketProperties properties,
-                                           QuotaReservationService quotaReservationService) {
-        this.refunds = refunds;
-        this.payClient = payClient;
-        this.properties = properties;
-        this.quotaReservationService = quotaReservationService;
-    }
 
     /** 查找或创建出票失败自动退款申请；已存在时直接返回原记录 */
     public TicketRefund requestAutoRefund(OrderDTO order) {

@@ -1,5 +1,6 @@
 package com.ticket.program.infrastructure.metrics;
 
+import lombok.RequiredArgsConstructor;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
@@ -20,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class StockMetrics {
 
     /** 扣减成功（含幂等重放复用已有流水的成功返回） */
@@ -31,10 +33,6 @@ public class StockMetrics {
 
     private final MeterRegistry meterRegistry;
     private final Map<String, Counter> counters = new ConcurrentHashMap<>();
-
-    public StockMetrics(MeterRegistry meterRegistry) {
-        this.meterRegistry = meterRegistry;
-    }
 
     /** 库存扣减结果计数：ticket.stock.deduct{result=success|not_enough|error} */
     public void countDeduct(String result) {

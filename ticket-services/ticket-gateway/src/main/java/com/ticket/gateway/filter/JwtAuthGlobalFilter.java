@@ -9,6 +9,7 @@ import com.ticket.common.security.jwt.JwtTokenProvider;
 import com.ticket.common.security.jwt.LoginSessions;
 import com.ticket.gateway.config.BrowserOrigins;
 import com.ticket.gateway.config.ClientIpResolver;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -33,6 +34,7 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Component
+@RequiredArgsConstructor
 public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
 
     public static final String USER_ATTRIBUTE = JwtAuthGlobalFilter.class.getName() + ".user";
@@ -67,14 +69,6 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
     private final ClientIpResolver clientIpResolver;
     // JWT 签名和声明不可变；缓存解析结果仍需每次校验 Redis 会话，登出/改密立即失效。
     private final ConcurrentHashMap<String, CachedUser> tokenCache = new ConcurrentHashMap<>();
-
-    public JwtAuthGlobalFilter(JwtTokenProvider jwtTokenProvider, ReactiveStringRedisTemplate redis,
-                               BrowserOrigins browserOrigins, ClientIpResolver clientIpResolver) {
-        this.jwtTokenProvider = jwtTokenProvider;
-        this.redis = redis;
-        this.browserOrigins = browserOrigins;
-        this.clientIpResolver = clientIpResolver;
-    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {

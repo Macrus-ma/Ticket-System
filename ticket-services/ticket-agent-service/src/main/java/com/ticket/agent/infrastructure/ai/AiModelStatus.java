@@ -1,6 +1,7 @@
 package com.ticket.agent.infrastructure.ai;
 
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Component;
  * 聊天接口必须返回 AI_MODEL_NOT_CONFIGURED 的中文提示，而不是发起必然失败的远程调用。
  */
 @Component
+@RequiredArgsConstructor
 public class AiModelStatus {
 
     private static final String NOT_CONFIGURED_MESSAGE = "AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。";
@@ -15,11 +17,6 @@ public class AiModelStatus {
     private final AiModelRegistry modelRegistry;
 
     private final AgentAiProperties properties;
-
-    public AiModelStatus(AiModelRegistry modelRegistry, AgentAiProperties properties) {
-        this.modelRegistry = modelRegistry;
-        this.properties = properties;
-    }
 
     public boolean isAvailable() {
         return properties.isEnabled() && modelRegistry.hasAvailableModel();

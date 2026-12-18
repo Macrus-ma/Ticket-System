@@ -14,6 +14,7 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.metrics.OrderMetrics;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -24,6 +25,7 @@ import java.util.Objects;
 
 /** 订单写入入口，负责请求校验、业务指标与持久化订单的状态流转。 */
 @Service
+@RequiredArgsConstructor
 public class OrderServiceImpl implements OrderService {
 
     private static final String ORDER_STATE_CHANGED = "订单状态已变化";
@@ -33,15 +35,6 @@ public class OrderServiceImpl implements OrderService {
     private final OrderPersistenceService persistence;
     private final PayClient payClient;
     private final OrderMetrics orderMetrics;
-
-    public OrderServiceImpl(OrderCreationService creation, OrderRepository orderRepository,
-                            OrderPersistenceService persistence, PayClient payClient, OrderMetrics orderMetrics) {
-        this.creation = creation;
-        this.orderRepository = orderRepository;
-        this.persistence = persistence;
-        this.payClient = payClient;
-        this.orderMetrics = orderMetrics;
-    }
 
     @Override
     public Order create(OrderCreateCommand command) {

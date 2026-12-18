@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.RiskRule;
 import com.ticket.ticket.domain.repository.RiskRuleRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.RiskRuleMapper;
 import com.ticket.ticket.infrastructure.persistence.po.RiskRulePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,6 +14,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 @Repository
+@RequiredArgsConstructor
 public class RiskRuleRepositoryImpl implements RiskRuleRepository {
 
     private static final long ENABLED_CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -20,10 +22,6 @@ public class RiskRuleRepositoryImpl implements RiskRuleRepository {
     private final RiskRuleMapper rules;
     // 管理端修改会主动失效；多实例部署时其他实例最多延迟 1 秒看到规则变更。
     private volatile CachedRules enabledCache;
-
-    public RiskRuleRepositoryImpl(RiskRuleMapper rules) {
-        this.rules = rules;
-    }
 
     @Override
     public List<RiskRule> findAll() {

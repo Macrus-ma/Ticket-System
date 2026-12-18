@@ -5,21 +5,19 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.repository.TicketRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 /**
  * 我的票夹查询。所有详情/二维码接口都校验票归属，禁止通过票码遍历他人电子票。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketQueryService {
 
     private static final int MAX_PAGE_SIZE = 100;
 
     private final TicketRepository tickets;
-
-    public TicketQueryService(TicketRepository tickets) {
-        this.tickets = tickets;
-    }
 
     public PageResult<Ticket> listMine(Long userId, Integer status, int page, int size) {
         if (status != null && (status < Ticket.STATUS_VALID || status > Ticket.STATUS_CHANGING)) {

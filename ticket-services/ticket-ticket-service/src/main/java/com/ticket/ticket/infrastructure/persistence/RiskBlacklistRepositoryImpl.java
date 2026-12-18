@@ -7,6 +7,7 @@ import com.ticket.ticket.domain.model.RiskBlacklist;
 import com.ticket.ticket.domain.repository.RiskBlacklistRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.RiskBlacklistMapper;
 import com.ticket.ticket.infrastructure.persistence.po.RiskBlacklistPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -14,13 +15,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class RiskBlacklistRepositoryImpl implements RiskBlacklistRepository {
 
     private final RiskBlacklistMapper blacklist;
-
-    public RiskBlacklistRepositoryImpl(RiskBlacklistMapper blacklist) {
-        this.blacklist = blacklist;
-    }
 
     @Override
     public Optional<RiskBlacklist> findActive(String subjectType, String subjectValue, LocalDateTime now) {

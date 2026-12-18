@@ -12,6 +12,7 @@ import com.ticket.order.application.OrderRefundService;
 import com.ticket.order.interfaces.assembler.OrderAssembler;
 import com.ticket.order.application.OrderQueryService;
 import com.ticket.order.application.OrderService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,18 +35,12 @@ import java.util.List;
 @Tag(name = "内部-订单", description = "服务间调用，必须与 OrderClient 一致；网关不路由 /internal/**，只能直连本服务")
 @RestController
 @RequestMapping("/internal/orders")
+@RequiredArgsConstructor
 public class OrderInternalController {
 
     private final OrderService orderService;
     private final OrderQueryService orderQueryService;
     private final OrderRefundService orderRefundService;
-
-    public OrderInternalController(OrderService orderService, OrderQueryService orderQueryService,
-                                   OrderRefundService orderRefundService) {
-        this.orderService = orderService;
-        this.orderQueryService = orderQueryService;
-        this.orderRefundService = orderRefundService;
-    }
 
     @Operation(summary = "订单详情（内部）", description = "不做用户归属校验，调用方已确认 userId")
     @GetMapping("/{orderNumber}")

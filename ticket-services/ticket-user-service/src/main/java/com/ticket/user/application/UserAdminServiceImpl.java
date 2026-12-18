@@ -9,6 +9,7 @@ import com.ticket.common.core.exception.NotFoundException;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.domain.repository.LoginSessionRepository;
 import com.ticket.user.domain.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 
 @Service
+@RequiredArgsConstructor
 public class UserAdminServiceImpl implements UserAdminService {
 
     private static final Logger log = LoggerFactory.getLogger(UserAdminServiceImpl.class);
@@ -24,11 +26,6 @@ public class UserAdminServiceImpl implements UserAdminService {
 
     private final UserRepository users;
     private final LoginSessionRepository sessions;
-
-    public UserAdminServiceImpl(UserRepository users, LoginSessionRepository sessions) {
-        this.users = users;
-        this.sessions = sessions;
-    }
 
     @Override
     public PageResult<User> searchUsers(String keyword, int page, int size) {

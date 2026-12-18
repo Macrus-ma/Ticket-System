@@ -1,6 +1,7 @@
 package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -14,6 +15,7 @@ import java.util.UUID;
 
 /** 所有监控实例共用状态机快照、告警历史和待推送队列。 */
 @Repository
+@RequiredArgsConstructor
 public class AlertEventStore {
 
     private static final Logger log = LoggerFactory.getLogger(AlertEventStore.class);
@@ -48,12 +50,6 @@ public class AlertEventStore {
     private final StringRedisTemplate redis;
     private final JsonMapper json;
     private final AdminProperties properties;
-
-    public AlertEventStore(StringRedisTemplate redis, JsonMapper json, AdminProperties properties) {
-        this.redis = redis;
-        this.json = json;
-        this.properties = properties;
-    }
 
     public void observe(List<AlertStateMachine.InstanceSnapshot> snapshots, long timestamp) {
         for (int attempt = 0; attempt < 5; attempt++) {

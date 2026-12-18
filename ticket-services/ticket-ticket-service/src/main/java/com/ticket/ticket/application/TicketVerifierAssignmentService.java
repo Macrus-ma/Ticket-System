@@ -8,6 +8,7 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.ticket.domain.model.TicketVerifierAssignment;
 import com.ticket.ticket.domain.repository.TicketVerifierAssignmentRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -18,15 +19,11 @@ import java.util.Optional;
  * 核销员场次授权管理（仅 ADMIN）：只允许给 CHECKER/ADMIN 角色授权，停用授权不影响历史核销记录。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketVerifierAssignmentService {
 
     private final TicketVerifierAssignmentRepository assignments;
     private final UserClient userClient;
-
-    public TicketVerifierAssignmentService(TicketVerifierAssignmentRepository assignments, UserClient userClient) {
-        this.assignments = assignments;
-        this.userClient = userClient;
-    }
 
     public List<TicketVerifierAssignment> list(Long userId) {
         UserContext.requireAdmin();

@@ -8,6 +8,7 @@ import com.ticket.program.domain.repository.ProgramGroupRepository;
 import com.ticket.program.infrastructure.persistence.converter.ProgramGroupConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramGroupMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramGroupPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -17,15 +18,11 @@ import java.util.Optional;
  * 节目分组仓储实现。
  */
 @Repository
+@RequiredArgsConstructor
 public class ProgramGroupRepositoryImpl implements ProgramGroupRepository {
 
     private final ProgramGroupMapper programGroupMapper;
     private final ProgramGroupConverter programGroupConverter;
-
-    public ProgramGroupRepositoryImpl(ProgramGroupMapper programGroupMapper, ProgramGroupConverter programGroupConverter) {
-        this.programGroupMapper = programGroupMapper;
-        this.programGroupConverter = programGroupConverter;
-    }
 
     @Override
     public List<ProgramGroup> findAll() {

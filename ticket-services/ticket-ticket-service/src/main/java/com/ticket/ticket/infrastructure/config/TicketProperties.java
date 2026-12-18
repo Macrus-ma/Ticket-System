@@ -1,15 +1,13 @@
 package com.ticket.ticket.infrastructure.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 票务服务配置：密钥、出票事件主题、限购默认值与核销时间窗。
  * 密钥只从环境变量注入，配置中心只放可调阈值。
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.ticket")
 public class TicketProperties {
 
@@ -27,8 +25,7 @@ public class TicketProperties {
 
     private Issue issue = new Issue();
 
-    @Getter
-    @Setter
+    @Data
     public static class Quota {
 
         /** 每账号每场默认限购票数 */
@@ -44,8 +41,7 @@ public class TicketProperties {
         private long cleanupIntervalMs = 30_000L;
     }
 
-    @Getter
-    @Setter
+    @Data
     public static class Verify {
 
         /** 默认开演前多少分钟开始可核销 */
@@ -58,8 +54,7 @@ public class TicketProperties {
         private int revokeWindowMinutes = 30;
     }
 
-    @Getter
-    @Setter
+    @Data
     public static class Issue {
 
         /** 支付成功超过多少分钟仍未出票时，自动发起整单退款 */

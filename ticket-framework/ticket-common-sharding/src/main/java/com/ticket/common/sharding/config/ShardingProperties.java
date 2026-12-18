@@ -1,7 +1,6 @@
 package com.ticket.common.sharding.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -35,8 +34,7 @@ import java.util.Map;
  *       - d_order,d_order_item,d_order_ticket_user
  * </pre>
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.sharding")
 public class ShardingProperties {
 
@@ -95,8 +93,7 @@ public class ShardingProperties {
     }
 
     /** 单个物理库的连接信息 */
-    @Getter
-    @Setter
+    @Data
     public static class DataSourceSpec {
 
         private String url;
@@ -109,8 +106,7 @@ public class ShardingProperties {
     }
 
     /** 单张逻辑表的分片规则 */
-    @Getter
-    @Setter
+    @Data
     public static class TableSpec {
 
         /** 物理表名前缀，如 d_order_ → d_order_0..3 */

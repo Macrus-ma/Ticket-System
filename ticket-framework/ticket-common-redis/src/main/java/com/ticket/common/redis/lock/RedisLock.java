@@ -1,5 +1,6 @@
 package com.ticket.common.redis.lock;
 
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.DisposableBean;
@@ -28,6 +29,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * </ul>
  */
 @Component
+@RequiredArgsConstructor
 public class RedisLock implements DisposableBean {
 
     private static final Logger log = LoggerFactory.getLogger(RedisLock.class);
@@ -49,10 +51,6 @@ public class RedisLock implements DisposableBean {
         thread.setDaemon(true);
         return thread;
     });
-
-    public RedisLock(StringRedisTemplate stringRedisTemplate) {
-        this.stringRedisTemplate = stringRedisTemplate;
-    }
 
     /**
      * 尝试加锁一次，不等待。

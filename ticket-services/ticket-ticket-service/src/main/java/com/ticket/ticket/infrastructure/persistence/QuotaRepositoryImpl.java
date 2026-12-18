@@ -7,6 +7,7 @@ import com.ticket.ticket.infrastructure.persistence.mapper.QuotaAccountMapper;
 import com.ticket.ticket.infrastructure.persistence.mapper.QuotaHolderMapper;
 import com.ticket.ticket.infrastructure.persistence.mapper.QuotaIdentityMapper;
 import com.ticket.ticket.infrastructure.persistence.po.QuotaHolderPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Repository
+@RequiredArgsConstructor
 public class QuotaRepositoryImpl implements QuotaRepository {
 
     private static final int MAX_CACHED_ROWS = 50_000;
@@ -26,13 +28,6 @@ public class QuotaRepositoryImpl implements QuotaRepository {
     // 额度计数行一旦创建不会删除；只缓存已成功提交的行，事务回滚不会污染缓存。
     private final ConcurrentHashMap<AccountRowKey, Boolean> existingAccountRows = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<IdentityRowKey, Boolean> existingIdentityRows = new ConcurrentHashMap<>();
-
-    public QuotaRepositoryImpl(QuotaHolderMapper holders, QuotaAccountMapper accounts,
-                               QuotaIdentityMapper identities) {
-        this.holders = holders;
-        this.accounts = accounts;
-        this.identities = identities;
-    }
 
     @Override
     public List<QuotaHolder> findByOrderNumber(String orderNumber) {

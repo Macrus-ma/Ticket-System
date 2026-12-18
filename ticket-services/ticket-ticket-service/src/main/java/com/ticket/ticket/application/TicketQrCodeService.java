@@ -7,6 +7,7 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import com.ticket.ticket.domain.service.TicketQrSigner;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import javax.imageio.ImageIO;
@@ -20,6 +21,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 服务端生成电子票二维码：内容带 HMAC 签名，PNG 以 Base64 返回，客户端只展示不解析。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketQrCodeService {
 
     private static final int QR_SIZE = 320;
@@ -28,10 +30,6 @@ public class TicketQrCodeService {
     private final TicketQrSigner signer;
     // 签名和二维码内容只由票码决定，按内容缓存图片避免重复 ZXing 编码与 Base64；有界避免长期占用内存。
     private final ConcurrentHashMap<String, String> pngCache = new ConcurrentHashMap<>();
-
-    public TicketQrCodeService(TicketQrSigner signer) {
-        this.signer = signer;
-    }
 
     public String content(String ticketCode) {
         return signer.sign(ticketCode);

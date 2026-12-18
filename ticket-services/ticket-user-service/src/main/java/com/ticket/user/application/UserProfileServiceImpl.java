@@ -6,6 +6,7 @@ import com.ticket.common.core.exception.NotFoundException;
 import com.ticket.user.application.command.UpdateProfileCommand;
 import com.ticket.user.domain.model.User;
 import com.ticket.user.domain.repository.UserRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,13 +14,10 @@ import org.springframework.transaction.annotation.Transactional;
  * 当前用户资料查询与更新。
  */
 @Service
+@RequiredArgsConstructor
 public class UserProfileServiceImpl implements UserProfileService {
 
     private final UserRepository userRepository;
-
-    public UserProfileServiceImpl(UserRepository userRepository) {
-        this.userRepository = userRepository;
-    }
 
     @Override
     public User getCurrentUser() {

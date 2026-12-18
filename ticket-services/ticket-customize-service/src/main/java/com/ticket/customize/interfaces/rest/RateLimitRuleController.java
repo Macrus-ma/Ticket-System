@@ -6,6 +6,7 @@ import com.ticket.customize.interfaces.assembler.RateLimitRuleAssembler;
 import com.ticket.customize.interfaces.dto.RateLimitRuleResponse;
 import com.ticket.customize.interfaces.dto.RateLimitRuleSaveRequest;
 import com.ticket.customize.application.RateLimitRuleService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,16 +35,11 @@ import java.util.List;
 @Tag(name = "限流规则-管理端", description = "网关滑动窗口限流规则维护，写库后同步 Redis，网关轮询版本号热加载")
 @RestController
 @RequestMapping("/customize/admin/rules")
+@RequiredArgsConstructor
 public class RateLimitRuleController {
 
     private final RateLimitRuleService rateLimitRuleService;
     private final RateLimitRuleAssembler rateLimitRuleAssembler;
-
-    public RateLimitRuleController(RateLimitRuleService rateLimitRuleService,
-                                   RateLimitRuleAssembler rateLimitRuleAssembler) {
-        this.rateLimitRuleService = rateLimitRuleService;
-        this.rateLimitRuleAssembler = rateLimitRuleAssembler;
-    }
 
     @Operation(summary = "[管理端] 限流规则列表", description = "按优先级返回全部规则，未启用的一并返回")
     @GetMapping

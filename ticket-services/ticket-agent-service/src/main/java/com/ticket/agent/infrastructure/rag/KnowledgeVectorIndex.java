@@ -2,6 +2,7 @@ package com.ticket.agent.infrastructure.rag;
 
 import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import lombok.RequiredArgsConstructor;
 import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,6 +25,7 @@ import java.util.Map;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class KnowledgeVectorIndex {
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeVectorIndex.class);
@@ -41,13 +43,6 @@ public class KnowledgeVectorIndex {
     private final AgentAiProperties properties;
 
     private volatile boolean ready;
-
-    public KnowledgeVectorIndex(KnowledgeBase knowledgeBase, VectorStore vectorStore,
-                                AgentAiProperties properties) {
-        this.knowledgeBase = knowledgeBase;
-        this.vectorStore = vectorStore;
-        this.properties = properties;
-    }
 
     @PostConstruct
     public void buildIndex() {

@@ -5,6 +5,7 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.ticket.domain.model.QuotaHolder;
 import com.ticket.ticket.domain.model.RiskDecisionLog;
 import com.ticket.ticket.domain.repository.QuotaRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -16,15 +17,11 @@ import java.util.Objects;
  * 事务内不做任何远程调用，避免长事务和外部超时拖住数据库连接。
  */
 @Service
+@RequiredArgsConstructor
 public class QuotaReservationService {
 
     private final QuotaRepository quotaRepository;
     private final RiskDecisionRecorder riskDecisionRecorder;
-
-    public QuotaReservationService(QuotaRepository quotaRepository, RiskDecisionRecorder riskDecisionRecorder) {
-        this.quotaRepository = quotaRepository;
-        this.riskDecisionRecorder = riskDecisionRecorder;
-    }
 
     @Transactional(rollbackFor = Exception.class)
     public void reserve(Long userId, int quantity, Long showTimeId, List<QuotaHolder> holders,

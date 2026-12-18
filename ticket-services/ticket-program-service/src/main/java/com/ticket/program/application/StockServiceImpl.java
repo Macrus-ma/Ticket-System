@@ -9,21 +9,16 @@ import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.program.infrastructure.metrics.StockMetrics;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class StockServiceImpl implements StockService {
 
     private final StockDbService stock;
     private final StockDeductBatcher stockDeductBatcher;
     private final StockMetrics stockMetrics;
-
-    public StockServiceImpl(StockDbService stock, StockDeductBatcher stockDeductBatcher,
-                            StockMetrics stockMetrics) {
-        this.stock = stock;
-        this.stockDeductBatcher = stockDeductBatcher;
-        this.stockMetrics = stockMetrics;
-    }
 
     @Override
     public StockDeductResult deduct(StockDeductRequest request) {

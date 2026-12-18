@@ -6,6 +6,7 @@ import com.ticket.basedata.interfaces.dto.ChannelSaveRequest;
 import com.ticket.basedata.application.ChannelService;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,13 +34,10 @@ import java.util.List;
 // 网关对 /api/base-data/** 只去掉了第一段 api，服务实际收到 /base-data/channel/...，
 // 因此这里同时保留带 /base-data 前缀的映射，否则管理端接口经网关访问会 404，而角色头又只能由网关注入。
 @RequestMapping({"/channel/admin/channels", "/base-data/channel/admin/channels"})
+@RequiredArgsConstructor
 public class ChannelAdminController {
 
     private final ChannelService channelService;
-
-    public ChannelAdminController(ChannelService channelService) {
-        this.channelService = channelService;
-    }
 
     @Operation(summary = "渠道列表", description = "按编码升序返回全部渠道（含禁用），响应不包含 tokenSecret")
     @GetMapping

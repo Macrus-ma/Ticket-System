@@ -1,5 +1,6 @@
 package com.ticket.mcp.application;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.ai.tool.ToolCallbackProvider;
 import org.springframework.stereotype.Service;
@@ -11,13 +12,10 @@ import java.util.List;
 import java.util.Map;
 
 @Service
+@RequiredArgsConstructor
 public class McpToolServiceImpl implements McpToolService {
 
     private final List<ToolCallbackProvider> providers;
-
-    public McpToolServiceImpl(List<ToolCallbackProvider> providers) {
-        this.providers = providers;
-    }
 
     @Override
     public List<Map<String, String>> listTools() {

@@ -7,6 +7,7 @@ import com.ticket.ticket.application.TicketReconcileResult;
 import com.ticket.ticket.application.TicketVerifierAssignmentService;
 import com.ticket.ticket.domain.model.TicketVerifierAssignment;
 import com.ticket.ticket.interfaces.dto.GrantVerifierRequest;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,16 +29,11 @@ import java.util.List;
 @Tag(name = "票务服务-管理端-运维", description = "历史已支付订单补票")
 @RestController
 @RequestMapping("/ticket/admin")
+@RequiredArgsConstructor
 public class TicketAdminController {
 
     private final TicketOrderReconcileService reconcileService;
     private final TicketVerifierAssignmentService assignmentService;
-
-    public TicketAdminController(TicketOrderReconcileService reconcileService,
-                                 TicketVerifierAssignmentService assignmentService) {
-        this.reconcileService = reconcileService;
-        this.assignmentService = assignmentService;
-    }
 
     @Operation(summary = "手动补票", description = "按支付时间范围为缺票的已支付订单补票；不传开始时间默认回看配置的小时数")
     @PostMapping("/backfill")

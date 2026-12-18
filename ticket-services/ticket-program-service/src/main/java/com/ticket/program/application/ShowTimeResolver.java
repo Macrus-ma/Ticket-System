@@ -4,6 +4,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.program.domain.model.ProgramShowTime;
 import com.ticket.program.domain.repository.ProgramShowTimeRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -11,16 +12,13 @@ import java.util.List;
 import java.util.Objects;
 
 @Service
+@RequiredArgsConstructor
 public class ShowTimeResolver {
 
     /** 场次启用状态（见 d_program_show_time.status 注释） */
     private static final int SHOW_TIME_STATUS_ENABLED = 1;
 
     private final ProgramShowTimeRepository showTimes;
-
-    public ShowTimeResolver(ProgramShowTimeRepository showTimes) {
-        this.showTimes = showTimes;
-    }
 
     public ProgramShowTime resolve(Long programId, Long showTimeId) {
         if (showTimeId != null) {

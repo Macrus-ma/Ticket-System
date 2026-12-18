@@ -13,6 +13,7 @@ import com.ticket.pay.domain.model.RefundBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.domain.repository.RefundBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.RefundBillMapper;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -23,6 +24,7 @@ import java.time.LocalDateTime;
 import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class RefundServiceImpl implements RefundService {
 
     private static final Logger log = LoggerFactory.getLogger(RefundServiceImpl.class);
@@ -31,15 +33,6 @@ public class RefundServiceImpl implements RefundService {
     private final RefundBillMapper retry;
     private final RefundPersistenceService persistence;
     private final PaymentChannelRegistry channels;
-
-    public RefundServiceImpl(PayBillRepository payments, RefundBillRepository refunds, RefundBillMapper retry,
-                             RefundPersistenceService persistence, PaymentChannelRegistry channels) {
-        this.payments = payments;
-        this.refunds = refunds;
-        this.retry = retry;
-        this.persistence = persistence;
-        this.channels = channels;
-    }
 
     /** 发起退款：订单号非空已由入口 @Valid 保证，金额与支付单的关系是业务规则、在这里校验 */
     @Override

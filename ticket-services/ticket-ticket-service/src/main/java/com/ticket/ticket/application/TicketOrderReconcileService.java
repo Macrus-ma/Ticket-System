@@ -15,6 +15,7 @@ import com.ticket.ticket.domain.repository.QuotaRepository;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -33,6 +34,7 @@ import java.util.UUID;
  * </ul>
  */
 @Service
+@RequiredArgsConstructor
 public class TicketOrderReconcileService {
 
     private static final Logger log = LoggerFactory.getLogger(TicketOrderReconcileService.class);
@@ -45,22 +47,6 @@ public class TicketOrderReconcileService {
     private final TicketIssuanceService issuanceService;
     private final TicketIssueFailureRefundService issueFailureRefundService;
     private final TicketProperties properties;
-
-    public TicketOrderReconcileService(OrderClient orderClient, ProgramClient programClient,
-                                       TicketRepository tickets, TicketRefundRepository refunds,
-                                       QuotaRepository quotaRepository,
-                                       TicketIssuanceService issuanceService,
-                                       TicketIssueFailureRefundService issueFailureRefundService,
-                                       TicketProperties properties) {
-        this.orderClient = orderClient;
-        this.programClient = programClient;
-        this.tickets = tickets;
-        this.refunds = refunds;
-        this.quotaRepository = quotaRepository;
-        this.issuanceService = issuanceService;
-        this.issueFailureRefundService = issueFailureRefundService;
-        this.properties = properties;
-    }
 
     public TicketReconcileResult reconcileRecent() {
         LocalDateTime from = LocalDateTime.now().minusHours(properties.getIssue().getReconcileLookbackHours());

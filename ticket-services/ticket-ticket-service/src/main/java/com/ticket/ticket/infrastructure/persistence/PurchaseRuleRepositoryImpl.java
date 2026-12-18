@@ -4,6 +4,7 @@ import com.ticket.ticket.domain.model.PurchaseRule;
 import com.ticket.ticket.domain.repository.PurchaseRuleRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.PurchaseRuleMapper;
 import com.ticket.ticket.infrastructure.persistence.po.PurchaseRulePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -12,6 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 
 @Repository
+@RequiredArgsConstructor
 public class PurchaseRuleRepositoryImpl implements PurchaseRuleRepository {
 
     private static final long CACHE_TTL_NANOS = TimeUnit.SECONDS.toNanos(1);
@@ -20,10 +22,6 @@ public class PurchaseRuleRepositoryImpl implements PurchaseRuleRepository {
     private final PurchaseRuleMapper rules;
     // 管理端修改会主动失效；多实例部署时其他实例最多延迟 1 秒看到规则变更。
     private final ConcurrentHashMap<Long, CachedRule> cachedByProgram = new ConcurrentHashMap<>();
-
-    public PurchaseRuleRepositoryImpl(PurchaseRuleMapper rules) {
-        this.rules = rules;
-    }
 
     @Override
     public Optional<PurchaseRule> findByProgramId(Long programId) {

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.gateway.config.ChannelSignatureProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -57,6 +58,7 @@ import java.util.regex.Pattern;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
 
     private static final Logger log = LoggerFactory.getLogger(ChannelSignatureGlobalFilter.class);
@@ -89,12 +91,6 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
     private final ChannelSignatureProperties properties;
 
     private final ReactiveStringRedisTemplate redisTemplate;
-
-    public ChannelSignatureGlobalFilter(ChannelSignatureProperties properties,
-                                        ReactiveStringRedisTemplate redisTemplate) {
-        this.properties = properties;
-        this.redisTemplate = redisTemplate;
-    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {

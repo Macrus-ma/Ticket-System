@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.ticket.domain.model.RiskDecisionLog;
 import com.ticket.ticket.domain.repository.RiskDecisionRepository;
 import com.ticket.ticket.domain.service.RiskHit;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,15 +17,11 @@ import java.util.List;
  * 风控决策审计记录。使用独立事务，保证后续额度校验失败或业务异常时决策记录仍然保留。
  */
 @Service
+@RequiredArgsConstructor
 public class RiskDecisionRecorder {
 
     private final RiskDecisionRepository decisions;
     private final ObjectMapper objectMapper;
-
-    public RiskDecisionRecorder(RiskDecisionRepository decisions, ObjectMapper objectMapper) {
-        this.decisions = decisions;
-        this.objectMapper = objectMapper;
-    }
 
     @Transactional(propagation = Propagation.REQUIRES_NEW, rollbackFor = Exception.class)
     public void record(String orderNumber, Long userId, String decision, List<RiskHit> hits,

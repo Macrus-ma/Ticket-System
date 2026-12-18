@@ -5,6 +5,7 @@ import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.interfaces.dto.IntentResponse;
 import com.ticket.agent.interfaces.dto.RecommendResponse;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -23,6 +24,7 @@ import java.util.Set;
  * 模型不可用或返回非法结构时回退到确定性规则，保证接口始终有可用返回。
  */
 @Service
+@RequiredArgsConstructor
 public class StructuredServiceImpl implements StructuredService {
 
     private static final Logger log = LoggerFactory.getLogger(StructuredServiceImpl.class);
@@ -57,13 +59,6 @@ public class StructuredServiceImpl implements StructuredService {
     private final AiChatClientProvider aiChatClientProvider;
 
     private final AiTraceRecorder aiTraceRecorder;
-
-    public StructuredServiceImpl(AiModelStatus aiModelStatus, AiChatClientProvider aiChatClientProvider,
-                                        AiTraceRecorder aiTraceRecorder) {
-        this.aiModelStatus = aiModelStatus;
-        this.aiChatClientProvider = aiChatClientProvider;
-        this.aiTraceRecorder = aiTraceRecorder;
-    }
 
     @Override
     public IntentResponse recognizeIntent(String text, Long userId, String traceId) {

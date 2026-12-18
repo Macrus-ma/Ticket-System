@@ -7,6 +7,7 @@ import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.converter.PayBillConverter;
 import com.ticket.pay.infrastructure.persistence.mapper.PayBillMapper;
 import com.ticket.pay.infrastructure.persistence.po.PayBillPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -16,15 +17,11 @@ import java.util.Optional;
  * 支付单仓储实现。
  */
 @Repository
+@RequiredArgsConstructor
 public class PayBillRepositoryImpl implements PayBillRepository {
 
     private final PayBillMapper payBillMapper;
     private final PayBillConverter payBillConverter;
-
-    public PayBillRepositoryImpl(PayBillMapper payBillMapper, PayBillConverter payBillConverter) {
-        this.payBillMapper = payBillMapper;
-        this.payBillConverter = payBillConverter;
-    }
 
     @Override
     public void save(PayBill bill) {

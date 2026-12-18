@@ -3,6 +3,7 @@ package com.ticket.basedata.infrastructure.cache;
 import com.ticket.basedata.domain.model.Channel;
 import com.ticket.basedata.domain.model.ChannelCacheEntry;
 import com.ticket.basedata.domain.repository.ChannelCacheRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 import tools.jackson.databind.json.JsonMapper;
@@ -24,6 +25,7 @@ import java.util.Map;
  * </p>
  */
 @Repository
+@RequiredArgsConstructor
 public class RedisChannelCacheRepository implements ChannelCacheRepository {
 
     /**
@@ -35,10 +37,6 @@ public class RedisChannelCacheRepository implements ChannelCacheRepository {
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final StringRedisTemplate redisTemplate;
-
-    public RedisChannelCacheRepository(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
 
     @Override
     public void put(Channel channel) {

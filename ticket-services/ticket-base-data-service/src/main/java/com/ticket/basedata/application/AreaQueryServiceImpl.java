@@ -4,6 +4,7 @@ import com.ticket.basedata.domain.model.Area;
 import com.ticket.basedata.domain.repository.AreaCacheRepository;
 import com.ticket.basedata.domain.repository.AreaRepository;
 import com.ticket.common.core.exception.NotFoundException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -15,6 +16,7 @@ import java.util.List;
  * 保存数据库后调用 AreaCacheRepository#evictAreaCaches 删除缓存。
  */
 @Service
+@RequiredArgsConstructor
 public class AreaQueryServiceImpl implements AreaQueryService {
 
     /** d_area.type：2 表示城市 */
@@ -22,11 +24,6 @@ public class AreaQueryServiceImpl implements AreaQueryService {
 
     private final AreaRepository areaRepository;
     private final AreaCacheRepository areaCacheRepository;
-
-    public AreaQueryServiceImpl(AreaRepository areaRepository, AreaCacheRepository areaCacheRepository) {
-        this.areaRepository = areaRepository;
-        this.areaCacheRepository = areaCacheRepository;
-    }
 
     /** 城市列表（type=2，按 sort 升序） */
     @Override

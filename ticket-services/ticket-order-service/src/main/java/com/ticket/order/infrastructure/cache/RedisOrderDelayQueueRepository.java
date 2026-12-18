@@ -2,6 +2,7 @@ package com.ticket.order.infrastructure.cache;
 
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.order.domain.repository.OrderDelayQueueRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -13,15 +14,12 @@ import java.util.Set;
  * 避免每轮全量扫描订单表。
  */
 @Repository
+@RequiredArgsConstructor
 public class RedisOrderDelayQueueRepository implements OrderDelayQueueRepository {
 
     private static final String DELAY_QUEUE_KEY = CommonConstants.REDIS_KEY_PREFIX + "order:delay";
 
     private final StringRedisTemplate stringRedisTemplate;
-
-    public RedisOrderDelayQueueRepository(StringRedisTemplate stringRedisTemplate) {
-        this.stringRedisTemplate = stringRedisTemplate;
-    }
 
     @Override
     public void schedule(String orderNumber, long delaySeconds) {

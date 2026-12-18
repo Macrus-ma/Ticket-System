@@ -18,6 +18,7 @@ import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderItem;
 import com.ticket.order.domain.model.OrderTicketUser;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -27,20 +28,13 @@ import java.util.Objects;
 
 /** 校验购票人归属，按库存服务返回的定价与座位生成下单快照。 */
 @Service
+@RequiredArgsConstructor
 public class OrderReservationService {
 
     private final OrderTicketUserService ticketUserService;
     private final ProgramClient programClient;
     private final TaskTracing tracing;
     private final OrderAdmissionService admissionService;
-
-    public OrderReservationService(OrderTicketUserService ticketUserService, ProgramClient programClient,
-                                   TaskTracing tracing, OrderAdmissionService admissionService) {
-        this.ticketUserService = ticketUserService;
-        this.programClient = programClient;
-        this.tracing = tracing;
-        this.admissionService = admissionService;
-    }
 
     OrderCreateEvent reserve(String orderNumber, OrderCreateCommand command) {
         List<TicketUserDTO> ticketUsers = ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds());

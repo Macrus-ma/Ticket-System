@@ -6,18 +6,16 @@ import com.ticket.order.domain.model.OrderRefundLedger;
 import com.ticket.order.domain.repository.OrderRefundLedgerRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRefundLedgerMapper;
 import com.ticket.order.infrastructure.persistence.po.OrderRefundLedgerPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class OrderRefundLedgerRepositoryImpl implements OrderRefundLedgerRepository {
 
     private final OrderRefundLedgerMapper ledgers;
-
-    public OrderRefundLedgerRepositoryImpl(OrderRefundLedgerMapper ledgers) {
-        this.ledgers = ledgers;
-    }
 
     @Override
     public Optional<OrderRefundLedger> findByTicketRefundNo(String ticketRefundNo) {

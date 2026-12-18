@@ -12,6 +12,7 @@ import com.ticket.agent.application.RagService;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.util.TraceUtils;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,6 +35,7 @@ import java.util.List;
 @Tag(name = "AI 助手", description = "三个助手（贴心/规则/运维）共用：流式聊天、会话历史、模型切换、RAG 检索调试")
 @RestController
 @RequestMapping("/agent")
+@RequiredArgsConstructor
 public class AgentChatController {
 
     private final ChatService chatService;
@@ -41,14 +43,6 @@ public class AgentChatController {
     private final ConversationService conversationService;
 
     private final RagService ragService;
-
-    public AgentChatController(ChatService chatService,
-                               ConversationService conversationService,
-                               RagService ragService) {
-        this.chatService = chatService;
-        this.conversationService = conversationService;
-        this.ragService = ragService;
-    }
 
     /** 可切换的模型清单（多模型能力） */
     @Operation(summary = "可切换的模型清单", description = "返回每个模型的可用状态；请求体 model 字段传 id 即可切换，不可用模型自动回退默认")

@@ -5,6 +5,7 @@ import com.ticket.agent.domain.model.OperationLog;
 import com.ticket.agent.domain.repository.AiTraceRepository;
 import com.ticket.agent.domain.repository.OperationLogRepository;
 import com.ticket.agent.application.tool.ToolAuditRecorder;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.tool.annotation.Tool;
@@ -33,6 +34,7 @@ import java.util.function.Supplier;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class OpsTools {
 
     private static final Logger log = LoggerFactory.getLogger(OpsTools.class);
@@ -48,14 +50,6 @@ public class OpsTools {
     private final ToolAuditRecorder toolAuditRecorder;
 
     private final RestClient restClient = RestClient.create();
-
-    public OpsTools(DiscoveryClient discoveryClient, OperationLogRepository operationLogRepository,
-                    AiTraceRepository aiTraceRepository, ToolAuditRecorder toolAuditRecorder) {
-        this.discoveryClient = discoveryClient;
-        this.operationLogRepository = operationLogRepository;
-        this.aiTraceRepository = aiTraceRepository;
-        this.toolAuditRecorder = toolAuditRecorder;
-    }
 
     @Tool(name = "getServiceList", description = "列出 Eureka 中注册的全部服务及其实例数量、IP 与端口")
     public String getServiceList() {

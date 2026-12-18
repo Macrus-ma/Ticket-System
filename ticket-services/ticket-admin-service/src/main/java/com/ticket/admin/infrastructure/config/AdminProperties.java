@@ -1,7 +1,6 @@
 package com.ticket.admin.infrastructure.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -10,8 +9,7 @@ import java.util.List;
 /**
  * 监控中心配置：检查周期、请求超时、业务指标、告警 webhook。
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.admin")
 public class AdminProperties {
 

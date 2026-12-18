@@ -8,26 +8,19 @@ import com.ticket.pay.domain.channel.PayCallbackRequest;
 import com.ticket.pay.domain.channel.PaymentChannel;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
 
 @Service
+@RequiredArgsConstructor
 public class PaymentCallbackServiceImpl implements PaymentCallbackService {
 
     private final PayBillRepository payments;
     private final PaymentChannelRegistry channels;
     private final RefundPersistenceService persistence;
     private final PayOrderNotificationService notifications;
-
-    public PaymentCallbackServiceImpl(PayBillRepository payments, PaymentChannelRegistry channels,
-                                             RefundPersistenceService persistence,
-                                             PayOrderNotificationService notifications) {
-        this.payments = payments;
-        this.channels = channels;
-        this.persistence = persistence;
-        this.notifications = notifications;
-    }
 
     @Override
     public void handleMockCallback(MockCallbackCommand request) {

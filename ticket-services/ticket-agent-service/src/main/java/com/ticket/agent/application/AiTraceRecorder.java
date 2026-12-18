@@ -4,6 +4,7 @@ import com.ticket.agent.domain.model.AiTrace;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.domain.repository.AiTraceRepository;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -15,6 +16,7 @@ import java.util.Objects;
  * 调用链路记录器。观测失败不能影响主流程，因此这里吞掉落库异常并只记日志。
  */
 @Service
+@RequiredArgsConstructor
 public class AiTraceRecorder {
 
     private static final Logger log = LoggerFactory.getLogger(AiTraceRecorder.class);
@@ -22,10 +24,6 @@ public class AiTraceRecorder {
     private static final int MAX_ERROR_LENGTH = 500;
 
     private final AiTraceRepository aiTraceRepository;
-
-    public AiTraceRecorder(AiTraceRepository aiTraceRepository) {
-        this.aiTraceRepository = aiTraceRepository;
-    }
 
     public void record(String traceId, String conversationId, Long userId, String model, AssistantType type,
                        TokenUsage usage, long latencyMs, boolean success, String errorMessage) {

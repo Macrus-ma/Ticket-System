@@ -1,6 +1,7 @@
 package com.ticket.gateway.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
+import lombok.RequiredArgsConstructor;
 import io.micrometer.tracing.Tracer;
 import io.micrometer.tracing.propagation.Propagator;
 import org.springframework.cloud.gateway.filter.GatewayFilterChain;
@@ -12,15 +13,11 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 @Component
+@RequiredArgsConstructor
 public class TraceIdGlobalFilter implements GlobalFilter, Ordered {
 
     private final Tracer tracer;
     private final Propagator propagator;
-
-    public TraceIdGlobalFilter(Tracer tracer, Propagator propagator) {
-        this.tracer = tracer;
-        this.propagator = propagator;
-    }
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {

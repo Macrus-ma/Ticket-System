@@ -7,6 +7,7 @@ import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.model.TicketVerifyLog;
 import com.ticket.ticket.interfaces.dto.RevokeTicketRequest;
 import com.ticket.ticket.interfaces.dto.VerifyTicketRequest;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,13 +27,10 @@ import java.time.LocalDateTime;
 @Tag(name = "票务服务-核销", description = "现场实名核销、撤销核销与核销记录")
 @RestController
 @RequestMapping("/ticket")
+@RequiredArgsConstructor
 public class TicketVerifyController {
 
     private final TicketVerificationService verificationService;
-
-    public TicketVerifyController(TicketVerificationService verificationService) {
-        this.verificationService = verificationService;
-    }
 
     @Operation(summary = "实名核销", description = "核销员/管理员调用；推荐提交二维码内容（服务端验签），也可手工票码；必须校验姓名与证件后4位")
     @PostMapping("/verify")

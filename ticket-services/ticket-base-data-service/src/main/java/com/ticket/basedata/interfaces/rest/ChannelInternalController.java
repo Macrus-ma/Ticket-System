@@ -4,6 +4,7 @@ import com.ticket.basedata.interfaces.assembler.ChannelAssembler;
 import com.ticket.basedata.interfaces.dto.ChannelPublicResponse;
 import com.ticket.basedata.application.ChannelService;
 import com.ticket.common.core.api.Result;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,13 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "内部-渠道")
 @RestController
 @RequestMapping("/channel/internal")
+@RequiredArgsConstructor
 public class ChannelInternalController {
 
     private final ChannelService channelService;
-
-    public ChannelInternalController(ChannelService channelService) {
-        this.channelService = channelService;
-    }
 
     @Operation(summary = "按编码查询渠道（内部）", description = "供网关排障/其他服务核对渠道配置，不含 tokenSecret")
     @GetMapping("/{code}")

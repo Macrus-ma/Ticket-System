@@ -5,18 +5,15 @@ import com.ticket.agent.application.eval.AnswerQualityReport;
 import com.ticket.agent.application.eval.EvalReport;
 import com.ticket.agent.application.eval.RagEvaluator;
 import com.ticket.common.core.context.UserContext;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class AgentEvaluationServiceImpl implements AgentEvaluationService {
 
     private final RagEvaluator ragEvaluator;
     private final AnswerQualityEvaluator answerQualityEvaluator;
-
-    public AgentEvaluationServiceImpl(RagEvaluator ragEvaluator, AnswerQualityEvaluator answerQualityEvaluator) {
-        this.ragEvaluator = ragEvaluator;
-        this.answerQualityEvaluator = answerQualityEvaluator;
-    }
 
     @Override
     public EvalReport evaluateRag(int k, int topK) {

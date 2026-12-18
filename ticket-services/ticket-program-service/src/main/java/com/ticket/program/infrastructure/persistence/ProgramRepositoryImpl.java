@@ -9,6 +9,7 @@ import com.ticket.program.domain.repository.ProgramRepository;
 import com.ticket.program.infrastructure.persistence.converter.ProgramConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
@@ -20,15 +21,11 @@ import java.util.Optional;
  * 节目仓储实现。PO ↔ 领域模型的转换集中在这里，应用层只看到领域对象。
  */
 @Repository
+@RequiredArgsConstructor
 public class ProgramRepositoryImpl implements ProgramRepository {
 
     private final ProgramMapper programMapper;
     private final ProgramConverter programConverter;
-
-    public ProgramRepositoryImpl(ProgramMapper programMapper, ProgramConverter programConverter) {
-        this.programMapper = programMapper;
-        this.programConverter = programConverter;
-    }
 
     @Override
     public Optional<Program> findById(Long id) {

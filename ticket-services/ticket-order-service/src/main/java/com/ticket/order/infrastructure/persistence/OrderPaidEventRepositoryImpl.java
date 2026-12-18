@@ -6,19 +6,17 @@ import com.ticket.order.domain.model.OrderPaidOutboxEvent;
 import com.ticket.order.domain.repository.OrderPaidEventRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderPaidEventMapper;
 import com.ticket.order.infrastructure.persistence.po.OrderPaidEventPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
 
 @Repository
+@RequiredArgsConstructor
 public class OrderPaidEventRepositoryImpl implements OrderPaidEventRepository {
 
     private final OrderPaidEventMapper events;
-
-    public OrderPaidEventRepositoryImpl(OrderPaidEventMapper events) {
-        this.events = events;
-    }
 
     @Override
     public void insert(OrderPaidOutboxEvent event) {

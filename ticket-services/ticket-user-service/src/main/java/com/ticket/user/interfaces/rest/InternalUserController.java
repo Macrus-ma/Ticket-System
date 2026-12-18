@@ -8,6 +8,7 @@ import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.application.UserAuthService;
 import com.ticket.user.application.TicketUserService;
 import com.ticket.user.application.UserProfileService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -28,19 +29,12 @@ import java.util.List;
 @Tag(name = "内部-用户")
 @RestController
 @RequestMapping("/internal")
+@RequiredArgsConstructor
 public class InternalUserController {
 
     private final UserProfileService userProfileService;
     private final TicketUserService ticketUserService;
     private final UserAuthService userAuthService;
-
-    public InternalUserController(UserProfileService userProfileService,
-                                  TicketUserService ticketUserService,
-                                  UserAuthService userAuthService) {
-        this.userProfileService = userProfileService;
-        this.ticketUserService = ticketUserService;
-        this.userAuthService = userAuthService;
-    }
 
     @Operation(summary = "按 ID 查询用户（内部）")
     @GetMapping("/users/{id}")

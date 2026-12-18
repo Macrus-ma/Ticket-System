@@ -6,6 +6,7 @@ import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
@@ -27,6 +28,7 @@ import java.util.Optional;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class AnswerQualityEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(AnswerQualityEvaluator.class);
@@ -42,13 +44,6 @@ public class AnswerQualityEvaluator {
     private final KnowledgeBase knowledgeBase;
 
     private final AiChatClientProvider chatClientProvider;
-
-    public AnswerQualityEvaluator(HybridRetriever retriever, KnowledgeBase knowledgeBase,
-                                   AiChatClientProvider chatClientProvider) {
-        this.retriever = retriever;
-        this.knowledgeBase = knowledgeBase;
-        this.chatClientProvider = chatClientProvider;
-    }
 
     public AnswerQualityReport evaluate() {
         List<RagEvalCase> answerable = new RagEvalDataset().cases();

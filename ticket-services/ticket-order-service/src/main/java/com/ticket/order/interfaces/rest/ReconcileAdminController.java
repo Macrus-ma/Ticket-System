@@ -9,6 +9,7 @@ import com.ticket.order.application.reconcile.ReconcileReport;
 import com.ticket.order.interfaces.dto.ReconcileRecordDTO;
 import com.ticket.order.interfaces.dto.ReconcileRequest;
 import com.ticket.order.application.ReconcileService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -35,6 +36,7 @@ import java.util.Optional;
 @Tag(name = "订单服务-对账", description = "库存/订单/支付三方对账，管理端接口（需要 ADMIN 角色）")
 @RestController
 @RequestMapping("/order/admin")
+@RequiredArgsConstructor
 public class ReconcileAdminController {
 
     /** 手动扫描默认回看最近 1 小时，与定时任务窗口保持一致 */
@@ -44,10 +46,6 @@ public class ReconcileAdminController {
     private static final ReconcileRequest EMPTY_REQUEST = new ReconcileRequest(null, null, null, null, null);
 
     private final ReconcileService reconcileService;
-
-    public ReconcileAdminController(ReconcileService reconcileService) {
-        this.reconcileService = reconcileService;
-    }
 
     @Operation(summary = "[管理端] 手动触发三方对账",
             description = "默认回看最近 1 小时；6 类 finding（缺扣减/缺释放/缺支付单/状态不一致/金额不一致/UNKNOWN）分级返回")

@@ -6,6 +6,7 @@ import com.ticket.basedata.domain.repository.AreaRepository;
 import com.ticket.basedata.infrastructure.persistence.converter.AreaConverter;
 import com.ticket.basedata.infrastructure.persistence.mapper.AreaMapper;
 import com.ticket.basedata.infrastructure.persistence.po.AreaPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -15,15 +16,11 @@ import java.util.Optional;
  * 地区仓储实现：PO 与领域模型转换集中在这里。
  */
 @Repository
+@RequiredArgsConstructor
 public class AreaRepositoryImpl implements AreaRepository {
 
     private final AreaMapper areaMapper;
     private final AreaConverter areaConverter;
-
-    public AreaRepositoryImpl(AreaMapper areaMapper, AreaConverter areaConverter) {
-        this.areaMapper = areaMapper;
-        this.areaConverter = areaConverter;
-    }
 
     @Override
     public Optional<Area> findById(Long id) {

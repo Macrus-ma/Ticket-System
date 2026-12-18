@@ -10,18 +10,16 @@ import com.ticket.ticket.domain.model.RiskDecisionQuery;
 import com.ticket.ticket.domain.repository.RiskDecisionRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.RiskDecisionMapper;
 import com.ticket.ticket.infrastructure.persistence.po.RiskDecisionPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 
 @Repository
+@RequiredArgsConstructor
 public class RiskDecisionRepositoryImpl implements RiskDecisionRepository {
 
     private final RiskDecisionMapper decisions;
-
-    public RiskDecisionRepositoryImpl(RiskDecisionMapper decisions) {
-        this.decisions = decisions;
-    }
 
     @Override
     public void insert(RiskDecisionLog log) {

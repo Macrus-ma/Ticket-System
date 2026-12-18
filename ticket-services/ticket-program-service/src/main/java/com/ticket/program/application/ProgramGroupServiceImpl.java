@@ -7,6 +7,7 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.program.application.command.ProgramGroupSaveCommand;
 import com.ticket.program.domain.model.ProgramGroup;
 import com.ticket.program.domain.repository.ProgramGroupRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,6 +20,7 @@ import java.util.List;
  * 这里只保留状态值域等业务规则，不重复判空。</p>
  */
 @Service
+@RequiredArgsConstructor
 public class ProgramGroupServiceImpl implements ProgramGroupService {
 
     /** 分组状态：1 启用、0 停用（见 d_program_group.status 注释） */
@@ -26,10 +28,6 @@ public class ProgramGroupServiceImpl implements ProgramGroupService {
     private static final int STATUS_DISABLED = 0;
 
     private final ProgramGroupRepository programGroupRepository;
-
-    public ProgramGroupServiceImpl(ProgramGroupRepository programGroupRepository) {
-        this.programGroupRepository = programGroupRepository;
-    }
 
     /** 前台：只返回启用分组，仓储已按 sort 升序 */
     @Override

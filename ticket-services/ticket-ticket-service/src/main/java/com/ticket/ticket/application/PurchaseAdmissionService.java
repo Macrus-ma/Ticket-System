@@ -27,6 +27,7 @@ import com.ticket.ticket.domain.service.RiskFactSource;
 import com.ticket.ticket.domain.service.RiskFacts;
 import com.ticket.ticket.domain.service.RiskRuleEngine;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -45,6 +46,7 @@ import java.util.Set;
  * 按订单号幂等；验证码字段不落库，网络重试以订单号判断是否已占额度。
  */
 @Service
+@RequiredArgsConstructor
 public class PurchaseAdmissionService {
 
     private final QuotaRepository quotaRepository;
@@ -60,34 +62,6 @@ public class PurchaseAdmissionService {
     private final ProgramClient programClient;
     private final IdNumberHasher idNumberHasher;
     private final TicketProperties properties;
-
-    public PurchaseAdmissionService(QuotaRepository quotaRepository,
-                                    PurchaseRuleRepository purchaseRuleRepository,
-                                    RiskRuleRepository riskRuleRepository,
-                                    RiskBlacklistRepository riskBlacklistRepository,
-                                    RiskDecisionRepository riskDecisionRepository,
-                                    RiskRuleEngine riskRuleEngine,
-                                    RiskDecisionRecorder riskDecisionRecorder,
-                                    QuotaReservationService quotaReservationService,
-                                    UserAccountAgeCache accountAgeCache,
-                                    UserClient userClient,
-                                    ProgramClient programClient,
-                                    IdNumberHasher idNumberHasher,
-                                    TicketProperties properties) {
-        this.quotaRepository = quotaRepository;
-        this.purchaseRuleRepository = purchaseRuleRepository;
-        this.riskRuleRepository = riskRuleRepository;
-        this.riskBlacklistRepository = riskBlacklistRepository;
-        this.riskDecisionRepository = riskDecisionRepository;
-        this.riskRuleEngine = riskRuleEngine;
-        this.riskDecisionRecorder = riskDecisionRecorder;
-        this.quotaReservationService = quotaReservationService;
-        this.accountAgeCache = accountAgeCache;
-        this.userClient = userClient;
-        this.programClient = programClient;
-        this.idNumberHasher = idNumberHasher;
-        this.properties = properties;
-    }
 
     public PurchaseAdmissionResult admit(PurchaseAdmissionCommand command) {
         String orderNumber = command.orderNumber().trim();

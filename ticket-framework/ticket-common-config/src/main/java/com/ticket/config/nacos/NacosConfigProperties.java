@@ -1,7 +1,6 @@
 package com.ticket.config.nacos;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
@@ -17,8 +16,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * 本地离线仓库也没有与 Boot 4.2 对齐的 SCA 版本。因此这里直接用 Nacos 官方客户端
  * 接入 Boot 4.2 的 ConfigData 扩展点，行为与 starter 的 config-data 模式一致。</p>
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = NacosConfigProperties.PREFIX)
 public class NacosConfigProperties {
 

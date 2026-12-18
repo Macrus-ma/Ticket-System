@@ -9,19 +9,17 @@ import com.ticket.ticket.domain.model.TicketVerifyLog;
 import com.ticket.ticket.domain.repository.TicketVerifyLogRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.TicketVerifyLogMapper;
 import com.ticket.ticket.infrastructure.persistence.po.TicketVerifyLogPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class TicketVerifyLogRepositoryImpl implements TicketVerifyLogRepository {
 
     private final TicketVerifyLogMapper logs;
-
-    public TicketVerifyLogRepositoryImpl(TicketVerifyLogMapper logs) {
-        this.logs = logs;
-    }
 
     @Override
     public void insert(TicketVerifyLog log) {

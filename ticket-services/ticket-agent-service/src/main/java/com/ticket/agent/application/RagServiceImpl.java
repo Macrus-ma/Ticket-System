@@ -5,6 +5,7 @@ import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.RagResult;
 import com.ticket.agent.interfaces.dto.ModelInfoResponse;
 import com.ticket.agent.interfaces.dto.RagSearchResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -14,6 +15,7 @@ import java.util.Objects;
  * 检索与模型能力的只读查询：供调试接口与前端下拉框使用，不涉及会话写操作。
  */
 @Service
+@RequiredArgsConstructor
 public class RagServiceImpl implements RagService {
 
     private static final int CONTENT_PREVIEW_LENGTH = 200;
@@ -21,11 +23,6 @@ public class RagServiceImpl implements RagService {
     private final HybridRetriever hybridRetriever;
 
     private final AiModelRegistry aiModelRegistry;
-
-    public RagServiceImpl(HybridRetriever hybridRetriever, AiModelRegistry aiModelRegistry) {
-        this.hybridRetriever = hybridRetriever;
-        this.aiModelRegistry = aiModelRegistry;
-    }
 
     /** 执行一次混合检索，返回模式与分数明细 */
     @Override

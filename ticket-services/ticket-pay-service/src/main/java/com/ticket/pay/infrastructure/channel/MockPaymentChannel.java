@@ -7,6 +7,7 @@ import com.ticket.pay.domain.channel.RefundResult;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.MockRefundMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Component;
 
@@ -20,6 +21,7 @@ import java.util.Objects;
  */
 @Component
 @Profile({"local", "test"})
+@RequiredArgsConstructor
 public class MockPaymentChannel implements PaymentChannel {
 
     public static final String CHANNEL_CODE = "MOCK";
@@ -27,11 +29,6 @@ public class MockPaymentChannel implements PaymentChannel {
     private final PayBillRepository payBillRepository;
 
     private final MockRefundMapper refunds;
-
-    public MockPaymentChannel(PayBillRepository payBillRepository, MockRefundMapper refunds) {
-        this.payBillRepository = payBillRepository;
-        this.refunds = refunds;
-    }
 
     @Override
     public String code() {

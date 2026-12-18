@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.repository.TicketChangeRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.TicketChangeMapper;
 import com.ticket.ticket.infrastructure.persistence.po.TicketChangePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -13,13 +14,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class TicketChangeRepositoryImpl implements TicketChangeRepository {
 
     private final TicketChangeMapper changes;
-
-    public TicketChangeRepositoryImpl(TicketChangeMapper changes) {
-        this.changes = changes;
-    }
 
     @Override
     public void insert(TicketChange change) {

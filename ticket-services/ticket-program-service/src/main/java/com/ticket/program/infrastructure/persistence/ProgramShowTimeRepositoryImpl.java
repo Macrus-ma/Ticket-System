@@ -8,6 +8,7 @@ import com.ticket.program.domain.repository.ProgramShowTimeRepository;
 import com.ticket.program.infrastructure.persistence.converter.ProgramShowTimeConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramShowTimeMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramShowTimePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -17,15 +18,11 @@ import java.util.Optional;
  * 演出场次仓储实现。场次按开演时间升序返回，与前台“近期场次”的展示顺序一致。
  */
 @Repository
+@RequiredArgsConstructor
 public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository {
 
     private final ProgramShowTimeMapper programShowTimeMapper;
     private final ProgramShowTimeConverter programShowTimeConverter;
-
-    public ProgramShowTimeRepositoryImpl(ProgramShowTimeMapper programShowTimeMapper, ProgramShowTimeConverter programShowTimeConverter) {
-        this.programShowTimeMapper = programShowTimeMapper;
-        this.programShowTimeConverter = programShowTimeConverter;
-    }
 
     @Override
     public Optional<ProgramShowTime> findById(Long id) {

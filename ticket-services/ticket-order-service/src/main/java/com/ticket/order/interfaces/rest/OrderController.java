@@ -16,6 +16,7 @@ import com.ticket.order.interfaces.dto.OrderStatusResponse;
 import com.ticket.order.interfaces.dto.PayInfoResponse;
 import com.ticket.order.application.OrderQueryService;
 import com.ticket.order.application.OrderService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,15 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "订单服务", description = "下单、我的订单、取消、发起支付、状态轮询")
 @RestController
 @RequestMapping("/order/orders")
+@RequiredArgsConstructor
 public class OrderController {
 
     private final OrderService orderService;
     private final OrderQueryService orderQueryService;
-
-    public OrderController(OrderService orderService, OrderQueryService orderQueryService) {
-        this.orderService = orderService;
-        this.orderQueryService = orderQueryService;
-    }
 
     @Operation(summary = "创建订单",
             description = "clientToken 幂等去重；扣减库存（可选指定座位/自动配座）后返回订单，异步落单时 pending=true 需轮询详情")

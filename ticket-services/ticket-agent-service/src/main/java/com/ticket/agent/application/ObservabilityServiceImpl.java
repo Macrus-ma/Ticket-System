@@ -8,6 +8,7 @@ import com.ticket.agent.infrastructure.mcp.McpToolCatalog;
 import com.ticket.agent.interfaces.dto.ConversationStatResponse;
 import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -18,6 +19,7 @@ import java.util.Map;
  * 可观测查询用例：今日汇总、最近链路、会话维度统计。
  */
 @Service
+@RequiredArgsConstructor
 public class ObservabilityServiceImpl implements ObservabilityService {
 
     private static final int TRACE_DEFAULT_LIMIT = 20;
@@ -30,13 +32,6 @@ public class ObservabilityServiceImpl implements ObservabilityService {
 
     private final ChatSessionRepository chatSessionRepository;
     private final McpToolCatalog mcpToolCatalog;
-
-    public ObservabilityServiceImpl(AiTraceRepository aiTraceRepository, ChatSessionRepository chatSessionRepository,
-                                    McpToolCatalog mcpToolCatalog) {
-        this.aiTraceRepository = aiTraceRepository;
-        this.chatSessionRepository = chatSessionRepository;
-        this.mcpToolCatalog = mcpToolCatalog;
-    }
 
     @Override
     public TodayStatsResponse today() {

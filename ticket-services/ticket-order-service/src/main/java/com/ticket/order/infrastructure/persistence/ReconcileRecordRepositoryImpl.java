@@ -7,6 +7,7 @@ import com.ticket.order.domain.repository.ReconcileRecordRepository;
 import com.ticket.order.infrastructure.persistence.converter.ReconcileRecordConverter;
 import com.ticket.order.infrastructure.persistence.mapper.ReconcileRecordMapper;
 import com.ticket.order.infrastructure.persistence.po.ReconcileRecordPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Repository;
 
@@ -20,15 +21,11 @@ import java.util.List;
  * </p>
  */
 @Repository
+@RequiredArgsConstructor
 public class ReconcileRecordRepositoryImpl implements ReconcileRecordRepository {
 
     private final ReconcileRecordMapper reconcileRecordMapper;
     private final ReconcileRecordConverter reconcileRecordConverter;
-
-    public ReconcileRecordRepositoryImpl(ReconcileRecordMapper reconcileRecordMapper, ReconcileRecordConverter reconcileRecordConverter) {
-        this.reconcileRecordMapper = reconcileRecordMapper;
-        this.reconcileRecordConverter = reconcileRecordConverter;
-    }
 
     @Override
     public void save(ReconcileRecord record) {

@@ -12,6 +12,7 @@ import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.service.TicketRefundPolicy;
 import com.ticket.ticket.interfaces.dto.ChangeTicketRequest;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,21 +34,13 @@ import java.util.List;
 @Tag(name = "票务服务-电子票", description = "我的电子票、票面详情与入场二维码")
 @RestController
 @RequestMapping("/ticket")
+@RequiredArgsConstructor
 public class TicketController {
 
     private final TicketQueryService queryService;
     private final TicketQrCodeService qrCodeService;
     private final TicketRefundService ticketRefundService;
     private final TicketChangeService ticketChangeService;
-
-    public TicketController(TicketQueryService queryService, TicketQrCodeService qrCodeService,
-                            TicketRefundService ticketRefundService,
-                            TicketChangeService ticketChangeService) {
-        this.queryService = queryService;
-        this.qrCodeService = qrCodeService;
-        this.ticketRefundService = ticketRefundService;
-        this.ticketChangeService = ticketChangeService;
-    }
 
     @Operation(summary = "我的电子票分页", description = "可按票状态筛选，size 最大 100")
     @GetMapping("/tickets")

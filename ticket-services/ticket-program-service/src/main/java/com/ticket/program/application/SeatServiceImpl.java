@@ -14,6 +14,7 @@ import com.ticket.program.domain.repository.SeatRepository;
 import com.ticket.program.domain.repository.TicketCategoryRepository;
 import com.ticket.program.infrastructure.cache.SeatViewCache;
 import com.ticket.program.infrastructure.persistence.mapper.StockCacheTaskMapper;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -24,6 +25,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class SeatServiceImpl implements SeatService {
 
     private static final Logger log = LoggerFactory.getLogger(SeatServiceImpl.class);
@@ -36,18 +38,6 @@ public class SeatServiceImpl implements SeatService {
     private final ShowTimeResolver showTimes;
     private final SeatViewCache cache;
     private final StockCacheTaskMapper cacheTasks;
-
-    public SeatServiceImpl(ProgramRepository programs, TicketCategoryRepository categories,
-                                  SeatRepository seats, SeatLayoutInitializer layout, ShowTimeResolver showTimes,
-                                  SeatViewCache cache, StockCacheTaskMapper cacheTasks) {
-        this.programs = programs;
-        this.categories = categories;
-        this.seats = seats;
-        this.layout = layout;
-        this.showTimes = showTimes;
-        this.cache = cache;
-        this.cacheTasks = cacheTasks;
-    }
 
     @Override
     public SeatMapDTO getSeatMap(Long programId, Long categoryId, Long showTimeId) {

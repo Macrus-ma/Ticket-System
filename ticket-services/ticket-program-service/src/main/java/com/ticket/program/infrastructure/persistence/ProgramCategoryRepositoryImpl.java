@@ -7,6 +7,7 @@ import com.ticket.program.domain.repository.ProgramCategoryRepository;
 import com.ticket.program.infrastructure.persistence.converter.ProgramCategoryConverter;
 import com.ticket.program.infrastructure.persistence.mapper.ProgramCategoryMapper;
 import com.ticket.program.infrastructure.persistence.po.ProgramCategoryPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -16,15 +17,11 @@ import java.util.Optional;
  * 节目分类仓储实现。
  */
 @Repository
+@RequiredArgsConstructor
 public class ProgramCategoryRepositoryImpl implements ProgramCategoryRepository {
 
     private final ProgramCategoryMapper programCategoryMapper;
     private final ProgramCategoryConverter programCategoryConverter;
-
-    public ProgramCategoryRepositoryImpl(ProgramCategoryMapper programCategoryMapper, ProgramCategoryConverter programCategoryConverter) {
-        this.programCategoryMapper = programCategoryMapper;
-        this.programCategoryConverter = programCategoryConverter;
-    }
 
     @Override
     public List<ProgramCategory> findAll() {

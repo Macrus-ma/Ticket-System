@@ -8,6 +8,7 @@ import com.ticket.ticket.domain.model.RiskBlacklist;
 import com.ticket.ticket.domain.model.RiskDecisionLog;
 import com.ticket.ticket.domain.model.RiskDecisionQuery;
 import com.ticket.ticket.domain.model.RiskRule;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -34,13 +35,10 @@ import java.util.List;
 @Tag(name = "票务服务-管理端-风控", description = "风控规则、黑名单与决策审计")
 @RestController
 @RequestMapping("/ticket/admin/risk")
+@RequiredArgsConstructor
 public class RiskAdminController {
 
     private final RiskAdminService service;
-
-    public RiskAdminController(RiskAdminService service) {
-        this.service = service;
-    }
 
     @Operation(summary = "风控规则列表")
     @GetMapping("/rules")

@@ -1,5 +1,6 @@
 package com.ticket.common.redis.limit;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
@@ -12,6 +13,7 @@ import java.util.List;
  * 这里保留最实用的一层：按 key 维度计数，超限直接拒绝，网关与业务服务都能复用。
  */
 @Component
+@RequiredArgsConstructor
 public class FixedWindowRateLimiter {
 
     private static final DefaultRedisScript<Long> SCRIPT = new DefaultRedisScript<>("""
@@ -26,10 +28,6 @@ public class FixedWindowRateLimiter {
             """, Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
-
-    public FixedWindowRateLimiter(StringRedisTemplate stringRedisTemplate) {
-        this.stringRedisTemplate = stringRedisTemplate;
-    }
 
     /**
      * @param key    限流维度，例如 user:{id}:order:create

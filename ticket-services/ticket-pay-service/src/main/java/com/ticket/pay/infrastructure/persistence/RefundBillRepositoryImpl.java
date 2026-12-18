@@ -7,6 +7,7 @@ import com.ticket.pay.domain.repository.RefundBillRepository;
 import com.ticket.pay.infrastructure.persistence.converter.RefundBillConverter;
 import com.ticket.pay.infrastructure.persistence.mapper.RefundBillMapper;
 import com.ticket.pay.infrastructure.persistence.po.RefundBillPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.math.BigDecimal;
@@ -18,15 +19,11 @@ import java.util.Optional;
  * 退款单仓储实现。同一订单允许多张退款单，业务号 out_order_no 唯一。
  */
 @Repository
+@RequiredArgsConstructor
 public class RefundBillRepositoryImpl implements RefundBillRepository {
 
     private final RefundBillMapper refundBillMapper;
     private final RefundBillConverter refundBillConverter;
-
-    public RefundBillRepositoryImpl(RefundBillMapper refundBillMapper, RefundBillConverter refundBillConverter) {
-        this.refundBillMapper = refundBillMapper;
-        this.refundBillConverter = refundBillConverter;
-    }
 
     @Override
     public void save(RefundBill refundBill) {

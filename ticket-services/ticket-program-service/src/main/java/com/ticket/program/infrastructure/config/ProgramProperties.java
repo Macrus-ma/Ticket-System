@@ -1,14 +1,12 @@
 package com.ticket.program.infrastructure.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * 节目服务可调参数。默认值与 02-service-spec 第 3 节一致，部署时可通过环境变量覆盖。
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.program")
 public class ProgramProperties {
 
@@ -45,8 +43,7 @@ public class ProgramProperties {
     /** 布隆过滤器配置（防缓存穿透） */
     private BloomSpec bloom = new BloomSpec();
 
-    @Getter
-    @Setter
+    @Data
     public static class BloomSpec {
 
         /** 是否启用；关闭后读路径退化为直查缓存 + 数据库 */

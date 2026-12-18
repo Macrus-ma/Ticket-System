@@ -3,6 +3,7 @@ package com.ticket.program.interfaces.rest;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.common.core.api.Result;
 import com.ticket.program.application.StockLogQueryService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.constraints.NotBlank;
@@ -28,13 +29,10 @@ import java.util.List;
 @Validated
 @RestController
 @RequestMapping("/internal/stock-logs")
+@RequiredArgsConstructor
 public class StockLogInternalController {
 
     private final StockLogQueryService stockLogQueryService;
-
-    public StockLogInternalController(StockLogQueryService stockLogQueryService) {
-        this.stockLogQueryService = stockLogQueryService;
-    }
 
     @GetMapping("/unreleased")
     public Result<List<StockLogDTO>> listUnreleased(

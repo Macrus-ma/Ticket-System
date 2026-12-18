@@ -6,6 +6,7 @@ import com.ticket.agent.domain.repository.ChatMessageRepository;
 import com.ticket.agent.infrastructure.persistence.converter.ChatMessageConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.ChatMessageMapper;
 import com.ticket.agent.infrastructure.persistence.po.ChatMessagePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.ArrayList;
@@ -16,15 +17,11 @@ import java.util.List;
  * 消息仓储实现。listRecent 先按时间倒序取 N 条再翻转，保证返回给 Prompt 的顺序是时间正序。
  */
 @Repository
+@RequiredArgsConstructor
 public class ChatMessageRepositoryImpl implements ChatMessageRepository {
 
     private final ChatMessageMapper chatMessageMapper;
     private final ChatMessageConverter chatMessageConverter;
-
-    public ChatMessageRepositoryImpl(ChatMessageMapper chatMessageMapper, ChatMessageConverter chatMessageConverter) {
-        this.chatMessageMapper = chatMessageMapper;
-        this.chatMessageConverter = chatMessageConverter;
-    }
 
     @Override
     public void save(ChatMessage message) {

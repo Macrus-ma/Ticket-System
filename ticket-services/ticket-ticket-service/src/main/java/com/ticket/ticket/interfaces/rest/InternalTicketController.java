@@ -5,6 +5,7 @@ import com.ticket.api.ticket.dto.PurchaseAdmissionResult;
 import com.ticket.common.core.api.Result;
 import com.ticket.ticket.application.PurchaseAdmissionService;
 import com.ticket.ticket.application.TicketQueryService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,16 +22,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "内部-票务", description = "下单准入与额度释放，仅供订单服务调用")
 @RestController
 @RequestMapping("/internal/tickets")
+@RequiredArgsConstructor
 public class InternalTicketController {
 
     private final PurchaseAdmissionService admissionService;
     private final TicketQueryService ticketQueryService;
-
-    public InternalTicketController(PurchaseAdmissionService admissionService,
-                                    TicketQueryService ticketQueryService) {
-        this.admissionService = admissionService;
-        this.ticketQueryService = ticketQueryService;
-    }
 
     @Operation(summary = "下单准入", description = "风控评估 + 验证码校验 + 实名限购额度预占，按订单号幂等")
     @PostMapping("/purchase-admissions")

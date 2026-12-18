@@ -2,6 +2,7 @@ package com.ticket.admin.application;
 
 import com.ticket.admin.infrastructure.config.AdminProperties;
 import com.ticket.common.redis.lock.RedisLock;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,6 +16,7 @@ import java.util.stream.Collectors;
 
 /** 刷新监控数据并投递共享队列中的告警。 */
 @Component
+@RequiredArgsConstructor
 public class MonitorAlertJob {
 
     private static final Logger log = LoggerFactory.getLogger(MonitorAlertJob.class);
@@ -28,17 +30,6 @@ public class MonitorAlertJob {
     private final RestClient restClient;
 
     private final RedisLock redisLock;
-
-    public MonitorAlertJob(MonitorService monitorService,
-                           AlertEventStore alertEventStore,
-                           AdminProperties properties,
-                           RestClient restClient, RedisLock redisLock) {
-        this.monitorService = monitorService;
-        this.alertEventStore = alertEventStore;
-        this.properties = properties;
-        this.restClient = restClient;
-        this.redisLock = redisLock;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.admin.check-interval-ms:60000}")
     public void check() {

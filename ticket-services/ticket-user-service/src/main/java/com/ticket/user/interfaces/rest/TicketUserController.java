@@ -6,6 +6,7 @@ import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.CreateTicketUserRequest;
 import com.ticket.user.interfaces.dto.TicketUserResponse;
 import com.ticket.user.application.TicketUserService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -25,13 +26,10 @@ import java.util.List;
 @Tag(name = "购票人")
 @RestController
 @RequestMapping("/user/ticket-users")
+@RequiredArgsConstructor
 public class TicketUserController {
 
     private final TicketUserService ticketUserService;
-
-    public TicketUserController(TicketUserService ticketUserService) {
-        this.ticketUserService = ticketUserService;
-    }
 
     @Operation(summary = "我的购票人列表（证件号脱敏）")
     @GetMapping

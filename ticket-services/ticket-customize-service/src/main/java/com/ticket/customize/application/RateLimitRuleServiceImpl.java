@@ -7,6 +7,7 @@ import com.ticket.customize.application.command.RateLimitRuleCommand;
 import com.ticket.customize.domain.model.RateLimitRule;
 import com.ticket.customize.domain.repository.RateLimitRuleRepository;
 import com.ticket.customize.infrastructure.cache.RateLimitRuleRedisPublisher;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 
@@ -29,6 +30,7 @@ import java.util.Set;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class RateLimitRuleServiceImpl implements RateLimitRuleService {
 
     /** 与 d_rate_limit_rule.paths VARCHAR(1000) 对齐，提前拦截，避免数据库截断/报错 */
@@ -39,12 +41,6 @@ public class RateLimitRuleServiceImpl implements RateLimitRuleService {
 
     private final RateLimitRuleRepository rateLimitRuleRepository;
     private final RateLimitRuleRedisPublisher rateLimitRuleRedisPublisher;
-
-    public RateLimitRuleServiceImpl(RateLimitRuleRepository rateLimitRuleRepository,
-                                           RateLimitRuleRedisPublisher rateLimitRuleRedisPublisher) {
-        this.rateLimitRuleRepository = rateLimitRuleRepository;
-        this.rateLimitRuleRedisPublisher = rateLimitRuleRedisPublisher;
-    }
 
     /** 管理端列表：含停用规则，按 priority 升序，便于运营对照网关匹配顺序 */
     @Override

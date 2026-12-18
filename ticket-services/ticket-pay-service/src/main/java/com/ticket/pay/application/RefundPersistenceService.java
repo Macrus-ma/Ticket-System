@@ -10,6 +10,7 @@ import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.domain.repository.RefundBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.PayOrderNotificationMapper;
 import com.ticket.pay.infrastructure.persistence.mapper.RefundBillMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Service
+@RequiredArgsConstructor
 public class RefundPersistenceService {
 
     private final PayBillRepository payments;
@@ -27,15 +29,6 @@ public class RefundPersistenceService {
     private final PayOrderNotificationMapper notifications;
     private final RefundBillMapper mapper;
     private final TaskTracing tracing;
-
-    public RefundPersistenceService(PayBillRepository payments, RefundBillRepository refunds,
-                                    PayOrderNotificationMapper notifications, RefundBillMapper mapper, TaskTracing tracing) {
-        this.payments = payments;
-        this.refunds = refunds;
-        this.notifications = notifications;
-        this.mapper = mapper;
-        this.tracing = tracing;
-    }
 
     /**
      * 创建退款单。对支付单加行锁后检查幂等与累计金额，保证并发下同一请求号只建一张、

@@ -18,6 +18,7 @@ import com.ticket.ticket.domain.service.HashSupport;
 import com.ticket.ticket.domain.service.IdNumberHasher;
 import com.ticket.ticket.domain.service.RiskEvaluation;
 import com.ticket.ticket.domain.service.RiskRuleEngine;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -30,6 +31,7 @@ import java.util.Locale;
  * 风控规则、黑名单与决策审计的管理用例。
  */
 @Service
+@RequiredArgsConstructor
 public class RiskAdminService {
 
     private static final int MAX_PAGE_SIZE = 100;
@@ -39,16 +41,6 @@ public class RiskAdminService {
     private final RiskDecisionRepository decisions;
     private final ObjectMapper objectMapper;
     private final IdNumberHasher idNumberHasher;
-
-    public RiskAdminService(RiskRuleRepository rules, RiskBlacklistRepository blacklist,
-                            RiskDecisionRepository decisions, ObjectMapper objectMapper,
-                            IdNumberHasher idNumberHasher) {
-        this.rules = rules;
-        this.blacklist = blacklist;
-        this.decisions = decisions;
-        this.objectMapper = objectMapper;
-        this.idNumberHasher = idNumberHasher;
-    }
 
     public List<RiskRule> listRules() {
         return rules.findAll();

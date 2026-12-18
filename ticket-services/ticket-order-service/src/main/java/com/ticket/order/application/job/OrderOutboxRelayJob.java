@@ -1,6 +1,7 @@
 package com.ticket.order.application.job;
 
 import com.ticket.order.application.OrderOutboxService;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -8,15 +9,12 @@ import org.springframework.stereotype.Component;
 
 /** 重投未确认事件，并在关闭 Kafka 或投递失败时走同一个建单事务。 */
 @Component
+@RequiredArgsConstructor
 public class OrderOutboxRelayJob {
 
     private static final Logger log = LoggerFactory.getLogger(OrderOutboxRelayJob.class);
 
     private final OrderOutboxService outboxService;
-
-    public OrderOutboxRelayJob(OrderOutboxService outboxService) {
-        this.outboxService = outboxService;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.order.outbox.relay-interval-ms:200}")
     public void relay() {

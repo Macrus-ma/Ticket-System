@@ -1,5 +1,6 @@
 package com.ticket.gateway.filter;
 
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.data.redis.core.script.RedisScript;
@@ -21,6 +22,7 @@ import java.util.UUID;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class GatewayRateLimiter {
 
     private static final RedisScript<List> SLIDING_WINDOW_SCRIPT = new DefaultRedisScript<>("""
@@ -44,10 +46,6 @@ public class GatewayRateLimiter {
             """, List.class);
 
     private final ReactiveStringRedisTemplate redisTemplate;
-
-    public GatewayRateLimiter(ReactiveStringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
 
     /**
      * 尝试获取一个配额。

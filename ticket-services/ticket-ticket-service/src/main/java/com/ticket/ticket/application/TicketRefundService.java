@@ -15,6 +15,7 @@ import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.domain.service.TicketRefundPolicy;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -30,6 +31,7 @@ import java.util.UUID;
  * 只有支付服务明确返回失败才回滚冻结状态，避免已退款的钱与仍可入场的票同时存在。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketRefundService {
 
     private static final Logger log = LoggerFactory.getLogger(TicketRefundService.class);
@@ -41,19 +43,6 @@ public class TicketRefundService {
     private final ProgramClient programClient;
     private final OrderClient orderClient;
     private final QuotaReservationService quotaReservationService;
-
-    public TicketRefundService(TicketRepository tickets, TicketRefundRepository refunds,
-                               TicketRefundPersistenceService persistence, PayClient payClient,
-                               ProgramClient programClient, OrderClient orderClient,
-                               QuotaReservationService quotaReservationService) {
-        this.tickets = tickets;
-        this.refunds = refunds;
-        this.persistence = persistence;
-        this.payClient = payClient;
-        this.programClient = programClient;
-        this.orderClient = orderClient;
-        this.quotaReservationService = quotaReservationService;
-    }
 
     /** 用户发起按票退票；同一张票退款处理中重复发起返回当前退款单 */
     public TicketRefund requestRefund(String ticketCode, Long userId) {

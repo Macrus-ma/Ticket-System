@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.TicketVerifierAssignment;
 import com.ticket.ticket.domain.repository.TicketVerifierAssignmentRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.TicketVerifierAssignmentMapper;
 import com.ticket.ticket.infrastructure.persistence.po.TicketVerifierAssignmentPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -13,13 +14,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class TicketVerifierAssignmentRepositoryImpl implements TicketVerifierAssignmentRepository {
 
     private final TicketVerifierAssignmentMapper assignments;
-
-    public TicketVerifierAssignmentRepositoryImpl(TicketVerifierAssignmentMapper assignments) {
-        this.assignments = assignments;
-    }
 
     @Override
     public Optional<TicketVerifierAssignment> findById(Long id) {

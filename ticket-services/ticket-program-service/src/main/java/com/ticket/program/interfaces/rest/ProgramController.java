@@ -20,6 +20,7 @@ import com.ticket.program.application.ProgramQueryService;
 import com.ticket.program.application.ProgramSearchService;
 import com.ticket.program.application.ProgramShowTimeService;
 import com.ticket.program.application.SeatService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -43,6 +44,7 @@ import java.util.Map;
 @Tag(name = "节目服务", description = "节目搜索/详情/票档/座位图/分组/场次，管理端接口以 [管理端] 开头")
 @RestController
 @RequestMapping("/program")
+@RequiredArgsConstructor
 public class ProgramController {
 
     private final ProgramQueryService programQueryService;
@@ -52,22 +54,6 @@ public class ProgramController {
     private final ProgramGroupService programGroupService;
     private final ProgramShowTimeService programShowTimeService;
     private final ProgramAssembler programAssembler;
-
-    public ProgramController(ProgramQueryService programQueryService,
-                             ProgramAdminService programAdminService,
-                             SeatService seatService,
-                             ProgramSearchService programSearchService,
-                             ProgramGroupService programGroupService,
-                             ProgramShowTimeService programShowTimeService,
-                             ProgramAssembler programAssembler) {
-        this.programQueryService = programQueryService;
-        this.programAdminService = programAdminService;
-        this.seatService = seatService;
-        this.programSearchService = programSearchService;
-        this.programGroupService = programGroupService;
-        this.programShowTimeService = programShowTimeService;
-        this.programAssembler = programAssembler;
-    }
 
     @Operation(summary = "分页查询节目列表", description = "Elasticsearch 优先、故障自动降级 MySQL；支持城市/分类/关键字与排序")
     @GetMapping("/programs")

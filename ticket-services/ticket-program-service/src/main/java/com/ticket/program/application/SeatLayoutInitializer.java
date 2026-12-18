@@ -8,6 +8,7 @@ import com.ticket.program.domain.repository.SeatRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.ticket.program.infrastructure.persistence.mapper.TicketCategoryMapper;
+import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.stereotype.Component;
 
@@ -16,6 +17,7 @@ import java.util.List;
 
 /** 按票档懒生成座位布局，与首次扣减使用同一个票档行锁。 */
 @Component
+@RequiredArgsConstructor
 public class SeatLayoutInitializer {
 
     private static final Logger log = LoggerFactory.getLogger(SeatLayoutInitializer.class);
@@ -26,11 +28,6 @@ public class SeatLayoutInitializer {
     private final SeatRepository seatRepository;
 
     private final TicketCategoryMapper categories;
-
-    public SeatLayoutInitializer(SeatRepository seatRepository, TicketCategoryMapper categories) {
-        this.seatRepository = seatRepository;
-        this.categories = categories;
-    }
 
     @Transactional
     public List<Seat> ensure(Program program, TicketCategory category) {

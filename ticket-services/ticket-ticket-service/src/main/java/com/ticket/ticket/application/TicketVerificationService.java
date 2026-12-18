@@ -12,6 +12,7 @@ import com.ticket.ticket.domain.repository.TicketVerifyLogRepository;
 import com.ticket.ticket.domain.service.TicketQrSigner;
 import com.ticket.ticket.domain.service.TicketVerifyPolicy;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -24,6 +25,7 @@ import java.util.Optional;
  * 校验姓名与证件后 4 位后用条件更新抢占票状态；所有失败都记录审计日志，避免只留成功记录。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketVerificationService {
 
     private final TicketRepository tickets;
@@ -32,17 +34,6 @@ public class TicketVerificationService {
     private final TicketQrSigner signer;
     private final TicketVerifyPersistenceService persistence;
     private final TicketProperties properties;
-
-    public TicketVerificationService(TicketRepository tickets, TicketVerifyLogRepository logs,
-                                     TicketVerifierAssignmentRepository assignments, TicketQrSigner signer,
-                                     TicketVerifyPersistenceService persistence, TicketProperties properties) {
-        this.tickets = tickets;
-        this.logs = logs;
-        this.assignments = assignments;
-        this.signer = signer;
-        this.persistence = persistence;
-        this.properties = properties;
-    }
 
     public VerifiedTicket verify(String qrContent, String ticketCode, String holderName, String idLast4,
                                  String clientIp) {

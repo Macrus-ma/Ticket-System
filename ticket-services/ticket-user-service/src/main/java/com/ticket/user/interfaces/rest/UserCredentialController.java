@@ -2,6 +2,7 @@ package com.ticket.user.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
 import com.ticket.user.application.UserAuthService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -15,13 +16,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/user")
+@RequiredArgsConstructor
 public class UserCredentialController {
 
     private final UserAuthService authService;
-
-    public UserCredentialController(UserAuthService authService) {
-        this.authService = authService;
-    }
 
     @Operation(summary = "修改当前账号密码并撤销所有会话")
     @PutMapping("/me/password")

@@ -2,6 +2,7 @@ package com.ticket.common.web.filter;
 
 import com.ticket.common.core.constant.CommonConstants;
 import com.ticket.common.security.identity.ServiceIdentity;
+import lombok.RequiredArgsConstructor;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,15 +20,12 @@ import java.util.Optional;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
+@RequiredArgsConstructor
 public class ServiceIdentityFilter extends OncePerRequestFilter {
 
     private static final Logger log = LoggerFactory.getLogger(ServiceIdentityFilter.class);
 
     private final ServiceIdentity identity;
-
-    public ServiceIdentityFilter(ServiceIdentity identity) {
-        this.identity = identity;
-    }
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {

@@ -1,7 +1,6 @@
 package com.ticket.gateway.config;
 
-import lombok.Getter;
-import lombok.Setter;
+import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.util.ArrayList;
@@ -15,8 +14,7 @@ import java.util.List;
  * 都没命中时使用默认规则。
  * </p>
  */
-@Getter
-@Setter
+@Data
 @ConfigurationProperties(prefix = "ticket.gateway.rate-limit")
 public class RateLimitProperties {
 
@@ -34,8 +32,7 @@ public class RateLimitProperties {
     /** 自定义规则，按声明顺序匹配 */
     private List<Rule> rules = new ArrayList<>();
 
-    @Getter
-    @Setter
+    @Data
     public static class Rule {
 
         /** 规则名，会拼进 Redis key，便于按规则维度和排查问题 */

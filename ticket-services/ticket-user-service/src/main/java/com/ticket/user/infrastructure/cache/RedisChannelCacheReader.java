@@ -4,6 +4,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.user.domain.model.ChannelInfo;
 import com.ticket.user.domain.repository.ChannelCacheReader;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -21,6 +22,7 @@ import java.util.Optional;
  * </p>
  */
 @Repository
+@RequiredArgsConstructor
 public class RedisChannelCacheReader implements ChannelCacheReader {
 
     private static final Logger log = LoggerFactory.getLogger(RedisChannelCacheReader.class);
@@ -30,10 +32,6 @@ public class RedisChannelCacheReader implements ChannelCacheReader {
     private static final JsonMapper JSON_MAPPER = JsonMapper.builder().build();
 
     private final StringRedisTemplate redisTemplate;
-
-    public RedisChannelCacheReader(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
 
     @Override
     public Optional<ChannelInfo> findEnabled(String channelCode) {

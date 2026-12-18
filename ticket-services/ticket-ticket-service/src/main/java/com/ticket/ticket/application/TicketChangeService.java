@@ -15,6 +15,7 @@ import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.repository.TicketChangeRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.infrastructure.config.TicketProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -34,6 +35,7 @@ import java.util.UUID;
  * 最后在同一本地事务里替换票面场次/座位并标记改签成功；任一步失败按补偿/重试策略处理。
  */
 @Service
+@RequiredArgsConstructor
 public class TicketChangeService {
 
     private static final Logger log = LoggerFactory.getLogger(TicketChangeService.class);
@@ -44,17 +46,6 @@ public class TicketChangeService {
     private final ProgramClient programClient;
     private final QuotaReservationService quotaReservationService;
     private final TicketProperties properties;
-
-    public TicketChangeService(TicketRepository tickets, TicketChangeRepository changes,
-                               TicketChangePersistenceService persistence, ProgramClient programClient,
-                               QuotaReservationService quotaReservationService, TicketProperties properties) {
-        this.tickets = tickets;
-        this.changes = changes;
-        this.persistence = persistence;
-        this.programClient = programClient;
-        this.quotaReservationService = quotaReservationService;
-        this.properties = properties;
-    }
 
     public TicketChange requestChange(String ticketCode, Long userId, Long toShowTimeId, List<String> toSeatNos) {
         Ticket ticket = tickets.findByTicketCode(ticketCode).

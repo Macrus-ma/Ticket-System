@@ -7,6 +7,7 @@ import com.ticket.user.domain.repository.UserRepository;
 import com.ticket.user.infrastructure.persistence.converter.UserConverter;
 import com.ticket.user.infrastructure.persistence.mapper.UserMapper;
 import com.ticket.user.infrastructure.persistence.po.UserPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -16,15 +17,11 @@ import java.util.List;
  * 用户仓储实现：PO 与领域模型相互转换，领域层不感知 MyBatis-Plus。
  */
 @Repository
+@RequiredArgsConstructor
 public class UserRepositoryImpl implements UserRepository {
 
     private final UserMapper userMapper;
     private final UserConverter userConverter;
-
-    public UserRepositoryImpl(UserMapper userMapper, UserConverter userConverter) {
-        this.userMapper = userMapper;
-        this.userConverter = userConverter;
-    }
 
     @Override
     public Optional<User> findById(Long id) {

@@ -2,6 +2,7 @@ package com.ticket.ticket.application.job;
 
 import com.ticket.ticket.application.QuotaReservationService;
 import com.ticket.ticket.domain.repository.QuotaRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,6 +16,7 @@ import java.util.List;
  * 多实例并发跑也安全：状态条件更新只有一个实例能成功，计数只在该成功更新后扣减。
  */
 @Component
+@RequiredArgsConstructor
 public class QuotaExpiryJob {
 
     private static final Logger log = LoggerFactory.getLogger(QuotaExpiryJob.class);
@@ -22,11 +24,6 @@ public class QuotaExpiryJob {
 
     private final QuotaRepository quotaRepository;
     private final QuotaReservationService quotaReservationService;
-
-    public QuotaExpiryJob(QuotaRepository quotaRepository, QuotaReservationService quotaReservationService) {
-        this.quotaRepository = quotaRepository;
-        this.quotaReservationService = quotaReservationService;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.ticket.quota.cleanup-interval-ms:30000}")
     public void cleanupExpiredHolds() {

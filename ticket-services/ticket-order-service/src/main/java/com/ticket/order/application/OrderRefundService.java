@@ -8,6 +8,7 @@ import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderRefundLedger;
 import com.ticket.order.domain.repository.OrderRefundLedgerRepository;
 import com.ticket.order.domain.repository.OrderRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,15 +21,11 @@ import java.util.Optional;
  * 部分退款或已退款。票务服务的补偿任务可安全重复调用。
  */
 @Service
+@RequiredArgsConstructor
 public class OrderRefundService {
 
     private final OrderRepository orders;
     private final OrderRefundLedgerRepository ledgers;
-
-    public OrderRefundService(OrderRepository orders, OrderRefundLedgerRepository ledgers) {
-        this.orders = orders;
-        this.ledgers = ledgers;
-    }
 
     @Transactional
     public Order applyTicketRefund(OrderRefundLedgerCommand command) {

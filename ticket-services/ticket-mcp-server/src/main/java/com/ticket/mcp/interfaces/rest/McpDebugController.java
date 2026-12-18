@@ -2,6 +2,7 @@ package com.ticket.mcp.interfaces.rest;
 
 import com.ticket.common.core.api.Result;
 import com.ticket.mcp.application.McpToolService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -14,13 +15,10 @@ import java.util.Map;
  * 便于没有 MCP 客户端时用 curl 联调。
  */
 @RestController
+@RequiredArgsConstructor
 public class McpDebugController {
 
     private final McpToolService toolService;
-
-    public McpDebugController(McpToolService toolService) {
-        this.toolService = toolService;
-    }
 
     @GetMapping("/internal/mcp/tools")
     public Result<Map<String, Object>> listTools() {

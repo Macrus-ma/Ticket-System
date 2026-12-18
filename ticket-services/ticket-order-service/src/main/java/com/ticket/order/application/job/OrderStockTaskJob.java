@@ -8,6 +8,7 @@ import com.ticket.common.core.api.RemoteResults;
 import com.ticket.order.application.OrderAdmissionService;
 import com.ticket.order.domain.model.OrderStockTask;
 import com.ticket.order.infrastructure.persistence.mapper.OrderStockTaskMapper;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 import java.time.LocalDateTime;
 
 @Component
+@RequiredArgsConstructor
 public class OrderStockTaskJob {
 
     private static final Logger log = LoggerFactory.getLogger(OrderStockTaskJob.class);
@@ -23,14 +25,6 @@ public class OrderStockTaskJob {
     private final ProgramClient programClient;
     private final OrderAdmissionService admissionService;
     private final TaskTracing tracing;
-
-    public OrderStockTaskJob(OrderStockTaskMapper tasks, ProgramClient programClient,
-                             OrderAdmissionService admissionService, TaskTracing tracing) {
-        this.tasks = tasks;
-        this.programClient = programClient;
-        this.admissionService = admissionService;
-        this.tracing = tracing;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.order.stock-task-interval-ms:1000}")
     public void dispatch() {

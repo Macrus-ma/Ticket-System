@@ -3,6 +3,7 @@ package com.ticket.ticket.application.job;
 import com.ticket.ticket.application.TicketChangeService;
 import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.repository.TicketChangeRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,6 +16,7 @@ import java.util.List;
  * 推进到期的改签任务，保证“目标库存已扣、原库存未放”的中间状态最终完成或补偿。
  */
 @Component
+@RequiredArgsConstructor
 public class TicketChangeRetryJob {
 
     private static final Logger log = LoggerFactory.getLogger(TicketChangeRetryJob.class);
@@ -22,11 +24,6 @@ public class TicketChangeRetryJob {
 
     private final TicketChangeRepository changes;
     private final TicketChangeService changeService;
-
-    public TicketChangeRetryJob(TicketChangeRepository changes, TicketChangeService changeService) {
-        this.changes = changes;
-        this.changeService = changeService;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.refund-retry-interval-ms:10000}")
     public void retry() {

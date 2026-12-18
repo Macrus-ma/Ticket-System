@@ -10,6 +10,7 @@ import com.ticket.common.web.tracing.TaskTracing;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.PayOrderNotificationMapper;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDateTime;
 
 @Service
+@RequiredArgsConstructor
 public class PayOrderNotificationService {
 
     public static final String PAID = "PAID";
@@ -30,17 +32,6 @@ public class PayOrderNotificationService {
     private final RefundService refunds;
     private final RefundPersistenceService persistence;
     private final TaskTracing tracing;
-
-    public PayOrderNotificationService(PayOrderNotificationMapper notifications, PayBillRepository payments,
-                                       OrderClient orders, RefundService refunds,
-                                       RefundPersistenceService persistence, TaskTracing tracing) {
-        this.notifications = notifications;
-        this.payments = payments;
-        this.orders = orders;
-        this.refunds = refunds;
-        this.persistence = persistence;
-        this.tracing = tracing;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.pay.notify-interval-ms:1000}")
     public void dispatch() {

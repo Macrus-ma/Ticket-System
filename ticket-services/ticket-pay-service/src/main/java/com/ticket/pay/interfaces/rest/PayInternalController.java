@@ -10,6 +10,7 @@ import com.ticket.pay.domain.model.RefundBill;
 import com.ticket.pay.interfaces.assembler.PayAssembler;
 import com.ticket.pay.application.PaymentService;
 import com.ticket.pay.application.RefundService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -26,16 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "内部-支付", description = "服务间调用，必须与 PayClient 一致；网关不路由 /internal/**，只能直连本服务")
 @RestController
 @RequestMapping("/internal")
+@RequiredArgsConstructor
 public class PayInternalController {
 
     private final PaymentService paymentService;
     private final RefundService refundService;
-
-    public PayInternalController(PaymentService paymentService,
-                                 RefundService refundService) {
-        this.paymentService = paymentService;
-        this.refundService = refundService;
-    }
 
     @Operation(summary = "创建支付单（内部）")
     @PostMapping("/payments")

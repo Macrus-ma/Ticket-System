@@ -4,6 +4,7 @@ import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.ticket.domain.model.PurchaseRule;
 import com.ticket.ticket.domain.repository.PurchaseRuleRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -13,13 +14,10 @@ import java.util.List;
  * 节目级限购/核销时间窗覆盖的管理用例。
  */
 @Service
+@RequiredArgsConstructor
 public class PurchaseRuleAdminService {
 
     private final PurchaseRuleRepository rules;
-
-    public PurchaseRuleAdminService(PurchaseRuleRepository rules) {
-        this.rules = rules;
-    }
 
     public List<PurchaseRule> listOverrides() {
         return rules.findAll();

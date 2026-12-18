@@ -3,6 +3,7 @@ package com.ticket.admin.interfaces.rest;
 import com.ticket.admin.application.AlertEvent;
 import com.ticket.admin.application.MonitorService;
 import com.ticket.common.core.api.Result;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -17,13 +18,10 @@ import java.util.List;
  */
 @RestController
 @RequestMapping("/admin/monitor")
+@RequiredArgsConstructor
 public class MonitorController {
 
     private final MonitorService monitorService;
-
-    public MonitorController(MonitorService monitorService) {
-        this.monitorService = monitorService;
-    }
 
     @GetMapping("/summary")
     public Result<MonitorService.Summary> summary() {

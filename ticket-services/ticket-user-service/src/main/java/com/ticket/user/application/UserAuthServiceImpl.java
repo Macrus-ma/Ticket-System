@@ -19,6 +19,7 @@ import com.ticket.user.domain.repository.LoginSessionRepository;
 import com.ticket.user.domain.repository.UserRepository;
 import com.ticket.user.domain.service.CaptchaGenerator;
 import com.ticket.user.domain.service.PasswordPolicy;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -35,6 +36,7 @@ import java.util.regex.Pattern;
 
 /** 注册、登录与账号凭证变更。登录和凭证变更共用用户行锁，避免并发签发出已被撤销的会话。 */
 @Service
+@RequiredArgsConstructor
 public class UserAuthServiceImpl implements UserAuthService {
 
     private static final Logger log = LoggerFactory.getLogger(UserAuthServiceImpl.class);
@@ -63,24 +65,6 @@ public class UserAuthServiceImpl implements UserAuthService {
     private final JwtTokenProvider jwtTokenProvider;
     private final JwtProperties jwtProperties;
     private final CaptchaGenerator captchaGenerator;
-
-    public UserAuthServiceImpl(UserRepository userRepository,
-                                      CaptchaRepository captchaRepository,
-                                      LoginSessionRepository loginSessionRepository,
-                                      ChannelCacheReader channelCacheReader,
-                                      PasswordEncoder passwordEncoder,
-                                      JwtTokenProvider jwtTokenProvider,
-                                      JwtProperties jwtProperties,
-                                      CaptchaGenerator captchaGenerator) {
-        this.userRepository = userRepository;
-        this.captchaRepository = captchaRepository;
-        this.loginSessionRepository = loginSessionRepository;
-        this.channelCacheReader = channelCacheReader;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtTokenProvider = jwtTokenProvider;
-        this.jwtProperties = jwtProperties;
-        this.captchaGenerator = captchaGenerator;
-    }
 
     @Override
     public CaptchaResult issueCaptcha() {

@@ -5,6 +5,7 @@ import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
 import com.ticket.agent.application.ObservabilityService;
 import com.ticket.common.core.api.Result;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,13 +22,10 @@ import java.util.Map;
 @Tag(name = "AI 助手-可观测", description = "调用量/成功率/耗时/tokens 统计、最近链路、MCP 连接状态")
 @RestController
 @RequestMapping("/agent/observability")
+@RequiredArgsConstructor
 public class AgentObservabilityController {
 
     private final ObservabilityService observabilityService;
-
-    public AgentObservabilityController(ObservabilityService observabilityService) {
-        this.observabilityService = observabilityService;
-    }
 
     @Operation(summary = "今日调用统计", description = "今日调用数、成功率、平均耗时、tokens 消耗")
     @GetMapping("/today")

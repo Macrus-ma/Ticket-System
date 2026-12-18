@@ -8,6 +8,7 @@ import com.ticket.agent.infrastructure.persistence.converter.ChatSessionConverte
 import com.ticket.agent.infrastructure.persistence.mapper.ChatSessionMapper;
 import com.ticket.agent.infrastructure.persistence.mapper.ConversationStatRow;
 import com.ticket.agent.infrastructure.persistence.po.ChatSessionPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -18,15 +19,11 @@ import java.util.Optional;
  * 会话仓储实现：PO 与领域模型在此转换，领域层不感知 MyBatis。
  */
 @Repository
+@RequiredArgsConstructor
 public class ChatSessionRepositoryImpl implements ChatSessionRepository {
 
     private final ChatSessionMapper chatSessionMapper;
     private final ChatSessionConverter chatSessionConverter;
-
-    public ChatSessionRepositoryImpl(ChatSessionMapper chatSessionMapper, ChatSessionConverter chatSessionConverter) {
-        this.chatSessionMapper = chatSessionMapper;
-        this.chatSessionConverter = chatSessionConverter;
-    }
 
     @Override
     public void save(ChatSession session) {

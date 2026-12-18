@@ -4,6 +4,7 @@ import com.ticket.basedata.interfaces.assembler.AreaAssembler;
 import com.ticket.basedata.interfaces.dto.AreaResponse;
 import com.ticket.basedata.application.AreaQueryService;
 import com.ticket.common.core.api.Result;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -19,13 +20,10 @@ import java.util.List;
 @Tag(name = "基础数据-地区")
 @RestController
 @RequestMapping("/base-data/areas")
+@RequiredArgsConstructor
 public class AreaController {
 
     private final AreaQueryService areaQueryService;
-
-    public AreaController(AreaQueryService areaQueryService) {
-        this.areaQueryService = areaQueryService;
-    }
 
     @Operation(summary = "城市列表", description = "type=2 的城市，按 sort 升序；结果缓存 30 分钟")
     @GetMapping("/tree")

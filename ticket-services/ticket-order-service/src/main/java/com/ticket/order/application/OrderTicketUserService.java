@@ -5,6 +5,7 @@ import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -15,13 +16,10 @@ import java.util.Objects;
  * 购票人归属校验的共用入口：下单准入与库存预占必须基于同一份购票人快照。
  */
 @Service
+@RequiredArgsConstructor
 public class OrderTicketUserService {
 
     private final UserClient userClient;
-
-    public OrderTicketUserService(UserClient userClient) {
-        this.userClient = userClient;
-    }
 
     /** 校验购票人全部属于当前用户，避免伪造他人实名信息下单 */
     public List<TicketUserDTO> loadTicketUsers(Long userId, List<Long> ticketUserIds) {

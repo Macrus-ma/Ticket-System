@@ -3,6 +3,7 @@ package com.ticket.user.infrastructure.cache;
 import com.ticket.common.core.exception.ServiceUnavailableException;
 import com.ticket.common.security.jwt.LoginSessions;
 import com.ticket.user.domain.repository.LoginSessionRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessException;
@@ -24,6 +25,7 @@ import java.util.function.Supplier;
  * </p>
  */
 @Repository
+@RequiredArgsConstructor
 public class RedisLoginSessionRepository implements LoginSessionRepository {
 
     private static final Logger log = LoggerFactory.getLogger(RedisLoginSessionRepository.class);
@@ -50,10 +52,6 @@ public class RedisLoginSessionRepository implements LoginSessionRepository {
     private static final Duration FAILURE_TTL = Duration.ofMinutes(15);
 
     private final StringRedisTemplate redisTemplate;
-
-    public RedisLoginSessionRepository(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
 
     @Override
     public void saveSession(Long userId, String sessionId, Duration ttl) {

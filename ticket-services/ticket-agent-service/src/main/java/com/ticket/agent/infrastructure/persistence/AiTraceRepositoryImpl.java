@@ -8,6 +8,7 @@ import com.ticket.agent.infrastructure.persistence.converter.AiTraceConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.AiTraceMapper;
 import com.ticket.agent.infrastructure.persistence.mapper.TodayStatsRow;
 import com.ticket.agent.infrastructure.persistence.po.AiTracePO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -17,15 +18,11 @@ import java.util.List;
  * AI 链路仓储实现。写链路不抛业务异常，避免因为观测失败影响主流程（调用方仍会兜底）。
  */
 @Repository
+@RequiredArgsConstructor
 public class AiTraceRepositoryImpl implements AiTraceRepository {
 
     private final AiTraceMapper aiTraceMapper;
     private final AiTraceConverter aiTraceConverter;
-
-    public AiTraceRepositoryImpl(AiTraceMapper aiTraceMapper, AiTraceConverter aiTraceConverter) {
-        this.aiTraceMapper = aiTraceMapper;
-        this.aiTraceConverter = aiTraceConverter;
-    }
 
     @Override
     public void save(AiTrace trace) {

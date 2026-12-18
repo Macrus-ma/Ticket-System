@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.program.dto.SeatDTO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Repository;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class SeatViewCache {
 
     private static final DefaultRedisScript<Long> PUBLISH = new DefaultRedisScript<>("""
@@ -24,11 +26,6 @@ public class SeatViewCache {
 
     private final StringRedisTemplate redis;
     private final ObjectMapper json;
-
-    public SeatViewCache(StringRedisTemplate redis, ObjectMapper json) {
-        this.redis = redis;
-        this.json = json;
-    }
 
     /** 读取座位视图缓存；Hash 里没有 seats 字段（未发布过）时返回空 Optional，由调用方回源数据库 */
     public Optional<List<SeatDTO>> read(Long showTimeId, Long categoryId) throws JsonProcessingException {

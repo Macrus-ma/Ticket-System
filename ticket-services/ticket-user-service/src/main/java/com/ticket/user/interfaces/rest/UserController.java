@@ -6,6 +6,7 @@ import com.ticket.user.interfaces.assembler.UserAssembler;
 import com.ticket.user.interfaces.dto.UpdateProfileRequest;
 import com.ticket.user.interfaces.dto.UserResponse;
 import com.ticket.user.application.UserProfileService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,13 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "用户资料")
 @RestController
 @RequestMapping("/user")
+@RequiredArgsConstructor
 public class UserController {
 
     private final UserProfileService userProfileService;
-
-    public UserController(UserProfileService userProfileService) {
-        this.userProfileService = userProfileService;
-    }
 
     @Operation(summary = "当前用户信息")
     @GetMapping("/me")

@@ -8,6 +8,7 @@ import com.ticket.agent.application.StructuredService;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.util.TraceUtils;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,13 +23,10 @@ import org.springframework.web.bind.annotation.RestController;
 @Tag(name = "AI 助手-结构化输出", description = "意图识别与推荐条件解析；模型不可用时降级为确定性规则")
 @RestController
 @RequestMapping("/agent/structured")
+@RequiredArgsConstructor
 public class AgentStructuredController {
 
     private final StructuredService structuredService;
-
-    public AgentStructuredController(StructuredService structuredService) {
-        this.structuredService = structuredService;
-    }
 
     @Operation(summary = "意图识别", description = "把自然语言解析成结构化意图（查节目/下单/查订单/闲聊等），供前端做路由")
     @PostMapping("/intent")

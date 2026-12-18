@@ -3,6 +3,7 @@ package com.ticket.program.application;
 import com.ticket.api.program.dto.StockLogDTO;
 import com.ticket.program.application.converter.ProgramReadConverter;
 import com.ticket.program.domain.repository.StockLogRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -16,15 +17,11 @@ import java.util.List;
  * </p>
  */
 @Service
+@RequiredArgsConstructor
 public class StockLogQueryServiceImpl implements StockLogQueryService {
 
     private final StockLogRepository stockLogRepository;
     private final ProgramReadConverter converter;
-
-    public StockLogQueryServiceImpl(StockLogRepository stockLogRepository, ProgramReadConverter converter) {
-        this.stockLogRepository = stockLogRepository;
-        this.converter = converter;
-    }
 
     /**
      * 按订单号查询扣减/释放流水。查不到返回空列表而不是抛异常：

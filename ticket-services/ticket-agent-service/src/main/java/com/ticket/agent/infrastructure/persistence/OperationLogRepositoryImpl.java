@@ -5,6 +5,7 @@ import com.ticket.agent.domain.repository.OperationLogRepository;
 import com.ticket.agent.infrastructure.persistence.converter.OperationLogConverter;
 import com.ticket.agent.infrastructure.persistence.mapper.OperationLogMapper;
 import com.ticket.agent.infrastructure.persistence.po.OperationLogPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -13,15 +14,11 @@ import java.util.List;
  * 操作日志仓储实现。limit 在应用层收敛，避免模型传入超大值拖垮数据库。
  */
 @Repository
+@RequiredArgsConstructor
 public class OperationLogRepositoryImpl implements OperationLogRepository {
 
     private final OperationLogMapper operationLogMapper;
     private final OperationLogConverter operationLogConverter;
-
-    public OperationLogRepositoryImpl(OperationLogMapper operationLogMapper, OperationLogConverter operationLogConverter) {
-        this.operationLogMapper = operationLogMapper;
-        this.operationLogConverter = operationLogConverter;
-    }
 
     @Override
     public List<OperationLog> search(String keyword, String level, String traceId, int limit) {

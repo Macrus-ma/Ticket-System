@@ -1,6 +1,7 @@
 package com.ticket.program.infrastructure.cache;
 
 import com.ticket.program.domain.repository.ProgramCacheRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.connection.Message;
@@ -20,6 +21,7 @@ import java.util.Optional;
  * 消息格式：{@code program:{id}}，只广播 ID，不广播数据，避免大对象在频道里传输。
  */
 @Component
+@RequiredArgsConstructor
 public class CacheEvictionListener implements MessageListener {
 
     private static final Logger log = LoggerFactory.getLogger(CacheEvictionListener.class);
@@ -27,10 +29,6 @@ public class CacheEvictionListener implements MessageListener {
     static final String MESSAGE_PREFIX = "program:";
 
     private final ProgramCacheRepository programCacheRepository;
-
-    public CacheEvictionListener(ProgramCacheRepository programCacheRepository) {
-        this.programCacheRepository = programCacheRepository;
-    }
 
     @Override
     public void onMessage(Message message, byte[] pattern) {

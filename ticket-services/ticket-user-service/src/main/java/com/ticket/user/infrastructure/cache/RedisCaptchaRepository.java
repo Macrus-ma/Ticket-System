@@ -1,6 +1,7 @@
 package com.ticket.user.infrastructure.cache;
 
 import com.ticket.user.domain.repository.CaptchaRepository;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -10,15 +11,12 @@ import java.time.Duration;
  * 基于 Redis 的图形验证码存储。60 秒过期，一次性使用。
  */
 @Repository
+@RequiredArgsConstructor
 public class RedisCaptchaRepository implements CaptchaRepository {
 
     private static final String CAPTCHA_KEY_PREFIX = "ticket:user:captcha:";
 
     private final StringRedisTemplate redisTemplate;
-
-    public RedisCaptchaRepository(StringRedisTemplate redisTemplate) {
-        this.redisTemplate = redisTemplate;
-    }
 
     @Override
     public void save(String captchaId, String code, Duration ttl) {

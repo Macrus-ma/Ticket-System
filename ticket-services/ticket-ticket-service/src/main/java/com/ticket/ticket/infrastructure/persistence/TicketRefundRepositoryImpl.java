@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
 import com.ticket.ticket.infrastructure.persistence.mapper.TicketRefundMapper;
 import com.ticket.ticket.infrastructure.persistence.po.TicketRefundPO;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
@@ -13,13 +14,10 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
+@RequiredArgsConstructor
 public class TicketRefundRepositoryImpl implements TicketRefundRepository {
 
     private final TicketRefundMapper refunds;
-
-    public TicketRefundRepositoryImpl(TicketRefundMapper refunds) {
-        this.refunds = refunds;
-    }
 
     @Override
     public void insert(TicketRefund refund) {

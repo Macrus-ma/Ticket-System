@@ -4,6 +4,7 @@ import com.ticket.ticket.application.TicketIssueFailureRefundService;
 import com.ticket.ticket.application.TicketRefundService;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -16,6 +17,7 @@ import java.util.List;
  * 推进到期的退款任务。当前处理出票失败整单退款，票级退票在后续能力中复用同一任务表。
  */
 @Component
+@RequiredArgsConstructor
 public class TicketRefundRetryJob {
 
     private static final Logger log = LoggerFactory.getLogger(TicketRefundRetryJob.class);
@@ -24,14 +26,6 @@ public class TicketRefundRetryJob {
     private final TicketRefundRepository refunds;
     private final TicketIssueFailureRefundService issueFailureRefundService;
     private final TicketRefundService ticketRefundService;
-
-    public TicketRefundRetryJob(TicketRefundRepository refunds,
-                                TicketIssueFailureRefundService issueFailureRefundService,
-                                TicketRefundService ticketRefundService) {
-        this.refunds = refunds;
-        this.issueFailureRefundService = issueFailureRefundService;
-        this.ticketRefundService = ticketRefundService;
-    }
 
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.refund-retry-interval-ms:10000}")
     public void retry() {

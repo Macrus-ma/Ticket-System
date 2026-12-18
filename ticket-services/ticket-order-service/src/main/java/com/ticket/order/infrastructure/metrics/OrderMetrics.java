@@ -2,6 +2,7 @@ package com.ticket.order.infrastructure.metrics;
 
 import com.ticket.order.domain.reconcile.ReconcileFindingType;
 import com.ticket.order.domain.reconcile.ReconcileSeverity;
+import lombok.RequiredArgsConstructor;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * </p>
  */
 @Component
+@RequiredArgsConstructor
 public class OrderMetrics {
 
     /** 下单成功（含幂等重放直接返回已有订单） */
@@ -38,10 +40,6 @@ public class OrderMetrics {
     private final MeterRegistry meterRegistry;
     private final Map<String, Counter> createCounters = new ConcurrentHashMap<>();
     private final Map<String, Counter> findingCounters = new ConcurrentHashMap<>();
-
-    public OrderMetrics(MeterRegistry meterRegistry) {
-        this.meterRegistry = meterRegistry;
-    }
 
     /** 下单结果计数：ticket.order.create{result=success|status_invalid|stock_short|duplicate|error} */
     public void countCreate(String result) {

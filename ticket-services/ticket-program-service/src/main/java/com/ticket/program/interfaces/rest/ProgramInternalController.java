@@ -13,6 +13,7 @@ import com.ticket.common.core.api.Result;
 import com.ticket.program.application.ProgramQueryService;
 import com.ticket.program.application.ProgramShowTimeService;
 import com.ticket.program.application.StockService;
+import lombok.RequiredArgsConstructor;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -33,19 +34,12 @@ import java.util.List;
 @Tag(name = "内部-节目", description = "服务间调用，必须与 ProgramClient 一致；网关不路由 /internal/**，只能直连本服务")
 @RestController
 @RequestMapping("/internal/programs")
+@RequiredArgsConstructor
 public class ProgramInternalController {
 
     private final ProgramQueryService programQueryService;
     private final ProgramShowTimeService programShowTimeService;
     private final StockService stockService;
-
-    public ProgramInternalController(ProgramQueryService programQueryService,
-                                     ProgramShowTimeService programShowTimeService,
-                                     StockService stockService) {
-        this.programQueryService = programQueryService;
-        this.programShowTimeService = programShowTimeService;
-        this.stockService = stockService;
-    }
 
     @Operation(summary = "节目详情（内部）")
     @GetMapping("/{id}")

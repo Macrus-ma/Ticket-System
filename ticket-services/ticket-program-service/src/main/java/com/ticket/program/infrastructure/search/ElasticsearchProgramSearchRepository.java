@@ -16,6 +16,7 @@ import com.ticket.program.domain.search.ProgramSearchDocument;
 import com.ticket.program.domain.search.ProgramSearchPage;
 import com.ticket.program.domain.search.ProgramSearchQuery;
 import com.ticket.program.infrastructure.config.ProgramSearchProperties;
+import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
@@ -39,6 +40,7 @@ import java.util.Optional;
  * 索引使用 cjk 分词器，中文按二元组切分，无需安装 IK 插件即可获得可用的中文检索效果。
  */
 @Component
+@RequiredArgsConstructor
 public class ElasticsearchProgramSearchRepository implements ProgramSearchRepository {
 
     private static final Logger log = LoggerFactory.getLogger(ElasticsearchProgramSearchRepository.class);
@@ -75,12 +77,6 @@ public class ElasticsearchProgramSearchRepository implements ProgramSearchReposi
 
     private final ObjectProvider<ElasticsearchClient> clientProvider;
     private final ProgramSearchProperties properties;
-
-    public ElasticsearchProgramSearchRepository(ObjectProvider<ElasticsearchClient> clientProvider,
-                                                ProgramSearchProperties properties) {
-        this.clientProvider = clientProvider;
-        this.properties = properties;
-    }
 
     @Override
     public boolean isAvailable() {
