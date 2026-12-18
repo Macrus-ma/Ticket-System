@@ -16,6 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -254,6 +255,10 @@ class CapacityIT {
                     buyer.token(), concurrency, seconds);
             measureTicketEndpoint(stack, reports, "ticket-qrcode", "/api/ticket/tickets/" + ticket + "/qrcode",
                     buyer.token(), concurrency, seconds);
+            measureTicketEndpoint(stack, reports, "ticket-refund-quote",
+                    "/api/ticket/tickets/" + ticket + "/refund-quote", buyer.token(), concurrency, seconds);
+            measureTicketEndpoint(stack, reports, "ticket-change-options",
+                    "/api/ticket/tickets/" + ticket + "/change-options", buyer.token(), concurrency, seconds);
         }
     }
 
@@ -262,6 +267,7 @@ class CapacityIT {
         Queue<Long> successLatencies = new ConcurrentLinkedQueue<>();
         AtomicLong total = new AtomicLong();
         AtomicLong success = new AtomicLong();
+        Map<String, AtomicLong> failures = new ConcurrentHashMap<>();
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
         try (ExecutorService clients = Executors.newVirtualThreadPerTaskExecutor()) {
             List<Future<?>> tasks = new ArrayList<>();
@@ -272,13 +278,18 @@ class CapacityIT {
                         try {
                             var response = stack.sendRaw(stack.request("gateway", path, token).GET());
                             total.incrementAndGet();
-                            if (response.statusCode() == 200
-                                    && stack.json.readTree(response.body()).path("code").asInt(-1) == 0) {
+                            int code = stack.json.readTree(response.body()).path("code").asInt(-1);
+                            if (response.statusCode() == 200 && code == 0) {
                                 success.incrementAndGet();
                                 successLatencies.add(System.nanoTime() - start);
+                            } else {
+                                failures.computeIfAbsent("http=" + response.statusCode() + ",code=" + code,
+                                        key -> new AtomicLong()).incrementAndGet();
                             }
                         } catch (Exception e) {
                             total.incrementAndGet();
+                            failures.computeIfAbsent("exception=" + e.getClass().getSimpleName(),
+                                    key -> new AtomicLong()).incrementAndGet();
                         }
                     }
                     return null;
@@ -290,6 +301,8 @@ class CapacityIT {
         }
         List<Long> sorted = successLatencies.stream().sorted().toList();
         double successRate = total.get() == 0 ? 0 : success.get() / (double) total.get();
+        var failureSummary = stack.json.createObjectNode();
+        failures.forEach((key, count) -> failureSummary.put(key, count.get()));
         var output = stack.json.createObjectNode().
                 put("endpoint", name).put("concurrency", concurrency).put("seconds", seconds).
                 put("total", total.get()).put("success", success.get()).put("successRate", successRate).
@@ -297,6 +310,7 @@ class CapacityIT {
                 put("p50Millis", percentileMillis(sorted, 0.50)).
                 put("p95Millis", percentileMillis(sorted, 0.95)).
                 put("p99Millis", percentileMillis(sorted, 0.99));
+        output.set("failures", failureSummary);
         stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve(name + "-" + concurrency + ".json").toFile(), output);
         assertThat(successRate).as(name + " " + output).isGreaterThanOrEqualTo(0.99);
     }
