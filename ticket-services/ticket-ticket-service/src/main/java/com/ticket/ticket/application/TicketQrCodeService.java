@@ -14,6 +14,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.Base64;
 import java.util.EnumMap;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 服务端生成电子票二维码：内容带 HMAC 签名，PNG 以 Base64 返回，客户端只展示不解析。
@@ -22,8 +23,11 @@ import java.util.Map;
 public class TicketQrCodeService {
 
     private static final int QR_SIZE = 320;
+    private static final int MAX_CACHED_PNG = 4096;
 
     private final TicketQrSigner signer;
+    // 签名和二维码内容只由票码决定，按内容缓存图片避免重复 ZXing 编码与 Base64；有界避免长期占用内存。
+    private final ConcurrentHashMap<String, String> pngCache = new ConcurrentHashMap<>();
 
     public TicketQrCodeService(TicketQrSigner signer) {
         this.signer = signer;
@@ -34,6 +38,18 @@ public class TicketQrCodeService {
     }
 
     public String pngBase64(String content) {
+        String cached = pngCache.get(content);
+        if (cached != null) {
+            return cached;
+        }
+        String encoded = generatePngBase64(content);
+        if (pngCache.size() < MAX_CACHED_PNG) {
+            pngCache.putIfAbsent(content, encoded);
+        }
+        return encoded;
+    }
+
+    private String generatePngBase64(String content) {
         try {
             Map<EncodeHintType, Object> hints = new EnumMap<>(EncodeHintType.class);
             hints.put(EncodeHintType.MARGIN, 1);
