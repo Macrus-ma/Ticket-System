@@ -58,13 +58,38 @@ public class OrderPersistenceService {
         if (requests.transition(event.orderNumber(), OrderRequest.REQUESTED, OrderRequest.READY, null, LocalDateTime.now()) == 0) {
             return false;
         }
+        savePendingOutbox(event);
+        return true;
+    }
+
+    /**
+     * 本地落单合并事务：请求直接 REQUESTED → CREATED，同时写入发件箱与订单。
+     * 发件箱事件保持 PENDING 交给 relay 异步投递 Kafka；订单在本事务提交后立即可见。
+     */
+    @Transactional
+    public Optional<Order> prepareAndCompleteLocal(OrderCreateEvent event) {
+        String orderNumber = event.orderNumber();
+        if (requests.transition(orderNumber, OrderRequest.REQUESTED, OrderRequest.CREATED, null, LocalDateTime.now()) == 0) {
+            return Optional.empty();
+        }
+        savePendingOutbox(event);
+        Optional<Order> existing = orders.findByOrderNumber(orderNumber);
+        if (existing.isPresent()) {
+            return existing;
+        }
+        Order order = event.toOrder();
+        order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));
+        orders.save(order);
+        return Optional.of(order);
+    }
+
+    private void savePendingOutbox(OrderCreateEvent event) {
         try {
             outbox.save(OrderOutboxEvent.pending(event.orderNumber(), event.eventId(),
                     objectMapper.writeValueAsString(event), LocalDateTime.now()));
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("无法序列化下单事件", e);
         }
-        return true;
     }
 
     /**
@@ -76,16 +101,6 @@ public class OrderPersistenceService {
         if (!outbox.markConsumed(event.orderNumber())) {
             return Optional.empty();
         }
-        return persistIfAbsent(event);
-    }
-
-    /**
-     * 本地立即落单：订单在本请求线程内完成持久化，不等待 Kafka 消费确认。
-     * 发件箱事件保持 PENDING，由 relay 继续投递到 Kafka 供事件订阅方与链路追踪使用；
-     * 消费者后续收到事件时按发件箱 CAS 与订单号查重，不会重复建单。
-     */
-    @Transactional
-    public Optional<Order> completeLocal(OrderCreateEvent event) {
         return persistIfAbsent(event);
     }
 

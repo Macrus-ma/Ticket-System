@@ -213,15 +213,13 @@ public class OrderCreationService {
             }
             return;
         }
-        if (time(prepareTimer, () -> persistence.prepare(event))) {
-            if (localComplete) {
-                time(localCompleteTimer, () -> persistence.completeLocal(event));
-            } else {
-                time(dispatchTimer, () -> {
-                    outboxService.dispatch(event);
-                    return null;
-                });
-            }
+        if (localComplete) {
+            time(localCompleteTimer, () -> persistence.prepareAndCompleteLocal(event));
+        } else if (time(prepareTimer, () -> persistence.prepare(event))) {
+            time(dispatchTimer, () -> {
+                outboxService.dispatch(event);
+                return null;
+            });
         }
     }
 
