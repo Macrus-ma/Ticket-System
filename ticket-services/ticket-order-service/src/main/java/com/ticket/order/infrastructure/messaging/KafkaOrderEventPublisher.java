@@ -29,6 +29,7 @@ import java.util.concurrent.TimeoutException;
 public class KafkaOrderEventPublisher implements OrderEventPublisher {
 
     private static final long SEND_TIMEOUT_SECONDS = 3;
+    static final String LOCAL_COMPLETED_HEADER = "order-local-completed";
 
     private final KafkaTemplate<String, String> kafkaTemplate;
     private final ObjectMapper objectMapper;
@@ -46,6 +47,15 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
 
     @Override
     public void publish(OrderCreateEvent event) {
+        send(event, false);
+    }
+
+    @Override
+    public void publishLocallyCompleted(OrderCreateEvent event) {
+        send(event, true);
+    }
+
+    private void send(OrderCreateEvent event, boolean locallyCompleted) {
         String payload;
         try {
             payload = objectMapper.writeValueAsString(event);
@@ -56,6 +66,9 @@ public class KafkaOrderEventPublisher implements OrderEventPublisher {
             ProducerRecord<String, String> record = new ProducerRecord<>(topic, event.orderNumber(), payload);
             if (event.traceparent() != null && !event.traceparent().isBlank()) {
                 record.headers().add("traceparent", event.traceparent().getBytes(StandardCharsets.UTF_8));
+            }
+            if (locallyCompleted) {
+                record.headers().add(LOCAL_COMPLETED_HEADER, new byte[]{1});
             }
             kafkaTemplate.send(record).get(SEND_TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (InterruptedException e) {

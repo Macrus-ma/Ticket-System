@@ -26,6 +26,11 @@ public record OrderOutboxEvent(
         return new OrderOutboxEvent(orderNumber, eventId, payload, OutboxStatus.PENDING, 0, now, now, null);
     }
 
+    /** 本地落单事件：订单已提交，发件箱只负责异步投递通知。 */
+    public static OrderOutboxEvent pendingLocal(String orderNumber, String eventId, String payload, LocalDateTime now) {
+        return new OrderOutboxEvent(orderNumber, eventId, payload, OutboxStatus.LOCAL_PENDING, 0, now, now, null);
+    }
+
     public boolean isDead() {
         return status == OutboxStatus.DEAD;
     }

@@ -9,6 +9,7 @@ import com.ticket.order.application.port.OrderEventPublisher;
 import com.ticket.order.application.support.OutboxRetryPolicy;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderOutboxEvent;
+import com.ticket.order.domain.model.OutboxStatus;
 import com.ticket.order.domain.repository.OrderDelayQueueRepository;
 import com.ticket.order.domain.repository.OrderOutboxRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -18,11 +19,20 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import jakarta.annotation.PreDestroy;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Queue;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 下单事件发件箱（Outbox）应用服务。
@@ -69,6 +79,9 @@ public class OrderOutboxService {
     private final OutboxRetryPolicy retryPolicy;
 
     private final int batchSize;
+    private final int relayParallelism;
+    private final ExecutorService relayExecutor;
+    private final AtomicInteger relayThreadSequence = new AtomicInteger();
     private final TaskTracing tracing;
 
     public OrderOutboxService(ObjectMapper objectMapper,
@@ -82,7 +95,8 @@ public class OrderOutboxService {
                               @Value("${ticket.order.outbox.base-backoff-ms:2000}") long baseBackoffMs,
                               @Value("${ticket.order.outbox.stale-after-seconds:10}") long staleAfterSeconds,
                               @Value("${ticket.order.outbox.dead-after-seconds:180}") long deadAfterSeconds,
-                              @Value("${ticket.order.outbox.batch-size:100}") int batchSize) {
+                              @Value("${ticket.order.outbox.batch-size:500}") int batchSize,
+                              @Value("${ticket.order.outbox.relay-parallelism:8}") int relayParallelism) {
         this.objectMapper = objectMapper;
         this.outboxRepository = outboxRepository;
         this.publisherProvider = publisherProvider;
@@ -92,6 +106,13 @@ public class OrderOutboxService {
         this.meterRegistry = meterRegistry;
         this.tracing = tracing;
         this.batchSize = Math.max(1, batchSize);
+        this.relayParallelism = Math.max(1, relayParallelism);
+        this.relayExecutor = relayParallelism <= 1 ? null : Executors.newFixedThreadPool(this.relayParallelism,
+                runnable -> {
+                    Thread thread = new Thread(runnable, "order-outbox-relay-" + relayThreadSequence.incrementAndGet());
+                    thread.setDaemon(true);
+                    return thread;
+                });
         this.retryPolicy = new OutboxRetryPolicy(maxRetries, baseBackoffMs, staleAfterSeconds, deadAfterSeconds);
     }
 
@@ -134,16 +155,51 @@ public class OrderOutboxService {
     public void relay() {
         LocalDateTime now = LocalDateTime.now();
         List<OrderOutboxEvent> due = outboxRepository.findDue(now, batchSize);
-        for (OrderOutboxEvent event : due) {
-            try {
-                String token = claim(event.orderNumber());
-                if (token != null) {
-                    relayOne(event, now, token);
-                }
-            } catch (RuntimeException e) {
-                // 单条事件处理失败不能中断整轮巡检，下一轮还会再次捞到它
-                log.error("发件箱巡检处理失败 orderNumber={}", event.orderNumber(), e);
+        Queue<String> locallyCompleted = new ConcurrentLinkedQueue<>();
+        if (relayExecutor == null) {
+            for (OrderOutboxEvent event : due) {
+                relayEvent(event, now, locallyCompleted);
             }
+            confirmLocallyCompleted(locallyCompleted);
+            return;
+        }
+        List<Future<?>> futures = new ArrayList<>(due.size());
+        for (OrderOutboxEvent event : due) {
+            futures.add(relayExecutor.submit(() -> relayEvent(event, now, locallyCompleted)));
+        }
+        for (Future<?> future : futures) {
+            try {
+                future.get();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (ExecutionException e) {
+                log.error("发件箱并行巡检任务异常", e.getCause());
+            }
+        }
+        confirmLocallyCompleted(locallyCompleted);
+    }
+
+    private void confirmLocallyCompleted(Queue<String> locallyCompleted) {
+        outboxRepository.markConsumedBatch(List.copyOf(locallyCompleted));
+    }
+
+    private void relayEvent(OrderOutboxEvent event, LocalDateTime now, Queue<String> locallyCompleted) {
+        try {
+            String token = claim(event.orderNumber());
+            if (token != null) {
+                relayOne(event, now, token, locallyCompleted);
+            }
+        } catch (RuntimeException e) {
+            // 单条事件处理失败不能中断整轮巡检，下一轮还会再次捞到它
+            log.error("发件箱巡检处理失败 orderNumber={}", event.orderNumber(), e);
+        }
+    }
+
+    @PreDestroy
+    void shutdownRelayExecutor() {
+        if (relayExecutor != null) {
+            relayExecutor.shutdownNow();
         }
     }
 
@@ -153,21 +209,30 @@ public class OrderOutboxService {
         return outboxRepository.claim(orderNumber, token, now, now.plusSeconds(CLAIM_SECONDS)) ? token : null;
     }
 
-    private void relayOne(OrderOutboxEvent event, LocalDateTime now, String token) {
+    private void relayOne(OrderOutboxEvent event, LocalDateTime now, String token, Queue<String> locallyCompleted) {
         parse(event.payload()).ifPresentOrElse(
                 payload -> tracing.run(payload.traceparent(), "order.outbox.relay",
-                        () -> relayPayload(payload, event, now, token)),
+                        () -> relayPayload(payload, event, now, token, locallyCompleted)),
                 () -> persistence.compensateCorruptEvent(event.orderNumber(), ResultCode.INTERNAL_ERROR.getCode(), token));
     }
 
-    private void relayPayload(OrderCreateEvent payload, OrderOutboxEvent event, LocalDateTime now, String token) {
+    private void relayPayload(OrderCreateEvent payload, OrderOutboxEvent event, LocalDateTime now, String token,
+                             Queue<String> locallyCompleted) {
+        boolean localOrder = event.status() == OutboxStatus.LOCAL_PENDING;
+        OrderEventPublisher publisher = publisherProvider.getIfAvailable();
         if (retryPolicy.shouldBury(event, now)) {
             persistence.compensate(payload, ResultCode.SERVICE_UNAVAILABLE.getCode(), "投递失败达到上限或事件超时未落单", token);
             meterRegistry.counter(METRIC_RELAY, "result", "dead").increment();
-        } else if (publish(payload, token)) {
+        } else if (publisher == null) {
+            complete(payload);
+        } else if (publish(publisher, payload, token, localOrder)) {
+            if (localOrder) {
+                locallyCompleted.add(event.orderNumber());
+            }
             meterRegistry.counter(METRIC_RELAY, "result", "republished").increment();
         } else {
-            complete(payload);
+            // 已装配发布器但本次投递失败：保留事件等待下一轮重试，不能在本地直接消费掉。
+            log.warn("下单事件本次投递未成功，等待下一轮重试 orderNumber={}", payload.orderNumber());
         }
     }
 
@@ -177,14 +242,22 @@ public class OrderOutboxService {
      * 已投递但未消费的事件会在 stale-after-seconds 后再次进入巡检。</p>
      */
     private boolean publish(OrderCreateEvent event, String token) {
-        OrderEventPublisher publisher = publisherProvider.getIfAvailable();
+        return publish(publisherProvider.getIfAvailable(), event, token, false);
+    }
+
+    private boolean publish(OrderEventPublisher publisher, OrderCreateEvent event, String token,
+                            boolean locallyCompleted) {
         if (publisher == null) {
             log.warn("未装配下单事件发布器，发件箱无法投递 orderNumber={}", event.orderNumber());
             return false;
         }
         LocalDateTime now = LocalDateTime.now();
         try {
-            publisher.publish(event);
+            if (locallyCompleted) {
+                publisher.publishLocallyCompleted(event);
+            } else {
+                publisher.publish(event);
+            }
         } catch (RuntimeException e) {
             int nextRetry = currentRetryCount(event.orderNumber()) + 1;
             outboxRepository.markRetry(event.orderNumber(), token, retryPolicy.nextRetryAt(now, nextRetry), message(e));
@@ -192,7 +265,9 @@ public class OrderOutboxService {
             log.warn("下单事件投递失败，已安排第 {} 次重试 orderNumber={}", nextRetry, event.orderNumber(), e);
             return false;
         }
-        outboxRepository.markSent(event.orderNumber(), token, retryPolicy.staleAt(now));
+        if (!locallyCompleted) {
+            outboxRepository.markSent(event.orderNumber(), token, retryPolicy.staleAt(now));
+        }
         meterRegistry.counter(METRIC_PUBLISH, "result", "success").increment();
         return true;
     }

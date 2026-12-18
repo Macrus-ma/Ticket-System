@@ -14,4 +14,11 @@ public interface OrderEventPublisher {
      * @throws IllegalStateException 发送失败（broker 不可达、超时等）
      */
     void publish(OrderCreateEvent event);
+
+    /**
+     * 发布订单已在请求线程落单的事件；消费者无需再次落库确认，默认实现退化为普通发布。
+     */
+    default void publishLocallyCompleted(OrderCreateEvent event) {
+        publish(event);
+    }
 }

@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS `d_order_event_0` (
   `order_number`    VARCHAR(64)  NOT NULL COMMENT '业务订单号（分片基因，同一订单只允许一行）',
   `event_id`        VARCHAR(64)  NOT NULL COMMENT '事件ID（日志追踪用）',
   `payload`         MEDIUMTEXT   NOT NULL COMMENT '下单事件 JSON（含落库与判死补偿所需字段）',
-  `status`          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递 2已消费 3已判死',
+  `status`          TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递 2已消费 3已判死 4本地已落单待投递',
   `retry_count`     INT          NOT NULL DEFAULT 0 COMMENT '投递失败次数',
   `next_retry_time` DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '下一次巡检/重投时间',
   `last_error`      VARCHAR(500) NULL DEFAULT NULL COMMENT '最近一次失败原因',

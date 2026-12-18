@@ -84,6 +84,21 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     }
 
     @Override
+    public void markConsumedBatch(List<String> orderNumbers) {
+        if (orderNumbers == null || orderNumbers.isEmpty()) {
+            return;
+        }
+        try {
+            outboxEventMapper.markConsumedBatch(orderNumbers);
+        } catch (RuntimeException e) {
+            log.warn("批量确认发件箱事件失败，逐条降级确认 count={}", orderNumbers.size(), e);
+            for (String orderNumber : orderNumbers) {
+                markConsumed(orderNumber);
+            }
+        }
+    }
+
+    @Override
     public boolean markDead(String orderNumber, String token, String error) {
         return outboxEventMapper.markDead(orderNumber, token, abbreviate(error)) > 0;
     }
@@ -92,7 +107,8 @@ public class OrderOutboxRepositoryImpl implements OrderOutboxRepository {
     public List<OrderOutboxEvent> findDue(LocalDateTime now, int limit) {
         int safeLimit = Math.max(1, Math.min(limit, MAX_SCAN_LIMIT));
         List<OrderOutboxEventPO> rows = outboxEventMapper.selectList(new LambdaQueryWrapper<OrderOutboxEventPO>().
-                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode()).
+                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode(),
+                        OutboxStatus.LOCAL_PENDING.getCode()).
                 le(OrderOutboxEventPO::getNextRetryTime, now).
                 orderByAsc(OrderOutboxEventPO::getNextRetryTime).
                 last("LIMIT " + safeLimit));

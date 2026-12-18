@@ -58,7 +58,7 @@ public class OrderPersistenceService {
         if (requests.transition(event.orderNumber(), OrderRequest.REQUESTED, OrderRequest.READY, null, LocalDateTime.now()) == 0) {
             return false;
         }
-        savePendingOutbox(event);
+        savePendingOutbox(event, false);
         return true;
     }
 
@@ -72,20 +72,25 @@ public class OrderPersistenceService {
         if (requests.transition(orderNumber, OrderRequest.REQUESTED, OrderRequest.CREATED, null, LocalDateTime.now()) == 0) {
             return Optional.empty();
         }
-        savePendingOutbox(event);
+        savePendingOutbox(event, true);
         Order order = event.toOrder();
         order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));
         orders.save(order);
         return Optional.of(order);
     }
 
-    private void savePendingOutbox(OrderCreateEvent event) {
+    private void savePendingOutbox(OrderCreateEvent event, boolean localCompleted) {
+        LocalDateTime now = LocalDateTime.now();
+        OrderOutboxEvent outboxEvent;
         try {
-            outbox.save(OrderOutboxEvent.pending(event.orderNumber(), event.eventId(),
-                    objectMapper.writeValueAsString(event), LocalDateTime.now()));
+            String payload = objectMapper.writeValueAsString(event);
+            outboxEvent = localCompleted
+                    ? OrderOutboxEvent.pendingLocal(event.orderNumber(), event.eventId(), payload, now)
+                    : OrderOutboxEvent.pending(event.orderNumber(), event.eventId(), payload, now);
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("无法序列化下单事件", e);
         }
+        outbox.save(outboxEvent);
     }
 
     /**

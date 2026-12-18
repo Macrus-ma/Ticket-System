@@ -8,6 +8,7 @@ import com.ticket.order.infrastructure.persistence.po.OrderOutboxEventPO;
 import org.apache.ibatis.annotations.Mapper;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 
 /**
  * 下单事件发件箱 Mapper。
@@ -46,6 +47,16 @@ public interface OrderOutboxEventMapper extends BaseMapper<OrderOutboxEventPO> {
                 set(OrderOutboxEventPO::getStatus, OutboxStatus.CONSUMED.getCode()));
     }
 
+    default int markConsumedBatch(Collection<String> orderNumbers) {
+        return update(Wrappers.<OrderOutboxEventPO>lambdaUpdate().
+                in(OrderOutboxEventPO::getOrderNumber, orderNumbers).
+                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(),
+                        OutboxStatus.SENT.getCode(), OutboxStatus.LOCAL_PENDING.getCode()).
+                set(OrderOutboxEventPO::getClaimToken, null).
+                set(OrderOutboxEventPO::getStatus, OutboxStatus.CONSUMED.getCode()).
+                setSql("update_time = NOW()"));
+    }
+
     default int markDead(String orderNumber, String token, String error) {
         return update(activeEvent(orderNumber).
                 eq(token != null, OrderOutboxEventPO::getClaimToken, token).
@@ -57,7 +68,8 @@ public interface OrderOutboxEventMapper extends BaseMapper<OrderOutboxEventPO> {
     private LambdaUpdateWrapper<OrderOutboxEventPO> activeEvent(String orderNumber) {
         return Wrappers.<OrderOutboxEventPO>lambdaUpdate().
                 eq(OrderOutboxEventPO::getOrderNumber, orderNumber).
-                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode()).
+                in(OrderOutboxEventPO::getStatus, OutboxStatus.PENDING.getCode(), OutboxStatus.SENT.getCode(),
+                        OutboxStatus.LOCAL_PENDING.getCode()).
                 setSql("update_time = NOW()");
     }
 }

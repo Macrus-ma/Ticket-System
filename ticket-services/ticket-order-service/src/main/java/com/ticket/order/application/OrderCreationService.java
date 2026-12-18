@@ -9,6 +9,7 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.order.application.event.OrderCreateEvent;
 import com.ticket.order.domain.model.Order;
 import com.ticket.order.domain.model.OrderRequest;
+import com.ticket.order.domain.repository.OrderDelayQueueRepository;
 import com.ticket.order.domain.repository.OrderRepository;
 import com.ticket.order.infrastructure.persistence.mapper.OrderRequestMapper;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -24,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
+import java.time.Duration;
 import java.util.HexFormat;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -42,6 +44,7 @@ public class OrderCreationService {
     private final OrderReservationService reservations;
     private final OrderAdmissionService admissionService;
     private final OrderOutboxService outboxService;
+    private final OrderDelayQueueRepository delayQueue;
     private final OrderCreateWaiter createWaiter;
     private final ObjectMapper objectMapper;
     private final long confirmTimeoutMs;
@@ -58,6 +61,7 @@ public class OrderCreationService {
     public OrderCreationService(OrderRepository orderRepository, OrderPersistenceService persistence,
                                 OrderRequestMapper requests, OrderReservationService reservations,
                                 OrderAdmissionService admissionService, OrderOutboxService outboxService,
+                                OrderDelayQueueRepository delayQueue,
                                 OrderCreateWaiter createWaiter,
                                 ObjectMapper objectMapper,
                                 MeterRegistry meterRegistry,
@@ -69,6 +73,7 @@ public class OrderCreationService {
         this.reservations = reservations;
         this.admissionService = admissionService;
         this.outboxService = outboxService;
+        this.delayQueue = delayQueue;
         this.createWaiter = createWaiter;
         this.objectMapper = objectMapper;
         this.meterRegistry = meterRegistry;
@@ -232,7 +237,9 @@ public class OrderCreationService {
             return Optional.empty();
         }
         if (localComplete) {
-            return time(localCompleteTimer, () -> persistence.prepareAndCompleteLocal(event));
+            Optional<Order> completed = time(localCompleteTimer, () -> persistence.prepareAndCompleteLocal(event));
+            completed.ifPresent(this::scheduleLocalTimeout);
+            return completed;
         } else if (time(prepareTimer, () -> persistence.prepare(event))) {
             time(dispatchTimer, () -> {
                 outboxService.dispatch(event);
@@ -240,6 +247,16 @@ public class OrderCreationService {
             });
         }
         return Optional.empty();
+    }
+
+    /** 本地落单不再依赖 Kafka 消费者安排超时；Redis 写入失败仍由数据库到期扫描兜底。 */
+    private void scheduleLocalTimeout(Order order) {
+        try {
+            delayQueue.schedule(order.getOrderNumber(),
+                    Math.max(0, Duration.between(LocalDateTime.now(), order.getExpireAt()).toSeconds()));
+        } catch (RuntimeException e) {
+            log.debug("无法写入本地落单超时队列，数据库仍会关单 orderNumber={}", order.getOrderNumber(), e);
+        }
     }
 
     private boolean isRetryable(int code) {

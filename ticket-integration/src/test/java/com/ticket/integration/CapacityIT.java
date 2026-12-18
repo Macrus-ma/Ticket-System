@@ -413,8 +413,15 @@ class CapacityIT {
         long orders = Long.parseLong(orderCounts.split(":")[0]);
         long start = result.path("startedAtEpochMillis").asLong();
         probe.reportWindow(start, start + seconds * 1_000L, accepted);
+        String outboxItems = IntStream.range(0, 8).mapToObj(shard -> """
+                SELECT COUNT(*) AS pending FROM ticket_order_%d.d_order_event_%d
+                WHERE deleted=0 AND status IN (0,1,4)
+                """.formatted(shard / 4, shard % 4)).collect(Collectors.joining(" UNION ALL "));
+        long outboxPending = Long.parseLong(scalar(stack,
+                "SELECT COALESCE(SUM(pending),0) FROM (" + outboxItems + ") pending_events"));
         confirmation.put("accepted", accepted).put("orders", orders).put("deducted", deducted).
-                put("released", released).put("remaining", Long.parseLong(values[2]));
+                put("released", released).put("remaining", Long.parseLong(values[2])).
+                put("outboxPending", outboxPending);
         stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve(stage + "-db.json").toFile(), confirmation);
     }
 

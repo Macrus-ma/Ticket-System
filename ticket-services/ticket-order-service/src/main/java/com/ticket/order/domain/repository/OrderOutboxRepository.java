@@ -27,12 +27,15 @@ public interface OrderOutboxRepository {
     /** 投递失败：失败次数 +1，按退避时间安排下一次重试 */
     boolean markRetry(String orderNumber, String token, LocalDateTime nextRetryTime, String error);
 
-    /** PENDING/SENT → CONSUMED（消费成功或已落库） */
+    /** PENDING/SENT/LOCAL_PENDING → CONSUMED（消费成功、已落库或本地落单事件已投递） */
     boolean markConsumed(String orderNumber);
+
+    /** 批量确认已投递的本地落单事件；空集合直接忽略，减少巡检并发时的逐条更新。 */
+    void markConsumedBatch(List<String> orderNumbers);
 
     /** PENDING/SENT → DEAD（重试耗尽/超时），调用方负责库存补偿 */
     boolean markDead(String orderNumber, String token, String error);
 
-    /** 到期待处理事件：状态 PENDING/SENT 且 next_retry_time 已到，按到期时间升序 */
+    /** 到期待处理事件：状态 PENDING/SENT/LOCAL_PENDING 且 next_retry_time 已到，按到期时间升序 */
     List<OrderOutboxEvent> findDue(LocalDateTime now, int limit);
 }

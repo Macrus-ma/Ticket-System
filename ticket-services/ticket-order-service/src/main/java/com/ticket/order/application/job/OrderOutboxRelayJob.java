@@ -18,7 +18,7 @@ public class OrderOutboxRelayJob {
         this.outboxService = outboxService;
     }
 
-    @Scheduled(fixedDelayString = "${ticket.order.outbox.relay-interval-ms:1000}")
+    @Scheduled(fixedDelayString = "${ticket.order.outbox.relay-interval-ms:200}")
     public void relay() {
         try {
             outboxService.relay();

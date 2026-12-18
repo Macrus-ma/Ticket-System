@@ -60,9 +60,11 @@ ticket:
       consumer-concurrency: ${ORDER_CREATE_CONSUMER_CONCURRENCY:2}
     outbox:
       # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
-      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
+      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:200}
+      # 并行投递事件数；本地立即落单后事件由巡检异步投递，需覆盖下单吞吐
+      relay-parallelism: ${ORDER_OUTBOX_RELAY_PARALLELISM:8}
       # 单次巡检最多处理的事件数
-      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:100}
+      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:500}
       # 已投递但迟迟没有消费确认，超过该时长重新投递
       stale-after-seconds: ${ORDER_OUTBOX_STALE_SECONDS:10}
       # 事件最大存活时间，超过则判死并释放库存

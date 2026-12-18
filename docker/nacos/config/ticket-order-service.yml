@@ -18,8 +18,9 @@ ticket:
       confirm-timeout-ms: ${ORDER_CONFIRM_TIMEOUT_MS:200}
     outbox:
       # 巡检间隔（毫秒），越小补偿越快，但会按批量扫库
-      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:1000}
-      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:100}
+      relay-interval-ms: ${ORDER_OUTBOX_RELAY_INTERVAL_MS:200}
+      relay-parallelism: ${ORDER_OUTBOX_RELAY_PARALLELISM:8}
+      batch-size: ${ORDER_OUTBOX_BATCH_SIZE:500}
       stale-after-seconds: ${ORDER_OUTBOX_STALE_SECONDS:10}
       # 事件最大存活时间，超过则判死并释放库存
       dead-after-seconds: ${ORDER_OUTBOX_DEAD_SECONDS:180}
