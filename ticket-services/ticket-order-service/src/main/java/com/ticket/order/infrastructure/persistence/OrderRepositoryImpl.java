@@ -84,7 +84,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     public Optional<Order> findStatusByOrderNumber(String orderNumber) {
         OrderPO po = orderMapper.selectOne(new LambdaQueryWrapper<OrderPO>().
                 select(OrderPO::getOrderNumber, OrderPO::getUserId, OrderPO::getStatus,
-                        OrderPO::getPayTime, OrderPO::getCancelTime).
+                        OrderPO::getPayTime, OrderPO::getCancelTime, OrderPO::getExpireAt).
                 eq(OrderPO::getOrderNumber, orderNumber));
         return Optional.ofNullable(po).map(orderConverter::toDomain);
     }

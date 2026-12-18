@@ -102,7 +102,8 @@ public class OrderPersistenceService {
 
     private Optional<Order> persistIfAbsent(OrderCreateEvent event) {
         String orderNumber = event.orderNumber();
-        Optional<Order> existing = orders.findByOrderNumber(orderNumber);
+        // 消费幂等命中时只需要订单号与超时时间，避免重复加载订单明细与购票人。
+        Optional<Order> existing = orders.findStatusByOrderNumber(orderNumber);
         if (existing.isPresent()) {
             return existing;
         }
