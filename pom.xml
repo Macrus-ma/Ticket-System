@@ -58,6 +58,7 @@
         <springdoc.version>3.2.1</springdoc.version>
         <lombok.version>1.18.48</lombok.version>
         <java-jwt.version>4.6.2</java-jwt.version>
+        <zxing.version>3.5.3</zxing.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <maven-surefire-plugin.version>3.5.6</maven-surefire-plugin.version>
     </properties>
@@ -112,6 +113,17 @@
                 <groupId>com.auth0</groupId>
                 <artifactId>java-jwt</artifactId>
                 <version>${java-jwt.version}</version>
+            </dependency>
+            <!-- 电子票二维码生成（只用于票务服务，不暴露二维码内容以外的敏感信息） -->
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>core</artifactId>
+                <version>${zxing.version}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.google.zxing</groupId>
+                <artifactId>javase</artifactId>
+                <version>${zxing.version}</version>
             </dependency>
             <!-- 单测运行器版本：Boot BOM 管理的 junit 6.0.3 在离线仓库中不完整（缺 launcher），
                  这里把 jupiter / platform 全链路统一到 5.12.2 + 1.12.2，保证引擎、launcher 版本对齐 -->
@@ -257,6 +269,11 @@
             <dependency>
                 <groupId>com.ticket</groupId>
                 <artifactId>ticket-pay-api</artifactId>
+                <version>${revision}</version>
+            </dependency>
+            <dependency>
+                <groupId>com.ticket</groupId>
+                <artifactId>ticket-ticket-api</artifactId>
                 <version>${revision}</version>
             </dependency>
         </dependencies>

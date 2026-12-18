@@ -61,6 +61,12 @@ spring:
                 - Path=/api/pay/**
               filters:
                 - StripPrefix=1
+            - id: ticket-ticket-service
+              uri: lb://ticket-ticket-service
+              predicates:
+                - Path=/api/ticket/**
+              filters:
+                - StripPrefix=1
             - id: ticket-agent-service
               uri: lb://ticket-agent-service
               predicates:
@@ -122,6 +128,13 @@ spring:
               uri: lb://ticket-pay-service
               predicates:
                 - Path=/api-docs/pay/v3/api-docs
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: api-docs-ticket
+              uri: lb://ticket-ticket-service
+              predicates:
+                - Path=/api-docs/ticket/v3/api-docs
                 - Method=GET
               filters:
                 - StripPrefix=2
@@ -202,6 +215,12 @@ ticket:
             - /api/pay/**
           dimension: AUTO
           limit: ${GATEWAY_RATE_LIMIT_PAY:120}
+          window-seconds: 60
+        - name: ticket
+          paths:
+            - /api/ticket/**
+          dimension: AUTO
+          limit: ${GATEWAY_RATE_LIMIT_TICKET:240}
           window-seconds: 60
         - name: program-read
           paths:

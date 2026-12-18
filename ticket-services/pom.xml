@@ -24,6 +24,7 @@
         <module>ticket-mcp-server</module>
         <module>ticket-admin-service</module>
         <module>ticket-customize-service</module>
+        <module>ticket-ticket-service</module>
     </modules>
 
     <properties>

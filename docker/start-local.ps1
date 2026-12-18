@@ -1,4 +1,4 @@
-﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
+# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
 # 用法：.\docker\start-local.ps1             # 先做一次增量 mvn install，再启动全部服务
 #       .\docker\start-local.ps1 -SkipBuild  # 确认框架/API 模块没改动时跳过安装，启动更快
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
@@ -79,6 +79,8 @@ $AiApiKey = Resolve-Config $AiApiKey 'AI_API_KEY' ''
 $AiModel = Resolve-Config $AiModel 'AI_MODEL' 'deepseek-chat'
 # 配置中心是可选依赖：Nacos 不可用时服务会用本地 application.yml 启动（import 写了 optional:）
 $NacosServerAddr = Resolve-Config $NacosServerAddr 'NACOS_SERVER_ADDR' '127.0.0.1:8848'
+$TicketIdHmacKey = Resolve-Config '' 'TICKET_ID_HMAC_KEY' ''
+$TicketQrSigningKey = Resolve-Config '' 'TICKET_QR_SIGNING_KEY' ''
 
 $missing = @()
 if (-not $MySqlPassword) { $missing += 'MYSQL_PASSWORD' }
@@ -121,6 +123,8 @@ $env:AI_BASE_URL = $AiBaseUrl
 $env:AI_API_KEY = $AiApiKey
 $env:AI_MODEL = $AiModel
 $env:NACOS_SERVER_ADDR = $NacosServerAddr
+$env:TICKET_ID_HMAC_KEY = $TicketIdHmacKey
+$env:TICKET_QR_SIGNING_KEY = $TicketQrSigningKey
 
 # ---------- 依赖预检：MySQL / Redis 没起来时服务会全部启动失败，先给出明确原因 ----------
 function Test-TcpReachable([string]$targetHost, [int]$targetPort, [int]$timeoutMs = 1500) {
@@ -223,6 +227,7 @@ $modules = @(
     @{ m = 'ticket-program-service'; n = 'program-service' },
     @{ m = 'ticket-order-service'; n = 'order-service' },
     @{ m = 'ticket-pay-service'; n = 'pay-service' },
+    @{ m = 'ticket-ticket-service'; n = 'ticket-service' },
     @{ m = 'ticket-agent-service'; n = 'agent-service' },
     @{ m = 'ticket-mcp-server'; n = 'mcp-server' },
     @{ m = 'ticket-customize-service'; n = 'customize-service' },
@@ -243,6 +248,7 @@ $services = @(
     @{ p = 8083; n = 'program-service' },
     @{ p = 8084; n = 'order-service' },
     @{ p = 8085; n = 'pay-service' },
+    @{ p = 8088; n = 'ticket-service' },
     @{ p = 8086; n = 'agent-service' },
     @{ p = 8087; n = 'mcp-server' },
     @{ p = 8090; n = 'customize-service' },

@@ -1,0 +1,13 @@
+# ============================================================
+# 票务服务（Nacos dataId=ticket-ticket-service.yml，group=ticket-system）
+# 只放可调的业务阈值；证件哈希与二维码签名密钥走环境变量，禁止放 Nacos。
+# ============================================================
+ticket:
+  ticket:
+    quota:
+      max-per-account: ${TICKET_MAX_PER_ACCOUNT:6}
+      max-per-id: ${TICKET_MAX_PER_ID:1}
+      reservation-grace-minutes: ${TICKET_RESERVATION_GRACE_MINUTES:5}
+    verify:
+      early-minutes: ${TICKET_VERIFY_EARLY_MINUTES:120}
+      late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}
