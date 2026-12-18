@@ -45,20 +45,23 @@ public class StockDeductBatcher {
     private final StockDbService stock;
     private final boolean enabled;
     private final int batchSize;
+    private final int workerCount;
     private final long lingerNanos;
     private final long timeoutMs;
     private final BlockingQueue<Pending> queue = new LinkedBlockingQueue<>();
     private volatile boolean running = true;
-    private Thread worker;
+    private final List<Thread> workers = new ArrayList<>();
 
     public StockDeductBatcher(StockDbService stock,
                               @Value("${ticket.program.stock.batch-enabled:false}") boolean enabled,
                               @Value("${ticket.program.stock.batch-size:32}") int batchSize,
+                              @Value("${ticket.program.stock.batch-workers:1}") int workerCount,
                               @Value("${ticket.program.stock.batch-linger-micros:1000}") long lingerMicros,
                               @Value("${ticket.program.stock.batch-timeout-ms:3000}") long timeoutMs) {
         this.stock = stock;
         this.enabled = enabled;
         this.batchSize = Math.max(1, batchSize);
+        this.workerCount = Math.max(1, workerCount);
         this.lingerNanos = TimeUnit.MICROSECONDS.toNanos(Math.max(0, lingerMicros));
         this.timeoutMs = Math.max(1, timeoutMs);
     }
@@ -72,15 +75,18 @@ public class StockDeductBatcher {
         if (!enabled) {
             return;
         }
-        worker = new Thread(this::runLoop, "stock-deduct-batcher");
-        worker.setDaemon(true);
-        worker.start();
+        for (int index = 0; index < workerCount; index++) {
+            Thread worker = new Thread(this::runLoop, "stock-deduct-batcher-" + index);
+            worker.setDaemon(true);
+            workers.add(worker);
+            worker.start();
+        }
     }
 
     @PreDestroy
     void stop() {
         running = false;
-        if (worker != null) {
+        for (Thread worker : workers) {
             worker.interrupt();
         }
     }

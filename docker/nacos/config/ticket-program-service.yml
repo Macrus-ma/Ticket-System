@@ -8,8 +8,9 @@ ticket:
     stock:
       # 无座库存微批扣减：默认关闭，开启后同一票档的并发请求合并为一个事务
     batch-enabled: ${PROGRAM_STOCK_BATCH_ENABLED:true}
-      batch-size: ${PROGRAM_STOCK_BATCH_SIZE:32}
-      batch-linger-micros: ${PROGRAM_STOCK_BATCH_LINGER_MICROS:1000}
+    batch-size: ${PROGRAM_STOCK_BATCH_SIZE:32}
+    batch-workers: ${PROGRAM_STOCK_BATCH_WORKERS:2}
+    batch-linger-micros: ${PROGRAM_STOCK_BATCH_LINGER_MICROS:1000}
       batch-timeout-ms: ${PROGRAM_STOCK_BATCH_TIMEOUT_MS:3000}
     detail-cache-minutes: ${PROGRAM_DETAIL_CACHE_MINUTES:30}
     detail-cache-jitter-seconds: ${PROGRAM_DETAIL_CACHE_JITTER_SECONDS:300}

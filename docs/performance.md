@@ -542,6 +542,9 @@ MySQL 热行锁、Kafka 单分区积压、节目服务连接池等待和落库�
   独立微基准 100 次迭代缓存命中约 0.000ms、未命中约 6.15ms/次，`TicketQrCodeServiceTest` 通过。
 - 风控与限购覆盖规则短缓存（`a32ea7c`）：1 秒有界缓存，管理端写操作在当前实例立即失效，多实例最多延迟 1 秒；
   减少每次准入两条规则查询，26 项票务单测及 CommerceIT、ConcurrencyIT、TicketIT 通过。
+- 库存批处理默认两个工作线程：批处理器并行执行锁外查询与多批事务，等待票档行锁的部分仍由 MySQL 串行化；
+  32 并发 60 秒单轮实测 **81.04 QPS**、p50 363ms、p95 648ms、p99 796ms，库存预占平均约 133ms；
+  ConcurrencyIT、TicketIT 通过；`PROGRAM_STOCK_BATCH_WORKERS` 可调，默认 2。
 
 ### 节目读容量阶梯
 

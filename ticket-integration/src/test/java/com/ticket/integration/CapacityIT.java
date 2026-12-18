@@ -68,6 +68,10 @@ class CapacityIT {
             if (batchSize > 0) {
                 programArguments.add("--ticket.program.stock.batch-size=" + batchSize);
             }
+            int batchWorkers = Integer.getInteger("ticket.benchmark.batchWorkers", 0);
+            if (batchWorkers > 0) {
+                programArguments.add("--ticket.program.stock.batch-workers=" + batchWorkers);
+            }
             long batchLingerMicros = Long.getLong("ticket.benchmark.batchLingerMicros", 0L);
             if (batchLingerMicros > 0) {
                 programArguments.add("--ticket.program.stock.batch-linger-micros=" + batchLingerMicros);
