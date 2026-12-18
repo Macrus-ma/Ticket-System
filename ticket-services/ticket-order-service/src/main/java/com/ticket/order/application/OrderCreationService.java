@@ -91,7 +91,7 @@ public class OrderCreationService {
         String token = normalized.clientToken();
         Optional<OrderRequest> existing = requests.findByToken(userId, token);
         if (existing.isPresent()) {
-            return continueCreation(existing.get(), normalized, fingerprint);
+            return continueCreation(existing.get(), normalized, fingerprint, false);
         }
         Optional<Order> legacy = orderRepository.findByClientToken(userId, token);
         if (legacy.isPresent()) {
@@ -103,17 +103,19 @@ public class OrderCreationService {
             return null;
         });
         OrderRequest request;
+        boolean claimOwned = true;
         try {
             request = time(saveTimer, () -> saveRequest(orderNumber, userId, token, json, fingerprint));
         } catch (DuplicateKeyException e) {
             // 同一用户并发提交：另一个请求已抢到该 clientToken，释放本次为孤儿订单号预占的额度
             admissionService.release(orderNumber);
             request = requests.findByToken(userId, token).orElseThrow(() -> e);
+            claimOwned = false;
         } catch (RuntimeException e) {
             admissionService.release(orderNumber);
             throw e;
         }
-        return continueCreation(request, normalized, fingerprint);
+        return continueCreation(request, normalized, fingerprint, claimOwned);
     }
 
     private OrderRequest saveRequest(String orderNumber, Long userId, String token, String json, String fingerprint) {
@@ -125,13 +127,15 @@ public class OrderCreationService {
         request.setFingerprint(fingerprint);
         request.setCommandJson(json);
         request.setState(OrderRequest.REQUESTED);
-        request.setNextAttemptAt(now);
+        // 新建请求由当前请求线程直接推进；把下次可认领时间推后，避免重试任务并发抢同一请求。
+        request.setNextAttemptAt(now.plusSeconds(30));
         request.setDeadlineAt(now.plusMinutes(5));
         requests.insert(request);
         return request;
     }
 
-    private Order continueCreation(OrderRequest request, OrderCreateCommand command, String fingerprint) {
+    private Order continueCreation(OrderRequest request, OrderCreateCommand command, String fingerprint,
+                                   boolean claimOwned) {
         if (!fingerprint.equals(request.getFingerprint())) {
             throw new BusinessException(ResultCode.CONFLICT, "同一 clientToken 不能用于不同的下单参数");
         }
@@ -139,7 +143,7 @@ public class OrderCreationService {
             return request.pendingOrder();
         }
         if (OrderRequest.REQUESTED.equals(request.getState())) {
-            advanceRequest(request, () -> command, true);
+            advanceRequest(request, () -> command, true, claimOwned);
         }
         return time(readTimer, () -> readCreated(request));
     }
@@ -168,7 +172,8 @@ public class OrderCreationService {
     @Scheduled(fixedDelayString = "${ticket.order.request-retry-interval-ms:1000}")
     public void retryRequests() {
         LocalDateTime now = LocalDateTime.now();
-        retryDueRequests(OrderRequest.REQUESTED, now, request -> advanceRequest(request, () -> decode(request), false));
+        retryDueRequests(OrderRequest.REQUESTED, now,
+                request -> advanceRequest(request, () -> decode(request), false, false));
         retryDueRequests(OrderRequest.COMPENSATING, now, this::compensate);
     }
 
@@ -183,10 +188,11 @@ public class OrderCreationService {
         }
     }
 
-    private void advanceRequest(OrderRequest request, Supplier<OrderCreateCommand> command, boolean interactive) {
+    private void advanceRequest(OrderRequest request, Supplier<OrderCreateCommand> command, boolean interactive,
+                                boolean claimOwned) {
         LocalDateTime now = LocalDateTime.now();
         String number = request.getOrderNumber();
-        if (requests.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(30)) == 0) {
+        if (!claimOwned && requests.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(30)) == 0) {
             return;
         }
         if (!request.getDeadlineAt().isAfter(now)) {
