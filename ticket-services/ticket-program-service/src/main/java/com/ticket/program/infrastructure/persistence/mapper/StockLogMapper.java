@@ -2,6 +2,7 @@ package com.ticket.program.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ticket.program.infrastructure.persistence.po.StockLogPO;
+import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -26,4 +27,19 @@ public interface StockLogMapper extends BaseMapper<StockLogPO> {
     List<StockLogPO> findUnreleased(@Param("through") LocalDateTime through,
                                    @Param("afterTime") LocalDateTime afterTime,
                                    @Param("afterId") long afterId);
+
+    @Insert("""
+            <script>
+            INSERT INTO d_stock_log
+                (id, order_number, operation_id, program_id, category_id, show_time_id, show_time,
+                 category_name, unit_price, quantity, type, remain_after, seat_mode, seat_info)
+            VALUES
+            <foreach collection="logs" item="log" separator=",">
+                (#{log.id}, #{log.orderNumber}, #{log.operationId}, #{log.programId}, #{log.categoryId},
+                 #{log.showTimeId}, #{log.showTime}, #{log.categoryName}, #{log.unitPrice}, #{log.quantity},
+                 #{log.type}, #{log.remainAfter}, #{log.seatMode}, #{log.seatInfo})
+            </foreach>
+            </script>
+            """)
+    int insertBatch(@Param("logs") List<StockLogPO> logs);
 }

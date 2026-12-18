@@ -203,13 +203,20 @@ public class StockDbService {
             throw new IllegalStateException("批量扣减库存失败，票档余量在锁定后发生变化");
         }
         int allocatedRemain = category.remainStock();
+        List<StockLog> newLogs = new ArrayList<>(allocated.size());
         for (CandidateBatchItem candidate : allocated) {
             int remainingAfter = allocatedRemain - candidate.request().quantity();
-            StockDeductResult result = recordDeduction(candidate.request(), mode, candidate.request().orderNumber(),
-                    category, candidate.show(), remainingAfter, List.of());
-            outcomes[candidate.index()] = StockDeductOutcome.success(result);
+            StockLog log = new StockLog(nextId(), candidate.request().orderNumber(),
+                    legacyOperation(candidate.request().orderNumber(), StockLog.TYPE_DEDUCT),
+                    category.programId(), category.id(), candidate.request().quantity(), StockLog.TYPE_DEDUCT,
+                    remainingAfter, mode.name(), "", null, candidate.show().id(), candidate.show().showTime(),
+                    category.name(), category.price());
+            newLogs.add(log);
+            outcomes[candidate.index()] = StockDeductOutcome.success(result(log, mode, List.of()));
             allocatedRemain = remainingAfter;
         }
+        // 仍在票档行锁事务内，但把逐单 INSERT 合并为一条多值 INSERT，显著缩短锁持有时间。
+        logs.insertAll(newLogs);
     }
 
     private record PendingBatchItem(int index, StockDeductRequest request) {

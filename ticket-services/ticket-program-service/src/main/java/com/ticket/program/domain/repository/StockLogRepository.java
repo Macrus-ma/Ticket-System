@@ -27,4 +27,7 @@ public interface StockLogRepository {
     List<StockLog> findUnreleased(LocalDateTime through, LocalDateTime afterTime, long afterId);
 
     void insert(StockLog stockLog);
+
+    /** 批量写入同类库存流水，减少批量扣减事务内逐单 INSERT 的往返与锁持有时间。 */
+    void insertAll(List<StockLog> stockLogs);
 }

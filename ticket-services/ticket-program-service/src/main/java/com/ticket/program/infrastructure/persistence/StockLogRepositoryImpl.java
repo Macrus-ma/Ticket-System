@@ -58,6 +58,14 @@ public class StockLogRepositoryImpl implements StockLogRepository {
         stockLogMapper.insert(stockLogConverter.toPO(stockLog));
     }
 
+    @Override
+    public void insertAll(List<StockLog> stockLogs) {
+        if (stockLogs.isEmpty()) {
+            return;
+        }
+        stockLogMapper.insertBatch(stockLogs.stream().map(stockLogConverter::toPO).toList());
+    }
+
     private LambdaQueryWrapper<StockLogPO> queryByOrderNumber(String orderNumber) {
         return Wrappers.<StockLogPO>lambdaQuery().
                 eq(StockLogPO::getOrderNumber, orderNumber);
