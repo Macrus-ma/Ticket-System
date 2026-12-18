@@ -29,9 +29,6 @@ public class QuotaReservationService {
     @Transactional(rollbackFor = Exception.class)
     public void reserve(Long userId, int quantity, Long showTimeId, List<QuotaHolder> holders,
                         int maxPerAccount, int maxPerId, RiskDecisionLog riskDecision) {
-        if (riskDecision != null) {
-            riskDecisionRecorder.insert(riskDecision);
-        }
         if (!quotaRepository.increaseAccountUsage(showTimeId, userId, quantity, maxPerAccount)) {
             throw new BusinessException(ResultCode.TICKET_QUOTA_EXCEEDED,
                     "每账号每场最多购买 " + maxPerAccount + " 张，请调整数量后重试");
@@ -44,6 +41,10 @@ public class QuotaReservationService {
         }
         for (QuotaHolder holder : holders) {
             quotaRepository.insertHolder(holder);
+        }
+        // 成功路径与额度占位同事务提交；重复订单在占位唯一键处回滚，不额外写审计。
+        if (riskDecision != null) {
+            riskDecisionRecorder.insert(riskDecision);
         }
     }
 

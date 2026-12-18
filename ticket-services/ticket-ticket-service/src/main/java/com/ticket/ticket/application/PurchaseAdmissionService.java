@@ -91,10 +91,6 @@ public class PurchaseAdmissionService {
 
     public PurchaseAdmissionResult admit(PurchaseAdmissionCommand command) {
         String orderNumber = command.orderNumber().trim();
-        List<QuotaHolder> existing = quotaRepository.findByOrderNumber(orderNumber);
-        if (!existing.isEmpty()) {
-            return existingResult(orderNumber, existing, command.expireAt());
-        }
         List<Identity> identities = prepareIdentities(command);
         LocalDateTime now = LocalDateTime.now();
         if (command.expireAt() == null || !command.expireAt().isAfter(now)) {
@@ -154,7 +150,6 @@ public class PurchaseAdmissionService {
             quotaReservationService.reserve(command.userId(), command.quantity(), showTimeId, holders,
                     maxPerAccount, maxPerId, decisionLog);
         } catch (DuplicateKeyException e) {
-            riskDecisionRecorder.record(decisionLog);
             List<QuotaHolder> raced = quotaRepository.findByOrderNumber(orderNumber);
             if (raced.isEmpty()) {
                 throw e;
