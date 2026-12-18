@@ -540,6 +540,8 @@ MySQL 热行锁、Kafka 单分区积压、节目服务连接池等待和落库�
   第二轮票务准入平均约 105ms，CommerceIT、ConcurrencyIT、TicketIT 通过。
 - 缓存电子票二维码 PNG（按签名内容，最多 4,096 项）：同票码重复获取不再执行 ZXing 编码、PNG 与 Base64；
   独立微基准 100 次迭代缓存命中约 0.000ms、未命中约 6.15ms/次，`TicketQrCodeServiceTest` 通过。
+- 风控与限购覆盖规则短缓存（`a32ea7c`）：1 秒有界缓存，管理端写操作在当前实例立即失效，多实例最多延迟 1 秒；
+  减少每次准入两条规则查询，26 项票务单测及 CommerceIT、ConcurrencyIT、TicketIT 通过。
 
 ### 节目读容量阶梯
 
