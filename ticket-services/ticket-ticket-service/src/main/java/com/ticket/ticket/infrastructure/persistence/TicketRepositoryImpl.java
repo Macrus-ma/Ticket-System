@@ -35,6 +35,12 @@ public class TicketRepositoryImpl implements TicketRepository {
     }
 
     @Override
+    public boolean existsByOrderNumber(String orderNumber) {
+        return tickets.selectCount(Wrappers.<TicketPO>lambdaQuery().
+                eq(TicketPO::getOrderNumber, orderNumber)) > 0;
+    }
+
+    @Override
     public Optional<Ticket> findByTicketCode(String ticketCode) {
         return Optional.ofNullable(tickets.selectOne(Wrappers.<TicketPO>lambdaQuery().
                         eq(TicketPO::getTicketCode, ticketCode))).

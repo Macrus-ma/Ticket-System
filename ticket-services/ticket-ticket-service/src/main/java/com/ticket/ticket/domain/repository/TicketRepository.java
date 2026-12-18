@@ -14,6 +14,9 @@ public interface TicketRepository {
 
     List<Ticket> findByOrderNumber(String orderNumber);
 
+    /** 出票幂等检查只判断是否已有票，避免加载整行电子票数据。 */
+    boolean existsByOrderNumber(String orderNumber);
+
     Optional<Ticket> findByTicketCode(String ticketCode);
 
     void insert(Ticket ticket);

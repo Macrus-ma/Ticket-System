@@ -42,7 +42,7 @@ public class TicketIssuanceService {
     public void issue(OrderPaidEvent event) {
         validateEvent(event);
         String orderNumber = event.orderNumber();
-        if (!tickets.findByOrderNumber(orderNumber).isEmpty()) {
+        if (tickets.existsByOrderNumber(orderNumber)) {
             return;
         }
         Map<Long, QuotaHolder> holders = quotaRepository.findByOrderNumber(orderNumber).stream().
