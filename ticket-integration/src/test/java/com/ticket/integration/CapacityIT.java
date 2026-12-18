@@ -14,10 +14,14 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Queue;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
@@ -210,6 +214,99 @@ class CapacityIT {
                 assertThat(result.path("successRate").asDouble()).as(stage + " " + result).isGreaterThanOrEqualTo(0.99);
             }
         }
+    }
+
+    @Test
+    @EnabledIfSystemProperty(named = "ticket.benchmark.ticket", matches = "true")
+    @DisplayName("票夹与电子票二维码读容量")
+    void measuresTicketReadCapacity() throws Exception {
+        Path reports = reportsDirectory();
+        int seconds = Integer.getInteger("ticket.benchmark.ticketSeconds", 20);
+        int concurrency = Integer.getInteger("ticket.benchmark.ticketConcurrency", 20);
+        assertThat(seconds).isBetween(10, 120);
+        assertThat(concurrency).isBetween(1, 500);
+        int ticketCount = Integer.getInteger("ticket.benchmark.ticketCount", 8);
+        try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-ticket-read")))) {
+            stack.start(true, false, Map.of("ticket", List.of(
+                    "--ticket.ticket.quota.max-per-account=100000",
+                    "--ticket.ticket.quota.max-per-id=100000")));
+            update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
+            update(stack, "UPDATE ticket_ticket.d_risk_rule SET enabled=0");
+            Buyer buyer = register(stack, 1);
+            List<String> ticketCodes = new ArrayList<>();
+            for (int index = 0; index < ticketCount; index++) {
+                var created = stack.post("gateway", "/api/order/orders", buyer.token(), Map.of(
+                        "programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
+                        "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", UUID.randomUUID().toString(),
+                        "seatMode", "NONE"));
+                String order = created.data().path("orderNumber").asText();
+                String outOrderNo = stack.post("gateway", "/api/order/orders/" + order + "/pay",
+                        buyer.token(), Map.of()).data().path("outOrderNo").asText();
+                stack.post("gateway", "/api/pay/callback/mock", buyer.token(), Map.of(
+                        "outOrderNo", outOrderNo, "amount", 680, "tradeNumber", "CAP-" + order)).data();
+                awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+                ticketCodes.add(scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'"));
+            }
+            String ticket = ticketCodes.getFirst();
+            measureTicketEndpoint(stack, reports, "ticket-list", "/api/ticket/tickets?page=1&size=10",
+                    buyer.token(), concurrency, seconds);
+            measureTicketEndpoint(stack, reports, "ticket-detail", "/api/ticket/tickets/" + ticket,
+                    buyer.token(), concurrency, seconds);
+            measureTicketEndpoint(stack, reports, "ticket-qrcode", "/api/ticket/tickets/" + ticket + "/qrcode",
+                    buyer.token(), concurrency, seconds);
+        }
+    }
+
+    private void measureTicketEndpoint(TicketStack stack, Path reports, String name, String path, String token,
+                                       int concurrency, int seconds) throws Exception {
+        Queue<Long> successLatencies = new ConcurrentLinkedQueue<>();
+        AtomicLong total = new AtomicLong();
+        AtomicLong success = new AtomicLong();
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(seconds);
+        try (ExecutorService clients = Executors.newVirtualThreadPerTaskExecutor()) {
+            List<Future<?>> tasks = new ArrayList<>();
+            for (int worker = 0; worker < concurrency; worker++) {
+                tasks.add(clients.submit(() -> {
+                    while (System.nanoTime() < deadline) {
+                        long start = System.nanoTime();
+                        try {
+                            var response = stack.sendRaw(stack.request("gateway", path, token).GET());
+                            total.incrementAndGet();
+                            if (response.statusCode() == 200
+                                    && stack.json.readTree(response.body()).path("code").asInt(-1) == 0) {
+                                success.incrementAndGet();
+                                successLatencies.add(System.nanoTime() - start);
+                            }
+                        } catch (Exception e) {
+                            total.incrementAndGet();
+                        }
+                    }
+                    return null;
+                }));
+            }
+            for (Future<?> task : tasks) {
+                task.get();
+            }
+        }
+        List<Long> sorted = successLatencies.stream().sorted().toList();
+        double successRate = total.get() == 0 ? 0 : success.get() / (double) total.get();
+        var output = stack.json.createObjectNode().
+                put("endpoint", name).put("concurrency", concurrency).put("seconds", seconds).
+                put("total", total.get()).put("success", success.get()).put("successRate", successRate).
+                put("successQps", success.get() / (double) seconds).
+                put("p50Millis", percentileMillis(sorted, 0.50)).
+                put("p95Millis", percentileMillis(sorted, 0.95)).
+                put("p99Millis", percentileMillis(sorted, 0.99));
+        stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve(name + "-" + concurrency + ".json").toFile(), output);
+        assertThat(successRate).as(name + " " + output).isGreaterThanOrEqualTo(0.99);
+    }
+
+    private double percentileMillis(List<Long> sortedNanos, double percentile) {
+        if (sortedNanos.isEmpty()) {
+            return -1;
+        }
+        int index = (int) Math.ceil(sortedNanos.size() * percentile) - 1;
+        return sortedNanos.get(Math.max(0, Math.min(index, sortedNanos.size() - 1))) / 1_000_000.0;
     }
 
     private Path reportsDirectory() throws Exception {
