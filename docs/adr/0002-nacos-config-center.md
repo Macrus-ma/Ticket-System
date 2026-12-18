@@ -38,7 +38,7 @@
 - 所有 import 都写 `optional:`：Nacos 不可用时记 WARN 继续启动，本地 yml 是完整可用的默认值；
 - 热更新链路：Nacos 监听回调 → 原地替换属性源里的 Map → 发布 `EnvironmentChangeEvent`
   （`@ConfigurationProperties` 重新绑定）→ 刷新 `@RefreshScope` bean；
-- 依赖放在 `ticket-services` 父 POM，11 个服务统一获得，避免漏配；
+- 依赖放在 `ticket-services` 父 POM，12 个服务统一获得，避免漏配；
 - 配置内容按 `docker/nacos/config/<dataId>.yml` 版本化，`tools/nacos/seed-config.ps1` 一键发布。
 
 ## 后果

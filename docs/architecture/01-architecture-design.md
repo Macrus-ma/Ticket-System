@@ -10,6 +10,7 @@
 | 能力来源 | 提供的能力 | 在 Ticket-System 中的位置 |
 |---|---|---|
 | 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/order/pay/base-data-service` + `ticket-gateway` |
+| 票务履约 | 实名限购与风控、出票/票夹、按票退票与同价改签、实名核销与审计 | `ticket-ticket-service` + 前端票夹/核销台 |
 | AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service` + `ticket-mcp-server` |
 
 同时修复早期参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
@@ -48,6 +49,7 @@ flowchart LR
     GW --> PS[ticket-program-service :8083]
     GW --> OS[ticket-order-service :8084]
     GW --> PAY[ticket-pay-service :8085]
+    GW --> TK[ticket-ticket-service :8088]
     GW --> AG[ticket-agent-service :8086]
     AG --> MCP[ticket-mcp-server :8087]
     AG -->|Function Calling| US
@@ -56,15 +58,20 @@ flowchart LR
     OS -->|Feign| PS
     OS -->|Feign| US
     OS -->|Feign| PAY
+    OS -->|下单准入/额度| TK
+    TK -->|出票补偿/退款台账/核销查询| OS
+    TK -->|按票释放与改签占座| PS
+    TK -->|部分退款/退款查询| PAY
     PAY -->|Feign| OS
     MCP -->|Actuator / DB| US & PS & OS & PAY
-    US & BD & PS & OS & PAY & AG & MCP --> MYSQL[(MySQL 8.4)]
-    US & PS & OS & PAY & AG --> REDIS[(Redis 7.4)]
-    OS -->|order-create 事件| KAFKA[(Kafka)]
+    US & BD & PS & OS & PAY & TK & AG & MCP --> MYSQL[(MySQL 8.4)]
+    US & PS & OS & PAY & TK & AG --> REDIS[(Redis 7.4)]
+    OS -->|order-create / order-paid 事件| KAFKA[(Kafka)]
     KAFKA -->|异步落单| OS
+    KAFKA -->|支付成功出票| TK
     PS --> ES[(Elasticsearch 9.4.9)]
-    GW & US & BD & PS & OS & PAY & AG & MCP --> EUR[Eureka]
-    GW & US & BD & PS & OS & PAY & AG & MCP --> NACOS[Nacos 配置中心]
+    GW & US & BD & PS & OS & PAY & TK & AG & MCP --> EUR[Eureka]
+    GW & US & BD & PS & OS & PAY & TK & AG & MCP --> NACOS[Nacos 配置中心]
 ```
 
 设计原则：
@@ -95,7 +102,8 @@ Ticket-System
 │   ├── ticket-base-data-api
 │   ├── ticket-program-api
 │   ├── ticket-order-api
-│   └── ticket-pay-api
+│   ├── ticket-pay-api
+│   └── ticket-ticket-api
 ├── ticket-services/                  # 可独立部署的 Spring Boot 应用
 │   ├── ticket-gateway                # 8080 网关（WebFlux）
 │   ├── ticket-user-service           # 8091 用户/登录/购票人（8081 常被占用）
@@ -103,6 +111,7 @@ Ticket-System
 │   ├── ticket-program-service        # 8083 节目/分组/场次/票档/库存
 │   ├── ticket-order-service          # 8084 订单/关单
 │   ├── ticket-pay-service            # 8085 支付/退款
+│   ├── ticket-ticket-service         # 8088 实名限购/风控、出票票夹、退改签、核销
 │   ├── ticket-agent-service          # 8086 AI 助手（Spring AI）
 │   ├── ticket-customize-service      # 8090 限流规则（写库 → Redis → 网关热加载）
 │   ├── ticket-mcp-server             # 8087 MCP 工具服务
@@ -381,7 +390,7 @@ flowchart LR
 ## 10. 部署拓扑
 
 `docker compose` 启动 `mysql`、`redis`、`kafka`、`elasticsearch`、`eureka`、`nacos`，
-以及 `gateway` 与 9 个业务服务（user、base-data、program、order、pay、agent、mcp、customize、admin）；
-后端共 11 个进程（eureka + gateway + 9 个业务服务）。Jaeger 通过 compose 的 `tracing` profile 可选启用。
+以及 `gateway` 与 10 个业务服务（user、base-data、program、order、pay、ticket、agent、mcp、customize、admin）；
+后端共 12 个进程（eureka + gateway + 10 个业务服务）。Jaeger 通过 compose 的 `tracing` profile 可选启用。
 服务间通过容器名 + Eureka 发现通信；业务端口只经网关 8080 暴露，
 各服务接口文档聚合在网关的 `/swagger-ui.html`。详见 `docs/deployment.md`。

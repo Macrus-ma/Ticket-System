@@ -13,7 +13,7 @@
 copy docker\.env.example docker\.env
 notepad docker\.env
 
-# 每次启动（脚本会自动增量 mvn install，然后启动 11 个后端进程并轮询健康状态）
+# 每次启动（脚本会自动增量 mvn install，然后启动 12 个后端进程并轮询健康状态）
 .\docker\start-local.ps1
 ```
 
@@ -42,7 +42,7 @@ notepad docker\.env
 | Kafka | 3.x | 否 | 下单异步链路；不可用时下单自动降级同步落库 |
 | Elasticsearch | 9.4.9 | 否 | 节目搜索；不可用时降级 MySQL |
 
-内存建议 ≥ 8GB：本地是 11 个独立 Java 进程（eureka + gateway/user/base-data/program/order/pay/agent/mcp/customize/admin），每个约 300~500MB。
+内存建议 ≥ 8GB：本地是 12 个独立 Java 进程（eureka + gateway/user/base-data/program/order/pay/ticket/agent/mcp/customize/admin），每个约 300~500MB。
 
 > JDK 检查：`java -version`。如果显示 17，设置一次即可：
 >
@@ -347,7 +347,7 @@ Stop-Process -Id $ticketGatewayPid
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 11 个端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
+| 12 个端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
 | `use-java21.ps1` 报 `JDK 21 is required` | `JAVA_HOME`/`TICKET_JAVA_HOME` 指向的不是 21；按 [1. 环境要求](#1-环境要求) 设置 |
 | `找不到 Maven：E:\Maven\...` | 脚本开头的 `$mavenCmd` 改成你的 `mvn.cmd` 路径 |
 | `MySQL 连不上` / `Redis 连不上` | 先启动对应服务；MySQL 还要执行过 `sql\` 初始化脚本 |

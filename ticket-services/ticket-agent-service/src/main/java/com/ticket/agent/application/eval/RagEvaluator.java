@@ -29,7 +29,7 @@ public class RagEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RagEvaluator.class);
 
-    /** 名次超过这个值没有业务意义（知识库总共 11 个片段），同时防止有人传 k=100000 拖慢接口 */
+    /** 名次超过这个值没有业务意义（知识库总共 13 个片段），同时防止有人传 k=100000 拖慢接口 */
     private static final int MAX_K = 20;
 
     private final RagEvalDataset dataset;

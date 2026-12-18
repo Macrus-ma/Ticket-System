@@ -31,7 +31,7 @@ public class AgentAdminController {
      * @param topK 实际召回片段数，默认 3
      */
     @Operation(summary = "[管理端] 跑 RAG 离线评测",
-            description = "对 35 题数据集跑一遍召回，返回 Recall@k / MRR 与失败题目明细；有计算成本，不缓存")
+            description = "对 41 题数据集跑一遍召回，返回 Recall@k / MRR 与失败题目明细；有计算成本，不缓存")
     @PostMapping("/rag/eval")
     public Result<EvalReport> evaluateRag(@RequestParam(value = "k", defaultValue = "3") int k,
                                           @RequestParam(value = "topK", defaultValue = "3") int topK) {

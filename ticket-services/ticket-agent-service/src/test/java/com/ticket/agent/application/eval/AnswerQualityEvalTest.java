@@ -28,7 +28,7 @@ class AnswerQualityEvalTest {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Test
-    @DisplayName("离线拒答/幻觉指标与评测集题数一致：可答 35 题、无答案 3 题")
+    @DisplayName("离线拒答/幻觉指标与评测集题数一致：可答 41 题、无答案 3 题")
     void measuresRetrievalLevelRefusalAndHallucination() throws IOException {
         AgentAiProperties properties = new AgentAiProperties();
         RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
@@ -39,7 +39,7 @@ class AnswerQualityEvalTest {
                 assembly.retriever(), assembly.knowledgeBase(), provider);
         AnswerQualityReport report = evaluator.evaluate();
 
-        assertThat(report.answerableQuestions()).as("可答题数").isEqualTo(35);
+        assertThat(report.answerableQuestions()).as("可答题数").isEqualTo(41);
         assertThat(report.noAnswerQuestions()).as("无答案题数").isEqualTo(3);
 
         System.out.println(renderMarkdown(report));

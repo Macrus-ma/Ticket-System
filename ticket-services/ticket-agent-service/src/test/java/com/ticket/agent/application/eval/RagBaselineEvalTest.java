@@ -33,7 +33,7 @@ class RagBaselineEvalTest {
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
     @Test
-    @DisplayName("基线指标稳定：题数 35、知识库非空、Recall/MRR/命中率不低于文档下限")
+    @DisplayName("基线指标稳定：题数 41、知识库非空、Recall/MRR/命中率不低于文档下限")
     void baselineMetricsAreStable() throws IOException {
         AgentAiProperties properties = new AgentAiProperties();
         RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
@@ -46,8 +46,8 @@ class RagBaselineEvalTest {
                 evaluator.evaluate(5, 5));
 
         assertThat(reports.get(0).totalQuestions()).
-                as("评测集题数应与 docs/ai-eval.md 记录的 35 题一致").
-                isEqualTo(35);
+                as("评测集题数应与 docs/ai-eval.md 记录的 41 题一致").
+                isEqualTo(41);
         assertThat(assembly.knowledgeBase().allChunks()).
                 as("规则知识库").
                 isNotEmpty();

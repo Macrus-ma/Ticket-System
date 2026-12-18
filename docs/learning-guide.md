@@ -29,7 +29,7 @@
 
 ## 0. 先给结论
 
-1. **这个项目真正的难点不是"用了 11 个微服务"，而是"每一步成功、下一步失败时仍然保持正确"**。学习时始终追问三个问题：
+1. **这个项目真正的难点不是"用了 12 个微服务"，而是"每一步成功、下一步失败时仍然保持正确"**。学习时始终追问三个问题：
    - 这一步成功了、下一步失败了，怎么补偿？
    - 同一个操作被重复执行（重试、重放、重复点击）会怎样？
    - 某个依赖（Redis / Kafka / ES / Nacos / 模型 / MCP / 渠道）挂了，系统是报错、降级还是数据错乱？
@@ -192,7 +192,7 @@
 
 ### 2.3 环境与启动准备
 
-- 硬件：建议内存 ≥ 8GB。本地启动是 11 个独立 JVM 进程（Eureka + 10 个服务），每个约 300–500MB。
+- 硬件：建议内存 ≥ 8GB。本地启动是 12 个独立 JVM 进程（Eureka + 11 个服务），每个约 300–500MB。
 - 最低依赖：JDK 21、Maven 3.9+、MySQL 8.4、Redis 7.4；Docker Desktop 可选；前端需要 Node 20+。
 - 可选项：Kafka、Elasticsearch、Nacos 不装也能起，分别降级为同步落单、MySQL 搜索、本地 yml。
 - 首次：`copy docker\.env.example docker\.env`，填写 `MYSQL_PASSWORD`、`JWT_SECRET`（≥32 字符）、`DATA_KEY`（Base64 解码后 32 字节）；`docker\.env` 已被忽略，**不要提交**。
@@ -272,7 +272,7 @@
 
 ### S0 跑起来：先让系统在你眼前工作（1–2 天）
 
-**目标**：把 11 个后端进程、前端和中间件跑起来，完成一次"登录 → 浏览 → 下单 → Mock 支付 → 取消/退款"的体验，并能找到每个服务的日志。
+**目标**：把 12 个后端进程、前端和中间件跑起来，完成一次"登录 → 浏览 → 下单 → Mock 支付 → 出票/票夹 → 按票退票或改签 → 核销"的体验，并能找到每个服务的日志。
 
 **先修**：§2.3 的环境；PowerShell 基本命令；会用 Swagger 或浏览器 DevTools。
 
@@ -707,7 +707,7 @@ sequenceDiagram
 2. **无 Key 降级**（`AiModelRegistry` + `ChatServiceImpl`）：Key 为空或 `dummy` 视为不可用；规则助手仍走混合检索并返回命中原文+引用（只有 `rag.version<2`、索引未就绪或向量异常才退回纯关键词）；其它助手返回明确的中文提示（`AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。`），不 500。`/api/agent/models` 能看可用状态。**先在没有 AI Key 的状态下把服务跑起来**，这是最容易被忽略的验收点。
 3. **工具调用**（`TicketTools`、`TicketUserSelection`、`ToolAuditRecorder`）：5 个 `@Tool`：`searchPrograms`、`getProgramDetail`、`listTicketCategories`、`createOrder`、`getLatestOrder`；通过 `ticket-api` Feign 访问业务服务；多人购票要把姓名匹配到当前用户的购票人；`createOrder` 复用下单幂等 key；所有工具调用写 `d_operation_log` 审计。注意：这是**模型能触发的最有副作用的动作**，重点看入参校验、用户归属、幂等和审计，而不是看 prompt 文采。
 4. **RAG 检索**（`KnowledgeBase`、`KnowledgeVectorIndex`、`HybridRetriever`、`LocalHashEmbeddingModel`、`AiRagConfig`、`RagResult`）：
-   - 知识库：2 篇 Markdown 规则（`src/main/resources/knowledge/`）切块；当前约 11 个片段；关键词用 BM25/同义词，向量用 `SimpleVectorStore`（内存，重启重建）。
+   - 知识库：2 篇 Markdown 规则（`src/main/resources/knowledge/`）切块；当前约 13 个片段；关键词用 BM25/同义词，向量用 `SimpleVectorStore`（内存，重启重建）。
    - Embedding：默认本地哈希（512 维、确定性、离线、**无语义泛化**）；可切 OpenAI 兼容 `text-embedding-v3`；远程初始化失败回退本地。
    - 混合检索（v2 默认）：向量召回 + 关键词召回 → RRF 融合（`k=60`）→ 按覆盖率 0.55 / 标题 0.25 / 向量 0.20 加权重排；`rag.version=1`、索引未就绪或向量异常时退回纯关键词。参数在 `application.yml` 与 `HybridRetriever`。
    - 回答要求"片段未覆盖就说规则库未收录"；`CitationFormatter` 去重后附加最多 3 条来源；前端/测试都会用到引用。
@@ -715,8 +715,8 @@ sequenceDiagram
 6. **MCP 运维助手**：`ticket-mcp-server` 用 Streamable HTTP 暴露指标/日志工具（Eureka 服务列表、健康、JVM/GC/线程/CPU、日志/trace 查询等）；agent 通过 `McpToolCatalog` 懒加载，失败冷却（约 30 秒）并降级到本地 `OpsTools`（服务列表/健康/JVM/日志/AI 调用链路，和 MCP 工具部分重叠、能力互补）；`/api/agent/observability/mcp` 可看连接状态/最近错误。先读 `McpToolCatalog` 与 `OpsTools`，再看 server 的工具实现。
 7. **会话、可观测与评测**：
    - 表：`d_chat_session`、`d_chat_history`、`d_ai_trace`、`d_operation_log`；接口 `/api/agent/chat/sessions`、`/api/agent/observability/{today,traces,conversations,mcp}`。
-   - 评测：35 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=1.0000、MRR=0.9857、k=1 Recall=0.9143（见 `docs/ai-eval.md`）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
-   - **诚实理解评测**：只有 2 篇文档、11 个片段、35 道自拟题，且本地哈希无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
+   - 评测：41 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=0.9837、MRR=0.9878、k=1 Recall=0.9268（见 `docs/ai-eval.md`）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
+   - **诚实理解评测**：只有 2 篇文档、13 个片段、41 道自拟题，且本地哈希无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
 
 **按顺序读**
 
@@ -746,7 +746,7 @@ sequenceDiagram
 - 运行时 embedding 与评测的 embedding 环境变量不同（评测用 `TICKET_AI_EMBEDDING_*`，见 `RagEmbeddingEvalTest`/`docs/ai-eval.md`），不要混用；用本地哈希时注意 512 维与无语义泛化。
 - `SimpleVectorStore` 在内存，重启/增改知识库会重建；生产化应换持久化向量库，但这不是第一轮任务。
 - `createOrder` 工具具有副作用，必须审计与幂等；任何"让模型直接调内部接口"的改动都要先过这四关：入参约束、用户归属、幂等、审计。
-- 评测集小，不要向别人宣称"RAG 效果很好"；只说"在固定 35 题上召回基线通过、改坏会失败"。
+- 评测集小，不要向别人宣称"RAG 效果很好"；只说"在固定 41 题上召回基线通过、改坏会失败"。
 
 ---
 
@@ -831,7 +831,7 @@ sequenceDiagram
 
 **注意**
 
-- 集成/容量测试需要 Docker 与较大内存，耗时较长；不要与本地 11 个服务进程同时抢资源。
+- 集成/容量测试需要 Docker 与较大内存，耗时较长；不要与本地 12 个服务进程同时抢资源。
 - `CapacityIT` 需显式开启；故障脚本只对本地/测试环境，执行前确认容器名与数据卷，执行后确认组件已恢复。
 - 不要把"能启动"当"通过"；不要把"某次压测结果"当"当前代码保证"；改动后复现同一口径。
 - 文档中的数字与日期对应当时的环境和实现；复现以脚本和当前代码为准。新增功能后同步补测试、文档与证据。
@@ -1006,8 +1006,8 @@ sequenceDiagram
     知识文档切块入内存向量库；向量召回（或本地哈希向量）+ 关键词 BM25 召回 → RRF 融合（k=60）→ 按覆盖率 0.55/标题 0.25/向量 0.20 重排；纯关键词是降级路径；引用去重后附加来源。默认本地哈希 512 维是确定性的，但无语义泛化；生产应换真实 embedding 并用同题重跑。
 30. **MCP 不可用时运维助手为什么还能回答？**
     MCP 工具目录懒加载、失败冷却约 30 秒并返回空；运维助手同时挂了本地 `OpsTools`，不可用时退到本地 actuator/Eureka 查询；`/api/agent/observability/mcp` 记录连接/最近错误。没有 mcp-server 不是整个运维能力不可用。
-31. **35 题 RAG 评测的 Recall@3=1.0 能说明什么、不能说明什么？**
-    说明在固定 35 题/2 篇文档/11 片段、固定检索参数与本机哈希 embedding 下，top-3 能召回全部期望证据项，且回归下限能拦住改坏；不能说明真实用户问法、生产语料、真实 embedding 下效果同样好，也不能证明生成答案无幻觉（那是拒答/幻觉评测与人工评估的范畴）。
+31. **41 题 RAG 评测的 Recall@3=0.9837 能说明什么、不能说明什么？**
+    说明在固定 41 题/2 篇文档/13 片段、固定检索参数与本机哈希 embedding 下，top-3 召回接近全部期望证据项（仅 1 题未完全召回），且回归下限能拦住改坏；不能说明真实用户问法、生产语料、真实 embedding 下效果同样好，也不能证明生成答案无幻觉（那是拒答/幻觉评测与人工评估的范畴）。
 32. **前端为什么要处理 19 位 ID？如何证明"没有超卖"而不是只报 QPS？**
     JS Number 超过 `2^53-1` 会丢精度；`http.js` 在 `JSON.parse` 前把超安全范围的整数字面量转成字符串，页面统一按字符串比较/传参。证明不超卖要靠并发/容量测试与数据断言：逐笔核对订单、扣减/释放流水、余票、座位、发件箱与支付单（A1–A5 断言与对账 finding），并复跑同一口径；QPS 只说明吞吐，不说明正确性。
 
@@ -1047,7 +1047,7 @@ sequenceDiagram
 
 - **`docker/.env` 三个必填项**：`MYSQL_PASSWORD`、`JWT_SECRET`（≥32）、`DATA_KEY`（Base64 解码后 32 字节）；格式不对服务会直接启动失败。PowerShell 手动设变量要用单引号，否则含字母的值会被当命令、纯数字会丢前导 0。
 - **Docker 宿主机端口不同**：MySQL 13306、Redis 26379、Kafka 19092（默认），ES 9200；容器内仍是标准端口。IDE/客户端连错端口是常见"连不上"原因。
-- **内存**：本地 11 个 JVM + 中间件，建议 ≥8GB；同时跑集成测试/压测前先停掉不必要的进程。
+- **内存**：本地 12 个 JVM + 中间件，建议 ≥8GB；同时跑集成测试/压测前先停掉不必要的进程。
 - **可选组件按降级设计工作**：Kafka/ES/Nacos 不启动时分别同步落单、MySQL 搜索、本地 yml；Nacos 降级时日志有 WARN，不代表失败。`PROGRAM_ES_ENABLED=false`、`ORDER_ASYNC_ENABLED=false` 可用于本次启动的降级实验（设在同一终端再启动脚本）。
 - **本地 HTTP 与 Cookie**：`BROWSER_ORIGINS` 要包含前端来源（如 `http://localhost:5173`），`SESSION_COOKIE_SECURE=false`；生产用 HTTPS + Secure。
 - **日志与健康**：先看 `logs\<service>.log` 开头的 `[ERROR]`、`/actuator/health`、Eureka 注册；启动脚本会等待健康检查，别在未就绪时反复重启。
@@ -1097,7 +1097,7 @@ sequenceDiagram
 1. **场景与难点（30 秒）**：演出票务的库存/座位是稀缺资源，最怕超卖、重复扣款、丢单；支付/消息/依赖都会失败。
 2. **整体方案（40 秒）**：网关统一鉴权与身份；交易主链路请求表幂等 → DB 条件更新库存/座位 → 发件箱 + Kafka（失败同步降级）→ 支付/退款通知重试 → 持久任务与对账收敛；订单/支付按基因分片。
 3. **关键取舍（40 秒）**：库存权威在 DB 而非缓存；幂等靠唯一键与请求表而非单靠 Redis；至少一次 + 幂等而非 exactly-once；对账只报告不自动改数；ES/Nacos/AI 都有明确降级。
-4. **验证（40 秒）**：并发库存/座位测试、409 笔下单零超卖的实测、故障演练与 A1–A5 断言、35 题 RAG 基线与回归下限。说清口径与限制。
+4. **验证（40 秒）**：并发库存/座位测试、409 笔下单零超卖的实测、故障演练与 A1–A5 断言、41 题 RAG 基线与回归下限。说清口径与限制。
 5. **我的工作与不足（30 秒）**：你真正实现/复现/改动的部分；当前限制（如只支持整单退款、SimpleVectorStore 内存、缓存短时一致窗口、支付仅 Mock 渠道）。
 
 ### 9.2 留下的 5 份证据
@@ -1106,7 +1106,7 @@ sequenceDiagram
 2. **并发/集成测试输出**（同 token 并发、8 抢 3、座位竞争、重复回调、过期支付）。
 3. **压测文件与摘要**（`tools/loadtest/result-*.json` 或自己跑的 JSON；写清配置与口径）。
 4. **故障演练结果**（Redis/Kafka 停止前后，断言新增违规 0；诚实记录历史违规/基线）。
-5. **RAG 评测报告**（35 题指标、失败明细、回归下限；说明本地哈希/真实 embedding 的口径）。
+5. **RAG 评测报告**（41 题指标、失败明细、回归下限；说明本地哈希/真实 embedding 的口径）。
 
 ### 9.3 写进简历/作品集的正确方式
 
@@ -1253,4 +1253,3 @@ java tools\loadtest\LoadTest.java --scenario read-programs --concurrency 50 --du
 ---
 
 > 最后：这份指南的顺序是"先让系统能工作，再让它正确，再让它可证明，最后才让它更聪明"。任何阶段卡住时，回到三个问题：**失败窗口在哪？幂等键是什么？怎么验证？** 能回答这三个问题，比多读十几个类更有价值。
-

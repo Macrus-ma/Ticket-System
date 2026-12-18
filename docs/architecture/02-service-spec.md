@@ -521,3 +521,24 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
    - `/agent/chat` SSE 有增量 `message` 事件，结束时推送 `done`（data 含 `{chatId}`）；
    - RAG 接口能命中规则片段。
 5. `docs/deployment.md` 中的接口冒烟命令全部可执行通过。
+
+---
+
+## 9. ticket-ticket-service（8088 / ticket_ticket）
+
+支付成功之后的票务履约服务，详细流程、表结构与接口见
+[票务闭环：出票、票夹、退改与实名核销](05-ticket-lifecycle.md)。
+
+- 分层包：`com.ticket.ticket.interfaces / application / domain / infrastructure`；
+- 用户接口 `/ticket/tickets*`、`/ticket/refunds*`、`/ticket/changes*`，核销接口 `/ticket/verify*`；
+- 管理端 `/ticket/admin/purchase-rules`、`/ticket/admin/risk/*`、`/ticket/admin/backfill`、
+  `/ticket/admin/verifiers`，以及用户角色管理 `/user/admin/users*`（用户服务）；
+- 内部接口 `/internal/tickets/**` 与用户/订单/节目/支付服务的内部接口通过 Feign + 服务身份令牌调用；
+- 异步边界：消费 `order-paid` 出票，`d_order_paid_event`/`d_ticket_refund`/`d_ticket_change` 分别为订单支付、退款、改签的可重试任务；
+- 配置前缀 `ticket.ticket`：`id-hmac-key`、`qr-signing-key`、`order-paid-topic`、`quota.*`、`verify.*`、`issue.*`；
+- 新增验收：
+  1. 支付成功后可查询电子票与二维码；重复支付事件不重复出票；
+  2. 同一证件并发下单只成功一单；重复核销只成功一次且失败写审计；
+  3. 按票退票成功后订单进入部分退款/已退款、库存与额度释放、退款台账有记录；
+  4. 同价改签成功后票面更新、改签次数为 1、原场次库存释放、目标场次库存扣减；
+  5. CHECKER 只能核销授权场次，管理员可在开演前且核销后 30 分钟内撤销并写审计。
