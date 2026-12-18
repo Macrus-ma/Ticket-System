@@ -49,7 +49,7 @@ ticket:
     timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
     # 本地立即落单：请求线程写订单，发件箱事件仍由 relay 异步投递 Kafka
-    local-complete-enabled: ${ORDER_LOCAL_COMPLETE_ENABLED:false}
+    local-complete-enabled: ${ORDER_LOCAL_COMPLETE_ENABLED:true}
     async:
       enabled: ${ORDER_ASYNC_ENABLED:true}
       topic: ${ORDER_CREATE_TOPIC:order-create}

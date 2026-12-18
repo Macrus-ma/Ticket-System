@@ -10,7 +10,7 @@ ticket:
     # 每轮扫描的到期订单数，避免一次扫太多拖长任务
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
     # 本地立即落单：请求线程写订单，发件箱事件仍由 relay 异步投递 Kafka
-    local-complete-enabled: ${ORDER_LOCAL_COMPLETE_ENABLED:false}
+    local-complete-enabled: ${ORDER_LOCAL_COMPLETE_ENABLED:true}
     async:
       # 关闭后下单同步落库（排查异步链路时用）
       enabled: ${ORDER_ASYNC_ENABLED:true}
