@@ -4,6 +4,7 @@ import '../assets/booking.css'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { describeRequestError } from '../api/http'
+import { authApi } from '../api/auth'
 import { orderApi } from '../api/order'
 import { programApi } from '../api/program'
 import { userApi } from '../api/user'
@@ -55,6 +56,19 @@ const noticeMessage = ref('')
 const actionError = ref('')
 const submitting = ref(false)
 const clientToken = ref(createClientToken())
+const captchaOpen = ref(false)
+const captchaLoading = ref(false)
+const captchaError = ref('')
+const captchaImage = ref('')
+const captchaId = ref('')
+const captchaCode = ref('')
+const captchaVerifying = ref(false)
+const captchaImageSrc = computed(() => {
+  if (!captchaImage.value) return ''
+  return captchaImage.value.startsWith('data:')
+    ? captchaImage.value
+    : `data:image/png;base64,${captchaImage.value}`
+})
 let lastOrderPayload = ''
 let seatRequest = 0
 let showRequest = 0
@@ -492,7 +506,12 @@ function validateOrder() {
   return ''
 }
 
-async function submitOrder() {
+function isCaptchaChallenge(error) {
+  const code = Number(error?.code)
+  return code === 42901 || code === 40104
+}
+
+async function submitOrder(options = {}) {
   if (submitting.value) return
   actionError.value = ''
   noticeMessage.value = ''
@@ -522,9 +541,18 @@ async function submitOrder() {
       clientToken.value = createClientToken()
       lastOrderPayload = request
     }
-    const createdOrder = await orderApi.createOrder({ ...payload, clientToken: clientToken.value })
+    const orderPayload = { ...payload, clientToken: clientToken.value }
+    if (options.captcha) {
+      orderPayload.captchaId = options.captcha.captchaId
+      orderPayload.captchaCode = options.captcha.captchaCode
+    }
+    const createdOrder = await orderApi.createOrder(orderPayload)
     // 成功后才换 token：网络抖动重试时沿用旧 token，由后端幂等逻辑挡住重复订单。
     clientToken.value = createClientToken()
+    lastOrderPayload = ''
+    captchaOpen.value = false
+    captchaError.value = ''
+    captchaCode.value = ''
     if (createdOrder?.failureCode || createdOrder?.failureReason) {
       actionError.value = createdOrder.failureReason || '下单失败，请重新提交。'
       return
@@ -534,6 +562,21 @@ async function submitOrder() {
       query: createdOrder?.orderNumber ? { created: createdOrder.orderNumber } : {}
     })
   } catch (error) {
+    if (isCaptchaChallenge(error)) {
+      const message = Number(error.code) === 40104 || options.captcha
+        ? '验证码错误或已过期，请重新输入后重试。'
+        : ''
+      captchaOpen.value = true
+      await loadCaptcha()
+      captchaError.value = message
+      return
+    }
+    if (captchaOpen.value) {
+      captchaOpen.value = false
+      captchaError.value = ''
+      actionError.value = describeRequestError(error, '验证后下单失败，请稍后重试。')
+      return
+    }
     actionError.value = describeRequestError(
       error,
       '下单失败，请检查票档余票与购票人信息后重试。'
@@ -541,6 +584,50 @@ async function submitOrder() {
   } finally {
     submitting.value = false
   }
+}
+
+async function loadCaptcha() {
+  captchaLoading.value = true
+  captchaError.value = ''
+  captchaCode.value = ''
+  try {
+    const captcha = await authApi.getCaptcha()
+    captchaId.value = captcha?.captchaId || ''
+    captchaImage.value = captcha?.imageBase64 || ''
+    if (!captchaId.value || !captchaImage.value) {
+      captchaError.value = '验证码加载异常，请点击刷新。'
+    }
+  } catch (error) {
+    captchaError.value = describeRequestError(error, '验证码加载失败，请稍后重试。')
+  } finally {
+    captchaLoading.value = false
+  }
+}
+
+async function submitCaptcha() {
+  if (captchaVerifying.value || submitting.value) return
+  const code = captchaCode.value.trim()
+  if (!/^[0-9A-Za-z]{4,6}$/.test(code)) {
+    captchaError.value = '请输入图中验证码。'
+    return
+  }
+  if (!captchaId.value) {
+    captchaError.value = '验证码已失效，请刷新后重试。'
+    return
+  }
+  captchaVerifying.value = true
+  try {
+    await submitOrder({ captcha: { captchaId: captchaId.value, captchaCode: code } })
+  } finally {
+    captchaVerifying.value = false
+  }
+}
+
+function closeCaptcha() {
+  if (captchaVerifying.value || submitting.value) return
+  captchaOpen.value = false
+  captchaError.value = ''
+  captchaCode.value = ''
 }
 
 function createClientToken() {
@@ -990,6 +1077,53 @@ function currentSeatLabel() {
           {{ nextStep?.label || '核对订单' }} <ArrowRight :size="18" />
         </button>
       </div>
+
+      <div v-if="captchaOpen" class="modal-backdrop" @click.self="closeCaptcha">
+        <div class="modal modal-small" role="dialog" aria-modal="true" aria-labelledby="order-captcha-title">
+          <div class="modal-head">
+            <div>
+              <h2 id="order-captcha-title">需要安全验证</h2>
+            </div>
+            <button type="button" class="icon-button" aria-label="关闭验证码" :disabled="submitting || captchaVerifying" @click="closeCaptcha">×</button>
+          </div>
+          <p class="modal-text">当前订单触发风控验证，请输入图形验证码后继续提交。</p>
+          <div v-if="captchaError" class="alert alert-error" role="alert">
+            <span class="alert-mark">!</span>
+            <span>{{ captchaError }}</span>
+          </div>
+          <div class="captcha-panel">
+            <div v-if="captchaLoading" class="empty-inline">验证码加载中…</div>
+            <button v-else type="button" class="captcha-image" aria-label="刷新验证码" @click="loadCaptcha">
+              <img v-if="captchaImageSrc" :src="captchaImageSrc" alt="图形验证码" />
+              <span v-else>点击加载</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" :disabled="captchaLoading" @click="loadCaptcha">刷新验证码</button>
+          </div>
+          <label class="field">
+            <span>验证码</span>
+            <input v-model="captchaCode" type="text" autocomplete="off" maxlength="6" placeholder="请输入图中字符" @keyup.enter="submitCaptcha" />
+          </label>
+          <div class="modal-actions">
+            <button type="button" class="btn btn-primary" :disabled="submitting || captchaVerifying || captchaLoading" @click="submitCaptcha">
+              {{ captchaVerifying || submitting ? '验证并提交中…' : '验证并提交订单' }}
+            </button>
+            <button type="button" class="btn btn-ghost" :disabled="submitting || captchaVerifying" @click="closeCaptcha">取消</button>
+          </div>
+        </div>
+      </div>
     </template>
   </section>
 </template>
+
+<style scoped>
+.captcha-panel {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.captcha-panel .captcha-image {
+  flex: 0 0 124px;
+}
+</style>

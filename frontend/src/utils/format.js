@@ -58,7 +58,8 @@ export const ORDER_STATUS_OPTIONS = [
   { value: 1, label: '待支付' },
   { value: 2, label: '已取消' },
   { value: 3, label: '已支付' },
-  { value: 4, label: '已退款' }
+  { value: 4, label: '已退款' },
+  { value: 5, label: '部分退款' }
 ]
 
 export function orderStatusMeta(status) {
@@ -71,6 +72,34 @@ export function orderStatusMeta(status) {
       return { label: '已支付', tone: 'success' }
     case 4:
       return { label: '已退款', tone: 'info' }
+    case 5:
+      return { label: '部分退款', tone: 'warning' }
+    default:
+      return { label: '未知状态', tone: 'muted' }
+  }
+}
+
+export const TICKET_STATUS_OPTIONS = [
+  { value: null, label: '全部' },
+  { value: 1, label: '可入场' },
+  { value: 2, label: '已核销' },
+  { value: 3, label: '退款中' },
+  { value: 4, label: '已退款' },
+  { value: 5, label: '改签处理中' }
+]
+
+export function ticketStatusMeta(status) {
+  switch (Number(status)) {
+    case 1:
+      return { label: '可入场', tone: 'success' }
+    case 2:
+      return { label: '已核销', tone: 'muted' }
+    case 3:
+      return { label: '退款中', tone: 'warning' }
+    case 4:
+      return { label: '已退款', tone: 'info' }
+    case 5:
+      return { label: '改签处理中', tone: 'warning' }
     default:
       return { label: '未知状态', tone: 'muted' }
   }

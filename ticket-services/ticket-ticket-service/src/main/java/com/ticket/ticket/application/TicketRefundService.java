@@ -92,6 +92,20 @@ public class TicketRefundService {
         return refund;
     }
 
+    /** 退票前试算，供前端确认弹窗展示手续费与实退金额；只校验票状态与规则，不冻结票 */
+    public TicketRefundPolicy.RefundQuote quoteRefund(String ticketCode, Long userId) {
+        Ticket ticket = tickets.findByTicketCode(ticketCode).
+                orElseThrow(() -> new BusinessException(ResultCode.TICKET_NOT_FOUND));
+        if (!ticket.userId().equals(userId)) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权查看他人的电子票");
+        }
+        if (ticket.status() != Ticket.STATUS_VALID) {
+            throw new BusinessException(ResultCode.TICKET_REFUND_NOT_ALLOWED,
+                    ticket.status() == Ticket.STATUS_USED ? "已核销的电子票不能退票" : "当前电子票状态不支持退票");
+        }
+        return TicketRefundPolicy.quote(ticket, LocalDateTime.now());
+    }
+
     /** 推进一笔按票退款任务；可由用户请求同步触发，也可由定时任务重试 */
     public void process(TicketRefund refund) {
         if (refund == null || refund.status() != TicketRefund.STATUS_PROCESSING

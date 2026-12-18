@@ -76,6 +76,7 @@ async function handleLogout() {
             发现演出
           </RouterLink>
           <RouterLink to="/orders" class="nav-link">我的订单</RouterLink>
+          <RouterLink to="/tickets" class="nav-link">我的票夹</RouterLink>
           <RouterLink to="/ai-chat" class="nav-link"><Sparkles :size="17" />AI 助手</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin" class="nav-link">管理后台</RouterLink>
           <RouterLink v-if="isAdmin" to="/monitor" class="nav-link">监控中心</RouterLink>

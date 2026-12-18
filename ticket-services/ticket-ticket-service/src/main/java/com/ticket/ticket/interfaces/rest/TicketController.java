@@ -10,6 +10,7 @@ import com.ticket.ticket.application.TicketChangeService;
 import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.model.TicketRefund;
+import com.ticket.ticket.domain.service.TicketRefundPolicy;
 import com.ticket.ticket.interfaces.dto.ChangeTicketRequest;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -81,6 +82,14 @@ public class TicketController {
                 ticketCode, UserContext.requireUserId())));
     }
 
+    @Operation(summary = "退票试算", description = "返回当前时间点的手续费率、手续费与实退金额，不冻结票")
+    @GetMapping("/tickets/{ticketCode}/refund-quote")
+    public Result<RefundQuoteView> refundQuote(@PathVariable("ticketCode") String ticketCode) {
+        TicketRefundPolicy.RefundQuote quote = ticketRefundService.quoteRefund(
+                ticketCode, UserContext.requireUserId());
+        return Result.ok(new RefundQuoteView(quote.feeRate(), quote.feeAmount(), quote.refundAmount()));
+    }
+
     @Operation(summary = "查询退款申请", description = "只能查看自己的退款申请，用于退款处理中轮询")
     @GetMapping("/refunds/{refundNo}")
     public Result<RefundView> refundDetail(@PathVariable("refundNo") String refundNo) {
@@ -114,7 +123,8 @@ public class TicketController {
     }
 
     private TicketView toView(Ticket ticket) {
-        return new TicketView(ticket.ticketCode(), ticket.orderNumber(), ticket.programTitle(), ticket.venueName(),
+        return new TicketView(ticket.ticketCode(), ticket.orderNumber(), ticket.programId(),
+                ticket.showTimeId(), ticket.categoryId(), ticket.seatNo(), ticket.programTitle(), ticket.venueName(),
                 ticket.showTime(), ticket.categoryName(), ticket.seatInfo(), ticket.holderName(), ticket.price(),
                 ticket.status(), Ticket.statusDescription(ticket.status()), ticket.changeCount(),
                 ticket.issuedAt(), ticket.usedAt());
@@ -162,6 +172,10 @@ public class TicketController {
     public record TicketView(
             String ticketCode,
             String orderNumber,
+            Long programId,
+            Long showTimeId,
+            Long categoryId,
+            String seatNo,
             String programTitle,
             String venueName,
             LocalDateTime showTime,
@@ -193,6 +207,9 @@ public class TicketController {
             String failReason,
             Integer retryCount,
             LocalDateTime completedAt) {
+    }
+
+    public record RefundQuoteView(BigDecimal feeRate, BigDecimal feeAmount, BigDecimal refundAmount) {
     }
 
     public record ChangeOptionView(Long showTimeId, LocalDateTime showTime, Long categoryId,

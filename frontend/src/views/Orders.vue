@@ -486,6 +486,10 @@ function openExternalPayUrl() {
               <span class="detail-meta-label">订单金额</span>
               <strong>{{ formatMoney(selectedOrder.totalAmount) }}</strong>
             </div>
+            <div v-if="Number(selectedOrder.refundedAmount) > 0 || Number(selectedOrder.refundedTicketCount) > 0" class="detail-meta-item">
+              <span class="detail-meta-label">累计退款 / 票数</span>
+              <strong>{{ formatMoney(selectedOrder.refundedAmount) }} / {{ selectedOrder.refundedTicketCount || 0 }} 张</strong>
+            </div>
           </div>
 
           <h3 class="modal-section-title">票品明细</h3>

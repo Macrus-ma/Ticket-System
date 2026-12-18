@@ -31,6 +31,12 @@ const routes = [
     meta: { requiresAuth: true, title: '我的订单' }
   },
   {
+    path: '/tickets',
+    name: 'tickets',
+    component: () => import('../views/Tickets.vue'),
+    meta: { requiresAuth: true, title: '我的票夹' }
+  },
+  {
     path: '/ai-chat',
     name: 'ai-chat',
     component: () => import('../views/AiChat.vue'),

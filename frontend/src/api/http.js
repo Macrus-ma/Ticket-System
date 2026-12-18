@@ -5,6 +5,8 @@
  * 401 处理与错误提示格式。
  */
 
+import { getDeviceId } from '../utils/deviceId'
+
 export const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '/api').replace(/\/+$/, '')
 
 export const TOKEN_KEY = 'ticket_token'
@@ -203,6 +205,7 @@ export async function request(path, options = {}) {
   const { method = 'GET', body, query, signal, redirectOnUnauthorized = true } = options
   const headers = {
     Accept: 'application/json',
+    'X-Device-Id': getDeviceId(),
     ...(body !== undefined ? { 'Content-Type': 'application/json' } : {})
   }
 
