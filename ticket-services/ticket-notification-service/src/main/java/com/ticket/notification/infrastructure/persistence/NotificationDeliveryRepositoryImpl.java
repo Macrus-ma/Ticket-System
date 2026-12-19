@@ -70,6 +70,11 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
     }
 
     @Override
+    public void markCancelled(Long id, String token, String reason) {
+        deliveries.markCancelled(id, token, reason);
+    }
+
+    @Override
     public PageResult<NotificationDelivery> pageFailed(int page, int size) {
         LambdaQueryWrapper<NotificationDeliveryPO> wrapper = Wrappers.<NotificationDeliveryPO>lambdaQuery()
                 .eq(NotificationDeliveryPO::getStatus, NotificationDeliveryStatus.FAILED.code())

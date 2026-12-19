@@ -100,6 +100,11 @@ class NotificationDeliveryAdminServiceTest {
         }
 
         @Override
+        public void markCancelled(Long id, String token, String reason) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public PageResult<NotificationDelivery> pageFailed(int page, int size) {
             this.page = page;
             this.size = size;

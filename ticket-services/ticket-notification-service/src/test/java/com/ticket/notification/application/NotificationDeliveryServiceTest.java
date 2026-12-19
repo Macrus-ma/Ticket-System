@@ -122,6 +122,11 @@ class NotificationDeliveryServiceTest {
         }
 
         @Override
+        public void markCancelled(Long id, String token, String reason) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public PageResult<NotificationDelivery> pageFailed(int page, int size) {
             throw new UnsupportedOperationException();
         }

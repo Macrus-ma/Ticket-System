@@ -61,6 +61,13 @@ public interface NotificationDeliveryMapper extends BaseMapper<NotificationDeliv
     int markFailed(@Param("id") Long id, @Param("token") String token, @Param("attempts") int attempts,
                    @Param("lastError") String lastError);
 
+    @Update("""
+            UPDATE d_notification_delivery
+            SET status = 3, claim_token = NULL, last_error = #{reason}
+            WHERE id = #{id} AND status = 0 AND claim_token = #{token}
+            """)
+    int markCancelled(@Param("id") Long id, @Param("token") String token, @Param("reason") String reason);
+
     /**
      * 人工重试只对最终失败记录生效：重置尝试次数并让它在下一次调度立即可投递，
      * 不直接在这里发送，避免管理端请求线程承担渠道超时和失败处理。

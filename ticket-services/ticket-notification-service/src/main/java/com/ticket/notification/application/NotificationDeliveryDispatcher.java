@@ -29,6 +29,7 @@ public class NotificationDeliveryDispatcher {
     private final NotificationDeliveryRepository deliveries;
     private final NotificationChannelRegistry channels;
     private final NotificationMetrics metrics;
+    private final NotificationPreferenceService preferences;
     private final NotificationDeliveryRetryPolicy retryPolicy;
     private final int batchSize;
     private final int claimSeconds;
@@ -37,6 +38,7 @@ public class NotificationDeliveryDispatcher {
     public NotificationDeliveryDispatcher(NotificationDeliveryRepository deliveries,
                                           NotificationChannelRegistry channels,
                                           NotificationMetrics metrics,
+                                          NotificationPreferenceService preferences,
                                           @Value("${ticket.notification.delivery.batch-size:100}") int batchSize,
                                           @Value("${ticket.notification.delivery.claim-seconds:30}") int claimSeconds,
                                           @Value("${ticket.notification.delivery.max-attempts:5}") int maxAttempts,
@@ -45,6 +47,7 @@ public class NotificationDeliveryDispatcher {
         this.deliveries = deliveries;
         this.channels = channels;
         this.metrics = metrics;
+        this.preferences = preferences;
         this.retryPolicy = new NotificationDeliveryRetryPolicy(baseBackoffMs, maxBackoffMs);
         this.batchSize = Math.max(1, batchSize);
         this.claimSeconds = Math.max(1, claimSeconds);
@@ -66,6 +69,13 @@ public class NotificationDeliveryDispatcher {
         }
         int attempts = delivery.attempts() + 1;
         try {
+            if (!preferences.get(delivery.userId()).allows(delivery.channel())) {
+                deliveries.markCancelled(delivery.id(), token, "用户已关闭渠道 " + delivery.channel());
+                metrics.delivery(delivery.channel(), "cancelled");
+                log.info("用户已关闭通知渠道，取消站外投递 deliveryId={} userId={} channel={}",
+                        delivery.id(), delivery.userId(), delivery.channel());
+                return;
+            }
             channels.resolve(delivery.channel()).send(new NotificationChannelMessage(
                     delivery.id(),
                     delivery.eventId(),

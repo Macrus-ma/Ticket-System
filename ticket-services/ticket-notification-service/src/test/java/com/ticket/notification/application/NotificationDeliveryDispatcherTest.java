@@ -8,7 +8,9 @@ import com.ticket.notification.domain.channel.NotificationChannel;
 import com.ticket.notification.domain.channel.NotificationChannelMessage;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.model.NotificationDeliveryStatus;
+import com.ticket.notification.domain.model.NotificationPreference;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
+import com.ticket.notification.domain.repository.NotificationPreferenceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationDeliveryDispatcherTest {
 
     private final FakeDeliveryRepository repository = new FakeDeliveryRepository();
+    private final FakePreferenceRepository preferences = new FakePreferenceRepository();
 
     @Test
     @DisplayName("渠道发送成功后标记已投递并累计尝试次数")
@@ -85,10 +88,29 @@ class NotificationDeliveryDispatcherTest {
         assertThat(repository.events.getFirst().status()).isEqualTo(NotificationDeliveryStatus.PENDING);
     }
 
+    @Test
+    @DisplayName("发送前发现用户关闭渠道时取消任务且不调用渠道")
+    void cancelsWhenPreferenceDisabled() {
+        repository.events.add(delivery());
+        preferences.preference = new NotificationPreference(1L, 7L, false, true,
+                LocalDateTime.now(), LocalDateTime.now());
+        RecordingChannel channel = new RecordingChannel(false);
+        NotificationDeliveryDispatcher dispatcher = dispatcher(channel, 3);
+
+        dispatcher.dispatch();
+
+        assertThat(channel.sent).isEmpty();
+        NotificationDelivery delivery = repository.events.getFirst();
+        assertThat(delivery.status()).isEqualTo(NotificationDeliveryStatus.CANCELLED);
+        assertThat(delivery.attempts()).isZero();
+        assertThat(delivery.lastError()).contains("用户已关闭渠道");
+    }
+
     private NotificationDeliveryDispatcher dispatcher(NotificationChannel channel, int maxAttempts) {
         return new NotificationDeliveryDispatcher(repository,
                 new NotificationChannelRegistry(List.of(channel)),
                 new NotificationMetrics(new SimpleMeterRegistry()),
+                new NotificationPreferenceService(preferences),
                 100, 30, maxAttempts, 2000, 30000);
     }
 
@@ -160,6 +182,20 @@ class NotificationDeliveryDispatcherTest {
         }
 
         @Override
+        public void markCancelled(Long id, String token, String reason) {
+            for (int i = 0; i < events.size(); i++) {
+                NotificationDelivery delivery = events.get(i);
+                if (delivery.id().equals(id)) {
+                    events.set(i, new NotificationDelivery(delivery.id(), delivery.notificationId(),
+                            delivery.eventId(), delivery.userId(), delivery.channel(), delivery.recipient(),
+                            delivery.title(), delivery.content(), NotificationDeliveryStatus.CANCELLED,
+                            delivery.attempts(), delivery.nextRetryAt(), reason, delivery.sentAt(),
+                            delivery.createTime()));
+                }
+            }
+        }
+
+        @Override
         public PageResult<NotificationDelivery> pageFailed(int page, int size) {
             throw new UnsupportedOperationException();
         }
@@ -186,6 +222,21 @@ class NotificationDeliveryDispatcherTest {
                             lastError, sentAt, delivery.createTime()));
                 }
             }
+        }
+    }
+
+    private static final class FakePreferenceRepository implements NotificationPreferenceRepository {
+
+        private NotificationPreference preference;
+
+        @Override
+        public Optional<NotificationPreference> findByUserId(Long userId) {
+            return Optional.ofNullable(preference);
+        }
+
+        @Override
+        public void upsert(NotificationPreference preference) {
+            throw new UnsupportedOperationException();
         }
     }
 }

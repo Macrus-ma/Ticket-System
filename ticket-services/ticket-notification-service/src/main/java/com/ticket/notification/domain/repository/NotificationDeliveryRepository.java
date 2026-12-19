@@ -22,6 +22,12 @@ public interface NotificationDeliveryRepository {
     void markFailed(Long id, String token, int attempts, String lastError);
 
     /**
+     * 抢占后发送前发现用户已关闭该渠道：取消当前任务，不再调用渠道；
+     * 条件中保留 claim token，避免取消其他实例已重新抢占的任务。
+     */
+    void markCancelled(Long id, String token, String reason);
+
+    /**
      * 管理端只查看最终失败的投递，按创建时间倒序分页。
      */
     PageResult<NotificationDelivery> pageFailed(int page, int size);

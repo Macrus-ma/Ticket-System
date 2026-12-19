@@ -7,7 +7,8 @@ public enum NotificationDeliveryStatus {
 
     PENDING(0),
     SENT(1),
-    FAILED(2);
+    FAILED(2),
+    CANCELLED(3);
 
     private final int code;
 

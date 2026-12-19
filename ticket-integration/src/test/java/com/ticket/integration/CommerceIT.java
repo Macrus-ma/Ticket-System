@@ -249,6 +249,15 @@ class CommerceIT {
             assertThat(stack.post("gateway", "/api/notification/admin/deliveries/" + failedDeliveryId + "/retry",
                     admin, Map.of()).json().path("code").asInt()).isEqualTo(40900);
 
+            long cancelledDeliveryId = 987654321012345683L;
+            String cancelledDeliveryEventId = "TICKET_REFUNDED:IT-PREFERENCE-CANCEL-" + UUID.randomUUID();
+            insertPendingDelivery(stack, cancelledDeliveryId, failedDeliveryNotificationId, cancelledDeliveryEventId,
+                    buyerUserId, "SMS");
+            awaitRow(stack, "3:0", "SELECT CONCAT(status,':',attempts)"
+                    + " FROM ticket_notification.d_notification_delivery WHERE id=" + cancelledDeliveryId);
+            assertThat(scalar(stack, "SELECT last_error FROM ticket_notification.d_notification_delivery"
+                    + " WHERE id=" + cancelledDeliveryId)).contains("用户已关闭渠道");
+
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
             var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));
@@ -552,6 +561,26 @@ class CommerceIT {
             statement.setString(3, eventId);
             statement.setLong(4, userId);
             statement.setString(5, "user" + userId + "@mock.tickets.local");
+            statement.executeUpdate();
+        }
+    }
+
+    static void insertPendingDelivery(TicketStack stack, long id, long notificationId, String eventId, long userId,
+                                      String channel) throws SQLException {
+        try (var connection = stack.database();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO ticket_notification.d_notification_delivery
+                     (id, notification_id, event_id, user_id, channel, recipient, title, content,
+                      status, attempts, next_retry_at, create_time)
+                     VALUES (?, ?, ?, ?, ?, ?, '待取消投递', 'IT 构造的待取消投递', 0, 0, NOW(3), NOW())
+                     """)) {
+            statement.setLong(1, id);
+            statement.setLong(2, notificationId);
+            statement.setString(3, eventId);
+            statement.setLong(4, userId);
+            statement.setString(5, channel);
+            statement.setString(6, "SMS".equals(channel) ? "+86-000-" + userId
+                    : "user" + userId + "@mock.tickets.local");
             statement.executeUpdate();
         }
     }
