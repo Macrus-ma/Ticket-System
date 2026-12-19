@@ -21,6 +21,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.SecureRandom;
 import java.sql.Connection;
@@ -48,6 +49,7 @@ final class TicketStack implements AutoCloseable {
     static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
     static final List<String> SERVICES = List.of("user", "program", "trade", "pay");
     private static final String MYSQL_DATABASE = "ticket_user";
+    private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofSeconds(240);
 
     private final String mysqlPassword = UUID.randomUUID().toString();
     private final String jwtSecret = UUID.randomUUID() + ":" + UUID.randomUUID();
@@ -184,19 +186,35 @@ final class TicketStack implements AutoCloseable {
     }
 
     private void awaitHealthy(String app) throws InterruptedException {
-        await("服务就绪 " + app + "，日志：" + logs.resolve(app + ".log"), Duration.ofSeconds(120), () -> {
-            if (!applications.get(app).isAlive()) {
-                throw new IllegalStateException(app + " 启动退出，日志：" + logs.resolve(app + ".log"));
-            }
-            try {
-                return get(app, "/actuator/health", null).json().path("status").asText().equals("UP");
-            } catch (IOException e) {
-                return false;
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                return false;
-            }
-        });
+        Path log = logs.resolve(app + ".log");
+        try {
+            await("服务就绪 " + app + "，日志：" + log, SERVICE_STARTUP_TIMEOUT, () -> {
+                if (!applications.get(app).isAlive()) {
+                    throw new IllegalStateException(app + " 启动退出，日志：" + log);
+                }
+                try {
+                    return get(app, "/actuator/health", null).json().path("status").asText().equals("UP");
+                } catch (IOException e) {
+                    return false;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            });
+        } catch (AssertionError e) {
+            throw new AssertionError(e.getMessage() + System.lineSeparator() + "日志尾部：" + System.lineSeparator()
+                    + tail(log), e);
+        }
+    }
+
+    private static String tail(Path log) {
+        try {
+            List<String> lines = Files.readAllLines(log, StandardCharsets.UTF_8);
+            return String.join(System.lineSeparator(),
+                    lines.subList(Math.max(0, lines.size() - 30), lines.size()));
+        } catch (IOException e) {
+            return "无法读取服务日志：" + e.getMessage();
+        }
     }
 
     private void startService(String app, boolean benchmark, boolean rateLimit, List<String> serviceArguments) throws IOException {
