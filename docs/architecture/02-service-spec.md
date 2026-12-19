@@ -566,18 +566,25 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 | `TICKET_ISSUED` | `TICKET_ISSUED:<orderNumber>` | `TicketIssuanceService.issue`（插入电子票之后） | 节目、场馆、场次、票档、数量、总金额、支付时间 |
 | `TICKET_REFUNDED` | `TICKET_REFUNDED:<refundNo>` | `TicketRefundPersistenceService.complete` | 票码、节目、场次、票档、实付、手续费、实退金额、退款原因、退款时间 |
 | `TICKET_CHANGED` | `TICKET_CHANGED:<changeNo>` | `TicketChangePersistenceService.complete` | 票码、节目、场馆、原/目标场次与票档、原/目标座位信息、改签时间 |
+| `TICKET_AUTO_REFUNDED` | `TICKET_AUTO_REFUNDED:<refundNo>` | `TicketAutoRefundPersistenceService.completeSuccess` | 自动退款单号、整单退款金额、退款原因、退款时间 |
+| `TICKET_AUTO_REFUND_FAILED` | `TICKET_AUTO_REFUND_FAILED:<refundNo>` | `TicketAutoRefundPersistenceService.completeFailure` | 自动退款单号、退款金额、退款原因、最终失败原因、失败时间 |
 
 - `NotificationEvent` 是统一信封：`eventId/type/userId/orderNumber/occurredAt/payload(JsonNode)`；展示快照由交易核心生成，消费端不回查交易库。
-- 当前退款事件只覆盖按票退票（`TYPE_TICKET`）；出票失败自动整单退款仍走原支付补偿链路，尚未发通知。
+- 按票退票与出票失败整单自动退款分别产生事件；自动退款成功/最终失败的事件与退款状态更新在同一个本地事务提交。
 - 队列常量在 `NotificationMessaging`：主交换机 `ticket.notification.exchange`、主队列 `ticket.notification.queue`、死信交换机/队列 `ticket.notification.dlx` / `ticket.notification.dlq`。
 
 ### 可靠性
 
 - 交易侧：Outbox relay 每秒扫描到期待投递事件，按 `claim_token` 租约抢占，RabbitMQ publisher confirm 成功才 `SENT`；失败递增尝试次数并按退避继续重试，broker 故障不回滚支付/出票/退款/改签。
 - 消费侧：手动 ack；业务失败在监听器内重试（默认 3 次、300ms 间隔），耗尽后写 `d_notification_dead_letter` 并确认原消息；死信落库失败才 NACK 进 RabbitMQ DLQ。
-- 站内信必发；站外通道路由可配置，默认邮件 + 短信，并按用户偏好（`d_notification_preference`，无记录默认两项开启）跳过关闭的渠道。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。偏好只影响之后消费的事件，已创建的投递任务不回溯取消。
+- 站内信必发；站外通道路由可配置，默认邮件 + 短信，并按用户偏好（`d_notification_preference`，无记录默认两项开启）跳过关闭的渠道。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。dispatcher 发送前再次复核偏好，渠道已关闭的 PENDING 任务取消为 `CANCELLED` 且不调用渠道；已 SENT/FAILED 不回溯修改。
+- 投递并发度、超时与按渠道熔断由 Resilience4j 配置；熔断打开时保留 `PENDING` 且不消耗最大尝试次数，冷却后重试。Mock 渠道支持模拟延迟用于容量基准。
 - 失败投递管理：`GET /notification/admin/deliveries` 只返回最终失败任务；`POST /notification/admin/deliveries/{id}/retry` 把 `FAILED` 条件重置为 `PENDING`、attempts 清零、`next_retry_at=now` 并清空错误，由 dispatcher 异步重试；SENT/PENDING 或并发已变化的记录返回冲突。
 - 管理端重放把原始消息发布回主队列，并用 attempts 乐观条件标记 `REPLAYED`；消费端仅按 `event_id` 幂等，不承诺 exactly-once。
+- 死信重放、失败投递重试、偏好变更写入管理审计，成功记录操作人与前后状态，拒绝/失败记录结果与原因；
+  通知运维台提供审计查询和数据保留清理预览/手动执行。
+- 定时任务按保留期清理已读站内信（90 天）、SENT/CANCELLED 投递（30 天）、已重放死信（30 天）、
+  已中继 Outbox（30 天）和管理审计（180 天）；待处理、未读、最终失败和待中继数据不自动删除。
 
 ### 公共接口（网关前缀 `/api`）
 
@@ -593,7 +600,11 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 | POST | `/notification/admin/dead-letters/{id}/replay` | 重放原始消息到主队列（ADMIN） |
 | GET | `/notification/admin/deliveries?page=&size=` | 最终失败投递分页（ADMIN） |
 | POST | `/notification/admin/deliveries/{id}/retry` | 人工重试失败投递，重置后交回 dispatcher（ADMIN） |
-| GET | `/notification/admin/index.html` | 通知运维台静态页（死信 + 失败投递，ADMIN，经网关访问） |
+| GET | `/notification/admin/audits?page=&size=&action=&result=&operatorId=` | 管理操作审计分页（ADMIN） |
+| GET | `/notification/admin/retention/preview` | 通知数据保留清理预览（ADMIN） |
+| POST | `/notification/admin/retention/cleanup` | 手动执行通知数据保留清理（ADMIN） |
+| GET/POST | `/ticket/admin/notification-outbox/retention/preview`、`/cleanup` | 交易服务提供的 Outbox 已中继事件预览与清理（ADMIN） |
+| GET | `/notification/admin/index.html` | 通知运维台静态页（死信、失败投递、审计、保留清理，ADMIN，经网关访问） |
 
 SSE 未读数变化在业务事务提交后触发：先推送本实例连接，再经 Redis Pub/Sub 频道 `ticket:notification:unread` 通知其他实例；消息带实例 ID，本实例回送时忽略。连接注册表按用户维护多个标签页并清理断线/超时连接，定时发送注释心跳。
 
@@ -605,12 +616,13 @@ SSE 未读数变化在业务事务提交后触发：先推送本实例连接，�
 | `d_notification_delivery` | 站外投递：`event_id`+`channel` 唯一、收件人/标题/正文快照、状态（0 待投递/1 已投递/2 最终失败）、attempts、lease、最后错误 |
 | `d_notification_dead_letter` | 消费死信：按 `event_id` upsert（解析失败可空）、原始消息、错误、attempts、状态（0 待处理/1 已重放）、重放次数 |
 | `d_notification_preference` | 用户站外通知偏好：`user_id` 唯一、邮件/短信开关；无记录按两项开启，站内信不在控制范围 |
+| `d_notification_audit` | 通知管理操作审计：操作人、动作、目标、结果、操作前后状态、说明与创建时间 |
 
 ### 配置与指标
 
-- 通道：`ticket.notification.channels.default-channels`、`event-channels`；投递：`ticket.notification.delivery.*`（batch/claim/max-attempts/backoff/interval）；消费：`ticket.notification.consumer.max-attempts`/`retry-backoff-ms`；重放确认超时与 SSE 超时/心跳/频道在 `ticket.notification.replay.*` / `ticket.notification.sse.*`，默认值见 `ticket-notification-service/src/main/resources/application.yml`，可覆盖项在 `docker/nacos/config/ticket-notification-service.yml`。
+- 通道：`ticket.notification.channels.default-channels`、`event-channels`、`mock-latency-ms`；投递：`ticket.notification.delivery.*`（batch/claim/max-attempts/backoff/interval/concurrency/resilience）；消费：`ticket.notification.consumer.max-attempts`/`retry-backoff-ms`；重放确认超时、SSE 超时/心跳/频道和保留期/清理 cron 在 `ticket.notification.replay.*` / `ticket.notification.sse.*` / `ticket.notification.retention.*`，默认值见 `ticket-notification-service/src/main/resources/application.yml`，可覆盖项在 `docker/nacos/config/ticket-notification-service.yml`。
 - RabbitMQ 连接只走环境变量 `RABBITMQ_HOST/PORT/USER/PASSWORD/VHOST`；`publisher-confirm-type=correlated`、`publisher-returns=true`、监听手动 ack。
-- Micrometer：`ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，经各服务 actuator 暴露。
+- Micrometer 计数：`ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`；Gauge：`ticket.trade.notification.outbox.backlog`、`ticket.trade.notification.outbox.oldest_pending_age_seconds`、`ticket.notification.delivery.backlog{status=PENDING|FAILED}`、`ticket.notification.dead_letter.backlog{status=PENDING}`，经各服务 actuator 暴露。
 
 ### 验收
 
@@ -621,3 +633,6 @@ SSE 未读数变化在业务事务提交后触发：先推送本实例连接，�
 5. 最终失败的站外投递在管理端可见、可重试，重试后由 Mock 通道最终变为已投递；重复重试返回冲突；
 6. 用户关闭短信后，后续事件仍生成站内信但只创建邮件投递任务；关闭全部站外渠道时仍保留站内信；
 7. SSE 首帧返回当前未读数，已读后归零，新通知到达后增长；前端铃铛、通知页和偏好设置可用。
+8. 用户关闭渠道后，已入队的 PENDING 投递在发送前被取消为 CANCELLED 且不调用渠道；熔断打开期间保留 PENDING 且不消耗尝试次数；
+9. 死信重放、失败投递重试、偏好变更产生审计记录，成功包含操作人和前后状态，冲突/拒绝包含原因；
+10. 已读站内信、SENT/CANCELLED 投递、已重放死信、已中继 Outbox 和到期审计可预览并清理，待处理、未读、最终失败与待中继数据保留。

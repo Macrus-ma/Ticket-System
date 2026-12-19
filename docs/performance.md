@@ -11,6 +11,8 @@
 > 第 6.3 节是配套一致性核对；第 9 节写清口径与不能外推的部分。
 > 复现脚本：`tools/loadtest/start-chain.ps1`（启动链路）+ `tools/loadtest/LoadTest.java`（压测；当前参数见 `--help` 与 `tools/README.md`）。
 > 性能目标与分阶段改造路线见 [performance-roadmap.md](performance-roadmap.md)。
+> 2026-12-19 另补测了通知投递域容量（见文末“通知投递域容量基准”）；该结果只覆盖通知 dispatcher 的
+> 有界并发与渠道耗时，不替代交易读写链路在当前架构下的容量复测。
 
 ## 1. 目标与判定口径
 
@@ -757,3 +759,42 @@ MySQL 热行锁、Kafka 单分区积压、节目服务连接池等待和落库�
   Phase 2 架构改造。
 - 测试过程中发现 `docker/nacos/config/ticket-program-service.yml` 的 stock 配置存在缩进错误，导致
   Nacos 发布后节目/票务服务启动失败；已修复并重新发布验证。
+
+## 通知投递域容量基准（2026-12-19）
+
+### 口径与复现
+
+- 代码版本：`05a5d0d`（通知投递 Resilience4j 并发/超时/熔断与 Mock 模拟延迟已加入）。
+- 环境：Windows 单机 Docker；测试栈由 `NotificationCapacityIT` 启动 MySQL 8.4、Redis 7.4、RabbitMQ 4 及
+  gateway/user/program/trade/pay/notification 应用，不启动 admin/agent/Jaeger，避免其他进程干扰。
+- 数据：每轮清空后预置 5,000 条 `PENDING` EMAIL 投递，Mock 渠道模拟 20ms 供应商延迟；
+  `batch-size=5000`、`dispatch-interval-ms=100`、`claim-seconds=300`。
+- 口径：从放开任务到全部 `SENT` 的实际耗时计算吞吐；分位数为每条任务从放开到 `sent_at` 的完成时延
+  （包含调度等待、偏好查询、抢占与数据库更新），不是纯渠道耗时。并发 1 与 16 各跑 3 轮，不设硬性通过门槛。
+
+复现命令：
+
+```powershell
+mvn -B -ntp -Pintegration verify "-Dit.test=NotificationCapacityIT" `
+    "-Dticket.benchmark=true" "-Dticket.benchmark.label=notify-perf-20261219"
+```
+
+报告文件（本仓库保存副本）：[notification-delivery-capacity-2026-12-19.json](performance/notification-delivery-capacity-2026-12-19.json)。
+
+### 结果
+
+| 并发 | 轮次 | 吞吐（条/秒） | p50（ms） | p95（ms） | p99（ms） |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 1 | 18.31 | 142,642.80 | 260,136.80 | 270,388.80 |
+| 1 | 2 | 19.89 | 126,155.93 | 238,234.93 | 248,513.93 |
+| 1 | 3 | 20.08 | 124,632.92 | 237,101.92 | 246,536.92 |
+| 16 | 1 | 210.15 | 12,743.68 | 22,740.68 | 23,548.68 |
+| 16 | 2 | 241.27 | 10,610.43 | 19,691.43 | 20,482.43 |
+| 16 | 3 | 240.24 | 10,198.83 | 19,509.83 | 20,440.83 |
+
+### 结论与限制
+
+- 并发 16 相对并发 1 的吞吐约为 **12 倍**，p99 完成时延从约 **247~270 秒**降到 **20.4~23.5 秒**；
+  20ms 模拟延迟叠加每任务偏好查询、抢占与状态更新的数据库开销，是并发 1 低于理论 50 条/秒的主要原因。
+- 该基准只验证通知 dispatcher 域的并发收益与完成时延，不代表交易读写链路或生产容量；
+  同轮端到端 `outbox → RabbitMQ → 通知 → 投递` 冒烟使用既有 `CommerceIT` 并通过。

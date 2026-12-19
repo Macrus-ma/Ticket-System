@@ -151,7 +151,7 @@ Remove-Item Env:MYSQL_PWD
 
 说明：
 
-- `03_ticket_trade.sql` 创建**交易核心分片库**（`ticket_order_0/1`，含订单分片表、票务单表与通知发件箱），`04_ticket_pay.sql` 创建支付分片库（`ticket_pay_0/1`），这是默认口径；`01_ticket_user.sql` 已包含原基础数据表 `d_area`/`d_channel`，`06_ticket_admin.sql` 创建运维库 `ticket_admin`，`08_ticket_notification.sql` 创建通知中心库 `ticket_notification`（站内信/投递/死信）。
+- `03_ticket_trade.sql` 创建**交易核心分片库**（`ticket_order_0/1`，含订单分片表、票务单表与通知发件箱），`04_ticket_pay.sql` 创建支付分片库（`ticket_pay_0/1`），这是默认口径；`01_ticket_user.sql` 已包含原基础数据表 `d_area`/`d_channel`，`06_ticket_admin.sql` 创建运维库 `ticket_admin`，`08_ticket_notification.sql` 创建通知中心库 `ticket_notification`（站内信/投递/死信/偏好/审计）。
 - 从旧版本（12 服务 / Kafka）升级时库布局已变化，本项目允许重建数据库；已有库的迁移方式见 [deployment.md](deployment.md) 的「已有部署更新」，`sql\migrations\` 是历史增量脚本，不覆盖本次库合并。
 
 ### 2.3 可选组件（不装也能启动）

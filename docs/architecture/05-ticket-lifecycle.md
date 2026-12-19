@@ -102,10 +102,10 @@
 
 ### 3.6 通知事件与本地事务
 
-通知不是交易链路的一步补偿：它只在出票、按票退款、改签成功的本地事务内向 `d_trade_notification_outbox`
+通知不是交易链路的一步补偿：它只在出票、按票退款、改签、出票失败自动退款成功/最终失败的本地事务内向 `d_trade_notification_outbox`
 追加事件，`NotificationOutboxRelayJob` 再异步发布到 RabbitMQ；通知中心按 `eventId` 幂等落站内信并按路由
 生成邮件/短信投递任务。RabbitMQ 或渠道故障不回滚交易，事件在 broker 恢复后继续补发。
-出票失败自动整单退款是另一条补偿路径，当前尚未生成用户通知。完整设计、队列拓扑、死信重放与 SSE 见
+完整设计、队列拓扑、死信重放、管理审计、保留清理、投递韧性与 SSE 见
 [ADR-0004](../adr/0004-notification-center.md) 和 [服务实现规格](02-service-spec.md) 第 10 节。
 
 ## 4. 对外与内部接口

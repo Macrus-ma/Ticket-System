@@ -1,0 +1,67 @@
+{
+  "label" : "notify-perf-20261219",
+  "tasks" : 5000,
+  "mockLatencyMs" : 20,
+  "rounds" : 3,
+  "results" : [ {
+    "concurrency" : 1,
+    "round" : 1,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 18.307960100139987,
+    "elapsedMs" : 273105.2489,
+    "p50Ms" : 142642.8013,
+    "p95Ms" : 260136.8013,
+    "p99Ms" : 270388.8013
+  }, {
+    "concurrency" : 1,
+    "round" : 2,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 19.88746178584443,
+    "elapsedMs" : 251414.688,
+    "p50Ms" : 126155.931,
+    "p95Ms" : 238234.931,
+    "p99Ms" : 248513.931
+  }, {
+    "concurrency" : 1,
+    "round" : 3,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 20.078345124419144,
+    "elapsedMs" : 249024.5072,
+    "p50Ms" : 124632.9177,
+    "p95Ms" : 237101.9177,
+    "p99Ms" : 246536.9177
+  }, {
+    "concurrency" : 16,
+    "round" : 1,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 210.14840436544137,
+    "elapsedMs" : 23792.7098,
+    "p50Ms" : 12743.6839,
+    "p95Ms" : 22740.6839,
+    "p99Ms" : 23548.6839
+  }, {
+    "concurrency" : 16,
+    "round" : 2,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 241.26817889379217,
+    "elapsedMs" : 20723.827,
+    "p50Ms" : 10610.4327,
+    "p95Ms" : 19691.4327,
+    "p99Ms" : 20482.4327
+  }, {
+    "concurrency" : 16,
+    "round" : 3,
+    "tasks" : 5000,
+    "mockLatencyMs" : 20,
+    "throughputPerSecond" : 240.24391099405148,
+    "elapsedMs" : 20812.182,
+    "p50Ms" : 10198.8305,
+    "p95Ms" : 19509.8305,
+    "p99Ms" : 20440.8305
+  } ]
+}

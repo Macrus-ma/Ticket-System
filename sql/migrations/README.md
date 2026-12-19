@@ -9,4 +9,5 @@
 
 已有数据库升级请按 [`docs/deployment.md`](../../docs/deployment.md) 的「已有部署更新」执行（本项目允许重建数据库）；
 不要把 2026-12-19 之前的旧脚本直接套用到当前版本的库上，也不要混跑旧脚本与 `sql/single-db/`。
-`20261219-notification-preference.sql` 是通知中心后续新增的用户偏好表增量脚本，已有 `d_notification` 的库可幂等执行。
+`20261219-notification-preference.sql` 与 `20261219-notification-audit.sql` 是通知中心后续新增的用户偏好表、
+管理操作审计表增量脚本，已有 `d_notification` 的库可幂等执行。

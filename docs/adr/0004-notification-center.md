@@ -29,6 +29,8 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
 - 交易核心处理支付出票、按票退款、同价改签成功时，分别产生
   `TICKET_ISSUED`、`TICKET_REFUNDED`、`TICKET_CHANGED` 事件；事件由契约模块统一定义，
   载荷是交易核心在该次成功事务里生成的展示快照，通知服务不回查交易库。
+- 出票失败整单自动退款成功或最终失败时，分别产生 `TICKET_AUTO_REFUNDED`、
+  `TICKET_AUTO_REFUND_FAILED` 事件，载荷只带订单级退款快照；退款状态与事件 Outbox 在同一本地事务提交。
 - 通知服务只依赖网关令牌与公共组件，不反向调用交易、用户或支付服务；真实邮件/短信供应商接入留到后续。
 
 ### 2. RabbitMQ 与交易通知 Outbox
@@ -44,7 +46,8 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
   确认成功置 `SENT`；broker 不可用/确认超时则递增尝试次数、记录错误并按 2s 起步、30s 封顶的退避继续重试。
   通知事件是外部副作用，不设判死；支付/退款/改签主事务不会等待 RabbitMQ。
 - 事件幂等键使用确定性业务号：`TICKET_ISSUED:<orderNumber>`、
-  `TICKET_REFUNDED:<refundNo>`、`TICKET_CHANGED:<changeNo>`。
+  `TICKET_REFUNDED:<refundNo>`、`TICKET_CHANGED:<changeNo>`、
+  `TICKET_AUTO_REFUNDED:<refundNo>`、`TICKET_AUTO_REFUND_FAILED:<refundNo>`。
 - 生产者与通知服务都声明同一组队列拓扑，通知服务晚启动时队列已经存在；两边参数保持一致。
 
 ### 3. 通知中心消费与落库
@@ -57,10 +60,13 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
 - **站内信始终必发**；邮件/短信走通道 SPI，默认每个事件生成 `EMAIL` + `SMS` 两条投递任务，
   `ticket.notification.channels.default-channels` 与 `event-channels` 可按事件类型调整。
   `d_notification_preference` 按 `user_id` 唯一保存用户的邮件/短信开关，没有记录时默认两项开启；
-  创建投递任务时按偏好跳过关闭的通道，站内信不受影响。偏好只影响之后消费的事件，已经创建的投递任务不回溯取消。
+  创建投递任务时按偏好跳过关闭的通道；dispatcher 在抢占任务后、调用渠道前再次检查偏好，
+  若用户已关闭渠道则把 PENDING 任务取消为 `CANCELLED` 且不调用渠道。站内信不受影响；
+  已经 SENT/FAILED 的记录不回溯修改。
   当前只有 `MockEmailNotificationChannel` / `MockSmsNotificationChannel`，收件人是按用户 ID 生成的假地址。
 - 投递任务表 `d_notification_delivery` 按 `(event_id, channel)` 唯一；dispatcher 使用租约抢占与退避重试，
-  达到 `max-attempts` 后进入 `FAILED`。管理端可以查看最终失败投递并人工重试。
+  达到 `max-attempts` 后进入 `FAILED`。投递使用有界并发工作池，渠道调用受 Resilience4j 超时与按渠道熔断保护；
+  熔断打开时保留 PENDING、不消耗 max-attempts，冷却后重新尝试。管理端可以查看最终失败投递并人工重试。
 - 管理端提供死信分页与重放 API（`/notification/admin/dead-letters`）和静态管理页
   （`/api/notification/admin/index.html`，仅管理员）。重放把原始消息重新发布到主队列，
   以读取时的 `attempts` 作条件标记 `REPLAYED`；消费端在重放期间再次失败会把记录恢复为待处理，
@@ -68,7 +74,11 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
 - 管理端另提供失败投递分页与重试 API：`GET /notification/admin/deliveries` 只返回 `FAILED`，
   `POST /notification/admin/deliveries/{id}/retry` 把 `FAILED` 重置为 `PENDING`、attempts 清零、
   `next_retry_at=now` 并清空错误/租约，由 dispatcher 异步执行。条件更新保证已成功或已重试记录不会被重复重置；
-  静态页同时展示死信和失败投递两个区域。
+  静态页同时展示死信、失败投递、管理操作审计和数据保留清理四个区域。
+- 死信重放、失败投递重试和用户偏好变更写入 `d_notification_audit`：成功记录操作人及前后状态，
+  冲突/拒绝/失败也记录结果和原因；成功审计随业务事务提交，拒绝/失败审计使用独立事务保留。
+- 保留清理按配置周期删除已读站内信、SENT/CANCELLED 投递、已重放死信、已中继 Outbox 和到期审计，
+  待处理、未读、最终失败与待中继事件不会自动删除；管理员可在运维台预览并手动执行。
 
 ### 4. 实时未读与前端
 
@@ -86,6 +96,10 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
   `ticket.notification.consume{event_type,outcome}`、
   `ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`；
   通过各服务的 `/actuator/metrics` 暴露。
+- 使用 Micrometer Gauge：`ticket.trade.notification.outbox.backlog`、
+  `ticket.trade.notification.outbox.oldest_pending_age_seconds`、
+  `ticket.notification.delivery.backlog{status=PENDING|FAILED}`、
+  `ticket.notification.dead_letter.backlog{status=PENDING}`，抓取时实时查询积压。
 - 标签只使用事件类型、渠道、结果等低基数字段，不记录 eventId/userId。
 
 ## 影响
@@ -94,18 +108,21 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
   RabbitMQ 故障不会回滚支付/出票/退款/改签，事件留在发件箱恢复后补发；重复投递靠事件幂等键只生效一次。
 - 代价：新增 RabbitMQ、通知库与 Redis Pub/Sub 运维面；系统保证的是**至少一次投递 + 消费幂等**，
   而非 exactly-once。通知事件积压、死信与失败投递需要看管理端和指标。
-- 边界：当前退款事件只覆盖按票退票（`TICKET_REFUNDED`）；出票失败自动整单退款仍走原补偿链路，
-  尚未产生通知。真实邮件/短信与用户联系方式接入后，`NotificationRecipientResolver` 与通道实现需要替换。
+- 边界：按票退款使用 `TICKET_REFUNDED`；出票失败自动整单退款另有成功/最终失败两个订单级事件。
+  真实邮件/短信与用户联系方式接入后，`NotificationRecipientResolver` 与通道实现需要替换。
 - 观测边界：通知事件经 RabbitMQ 投递时不携带 HTTP `traceparent`，通知侧通过 `eventId`、日志与
   Micrometer 指标排查；交易主链仍保留 HTTP trace。若后续要求端到端调用链，需要在消息头与监听器上补齐上下文传播。
-- 偏好边界：`PUT /notification/preferences` 只在下一次消费事件创建投递任务时生效；偏好关闭不会撤回已入队或已失败的投递任务。
+- 偏好边界：`PUT /notification/preferences` 对之后消费事件生效，也会在待投递任务发送前取消关闭渠道的 PENDING 任务；
+  不会回溯修改已 SENT/FAILED 的记录。
 - 与 ADR-0003 的关系：Kafka 与“交易内部桥接”的移除结论保持有效；RabbitMQ/通知 Outbox 是新增的、
   有明确外部消费场景的通知边界。
 
 ## 验证
 
-- 单测覆盖事件模板、消费幂等、通道路由、用户偏好过滤、失败投递分页/重试、死信重放与 Redis 广播过滤。
+- 单测覆盖事件模板、消费幂等、通道路由、用户偏好过滤、发送前偏好取消、并发/超时/熔断、失败投递分页/重试、
+  死信重放、审计写入、自动退款结果与 Outbox、Redis 广播过滤。
 - `ticket-integration` 的 `TicketStack` 启动 Testcontainers RabbitMQ；`CommerceIT` 断言出票/退款通知、
   重复消费幂等、消费失败重试与死信落库、管理端重放、失败投递人工重试、用户偏好关闭短信后只生成邮件任务、
-  SSE 首帧/已读/新通知推送、管理页与指标端点。
+  SSE 首帧/已读/新通知推送、发送前取消、管理审计与前后状态、保留清理、管理页与指标端点。
 - `NotificationOutageIT` 暂停并恢复 broker，验证支付/出票仍成功、Outbox 保留待投递事件并在恢复后补发。
+- `NotificationCapacityIT` 在基准模式用 Mock 20ms 延迟、5000 条任务、并发 1/16 各 3 轮记录吞吐与 p50/p95/p99。

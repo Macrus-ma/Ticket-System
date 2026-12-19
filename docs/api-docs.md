@@ -47,8 +47,11 @@ Swagger 下拉框选择 `notification`（`/api-docs/notification/v3/api-docs`）
 | 实时 | `GET /notification/notifications/stream` | SSE `text/event-stream`；事件名 `unread`，data 为当前未读数；首帧立即返回，事务提交后推送变化，Redis Pub/Sub 跨实例广播 |
 | 管理端 | `GET /notification/admin/dead-letters?page=&size=`、`POST /notification/admin/dead-letters/{id}/replay` | 管理员查看消费死信、把原始消息重放回主队列 |
 | 管理端 | `GET /notification/admin/deliveries?page=&size=`、`POST /notification/admin/deliveries/{id}/retry` | 管理员查看最终失败的邮件/短信投递并交由后台重试；仅 FAILED 可重试 |
+| 管理端 | `GET /notification/admin/audits?page=&size=&action=&result=&operatorId=` | 查询死信重放、失败投递重试和偏好变更审计；包含操作人、结果和前后状态 |
+| 管理端 | `GET /notification/admin/retention/preview`、`POST /notification/admin/retention/cleanup` | 通知库数据保留清理预览与手动执行；仅清理到期历史数据 |
+| 管理端 | `GET/POST /ticket/admin/notification-outbox/retention/preview`、`/cleanup` | 交易服务提供的通知 Outbox 已中继事件清理预览与手动执行；只处理 SENT |
 
-通知运维台静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色），包含死信管理与失败投递两个区域。短信/邮件当前是 Mock 渠道；用户偏好只控制之后消费的新事件，不影响已生成任务的进行。投递失败与死信指标见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.publish`）。事件类型由交易核心发布、通道路由和重试参数由 yml/Nacos 控制。
+通知运维台静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色），包含死信管理、失败投递、管理操作审计和数据保留清理四个区域。短信/邮件当前是 Mock 渠道；用户偏好对之后消费的事件生效，也会在待投递任务发送前取消关闭渠道的任务，已 SENT/FAILED 记录不回溯修改。投递失败与死信计数、Outbox/投递/死信积压 Gauge 见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.*`）。事件类型由交易核心发布，通道路由、Resilience4j 超时/熔断参数与保留期由 yml/Nacos 控制。
 
 ## 这是怎么做的
 
