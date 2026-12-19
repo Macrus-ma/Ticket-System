@@ -2,6 +2,7 @@ package com.ticket.user.interfaces.rest;
 
 import com.ticket.api.user.dto.CaptchaVerifyCommand;
 import com.ticket.api.user.dto.TicketUserDTO;
+import com.ticket.api.user.dto.UserContactDTO;
 import com.ticket.api.user.dto.UserDTO;
 import com.ticket.common.core.api.Result;
 import com.ticket.user.interfaces.assembler.UserAssembler;
@@ -46,6 +47,12 @@ public class InternalUserController {
     @GetMapping("/users/by-mobile")
     public Result<UserDTO> getUserByMobile(@RequestParam("mobile") String mobile) {
         return Result.ok(UserAssembler.toUserDTO(userProfileService.getByMobile(mobile)));
+    }
+
+    @Operation(summary = "按 ID 查询用户联系方式（内部，仅服务间调用）")
+    @GetMapping("/users/{id}/contact")
+    public Result<UserContactDTO> getUserContact(@PathVariable("id") Long id) {
+        return Result.ok(UserAssembler.toUserContactDTO(userProfileService.getById(id)));
     }
 
     @Operation(summary = "按 ID 查询购票人（内部，返回解密后的证件号）")

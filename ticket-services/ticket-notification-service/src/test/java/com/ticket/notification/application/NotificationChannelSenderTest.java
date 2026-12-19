@@ -4,6 +4,7 @@ import com.ticket.notification.application.support.NotificationChannelCircuitOpe
 import com.ticket.notification.application.support.NotificationChannelResilienceSettings;
 import com.ticket.notification.application.support.NotificationChannelSender;
 import com.ticket.notification.domain.channel.DeliveryChannel;
+import com.ticket.notification.domain.channel.NotificationPermanentChannelException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +49,27 @@ class NotificationChannelSenderTest {
                     .isInstanceOf(NotificationChannelCircuitOpenException.class)
                     .satisfies(error -> assertThat(((NotificationChannelCircuitOpenException) error).retryAfter())
                             .isGreaterThan(Duration.ZERO));
+            assertThat(invocations).hasValue(2);
+        } finally {
+            sender.close();
+        }
+    }
+
+    @Test
+    @DisplayName("永久失败释放熔断许可且不计入失败次数")
+    void permanentFailureDoesNotOpenCircuit() {
+        NotificationChannelSender sender = sender(Duration.ofSeconds(1), 50f, 2, 1,
+                Duration.ofSeconds(5), 1);
+        AtomicInteger invocations = new AtomicInteger();
+        Runnable permanent = () -> {
+            invocations.incrementAndGet();
+            throw new NotificationPermanentChannelException("invalid address");
+        };
+        try {
+            assertThatThrownBy(() -> sender.send(DeliveryChannel.EMAIL, permanent))
+                    .isInstanceOf(NotificationPermanentChannelException.class);
+            assertThatThrownBy(() -> sender.send(DeliveryChannel.EMAIL, permanent))
+                    .isInstanceOf(NotificationPermanentChannelException.class);
             assertThat(invocations).hasValue(2);
         } finally {
             sender.close();

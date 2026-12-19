@@ -20,4 +20,25 @@ public class NotificationChannelProperties {
     private List<DeliveryChannel> defaultChannels = List.of(DeliveryChannel.EMAIL, DeliveryChannel.SMS);
 
     private Map<String, List<DeliveryChannel>> eventChannels = new LinkedHashMap<>();
+
+    private Email email = new Email();
+
+    /**
+     * 邮件渠道的 provider 开关与发件人配置。mock 不连接任何 SMTP 服务；
+     * smtp 需要同时配置 Spring Mail（spring.mail.*），并在启动时校验。
+     */
+    @Getter
+    @Setter
+    public static class Email {
+
+        private Provider provider = Provider.MOCK;
+
+        private String from = "no-reply@tickets.local";
+
+        private String fromName = "Ticket System";
+
+        public enum Provider {
+            MOCK, SMTP
+        }
+    }
 }

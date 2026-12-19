@@ -97,6 +97,11 @@ class NotificationDeliveryAdminServiceTest {
         }
 
         @Override
+        public boolean updateRecipient(Long id, String token, String recipient) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public void markSent(Long id, String token, int attempts, LocalDateTime sentAt) {
             throw new UnsupportedOperationException();
         }

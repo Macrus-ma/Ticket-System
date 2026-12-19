@@ -51,7 +51,7 @@ Swagger 下拉框选择 `notification`（`/api-docs/notification/v3/api-docs`）
 | 管理端 | `GET /notification/admin/retention/preview`、`POST /notification/admin/retention/cleanup` | 通知库数据保留清理预览与手动执行；仅清理到期历史数据 |
 | 管理端 | `GET/POST /ticket/admin/notification-outbox/retention/preview`、`/cleanup` | 交易服务提供的通知 Outbox 已中继事件清理预览与手动执行；只处理 SENT |
 
-通知运维台静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色），包含死信管理、失败投递、管理操作审计和数据保留清理四个区域。短信/邮件当前是 Mock 渠道；用户偏好对之后消费的事件生效，也会在待投递任务发送前取消关闭渠道的任务，已 SENT/FAILED 记录不回溯修改。投递失败与死信计数、Outbox/投递/死信积压 Gauge 见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.*`）。事件类型由交易核心发布，通道路由、Resilience4j 超时/熔断参数与保留期由 yml/Nacos 控制。
+通知运维台静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色），包含死信管理、失败投递、管理操作审计和数据保留清理四个区域。短信仍为 Mock 渠道；邮件支持 Mock/SMTP 开关（`NOTIFICATION_EMAIL_PROVIDER`），SMTP 需要 `NOTIFICATION_MAIL_*` 配置并通过用户服务内部接口解析真实邮箱；用户偏好对之后消费的事件生效，也会在待投递任务发送前取消关闭渠道的任务，已 SENT/FAILED 记录不回溯修改。投递失败与死信计数、Outbox/投递/死信积压 Gauge 见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.*`）。事件类型由交易核心发布，通道路由、Resilience4j 超时/熔断参数与保留期由 yml/Nacos 控制。
 
 ## 这是怎么做的
 

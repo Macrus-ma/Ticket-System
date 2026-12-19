@@ -28,7 +28,7 @@ class NotificationDeliveryServiceTest {
     private final NotificationDeliveryService service = new NotificationDeliveryService(
             deliveries,
             new NotificationChannelRouter(new NotificationChannelProperties()),
-            new NotificationRecipientResolver(),
+            new NotificationRecipientResolver(new NotificationChannelProperties(), userId -> null),
             new NotificationPreferenceService(preferences,
                     new NotificationAuditService(new InMemoryNotificationAuditRepository())));
 
@@ -105,6 +105,11 @@ class NotificationDeliveryServiceTest {
 
         @Override
         public boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean updateRecipient(Long id, String token, String recipient) {
             throw new UnsupportedOperationException();
         }
 

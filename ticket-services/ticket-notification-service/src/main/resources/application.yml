@@ -38,6 +38,23 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 3000ms
+  mail:
+    host: ${NOTIFICATION_MAIL_HOST:}
+    port: ${NOTIFICATION_MAIL_PORT:25}
+    username: ${NOTIFICATION_MAIL_USERNAME:}
+    password: ${NOTIFICATION_MAIL_PASSWORD:}
+    default-encoding: UTF-8
+    properties:
+      mail.smtp.auth: ${NOTIFICATION_MAIL_SMTP_AUTH:false}
+      mail.smtp.starttls.enable: ${NOTIFICATION_MAIL_SMTP_STARTTLS:false}
+      # 避免生成 Message-ID 时反解本机主机名阻塞（JavaMail 会用 mail.from 覆盖该查找）
+      mail.from: ${NOTIFICATION_EMAIL_FROM:no-reply@tickets.local}
+      # 避免容器/本机主机名反解阻塞 EHLO，默认使用 localhost
+      mail.smtp.localhost: ${NOTIFICATION_MAIL_SMTP_LOCALHOST:localhost}
+      # 与站外投递的 send-timeout-ms 对齐，避免底层 Socket 阻塞超过上层超时
+      mail.smtp.connectiontimeout: ${NOTIFICATION_MAIL_CONNECTION_TIMEOUT_MS:5000}
+      mail.smtp.timeout: ${NOTIFICATION_MAIL_READ_TIMEOUT_MS:5000}
+      mail.smtp.writetimeout: ${NOTIFICATION_MAIL_WRITE_TIMEOUT_MS:5000}
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
@@ -74,6 +91,10 @@ mybatis-plus:
       logic-not-delete-value: 0
 
 management:
+  health:
+    # SMTP 故障由投递熔断/指标体现，避免邮件服务不可用把整个服务健康状态拖成 DOWN
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -94,6 +115,10 @@ ticket:
         - EMAIL
         - SMS
       event-channels: {}
+      email:
+        provider: ${NOTIFICATION_EMAIL_PROVIDER:mock}
+        from: ${NOTIFICATION_EMAIL_FROM:no-reply@tickets.local}
+        from-name: ${NOTIFICATION_EMAIL_FROM_NAME:Ticket System}
       # 仅 Mock 渠道使用：模拟供应商耗时，默认 0；容量基准通过启动参数设置
       mock-latency-ms: ${NOTIFICATION_CHANNELS_MOCK_LATENCY_MS:0}
     delivery:

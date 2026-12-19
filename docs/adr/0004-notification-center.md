@@ -63,7 +63,9 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
   创建投递任务时按偏好跳过关闭的通道；dispatcher 在抢占任务后、调用渠道前再次检查偏好，
   若用户已关闭渠道则把 PENDING 任务取消为 `CANCELLED` 且不调用渠道。站内信不受影响；
   已经 SENT/FAILED 的记录不回溯修改。
-  当前只有 `MockEmailNotificationChannel` / `MockSmsNotificationChannel`，收件人是按用户 ID 生成的假地址。
+  当前短信只有 `MockSmsNotificationChannel`；邮件支持 `MockEmailNotificationChannel` 与
+  `SmtpEmailNotificationChannel` 通过 `ticket.notification.channels.email.provider=mock|smtp` 二选一，
+  SMTP 模式下通过用户服务内部联系方式接口读取真实邮箱；Mock 模式收件人仍是按用户 ID 生成的假地址。
 - 投递任务表 `d_notification_delivery` 按 `(event_id, channel)` 唯一；dispatcher 使用租约抢占与退避重试，
   达到 `max-attempts` 后进入 `FAILED`。投递使用有界并发工作池，渠道调用受 Resilience4j 超时与按渠道熔断保护；
   熔断打开时保留 PENDING、不消耗 max-attempts，冷却后重新尝试。管理端可以查看最终失败投递并人工重试。

@@ -348,6 +348,9 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | PAY_DEFAULT_CHANNEL | 否 | 默认 `MOCK`；支付请求未显式指定 channel 时使用 |
 | PAY_ALIPAY_ENABLED | 否 | 默认 false；开启后注册 `AlipayPaymentChannel`（page.pay/查单/退款/退款查询/回调验签），缺少密钥或回调地址会在启动期明确失败 |
 | ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY / ALIPAY_PUBLIC_KEY / ALIPAY_NOTIFY_URL / ALIPAY_RETURN_URL / ALIPAY_GATEWAY_URL | 开启支付宝时必填 | 支付宝沙箱/生产应用凭据与回调地址，只走环境变量；私钥为 PKCS8 Base64，公钥为 X509 Base64；默认沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`；详见 [支付宝接入](alipay-integration.md) |
+| NOTIFICATION_EMAIL_PROVIDER | 否 | 默认 `mock`；`smtp` 时注册 SMTP 邮件渠道，同一时刻只注册一个 EMAIL Bean |
+| NOTIFICATION_EMAIL_FROM / NOTIFICATION_EMAIL_FROM_NAME | 否 | SMTP 发件人地址与显示名，默认 `no-reply@tickets.local` / `Ticket System` |
+| NOTIFICATION_MAIL_HOST / PORT / USERNAME / PASSWORD / SMTP_AUTH / SMTP_STARTTLS | `provider=smtp` 时 Host 必填 | SMTP 服务器与凭据，只走环境变量；连接/读写超时默认 5 秒，与投递 send-timeout 对齐；SMTP 测试使用 MailHog + Toxiproxy，命令见 `ticket-notification-service` 的 `SmtpNotificationIT` |
 | GATEWAY_RATE_LIMIT_* / GATEWAY_SIGNATURE_ENABLED | 否 | 网关限流开关、fail-open、默认及分规则额度、验签开关；详见 `ticket-gateway/src/main/resources/application.yml` 与 Nacos `ticket-gateway.yml`。渠道验签当前仅为预留能力，仓库无 `/api/open/**` 控制器/路由 |
 | ADMIN_ALERT_WEBHOOK | 否 | 监控中心告警 webhook（钉钉/企业微信）；留空时只打日志 |
 | TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
@@ -566,4 +569,4 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 6. **库存与座位**：库存、余票和座位状态的权威在 MySQL（`StockDbService` 事务内条件更新 + `d_stock_log`）；Redis 就库存而言只承担派生视图（如 `d_stock_cache_task` 驱动的 `SeatViewCache`，缓存不可用时座位图回源数据库）。机制以 `StockDbService` / `SeatServiceImpl` 与 `docs/architecture/03-seat-selection.md` 为准。
 7. **ES 一致性**：节目写操作在业务事务内同步更新 ES，事务回滚或索引失败可能留下短时不一致；索引失败仅记录日志，需通过管理端保存或 `/api/program/admin/es/reindex` 修复（见 `docs/architecture/04-elasticsearch-search.md`）。
 8. **文档与历史数据**：`docs/performance.md`、`docs/chaos.md`、`docs/ai-eval.md` 中的历史结果按日期标注，不是当前版本验收；部署、接口与当前行为以代码、本页与对应文档的当前章节为准。
-9. **通知渠道**：当前只实现 Mock 邮件/短信渠道，收件人是按用户 ID 生成的假地址；不调用用户服务读取真实联系方式。退款通知覆盖按票退票，以及出票失败自动整单退款的成功/最终失败。通知链路保证至少一次投递 + `event_id` 幂等，不是 exactly-once；故障测试用暂停/恢复 RabbitMQ 模拟 broker 不可用。
+9. **通知渠道**：短信仍是 Mock 渠道；邮件支持 Mock/SMTP 开关（`NOTIFICATION_EMAIL_PROVIDER=mock|smtp`），SMTP 启用时通过用户服务内部联系方式接口读取真实邮箱，配置 `NOTIFICATION_MAIL_*` 指向 SMTP 服务（凭据只放环境变量），并用 HTML + 纯文本兜底发送。MailHealthIndicator 已关闭；退款通知覆盖按票退票，以及出票失败自动整单退款的成功/最终失败。通知链路保证至少一次投递 + `event_id` 幂等，不是 exactly-once；SMTP 集成测试使用 MailHog + Toxiproxy + 可控 SMTP 桩。

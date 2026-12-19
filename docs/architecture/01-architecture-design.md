@@ -282,7 +282,7 @@ flowchart LR
 3. RabbitMQ 拓扑：交换机 `ticket.notification.exchange`、队列 `ticket.notification.queue`、
    死信交换机/队列 `ticket.notification.dlx` / `ticket.notification.dlq`；交易与通知服务都声明同一拓扑。
 4. 通知服务监听主队列，手动 ack；按 `event_id` 幂等写入 `d_notification`，同时按通道路由和用户偏好写
-   `d_notification_delivery`（站内信始终必发，邮件/短信走 `NotificationChannel` SPI，当前 Mock；
+  `d_notification_delivery`（站内信始终必发，邮件/短信走 `NotificationChannel` SPI，邮件支持 Mock/SMTP 开关、短信当前 Mock；
    `d_notification_preference` 按用户控制之后的邮件/短信任务是否创建，并在发送前再次复核）。
 5. 消费异常有限重试后落 `d_notification_dead_letter`；只有死信落库失败才拒绝进 RabbitMQ DLQ。
    死信可由管理员在 `/api/notification/admin/index.html` 查看并重放，重放原始消息回主队列。

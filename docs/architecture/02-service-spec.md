@@ -587,8 +587,8 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 
 - 交易侧：Outbox relay 每秒扫描到期待投递事件，按 `claim_token` 租约抢占，RabbitMQ publisher confirm 成功才 `SENT`；失败递增尝试次数并按退避继续重试，broker 故障不回滚支付/出票/退款/改签。
 - 消费侧：手动 ack；业务失败在监听器内重试（默认 3 次、300ms 间隔），耗尽后写 `d_notification_dead_letter` 并确认原消息；死信落库失败才 NACK 进 RabbitMQ DLQ。
-- 站内信必发；站外通道路由可配置，默认邮件 + 短信，并按用户偏好（`d_notification_preference`，无记录默认两项开启）跳过关闭的渠道。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。dispatcher 发送前再次复核偏好，渠道已关闭的 PENDING 任务取消为 `CANCELLED` 且不调用渠道；已 SENT/FAILED 不回溯修改。
-- 投递并发度、超时与按渠道熔断由 Resilience4j 配置；熔断打开时保留 `PENDING` 且不消耗最大尝试次数，冷却后重试。Mock 渠道支持模拟延迟用于容量基准。
+- 站内信必发；站外通道路由可配置，默认邮件 + 短信，并按用户偏好（`d_notification_preference`，无记录默认两项开启）跳过关闭的渠道。邮件通过 `ticket.notification.channels.email.provider=mock|smtp` 选择实现（同一时刻只注册一个 `EMAIL` Bean）：Mock 使用稳定假地址；SMTP 通过 Spring Mail 发送 HTML + 纯文本邮件，投递时调用用户服务内部 `/internal/users/{id}/contact` 获取真实邮箱并回写 `recipient` 快照，查询失败按临时失败重试，无邮箱按永久失败直接 `FAILED`。`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。dispatcher 发送前再次复核偏好，渠道已关闭的 PENDING 任务取消为 `CANCELLED` 且不调用渠道；已 SENT/FAILED 不回溯修改。
+- 投递并发度、超时与按渠道熔断由 Resilience4j 配置；熔断打开时保留 `PENDING` 且不消耗最大尝试次数，冷却后重试。SMTP 4xx/超时/连接失败属于临时失败并计入熔断，普通 5xx 拒收与无效地址属于永久失败、不重试不熔断；MailHealthIndicator 关闭，SMTP 状态由投递熔断/指标体现。Mock 渠道支持模拟延迟用于容量基准。
 - 失败投递管理：`GET /notification/admin/deliveries` 只返回最终失败任务；`POST /notification/admin/deliveries/{id}/retry` 把 `FAILED` 条件重置为 `PENDING`、attempts 清零、`next_retry_at=now` 并清空错误，由 dispatcher 异步重试；SENT/PENDING 或并发已变化的记录返回冲突。
 - 管理端重放把原始消息发布回主队列，并用 attempts 乐观条件标记 `REPLAYED`；消费端仅按 `event_id` 幂等，不承诺 exactly-once。
 - 死信重放、失败投递重试、偏好变更写入管理审计，成功记录操作人与前后状态，拒绝/失败记录结果与原因；

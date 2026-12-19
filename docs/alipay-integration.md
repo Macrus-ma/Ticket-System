@@ -13,8 +13,8 @@
 | `PAY_DEFAULT_CHANNEL` | 默认支付渠道；开启支付宝时设为 `ALIPAY`，保留 `MOCK` 则只走 Mock |
 | `PAY_ALIPAY_ENABLED` | `true` 才注册支付宝渠道和回调 Controller；默认 `false` |
 | `ALIPAY_APP_ID` | 支付宝开放平台应用 appId（沙箱应用） |
-| `ALIPAY_PRIVATE_KEY` | 应用私钥，PKCS8 Base64；可带或不带 `-----BEGIN PRIVATE KEY-----` 头尾 |
-| `ALIPAY_PUBLIC_KEY` | 支付宝公钥，X509 Base64；可带或不带 `-----BEGIN PUBLIC KEY-----` 头尾 |
+| `ALIPAY_PRIVATE_KEY` | 应用私钥，PKCS8 Base64；可带或不带 PEM 头尾（BEGIN/END 包裹） |
+| `ALIPAY_PUBLIC_KEY` | 支付宝公钥，X509 Base64；可带或不带 PEM 头尾（BEGIN/END 包裹） |
 | `ALIPAY_GATEWAY_URL` | 默认沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`；生产改为 `https://openapi.alipay.com/gateway.do` |
 | `ALIPAY_NOTIFY_URL` | 异步通知地址，必须支付宝公网可达，例如 `https://你的域名/api/pay/callback/alipay` |
 | `ALIPAY_RETURN_URL` | 同步跳回地址，默认 `http://localhost:5173/orders?paymentReturn=1` |

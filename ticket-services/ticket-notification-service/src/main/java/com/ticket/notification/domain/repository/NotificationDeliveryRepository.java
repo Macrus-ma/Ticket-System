@@ -16,6 +16,12 @@ public interface NotificationDeliveryRepository {
 
     boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil);
 
+    /**
+     * SMTP 投递前解析真实邮箱后回写快照。条件更新保留抢占令牌，
+     * 避免已失去租约的实例覆盖其他实例的任务。
+     */
+    boolean updateRecipient(Long id, String token, String recipient);
+
     void markSent(Long id, String token, int attempts, LocalDateTime sentAt);
 
     void markRetry(Long id, String token, int attempts, LocalDateTime nextRetryAt, String lastError);

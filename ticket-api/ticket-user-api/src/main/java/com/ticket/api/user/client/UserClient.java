@@ -2,6 +2,7 @@ package com.ticket.api.user.client;
 
 import com.ticket.api.user.dto.CaptchaVerifyCommand;
 import com.ticket.api.user.dto.TicketUserDTO;
+import com.ticket.api.user.dto.UserContactDTO;
 import com.ticket.api.user.dto.UserDTO;
 import com.ticket.common.core.api.Result;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -26,6 +27,10 @@ public interface UserClient {
     /** 按手机号查询用户 */
     @GetMapping("/internal/users/by-mobile")
     Result<UserDTO> getUserByMobile(@RequestParam("mobile") String mobile);
+
+    /** 查询用户联系方式，供通知服务按真实邮箱/手机发送站外通知 */
+    @GetMapping("/internal/users/{id}/contact")
+    Result<UserContactDTO> getUserContact(@PathVariable("id") Long id);
 
     /** 按 ID 查询购票人实名信息 */
     @GetMapping("/internal/ticket-users/{id}")

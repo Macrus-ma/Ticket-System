@@ -11,6 +11,10 @@ ticket:
         - EMAIL
         - SMS
       event-channels: {}
+      email:
+        provider: ${NOTIFICATION_EMAIL_PROVIDER:mock}
+        from: ${NOTIFICATION_EMAIL_FROM:no-reply@tickets.local}
+        from-name: ${NOTIFICATION_EMAIL_FROM_NAME:Ticket System}
       mock-latency-ms: ${NOTIFICATION_CHANNELS_MOCK_LATENCY_MS:0}
     delivery:
       dispatch-interval-ms: ${NOTIFICATION_DELIVERY_DISPATCH_INTERVAL_MS:1000}

@@ -7,6 +7,7 @@ import com.ticket.notification.application.support.NotificationDeliveryRetryPoli
 import com.ticket.notification.application.support.NotificationDeliverySettings;
 import com.ticket.notification.application.support.NotificationMetrics;
 import com.ticket.notification.domain.channel.NotificationChannelMessage;
+import com.ticket.notification.domain.channel.NotificationPermanentChannelException;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import jakarta.annotation.PreDestroy;
@@ -39,6 +40,7 @@ public class NotificationDeliveryDispatcher implements AutoCloseable {
     private final NotificationMetrics metrics;
     private final NotificationPreferenceService preferences;
     private final NotificationChannelSender sender;
+    private final NotificationRecipientResolver recipients;
     private final NotificationDeliveryRetryPolicy retryPolicy;
     private final NotificationDeliverySettings settings;
     private final ExecutorService workerExecutor;
@@ -48,13 +50,15 @@ public class NotificationDeliveryDispatcher implements AutoCloseable {
                                           NotificationMetrics metrics,
                                           NotificationPreferenceService preferences,
                                           NotificationDeliverySettings settings,
-                                          NotificationChannelSender sender) {
+                                          NotificationChannelSender sender,
+                                          NotificationRecipientResolver recipients) {
         this.deliveries = deliveries;
         this.channels = channels;
         this.metrics = metrics;
         this.preferences = preferences;
         this.sender = sender;
         this.settings = settings;
+        this.recipients = recipients;
         this.retryPolicy = new NotificationDeliveryRetryPolicy(settings.baseBackoffMs(), settings.maxBackoffMs());
         this.workerExecutor = Executors.newFixedThreadPool(settings.concurrency(),
                 Thread.ofPlatform().name("notification-delivery-", 0).daemon(true).factory());
@@ -85,15 +89,21 @@ public class NotificationDeliveryDispatcher implements AutoCloseable {
                         delivery.id(), delivery.userId(), delivery.channel());
                 return;
             }
-            sender.send(delivery.channel(), () -> channels.resolve(delivery.channel()).send(
-                    new NotificationChannelMessage(
-                            delivery.id(),
-                            delivery.eventId(),
-                            delivery.userId(),
-                            delivery.channel(),
-                            delivery.recipient(),
-                            delivery.title(),
-                            delivery.content())));
+            sender.send(delivery.channel(), () -> {
+                String recipient = resolveRecipient(delivery, token);
+                channels.resolve(delivery.channel()).send(
+                        new NotificationChannelMessage(
+                                delivery.id(),
+                                delivery.eventId(),
+                                delivery.userId(),
+                                delivery.channel(),
+                                recipient,
+                                delivery.title(),
+                                delivery.content()));
+            });
+        } catch (NotificationPermanentChannelException e) {
+            recordPermanentFailure(delivery, token, attempts, e);
+            return;
         } catch (NotificationChannelCircuitOpenException e) {
             recordCircuitOpen(delivery, token, e);
             return;
@@ -103,6 +113,27 @@ public class NotificationDeliveryDispatcher implements AutoCloseable {
         }
         deliveries.markSent(delivery.id(), token, attempts, LocalDateTime.now());
         metrics.delivery(delivery.channel(), "sent");
+    }
+
+    private String resolveRecipient(NotificationDelivery delivery, String token) {
+        if (!recipients.usesSmtpEmail(delivery.channel())) {
+            return delivery.recipient();
+        }
+        String recipient = recipients.resolveEmailAtDispatch(delivery.userId());
+        if (!recipient.equals(delivery.recipient())
+                && !deliveries.updateRecipient(delivery.id(), token, recipient)) {
+            throw new IllegalStateException("更新通知收件人快照失败，任务租约可能已失效");
+        }
+        return recipient;
+    }
+
+    private void recordPermanentFailure(NotificationDelivery delivery, String token, int attempts,
+                                        NotificationPermanentChannelException error) {
+        String errorMessage = errorMessage(error);
+        deliveries.markFailed(delivery.id(), token, attempts, errorMessage);
+        metrics.delivery(delivery.channel(), "failed");
+        log.warn("站外通知投递永久失败 deliveryId={} channel={} eventId={} attempts={} reason={}",
+                delivery.id(), delivery.channel(), delivery.eventId(), attempts, errorMessage);
     }
 
     private void recordCircuitOpen(NotificationDelivery delivery, String token,

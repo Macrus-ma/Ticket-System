@@ -42,7 +42,7 @@ class NotificationConsumeServiceTest {
     private final NotificationDeliveryService deliveryService = new NotificationDeliveryService(
             deliveryRepository,
             new NotificationChannelRouter(new NotificationChannelProperties()),
-            new NotificationRecipientResolver(),
+            new NotificationRecipientResolver(new NotificationChannelProperties(), userId -> null),
             new NotificationPreferenceService(new EmptyPreferenceRepository(),
                     new NotificationAuditService(new InMemoryNotificationAuditRepository())));
     private final List<Object> publishedEvents = new ArrayList<>();
@@ -266,6 +266,11 @@ class NotificationConsumeServiceTest {
 
         @Override
         public boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean updateRecipient(Long id, String token, String recipient) {
             throw new UnsupportedOperationException();
         }
 

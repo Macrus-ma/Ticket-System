@@ -94,7 +94,14 @@ final class TicketStack implements AutoCloseable {
     }
 
     void startWithNotification() throws Exception {
-        start(false, true, Map.of(), true);
+        startWithNotification(Map.of());
+    }
+
+    /**
+     * 以通知中心为必需服务启动，并允许为某个服务追加启动参数（例如 SMTP 配置）。
+     */
+    void startWithNotification(Map<String, List<String>> serviceArguments) throws Exception {
+        start(false, true, serviceArguments, true);
     }
 
     /**
@@ -150,7 +157,7 @@ final class TicketStack implements AutoCloseable {
             }
         }
         ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-trade-service", "ticket-pay-service",
-                "ticket-agent-service", "ticket-integration");
+                "ticket-agent-service", "ticket-notification-service", "ticket-integration");
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
         if (!benchmark) {
             applicationsToStart.addAll(List.of("admin", "admin-peer", "agent"));
@@ -295,7 +302,8 @@ final class TicketStack implements AutoCloseable {
         if (!gateway) {
             env.put("TICKET_SERVICE_IDENTITY_PUBLIC_KEYS", identityKeys.resolve("public").toString());
         }
-        if (gateway || instanceService.equals("trade") || app.equals("pay") || instanceService.equals("agent")) {
+        if (gateway || instanceService.equals("trade") || app.equals("pay") || instanceService.equals("agent")
+                || instanceService.equals("notification")) {
             env.put("TICKET_SERVICE_IDENTITY_PRIVATE_KEY", identityKeys.resolve("private").resolve(name + ".key").toString());
         }
         applications.put(app, process.start());

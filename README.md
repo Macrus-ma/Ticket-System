@@ -75,7 +75,7 @@ ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠�
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
    ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
     ├── ticket-pay-service         :8085  支付单、退款、Mock/支付宝沙箱渠道、支付宝查单补偿
-   ├── ticket-notification-service:8089  通知中心：出票/退款/改签/自动退款事件消费、站内信、邮件/短信通道、SSE、死信/投递/审计与保留清理
+    ├── ticket-notification-service:8089  通知中心：事件消费、站内信、SMTP/Mock 邮件与 Mock 短信、SSE、死信/投递/审计与保留清理
    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
    └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
 ticket-eureka-server :8761   服务发现
@@ -127,7 +127,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 
 - **业务事件**：支付出票 `TICKET_ISSUED`、按票退票 `TICKET_REFUNDED`、同价改签 `TICKET_CHANGED`、出票失败自动退款成功/最终失败 `TICKET_AUTO_REFUNDED`/`TICKET_AUTO_REFUND_FAILED`；事件载荷由交易核心在成功事务中生成展示快照，通知服务不回查交易库。
 - **可靠投递**：交易核心在出票/退款/改签成功事务内写 `d_trade_notification_outbox`；relay 抢占、发布确认、失败退避重试；通知服务按 `event_id` 幂等消费，手动 ack，失败有限重试后写 `d_notification_dead_letter`。
-- **多渠道与韧性**：站内信始终必发；邮件/短信走 `NotificationChannel` SPI，当前为 Mock 实现；投递支持有界并发、发送超时与按渠道 Resilience4j 熔断，熔断打开保留 `PENDING` 且不消耗尝试次数；`d_notification_delivery` 按租约、退避重试。
+- **多渠道与韧性**：站内信始终必发；邮件/短信走 `NotificationChannel` SPI。邮件通过 `ticket.notification.channels.email.provider=mock|smtp` 切换：Mock 不连接外部服务；SMTP 使用 Spring Mail 发送 HTML + 纯文本兜底邮件，投递时通过用户服务内部联系方式接口解析真实邮箱并回写 `recipient` 快照；无邮箱为永久失败，查询失败/4xx/超时按临时失败重试并计入熔断，5xx 拒收直接 `FAILED` 不重试不计熔断。投递支持有界并发、发送超时与按渠道 Resilience4j 熔断，熔断打开保留 `PENDING` 且不消耗尝试次数；`d_notification_delivery` 按租约、退避重试。MailHealthIndicator 已关闭，避免 SMTP 故障拖垮服务健康状态。
 - **用户偏好**：`GET/PUT /api/notification/preferences` 保存当前用户的邮件/短信开关，未保存时两项都开启；创建投递任务时按偏好跳过关闭的渠道，发送前再次复核并取消关闭渠道的 `PENDING` 任务，站内信不受影响。前端通知页提供对应设置。
 - **故障治理与审计**：管理端 API 与静态页（`/api/notification/admin/index.html`，仅 ADMIN）提供死信分页/重放、最终失败投递分页/人工重试、管理操作审计和数据保留清理预览/手动执行；死信重放、失败投递重试、偏好变更记录操作人、结果及前后状态，冲突/拒绝记录原因。
 - **实时未读**：SSE `GET /api/notification/notifications/stream` 推送未读数，事务提交后触发；Redis Pub/Sub 做跨实例广播并带实例标识去重，SSE 定时心跳；HTTP 列表/未读/已读接口仍是数据权威。

@@ -15,7 +15,8 @@ import static java.nio.file.StandardOpenOption.CREATE_NEW;
 public final class ServiceIdentityKeys {
 
     private static final String[] SERVICES = {
-            "ticket-gateway", "ticket-trade-service", "ticket-pay-service", "ticket-agent-service"
+            "ticket-gateway", "ticket-trade-service", "ticket-pay-service", "ticket-agent-service",
+            "ticket-notification-service"
     };
 
     private ServiceIdentityKeys() {

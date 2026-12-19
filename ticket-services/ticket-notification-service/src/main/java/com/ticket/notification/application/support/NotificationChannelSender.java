@@ -1,6 +1,7 @@
 package com.ticket.notification.application.support;
 
 import com.ticket.notification.domain.channel.DeliveryChannel;
+import com.ticket.notification.domain.channel.NotificationPermanentChannelException;
 import io.github.resilience4j.circuitbreaker.CircuitBreaker;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerConfig;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -84,6 +85,11 @@ public class NotificationChannelSender implements AutoCloseable {
         } catch (Exception e) {
             future.cancel(true);
             Throwable cause = unwrap(e);
+            if (cause instanceof NotificationPermanentChannelException permanent) {
+                // 永久失败不是渠道健康度问题，释放刚申请的熔断许可且不计入失败计数
+                breaker.releasePermission();
+                throw permanent;
+            }
             recordFailure(breaker, channel, startedAt, cause);
             if (cause instanceof RuntimeException runtimeException) {
                 throw runtimeException;

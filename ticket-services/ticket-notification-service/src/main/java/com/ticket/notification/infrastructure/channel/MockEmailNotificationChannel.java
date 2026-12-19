@@ -6,12 +6,15 @@ import com.ticket.notification.domain.channel.NotificationChannelMessage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /**
  * 演示用邮件渠道。真实供应商接入前用日志模拟发送成功，投递任务仍按真实状态机推进。
  */
 @Component
+@ConditionalOnProperty(name = "ticket.notification.channels.email.provider",
+        havingValue = "mock", matchIfMissing = true)
 public class MockEmailNotificationChannel implements NotificationChannel {
 
     private static final Logger log = LoggerFactory.getLogger(MockEmailNotificationChannel.class);

@@ -40,6 +40,14 @@ public interface NotificationDeliveryMapper extends BaseMapper<NotificationDeliv
 
     @Update("""
             UPDATE d_notification_delivery
+            SET recipient = #{recipient}
+            WHERE id = #{id} AND status = 0 AND claim_token = #{token}
+            """)
+    int updateRecipient(@Param("id") Long id, @Param("token") String token,
+                        @Param("recipient") String recipient);
+
+    @Update("""
+            UPDATE d_notification_delivery
             SET status = 1, attempts = #{attempts}, sent_at = #{sentAt}, claim_token = NULL, last_error = NULL
             WHERE id = #{id} AND status = 0 AND claim_token = #{token}
             """)

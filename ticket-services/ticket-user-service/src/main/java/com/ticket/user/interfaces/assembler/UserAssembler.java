@@ -1,6 +1,7 @@
 package com.ticket.user.interfaces.assembler;
 
 import com.ticket.api.user.dto.TicketUserDTO;
+import com.ticket.api.user.dto.UserContactDTO;
 import com.ticket.api.user.dto.UserDTO;
 import com.ticket.user.application.CaptchaResult;
 import com.ticket.user.application.LoginResult;
@@ -69,6 +70,11 @@ public final class UserAssembler {
     public static UserDTO toUserDTO(User user) {
         return new UserDTO(user.id(), user.mobile(), user.nickName(), user.avatar(), user.role(), user.status(),
                 user.createTime());
+    }
+
+    /** 内部接口：通知服务解析真实收件人，禁止网关直接暴露 */
+    public static UserContactDTO toUserContactDTO(User user) {
+        return new UserContactDTO(user.id(), user.email(), user.mobile());
     }
 
     /** 对外列表：只暴露脱敏证件号 */

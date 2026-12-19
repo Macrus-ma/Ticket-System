@@ -55,6 +55,11 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
     }
 
     @Override
+    public boolean updateRecipient(Long id, String token, String recipient) {
+        return deliveries.updateRecipient(id, token, recipient) > 0;
+    }
+
+    @Override
     public void markSent(Long id, String token, int attempts, LocalDateTime sentAt) {
         deliveries.markSent(id, token, attempts, sentAt);
     }

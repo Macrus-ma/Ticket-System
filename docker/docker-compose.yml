@@ -281,10 +281,22 @@ services:
     restart: unless-stopped
     volumes:
       - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-notification-service.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
+      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 8
+      # 邮件渠道默认 mock；smtp 时通过环境变量注入 SMTP 地址与凭据，凭据不落配置中心
+      NOTIFICATION_EMAIL_PROVIDER: ${NOTIFICATION_EMAIL_PROVIDER:-mock}
+      NOTIFICATION_EMAIL_FROM: ${NOTIFICATION_EMAIL_FROM:-no-reply@tickets.local}
+      NOTIFICATION_EMAIL_FROM_NAME: ${NOTIFICATION_EMAIL_FROM_NAME:-Ticket System}
+      NOTIFICATION_MAIL_HOST: ${NOTIFICATION_MAIL_HOST:-}
+      NOTIFICATION_MAIL_PORT: ${NOTIFICATION_MAIL_PORT:-25}
+      NOTIFICATION_MAIL_USERNAME: ${NOTIFICATION_MAIL_USERNAME:-}
+      NOTIFICATION_MAIL_PASSWORD: ${NOTIFICATION_MAIL_PASSWORD:-}
+      NOTIFICATION_MAIL_SMTP_AUTH: ${NOTIFICATION_MAIL_SMTP_AUTH:-false}
+      NOTIFICATION_MAIL_SMTP_STARTTLS: ${NOTIFICATION_MAIL_SMTP_STARTTLS:-false}
     ports:
       - "8089:8089"
     depends_on:

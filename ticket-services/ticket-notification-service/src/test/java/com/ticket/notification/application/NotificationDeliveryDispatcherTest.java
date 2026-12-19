@@ -1,6 +1,8 @@
 package com.ticket.notification.application;
 
 import com.ticket.common.core.api.PageResult;
+import com.ticket.api.user.dto.UserContactDTO;
+import com.ticket.notification.application.port.UserContactProvider;
 import com.ticket.notification.application.support.NotificationChannelRegistry;
 import com.ticket.notification.application.support.NotificationChannelResilienceSettings;
 import com.ticket.notification.application.support.NotificationChannelSender;
@@ -9,11 +11,13 @@ import com.ticket.notification.application.support.NotificationMetrics;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.channel.NotificationChannel;
 import com.ticket.notification.domain.channel.NotificationChannelMessage;
+import com.ticket.notification.domain.channel.NotificationPermanentChannelException;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.model.NotificationDeliveryStatus;
 import com.ticket.notification.domain.model.NotificationPreference;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import com.ticket.notification.domain.repository.NotificationPreferenceRepository;
+import com.ticket.notification.infrastructure.config.NotificationChannelProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
@@ -169,6 +173,55 @@ class NotificationDeliveryDispatcherTest {
         assertThat(openDelivery.nextRetryAt()).isAfter(LocalDateTime.now());
     }
 
+    @Test
+    @DisplayName("SMTP 投递前解析真实邮箱并更新收件人快照")
+    void resolvesSmtpRecipientAtDispatch() {
+        repository.events.add(delivery(1L));
+        RecordingChannel channel = new RecordingChannel(false);
+        NotificationDeliveryDispatcher dispatcher = dispatcher(channel, 3, 1, defaultResilience(),
+                smtpResolver(userId -> new UserContactDTO(userId, "real@example.test", null)));
+
+        dispatcher.dispatch();
+
+        assertThat(channel.sent).hasSize(1);
+        assertThat(channel.sent.getFirst().recipient()).isEqualTo("real@example.test");
+        assertThat(repository.updatedRecipients).containsExactly("real@example.test");
+        assertThat(repository.events.getFirst().status()).isEqualTo(NotificationDeliveryStatus.SENT);
+    }
+
+    @Test
+    @DisplayName("SMTP 用户未绑定邮箱时永久失败且不调用渠道")
+    void missingEmailFailsPermanently() {
+        repository.events.add(delivery(1L));
+        RecordingChannel channel = new RecordingChannel(false);
+        NotificationDeliveryDispatcher dispatcher = dispatcher(channel, 3, 1, defaultResilience(),
+                smtpResolver(userId -> new UserContactDTO(userId, " ", null)));
+
+        dispatcher.dispatch();
+
+        assertThat(channel.sent).isEmpty();
+        NotificationDelivery delivery = repository.events.getFirst();
+        assertThat(delivery.status()).isEqualTo(NotificationDeliveryStatus.FAILED);
+        assertThat(delivery.attempts()).isEqualTo(1);
+        assertThat(delivery.lastError()).contains("未绑定邮箱");
+    }
+
+    @Test
+    @DisplayName("永久失败不按最大尝试次数重试，直接进入最终失败")
+    void permanentFailureSkipsRetry() {
+        repository.events.add(delivery(1L));
+        PermanentChannel channel = new PermanentChannel();
+        NotificationDeliveryDispatcher dispatcher = dispatcher(channel, 3);
+
+        dispatcher.dispatch();
+
+        assertThat(channel.invocations).isEqualTo(1);
+        NotificationDelivery delivery = repository.events.getFirst();
+        assertThat(delivery.status()).isEqualTo(NotificationDeliveryStatus.FAILED);
+        assertThat(delivery.attempts()).isEqualTo(1);
+        assertThat(delivery.lastError()).contains("invalid address");
+    }
+
     private NotificationDeliveryDispatcher dispatcher(NotificationChannel channel, int maxAttempts) {
         return dispatcher(channel, maxAttempts, 1, defaultResilience());
     }
@@ -179,6 +232,13 @@ class NotificationDeliveryDispatcherTest {
 
     private NotificationDeliveryDispatcher dispatcher(NotificationChannel channel, int maxAttempts, int concurrency,
                                                       NotificationChannelResilienceSettings resilienceSettings) {
+        return dispatcher(channel, maxAttempts, concurrency, resilienceSettings,
+                new NotificationRecipientResolver(new NotificationChannelProperties(), userId -> null));
+    }
+
+    private NotificationDeliveryDispatcher dispatcher(NotificationChannel channel, int maxAttempts, int concurrency,
+                                                      NotificationChannelResilienceSettings resilienceSettings,
+                                                      NotificationRecipientResolver resolver) {
         NotificationChannelSender sender = new NotificationChannelSender(resilienceSettings);
         closeables.add(sender);
         NotificationDeliveryDispatcher dispatcher = new NotificationDeliveryDispatcher(
@@ -188,7 +248,8 @@ class NotificationDeliveryDispatcherTest {
                 new NotificationPreferenceService(preferences,
                         new NotificationAuditService(new InMemoryNotificationAuditRepository())),
                 new NotificationDeliverySettings(100, 30, maxAttempts, 2000, 30000, concurrency),
-                sender);
+                sender,
+                resolver);
         closeables.add(dispatcher);
         return dispatcher;
     }
@@ -196,6 +257,12 @@ class NotificationDeliveryDispatcherTest {
     private NotificationChannelResilienceSettings defaultResilience() {
         return new NotificationChannelResilienceSettings(
                 Duration.ofSeconds(5), 50f, 20, 10, Duration.ofSeconds(10), 2);
+    }
+
+    private NotificationRecipientResolver smtpResolver(UserContactProvider contacts) {
+        NotificationChannelProperties properties = new NotificationChannelProperties();
+        properties.getEmail().setProvider(NotificationChannelProperties.Email.Provider.SMTP);
+        return new NotificationRecipientResolver(properties, contacts);
     }
 
     private NotificationDelivery delivery(long id) {
@@ -226,6 +293,22 @@ class NotificationDeliveryDispatcherTest {
             if (fail) {
                 throw new IllegalStateException("channel down");
             }
+        }
+    }
+
+    private static final class PermanentChannel implements NotificationChannel {
+
+        private int invocations;
+
+        @Override
+        public DeliveryChannel channel() {
+            return DeliveryChannel.EMAIL;
+        }
+
+        @Override
+        public void send(NotificationChannelMessage message) {
+            invocations++;
+            throw new NotificationPermanentChannelException("invalid address");
         }
     }
 
@@ -281,6 +364,8 @@ class NotificationDeliveryDispatcherTest {
 
         private final List<NotificationDelivery> events = new ArrayList<>();
 
+        private final List<String> updatedRecipients = new ArrayList<>();
+
         private boolean claimable = true;
 
         @Override
@@ -296,6 +381,12 @@ class NotificationDeliveryDispatcherTest {
         @Override
         public boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil) {
             return claimable;
+        }
+
+        @Override
+        public boolean updateRecipient(Long id, String token, String recipient) {
+            updatedRecipients.add(recipient);
+            return true;
         }
 
         @Override
