@@ -100,13 +100,14 @@ ticket:
     order-number-suffix-length: 4
     # 每个物理库的连接池大小（2 库合计 2×）；压测时可用 ORDER_DB_MAX_POOL_SIZE 调大排查是否连接池瓶颈
     maximum-pool-size: ${ORDER_DB_MAX_POOL_SIZE:10}
+    # 连接时区跟随 JVM：ShardingSphere 以 Timestamp 读取 LocalDateTime，两者不一致会在 UTC 环境偏移 8 小时
     data-sources:
       ds_0:
-        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_0?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_0?useUnicode=true&characterEncoding=utf8&connectionTimeZone=LOCAL&useSSL=false&allowPublicKeyRetrieval=true
         username: ${MYSQL_USER:ticket}
         password: ${MYSQL_PASSWORD:}
       ds_1:
-        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_1?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+        url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order_1?useUnicode=true&characterEncoding=utf8&connectionTimeZone=LOCAL&useSSL=false&allowPublicKeyRetrieval=true
         username: ${MYSQL_USER:ticket}
         password: ${MYSQL_PASSWORD:}
     tables:
@@ -197,7 +198,7 @@ spring:
     activate:
       on-profile: single-db
   datasource:
-    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_order?useUnicode=true&characterEncoding=utf8&connectionTimeZone=LOCAL&useSSL=false&allowPublicKeyRetrieval=true
     username: ${MYSQL_USER:ticket}
     password: ${MYSQL_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
