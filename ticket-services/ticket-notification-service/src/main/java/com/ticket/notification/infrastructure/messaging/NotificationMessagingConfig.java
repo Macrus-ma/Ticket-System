@@ -10,8 +10,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * 通知队列拓扑。主队列消费失败进入死信交换机和死信队列；
- * 生产方也声明同一组拓扑，避免通知服务尚未启动时消息被交换机丢弃。
+ * 通知队列拓扑。消费失败的重试与死信落库由监听器处理，只有死信落库也失败时才拒绝消息，
+ * 由 RabbitMQ 转入死信交换机与死信队列兜底；生产方也声明同一组拓扑，避免通知服务未启动时丢消息。
  */
 @Configuration
 public class NotificationMessagingConfig {

@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>通知死信管理 · Ticket-System</title>
+    <style>
+        :root {
+            --bg: #f4f6f9;
+            --panel: #ffffff;
+            --line: #e5e9f0;
+            --text: #1f2937;
+            --muted: #6b7280;
+            --primary: #2563eb;
+            --danger: #dc2626;
+            --warn-bg: #fff7ed;
+            --warn-text: #9a3412;
+            --ok-bg: #ecfdf5;
+            --ok-text: #047857;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+            font-size: 14px;
+        }
+
+        .page {
+            max-width: 1320px;
+            margin: 0 auto;
+            padding: 28px 24px 48px;
+        }
+
+        .top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            margin-bottom: 18px;
+        }
+
+        h1 {
+            margin: 0 0 6px;
+            font-size: 22px;
+            letter-spacing: .02em;
+        }
+
+        .subtitle {
+            margin: 0;
+            color: var(--muted);
+            line-height: 1.6;
+        }
+
+        .actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        a, button {
+            font: inherit;
+        }
+
+        .link {
+            color: var(--primary);
+            text-decoration: none;
+            padding: 8px 12px;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: var(--panel);
+            white-space: nowrap;
+        }
+
+        .link:hover { border-color: var(--primary); }
+
+        button {
+            border: 1px solid var(--line);
+            background: var(--panel);
+            color: var(--text);
+            border-radius: 8px;
+            padding: 8px 14px;
+            cursor: pointer;
+            transition: background .15s ease, border-color .15s ease, opacity .15s ease;
+        }
+
+        button:hover:not(:disabled) {
+            border-color: var(--primary);
+            color: var(--primary);
+        }
+
+        button:disabled { cursor: not-allowed; opacity: .55; }
+
+        button.primary {
+            color: #fff;
+            background: var(--primary);
+            border-color: var(--primary);
+        }
+
+        button.primary:hover:not(:disabled) { color: #fff; filter: brightness(1.06); }
+
+        button.danger { color: var(--danger); }
+
+        .panel {
+            background: var(--panel);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            box-shadow: 0 8px 24px rgba(31, 41, 55, .04);
+            overflow: hidden;
+        }
+
+        .toolbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 14px 18px;
+            border-bottom: 1px solid var(--line);
+        }
+
+        .summary { color: var(--muted); }
+
+        .table-wrap { overflow-x: auto; }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            min-width: 1080px;
+        }
+
+        th, td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--line);
+            text-align: left;
+            vertical-align: top;
+        }
+
+        th {
+            color: var(--muted);
+            font-weight: 500;
+            background: #fafbfd;
+            white-space: nowrap;
+        }
+
+        tbody tr:hover { background: #fbfdff; }
+        tbody tr:last-child td { border-bottom: none; }
+
+        .mono {
+            font-family: Consolas, "SFMono-Regular", monospace;
+            font-size: 12px;
+            color: #374151;
+            word-break: break-all;
+            max-width: 220px;
+        }
+
+        .error {
+            color: #7f1d1d;
+            background: #fef2f2;
+            border-radius: 6px;
+            padding: 7px 9px;
+            line-height: 1.55;
+            max-width: 360px;
+            word-break: break-word;
+        }
+
+        .pill {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 3px 9px;
+            font-size: 12px;
+            white-space: nowrap;
+        }
+
+        .pill.pending { background: var(--warn-bg); color: var(--warn-text); }
+        .pill.replayed { background: var(--ok-bg); color: var(--ok-text); }
+
+        .empty {
+            padding: 48px 20px;
+            text-align: center;
+            color: var(--muted);
+        }
+
+        .pager {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 10px;
+            padding: 14px 18px;
+            color: var(--muted);
+        }
+
+        .notice {
+            display: none;
+            margin: 0 0 14px;
+            padding: 10px 14px;
+            border-radius: 8px;
+            background: #fef2f2;
+            color: #991b1b;
+            border: 1px solid #fecaca;
+        }
+
+        .notice.show { display: block; }
+
+        @media (max-width: 720px) {
+            .page { padding: 18px 12px 36px; }
+            .top { flex-direction: column; }
+            .actions { width: 100%; flex-wrap: wrap; }
+        }
+    </style>
+</head>
+<body>
+<main class="page">
+    <header class="top">
+        <div>
+            <h1>通知死信管理</h1>
+            <p class="subtitle">查看消费重试耗尽的通知消息，排查错误并把原始消息重新投递回主队列。</p>
+        </div>
+        <div class="actions">
+            <a class="link" href="/api/admin/monitor/index.html">返回运维台</a>
+            <button id="refresh" class="primary" type="button">刷新</button>
+        </div>
+    </header>
+
+    <div id="notice" class="notice" role="alert"></div>
+
+    <section class="panel">
+        <div class="toolbar">
+            <span id="summary" class="summary">加载中…</span>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>事件类型</th>
+                    <th>事件 ID / 订单号</th>
+                    <th>错误信息</th>
+                    <th>消费尝试</th>
+                    <th>状态</th>
+                    <th>重放次数</th>
+                    <th>最近重放</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="rows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <span id="pageInfo"></span>
+            <button id="prev" type="button">上一页</button>
+            <button id="next" type="button">下一页</button>
+        </div>
+    </section>
+</main>
+
+<script>
+    const API = '/api/notification/admin/dead-letters';
+    const state = { page: 1, size: 20, total: 0, loading: false };
+    const $ = (id) => document.getElementById(id);
+
+    async function api(path, options) {
+        const response = await fetch(path, {
+            credentials: 'same-origin',
+            headers: { 'Accept': 'application/json', ...(options && options.headers ? options.headers : {}) },
+            ...options
+        });
+        if (response.status === 403) {
+            throw new Error('无权访问，请使用管理员账号登录');
+        }
+        let payload;
+        try {
+            payload = await response.json();
+        } catch (error) {
+            throw new Error('服务返回了无法解析的响应');
+        }
+        if (!response.ok || payload.code !== 0) {
+            throw new Error(payload.message || ('请求失败（' + response.status + '）'));
+        }
+        return payload.data;
+    }
+
+    function text(value) {
+        return value === null || value === undefined ? '—' : String(value);
+    }
+
+    function formatTime(value) {
+        return value ? String(value).replace('T', ' ').replace(/\.\d+$/, '') : '—';
+    }
+
+    function cell(textValue, className) {
+        const td = document.createElement('td');
+        if (className) td.className = className;
+        td.textContent = text(textValue);
+        return td;
+    }
+
+    function statusPill(status) {
+        const span = document.createElement('span');
+        const replayed = status === 'REPLAYED';
+        span.className = 'pill ' + (replayed ? 'replayed' : 'pending');
+        span.textContent = replayed ? '已重放' : '待处理';
+        return span;
+    }
+
+    function render(records) {
+        const tbody = $('rows');
+        tbody.replaceChildren();
+        if (!records || records.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 9;
+            td.className = 'empty';
+            td.textContent = '暂无死信记录';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+        records.forEach((record) => {
+            const tr = document.createElement('tr');
+            tr.appendChild(cell(record.eventType || '解析失败'));
+            const eventCell = document.createElement('td');
+            eventCell.className = 'mono';
+            eventCell.textContent = (record.eventId || '—') + (record.orderNumber ? '\n订单 ' + record.orderNumber : '');
+            eventCell.style.whiteSpace = 'pre-wrap';
+            tr.appendChild(eventCell);
+            const errorCell = document.createElement('td');
+            const errorBox = document.createElement('div');
+            errorBox.className = 'error';
+            errorBox.textContent = text(record.errorMessage);
+            errorCell.appendChild(errorBox);
+            tr.appendChild(errorCell);
+            tr.appendChild(cell(record.attempts));
+            const statusCell = document.createElement('td');
+            statusCell.appendChild(statusPill(record.status));
+            tr.appendChild(statusCell);
+            tr.appendChild(cell(record.replayCount));
+            tr.appendChild(cell(formatTime(record.lastReplayedAt)));
+            tr.appendChild(cell(formatTime(record.createTime)));
+            const actionCell = document.createElement('td');
+            const replay = document.createElement('button');
+            replay.type = 'button';
+            replay.className = 'danger';
+            replay.textContent = '重放';
+            replay.disabled = record.status !== 'PENDING';
+            replay.addEventListener('click', () => replayDeadLetter(record, replay));
+            actionCell.appendChild(replay);
+            tr.appendChild(actionCell);
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function load() {
+        if (state.loading) return;
+        state.loading = true;
+        hideNotice();
+        $('refresh').disabled = true;
+        $('summary').textContent = '加载中…';
+        try {
+            const page = await api(API + '?page=' + state.page + '&size=' + state.size);
+            state.total = page.total;
+            render(page.records);
+            const pages = Math.max(1, Math.ceil(page.total / state.size));
+            $('summary').textContent = '共 ' + page.total + ' 条死信，按待处理优先；重放仅代表消息已重新入队。';
+            $('pageInfo').textContent = '第 ' + state.page + ' / ' + pages + ' 页';
+            $('prev').disabled = state.page <= 1;
+            $('next').disabled = state.page >= pages;
+        } catch (error) {
+            showNotice(error.message);
+            $('summary').textContent = '加载失败';
+            $('rows').replaceChildren();
+        } finally {
+            state.loading = false;
+            $('refresh').disabled = false;
+        }
+    }
+
+    async function replayDeadLetter(record, button) {
+        if (!window.confirm('确认把这条死信重新发布到主队列？消费结果以异步重试为准。')) return;
+        button.disabled = true;
+        button.textContent = '重放中…';
+        try {
+            await api(API + '/' + encodeURIComponent(record.id) + '/replay', { method: 'POST' });
+            await load();
+        } catch (error) {
+            showNotice(error.message);
+            button.disabled = false;
+            button.textContent = '重放';
+        }
+    }
+
+    function showNotice(message) {
+        const notice = $('notice');
+        notice.textContent = message;
+        notice.classList.add('show');
+    }
+
+    function hideNotice() {
+        $('notice').classList.remove('show');
+    }
+
+    $('refresh').addEventListener('click', load);
+    $('prev').addEventListener('click', () => {
+        if (state.page > 1) {
+            state.page -= 1;
+            load();
+        }
+    });
+    $('next').addEventListener('click', () => {
+        state.page += 1;
+        load();
+    });
+
+    load();
+</script>
+</body>
+</html>

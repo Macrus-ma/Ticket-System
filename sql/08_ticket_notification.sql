@@ -49,3 +49,24 @@ CREATE TABLE IF NOT EXISTS `d_notification_delivery` (
   KEY `idx_status_next` (`status`, `next_retry_at`),
   KEY `idx_notification` (`notification_id`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '站外通知投递任务';
+
+-- 消费死信：按 event_id 幂等（可空，解析失败的原始消息每次保留一条）；
+-- status 0待处理 1已重放，管理端重放只重新投递到主队列，重放期间再次失败会把状态恢复为待处理。
+CREATE TABLE IF NOT EXISTS `d_notification_dead_letter` (
+  `id`                BIGINT       NOT NULL COMMENT '雪花ID',
+  `event_id`          VARCHAR(128) NULL DEFAULT NULL COMMENT '事件幂等键；解析失败为空',
+  `event_type`        VARCHAR(64)  NULL DEFAULT NULL,
+  `order_number`      VARCHAR(64)  NULL DEFAULT NULL,
+  `user_id`           BIGINT       NULL DEFAULT NULL,
+  `message_json`      MEDIUMTEXT   NOT NULL COMMENT '原始消息体，重放时重新发布',
+  `error_message`     VARCHAR(512) NOT NULL COMMENT '最后一次消费错误',
+  `attempts`          INT          NOT NULL DEFAULT 0 COMMENT '本次失败前累计消费尝试次数',
+  `status`            TINYINT      NOT NULL DEFAULT 0 COMMENT '0待处理 1已重放',
+  `replay_count`      INT          NOT NULL DEFAULT 0 COMMENT '重放次数',
+  `last_replayed_at`  DATETIME(3)  NULL DEFAULT NULL,
+  `create_time`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_event_id` (`event_id`),
+  KEY `idx_status_create` (`status`, `create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '通知消费死信';

@@ -5,50 +5,143 @@ import com.rabbitmq.client.Channel;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationMessaging;
 import com.ticket.notification.application.NotificationConsumeService;
-import lombok.RequiredArgsConstructor;
+import com.ticket.notification.application.NotificationDeadLetterService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 
 /**
  * 通知事件监听器。
  * <p>
- * 手动 ack：业务落库成功才确认；解析失败或消费异常拒绝且不重新入队，消息由 RabbitMQ 转入死信队列。
- * 重试与死信落库由后续容错层负责，这里只做最基础的确认边界。
+ * 手动 ack：消费成功确认；消费异常在监听器内做有限次数重试，耗尽后把原始消息与最后错误写入死信表，
+ * 再确认原消息。只有死信落库失败时才退回 RabbitMQ 死信队列兜底，避免通知消息静默丢失。
  * </p>
  */
 @Component
-@RequiredArgsConstructor
 public class NotificationEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(NotificationEventListener.class);
 
     private final ObjectMapper objectMapper;
     private final NotificationConsumeService consumeService;
+    private final NotificationDeadLetterService deadLetterService;
+    private final int maxAttempts;
+    private final long retryBackoffMs;
+
+    public NotificationEventListener(ObjectMapper objectMapper,
+                                     NotificationConsumeService consumeService,
+                                     NotificationDeadLetterService deadLetterService,
+                                     @Value("${ticket.notification.consumer.max-attempts:3}") int maxAttempts,
+                                     @Value("${ticket.notification.consumer.retry-backoff-ms:300}") long retryBackoffMs) {
+        this.objectMapper = objectMapper;
+        this.consumeService = consumeService;
+        this.deadLetterService = deadLetterService;
+        this.maxAttempts = Math.max(1, maxAttempts);
+        this.retryBackoffMs = Math.max(0L, retryBackoffMs);
+    }
 
     @RabbitListener(queues = NotificationMessaging.QUEUE)
     public void onMessage(Message message, Channel channel,
                           @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag) {
-        NotificationEvent event = null;
+        NotificationEvent event;
         try {
             event = objectMapper.readValue(message.getBody(), NotificationEvent.class);
         } catch (IOException | RuntimeException e) {
-            log.error("通知消息无法解析，转入死信队列", e);
-            reject(channel, deliveryTag);
+            log.error("通知消息无法解析，记录死信", e);
+            recordUnparseable(message, channel, deliveryTag, e);
+            return;
+        }
+        if (event == null) {
+            recordUnparseable(message, channel, deliveryTag, new IllegalArgumentException("通知消息为空"));
             return;
         }
         try {
-            consumeService.consume(event);
-            channel.basicAck(deliveryTag, false);
-        } catch (Exception e) {
-            log.error("通知消息消费失败，转入死信队列 eventId={}", event.eventId(), e);
+            consumeWithRetry(event);
+        } catch (RuntimeException e) {
+            log.error("通知消息消费重试耗尽，记录死信 eventId={}", event.eventId(), e);
+            if (recordDeadLetter(event, message, e)) {
+                ack(channel, deliveryTag);
+            } else {
+                reject(channel, deliveryTag);
+            }
+            return;
+        }
+        ack(channel, deliveryTag);
+    }
+
+    private void consumeWithRetry(NotificationEvent event) {
+        RuntimeException last = null;
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                consumeService.consume(event);
+                return;
+            } catch (RuntimeException e) {
+                last = e;
+                if (attempt < maxAttempts) {
+                    log.warn("通知消息消费失败，{}ms 后重试 eventId={} attempt={}/{}",
+                            retryBackoffMs, event.eventId(), attempt, maxAttempts, e);
+                    sleep(retryBackoffMs);
+                }
+            }
+        }
+        throw last == null ? new IllegalStateException("通知消息消费重试未执行 eventId=" + event.eventId()) : last;
+    }
+
+    private void recordUnparseable(Message message, Channel channel, long deliveryTag, Exception error) {
+        try {
+            deadLetterService.recordUnparseable(rawBody(message), errorMessage(error), 1);
+        } catch (RuntimeException recordError) {
+            log.error("解析失败通知落死信库失败，退回 broker 死信队列", recordError);
             reject(channel, deliveryTag);
+            return;
+        }
+        ack(channel, deliveryTag);
+    }
+
+    private boolean recordDeadLetter(NotificationEvent event, Message message, RuntimeException error) {
+        try {
+            deadLetterService.record(event, rawBody(message), errorMessage(error), maxAttempts);
+            return true;
+        } catch (RuntimeException recordError) {
+            log.error("通知消费失败落死信库失败，退回 broker 死信队列 eventId={}", event.eventId(), recordError);
+            return false;
+        }
+    }
+
+    private void sleep(long millis) {
+        if (millis <= 0) {
+            return;
+        }
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("通知消息消费重试被中断", e);
+        }
+    }
+
+    private String rawBody(Message message) {
+        return new String(message.getBody(), StandardCharsets.UTF_8);
+    }
+
+    private String errorMessage(Throwable error) {
+        String message = error.getMessage();
+        return message == null || message.isBlank() ? error.getClass().getSimpleName() : message;
+    }
+
+    private void ack(Channel channel, long deliveryTag) {
+        try {
+            channel.basicAck(deliveryTag, false);
+        } catch (IOException e) {
+            log.warn("通知消息确认失败，等待 broker 重投 deliveryTag={}", deliveryTag, e);
         }
     }
 
