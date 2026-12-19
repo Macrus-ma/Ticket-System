@@ -4,6 +4,10 @@
 
 已采纳（2026-12-19）。
 
+> 后续变更（2026-12-19）：新增独立通知中心 `ticket-notification-service`，使用 RabbitMQ + 通知 Outbox
+> 处理出票/退款/改签的用户通知，当前部署单元为 9 个，详见 [ADR-0004](0004-notification-center.md)。
+> 本 ADR 中“移除 Kafka、订单与票务合并为本地事务”的决策保持不变；新的消息队列只服务于通知这一外部副作用。
+
 ## 背景
 
 项目原有 12 个可部署单元：gateway、eureka、user、base-data、program、order、pay、ticket、agent、mcp-server、customize、admin。

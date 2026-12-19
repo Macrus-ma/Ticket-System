@@ -11,6 +11,7 @@
 |---|---|---|
 | 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/pay-service` + `ticket-gateway` + 交易核心 `ticket-trade-service` |
 | 票务履约 | 实名限购与风控、出票/票夹、按票退票与同价改签、实名核销与审计 | 交易核心 `ticket-trade-service` 的票务模块 + 前端票夹/核销台 |
+| 用户通知 | 出票/退款/改签事件的站内信、邮件/短信通道、死信重放与 SSE 实时未读 | 独立 `ticket-notification-service` + RabbitMQ + 通知 Outbox |
 | AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service`（内置 MCP 工具服务） |
 
 同时修复早期参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
@@ -26,6 +27,7 @@
 | MyBatis-Plus | 3.5.19（spring-boot4-starter） | 分页、乐观锁、逻辑删除 |
 | MySQL | 8.4 | 每个部署单元独立 schema（database-per-service）；交易核心内订单分片表与票务单表共用 `ticket_order_0/1` |
 | Redis | 7.4 | 读缓存、分布式锁、限流、登录会话、延迟队列；不参与库存写决策（库存权威在 MySQL） |
+| RabbitMQ | 4（management） | 仅通知中心使用；Spring Boot 4.2 用 `spring-boot-starter-rabbitmq` 接入经典 RabbitMQ，交易核心通过通知 Outbox 发布 |
 | ShardingSphere-JDBC | 5.5.3 | 订单 2 库 × 4 表、支付 2 库 × 2 表；票务单表通过 `!SINGLE` 并入交易核心数据源；分片基因取用户 ID/订单号末 4 位 |
 | Elasticsearch | 9.4.9（服务端） | 节目中文检索；Java Client 由 Boot 4.2.0 BOM 管理（9.5.6） |
 | Eureka | Spring Cloud Netflix 5.1.0 | 服务注册与发现（随 Cloud 2026.0.0 发布） |
@@ -46,6 +48,7 @@ flowchart LR
     GW --> US[ticket-user-service :8091<br/>用户/购票人/地区/渠道]
     GW --> PS[ticket-program-service :8083<br/>节目/场次/票档/库存/搜索]
     GW --> TR[ticket-trade-service :8084<br/>准入/订单/出票/退改/核销]
+    GW --> NT[ticket-notification-service :8089<br/>站内信/邮件短信/SSE/死信管理]
     GW --> PAY[ticket-pay-service :8085]
     GW --> AG[ticket-agent-service :8086<br/>AI 助手 + 内置 MCP]
     GW --> ADMIN[ticket-admin-service :10082<br/>监控中心 + 限流规则]
@@ -56,11 +59,13 @@ flowchart LR
     TR -->|库存预占/释放/确认| PS
     TR -->|创建支付单/部分退款| PAY
     PAY -->|订单查询/支付与退款回写| TR
-    US & PS & TR & PAY & AG --> MYSQL[(MySQL 8.4)]
-    US & PS & TR & PAY & AG & ADMIN --> REDIS[(Redis 7.4)]
+    TR -->|通知事件 Outbox| MQ[(RabbitMQ 4)]
+    MQ -->|ticket.notification| NT
+    US & PS & TR & PAY & AG & NT --> MYSQL[(MySQL 8.4)]
+    US & PS & TR & PAY & AG & ADMIN & NT --> REDIS[(Redis 7.4)]
     PS --> ES[(Elasticsearch 9.4.9)]
-    GW & US & PS & TR & PAY & AG & ADMIN --> EUR[Eureka 服务发现]
-    GW & US & PS & TR & PAY & AG & ADMIN --> NACOS[Nacos 配置中心]
+    GW & US & PS & TR & PAY & AG & ADMIN & NT --> EUR[Eureka 服务发现]
+    GW & US & PS & TR & PAY & AG & ADMIN & NT --> NACOS[Nacos 配置中心]
 ```
 
 设计原则：
@@ -70,6 +75,8 @@ flowchart LR
 2. **同步预占库存、本地事务落单**：库存扣减必须同步拿到结果（决定是否成单）；下单准入、限购额度、订单落库与出票
    在交易核心本地事务内完成。原 Kafka `order-create` / `order-paid` 与发件箱链路已移除（ADR-0003）；
    对 program 的库存预占/释放/确认与对 pay 的支付/退款仍是远程步骤，通过请求状态机、持久任务、重试与对账表保证最终一致。
+   用户通知是独立的外部副作用边界：交易成功事务只写通知 Outbox，通知中心通过 RabbitMQ 异步消费（ADR-0004），
+   不让渠道延迟、消费重试或 SSE 连接进入交易事务；这不是恢复原 Kafka 内部桥接。
 3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游不信任外部 Header，只接受网关签发的短期 `X-Ticket-Gateway-Token` 并验签恢复用户。
 4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用；
    交易核心内 order/ticket 按原包结构并存，跨模块调用显式收口到应用服务接口。
@@ -93,12 +100,14 @@ Ticket-System
 │   ├── ticket-program-api
 │   ├── ticket-order-api
 │   ├── ticket-pay-api
-│   └── ticket-ticket-api
-├── ticket-services/                  # 8 个可独立部署的 Spring Boot 应用
+│   ├── ticket-ticket-api
+│   └── ticket-notification-api      # 通知事件契约：事件信封、三种交易结果 payload、队列常量
+├── ticket-services/                  # 9 个可独立部署的 Spring Boot 应用
 │   ├── ticket-gateway                # 8080 网关（WebFlux）
 │   ├── ticket-user-service           # 8091 用户/登录/购票人/地区/渠道（合并原 base-data）
 │   ├── ticket-program-service        # 8083 节目/分组/场次/票档/库存
 │   ├── ticket-trade-service          # 8084 交易核心：下单准入/限购风控/订单/出票/退改签/核销（原 order+ticket）
+│   ├── ticket-notification-service   # 8089 通知中心：事件消费/站内信/邮件短信通道/死信重放/SSE
 │   ├── ticket-pay-service            # 8085 支付/退款
 │   ├── ticket-agent-service          # 8086 AI 助手（Spring AI）+ 内置 MCP 工具服务（/mcp）
 │   ├── ticket-admin-service          # 10082 监控中心（Eureka + actuator 聚合，自研）+ 限流规则管理（原 customize）
@@ -195,7 +204,7 @@ sequenceDiagram
 
 - **主链**：`OrderCreationService` 按 `(user_id, client_token)` 幂等推进 `d_order_request`（`REQUESTED → CREATED`，失败走 `COMPENSATING → FAILED`，请求 5 分钟截止）；下单准入（风控、验证码、实名限购）与票务模块同进程，走本地调用；`OrderReservationService` 校验购票人归属（远程 user）并调用节目服务预占库存（远程 program）；`OrderPersistenceService.completeLocal` 在同一本地事务内推进 `CREATED` 并写订单/明细/购票人快照。
 - **幂等**：`d_order_request` 唯一键 `(user_id, client_token)` 是唯一入口；同 token 不同参数按 SHA-256 `fingerprint` 返回 40900；FAILED 是粘性终态，重试返回原失败结果，重新下单需换新 token；`d_order` 的 `(user_id, client_token)` 唯一键仅兼容历史数据。
-- **不再使用 Kafka/发件箱**：订单落库在同一请求线程本地事务完成；查不到（并发尚未提交/失败补偿中）返回 `pending=true`，客户端轮询订单状态，`failureCode` 表示失败原因。
+- **下单链路不再使用 Kafka/旧发件箱**：订单落库在同一请求线程本地事务完成；查不到（并发尚未提交/失败补偿中）返回 `pending=true`，客户端轮询订单状态，`failureCode` 表示失败原因。通知中心另有一条只服务用户通知的 Outbox（见 6.7），不参与下单事务。
 - **请求重试与补偿**：远程库存预占失败/超时按可重试与不可重试处理；不可重试、请求过期或并发补偿进入 `COMPENSATING`，`OrderCreationService.retryRequests` 调用本地票务释放额度并远程释放库存后置 `FAILED`；取消、支付确认、退款产生的库存确认/释放由 `d_order_stock_task` + `OrderStockTaskJob` 持久化重试。
 - **防超卖**：库存扣减只在节目服务 `StockDbService` 的 MySQL 事务内完成（订单预占行锁 + 票档条件更新 + `d_seat` 锁定 + `d_stock_log` 幂等），交易核心不直接改库存表。
 - **超时关单**：落库成功后写 Redis ZSet；`OrderTimeoutApplicationService` 每 10 秒合并「DB 到期扫描 + ZSet」，用 `status=待支付 AND expire_at<=now` 的 CAS 关单，并在同一事务写 RELEASE 库存任务；Redis 不可用时仍扫描数据库。
@@ -259,6 +268,28 @@ flowchart LR
 - 会话历史自研表 `d_chat_history`（不依赖 Spring AI 的 Session/ChatMemory，避免 2.1 迁移期的表结构问题），每轮取最近 N 条消息拼入 Prompt。
 - 可观测：每次调用记录模型、tokens、耗时、成功/失败到 `d_ai_trace`，提供统计接口。
 
+### 6.7 通知中心
+
+通知中心是交易结果到用户渠道的异步出口，不改变交易主事务边界：
+
+1. 交易核心在出票（`TicketIssuanceService.issue`）、按票退款最终落库（`TicketRefundPersistenceService.complete`）、
+   改签最终落库（`TicketChangePersistenceService.complete`）的本地事务内，向 `d_trade_notification_outbox`
+   追加一条通知事件；事件 ID 由订单号/退款单号/改签单号确定性生成。
+2. `NotificationOutboxRelayJob` 定时扫描 `ds_0.d_trade_notification_outbox`，以 `claim_token` 租约抢占、
+   发布到 RabbitMQ 并等待 publisher confirm；确认成功才置 `SENT`，broker 故障时按指数退避重试，
+   不阻塞支付/出票/退款/改签响应。
+3. RabbitMQ 拓扑：交换机 `ticket.notification.exchange`、队列 `ticket.notification.queue`、
+   死信交换机/队列 `ticket.notification.dlx` / `ticket.notification.dlq`；交易与通知服务都声明同一拓扑。
+4. 通知服务监听主队列，手动 ack；按 `event_id` 幂等写入 `d_notification`，同时按通道路由写
+   `d_notification_delivery`（站内信始终必发，邮件/短信走 `NotificationChannel` SPI，当前 Mock）。
+5. 消费异常有限重试后落 `d_notification_dead_letter`；只有死信落库失败才拒绝进 RabbitMQ DLQ。
+   死信可由管理员在 `/api/notification/admin/index.html` 查看并重放，重放原始消息回主队列。
+6. 站外投递由 dispatcher 以租约、退避和最大次数驱动；失败达到上限置 `FAILED`，不阻塞站内信。
+7. 未读数变化通过事务提交后的 `NotificationUnreadBroadcaster` 更新本实例 SSE，并经 Redis Pub/Sub
+   频道 `ticket:notification:unread` 广播到其他实例；实例 ID 去重，SSE 定期发送注释心跳。
+
+完整决策、边界与测试见 [ADR-0004](../adr/0004-notification-center.md)。
+
 ## 7. 数据设计
 
 每个服务独立数据库，统一使用雪花 ID（应用层生成），审计字段 `create_time/update_time/deleted`。
@@ -283,6 +314,7 @@ flowchart LR
 | | `d_order_stock_task` | 持久化库存任务（order_number+operation 主键，CONFIRM/RELEASE；分片） |
 | | `d_reconcile_record` | 三方对账结果（order_number+type+checked_at 唯一；分片） |
 | | `d_ticket` 等 12 张票务单表 | `d_ticket`、`d_ticket_quota_holder`、`d_ticket_quota_account`、`d_ticket_quota_identity`、`d_ticket_purchase_rule`、`d_risk_rule`、`d_risk_blacklist`、`d_risk_decision`、`d_ticket_verify_log`、`d_ticket_verifier_assignment`、`d_ticket_refund`、`d_ticket_change`；通过 `!SINGLE` 规则仅在 `ticket_order_0` 创建，供本地事务访问 |
+| | `d_trade_notification_outbox` | 通知事件发件箱（`ds_0` 单表，`event_id` 唯一；与出票/退款/改签本地事务同写） |
 | `ticket_pay` | `d_pay_bill` | 支付单（out_order_no 唯一、渠道、状态；**分片，见 7.1**） |
 | | `d_refund_bill` | 退款单（out_order_no 唯一、一单一次；分片） |
 | | `d_pay_order_notification` | 支付/退款回写订单的持久通知（order_number+operation 主键；分片） |
@@ -292,6 +324,7 @@ flowchart LR
 | | `d_ai_trace` | AI 调用链路（trace_id、tokens、耗时） |
 | | `d_operation_log` | 业务操作日志（供运维助手查询，service/level/trace_id 索引） |
 | `ticket_admin` | `d_rate_limit_rule` | 网关限流规则（原 customize 库并入；写库后重建 Redis） |
+| `ticket_notification` | `d_notification` / `d_notification_delivery` / `d_notification_dead_letter` | 站内信（`event_id` 唯一、用户+时间/已读索引）、站外投递任务（`event_id`+`channel` 唯一、租约/退避）、消费死信与重放状态 |
 
 索引原则：唯一业务键建唯一索引；列表查询按 `(user_id, create_time)`、`(status, create_time)` 建组合索引；
 禁止在 SQL 中使用 `SELECT *` 与无分页的全表查询。
@@ -324,7 +357,7 @@ flowchart LR
    的分片基因一致 ⇒ 同一业务键必落同一物理表，单表唯一索引即全局唯一。
 3. **无分片键的 SQL 会广播**：只保留巡检/统计类查询，且都带 `LIMIT`（到期扫描、对账扫描）；在线写路径全部命中分片键。
 4. **单库回退**：`--spring.profiles.active=single-db` 关闭分片（`ticket.sharding.enabled=false`），
-   走 Spring Boot 默认 Hikari 数据源（`ticket_order`），便于对比排查；单库建表脚本在 `sql/single-db/`（已同步票务单表并移除发件箱表）。
+   走 Spring Boot 默认 Hikari 数据源（`ticket_order`），便于对比排查；单库建表脚本在 `sql/single-db/`（已同步票务单表与通知事件发件箱表）。
 5. **事务边界**：ShardingSphere 默认本地事务；一次下单只写一个订单分片，准入/限购额度与票务单表落在 `ds_0`，同属一个逻辑数据源，
    因此“准入额度 + 订单 + 出票 / 退款台账”可在同一个本地事务内提交；跨分片写只出现在运维脚本里。对 program 的库存预占/释放/确认
    与对 pay 的支付/退款仍是远程操作，由持久任务、重试补偿与对账保证最终一致，不做跨库事务。
@@ -348,6 +381,7 @@ flowchart LR
 | 验证码 | `ticket:user:captcha:{captchaId}` | String | 60s | 图形验证码 |
 | 接口限流 | `ticket:gateway:limit:{rule}:{identity}` | ZSet | 窗口 | 滑动窗口 Lua；Redis 异常默认 fail-open |
 | 两级锁 | `ticket:lock:{业务key}` | String | 租约 | 本地锁先排队，再抢 Redis SET NX PX；定时任务用 `runScheduled` 续期 |
+| 未读数广播 | `ticket:notification:unread` | Pub/Sub | — | 通知服务多实例 SSE 广播；消息带实例 ID，本实例回送时忽略 |
 
 并发控制：
 
@@ -375,9 +409,10 @@ flowchart LR
 
 ## 10. 部署拓扑
 
-`docker compose` 启动 `mysql`、`redis`、`elasticsearch`、`eureka`、`nacos`，
-以及 `gateway`、`user`、`program`、`trade`、`pay`、`agent`、`admin` 共 8 个应用容器
-（eureka + gateway + 6 个业务/运维服务；原 base-data、mcp、customize、ticket 已合并，Kafka 已移除）。
+`docker compose` 启动 `mysql`、`redis`、`rabbitmq`、`elasticsearch`、`eureka`、`nacos`，
+以及 `gateway`、`user`、`program`、`trade`、`notification`、`pay`、`agent`、`admin` 共 9 个应用容器
+（eureka + gateway + 7 个业务/运维服务；原 base-data、mcp、customize、ticket 已合并，Kafka 已移除；
+通知中心使用独立的 RabbitMQ 与 `ticket_notification` 库）。
 Jaeger 通过 compose 的 `tracing` profile 可选启用。
 服务间通过容器名 + Eureka 发现通信；业务端口只经网关 8080 暴露，
 各服务接口文档聚合在网关的 `/swagger-ui.html`。详见 `docs/deployment.md`。

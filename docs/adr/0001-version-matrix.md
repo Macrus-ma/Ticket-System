@@ -6,7 +6,7 @@
 
 ## 背景
 
-项目最初使用 **Spring Boot 4.1.3 + Spring Cloud 2026.0.0 + Spring AI 2.1.0**，并在各服务的 `application.yml` 中设置（当前 8 个部署单元，见 ADR-0003）
+项目最初使用 **Spring Boot 4.1.3 + Spring Cloud 2026.0.0 + Spring AI 2.1.0**，并在各服务的 `application.yml` 中设置（当前 9 个部署单元，见 ADR-0003/0004）
 `spring.cloud.compatibility-verifier.enabled=false` 让服务能够启动。
 
 这是“绕过校验”，不是“版本对齐”，带来三个问题：

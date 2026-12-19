@@ -1,10 +1,13 @@
 # Ticket-System 性能压测方法与记录
 
-> 状态说明（2026-12-19 架构收敛后）：当前版本是 8 个部署单元（gateway/eureka/user/program/trade/pay/agent/admin），
-> 订单与票务合并为 `ticket-trade-service`，Kafka/Outbox 已移除（见 [ADR-0003](adr/0003-service-consolidation.md)）。
+> 状态说明（2026-12-19 架构收敛及通知中心上线后）：当前版本是 9 个部署单元
+> （gateway/eureka/user/program/trade/notification/pay/agent/admin），订单与票务合并为 `ticket-trade-service`，
+> 旧 Kafka/旧发件箱已移除（见 [ADR-0003](adr/0003-service-consolidation.md)）；
+> 通知中心新增 RabbitMQ + 通知 Outbox（见 [ADR-0004](adr/0004-notification-center.md)），只服务用户通知，但交易成功事务会多写一条 Outbox 记录。
 > **本文从第 6 节起的所有历史数字（2026-12-09 ~ 2026-12-19）都测于“12 服务 + Kafka 异步落单”的旧架构**，
 > 当时压测包含 Kafka 消费者/发件箱延迟与 order/ticket 拆分，现架构下相关窗口已改为本地事务，**这些数字不是当前 HEAD 的容量保证**，
-> 仅作调优历程和对比参考；引用前请看各节的日期与版本说明。当前实现见 `architecture/01-architecture-design.md`。
+> 也**不包含**通知中心上线后的 Outbox 写入、消费与 SSE 开销；仅作调优历程和对比参考；引用前请看各节的日期与版本说明。
+> 当前实现见 `architecture/01-architecture-design.md`；当前版本（含通知中心）的容量必须在同环境重新压测，不能直接引用历史数字。
 > 第 6.3 节是配套一致性核对；第 9 节写清口径与不能外推的部分。
 > 复现脚本：`tools/loadtest/start-chain.ps1`（启动链路）+ `tools/loadtest/LoadTest.java`（压测；当前参数见 `--help` 与 `tools/README.md`）。
 > 性能目标与分阶段改造路线见 [performance-roadmap.md](performance-roadmap.md)。
@@ -29,7 +32,7 @@
 | 项 | 要求 | 说明 |
 |---|---|---|
 | JDK | 21+ | 只依赖 JDK 标准库；`java tools/loadtest/LoadTest.java ...` 直接跑，无需编译产物 |
-| 服务端 | eureka + gateway + program/trade/pay（下单链路还要 user；已无 Kafka） | 网关 8080 必须可访问 |
+| 服务端 | eureka + gateway + program/trade/pay（下单链路还要 user；已无 Kafka） | 网关 8080 必须可访问；当前交易会写通知 Outbox，容量测试应同时启动 RabbitMQ 与 notification（或明确记录未启动 MQ/通知的降级口径） |
 | 数据库 | MySQL/Redis 已启动；`sql/` 已初始化 | 下单场景需要真实库存 |
 | 账号数据 | 一个可登录用户 + 至少一个购票人 | 购票人必须属于该用户 |
 | 机器 | 客户端与服务端同机时结论要注明 | 同机会争抢 CPU/磁盘，QPS 会偏低 |

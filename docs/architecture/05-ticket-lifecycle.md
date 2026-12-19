@@ -31,6 +31,7 @@
 | `d_ticket_verifier_assignment` | 核销员按节目/场次授权，0 表示不限定 |
 | `d_ticket_refund` | 票级退款或出票失败整单退款申请与重试任务，`refund_no` 唯一 |
 | `d_ticket_change` | 同价改签申请与重试任务，记录原/目标场次、票档、座位与失败原因 |
+| `d_trade_notification_outbox` | 通知事件发件箱（与出票/按票退款/改签成功事务同写；由通知中心 RabbitMQ 链路消费，见 ADR-0004） |
 
 ## 3. 关键流程
 
@@ -48,7 +49,9 @@
 ### 3.2 支付成功出票与兜底
 
 交易核心在 `markPaid` 本地事务里更新订单已支付、写库存确认任务，并直接调用 `TicketIssuanceService.issue`（按订单号幂等检查后逐票插入 `d_ticket`，同一事务确认额度占位）。
-不再经过 Kafka/发件箱；出票失败回滚订单状态，由支付通知重试继续推进。
+不再经过旧 Kafka/旧发件箱；出票成功后在**同一本地事务**追加一条 `TICKET_ISSUED` 通知事件到
+`d_trade_notification_outbox`（ADR-0004），通知中心异步发送站内信与渠道消息，不阻塞也不回滚交易。
+出票失败回滚订单状态，由支付通知重试继续推进。
 若占位曾被过期回收，已支付订单仍会重新计入额度并强制确认（钱已经收了必须出票）。
 票码是 16 位 Crockford Base32 随机串；二维码内容为 `TKT1.<票码>.<HMAC-SHA256>`，核销端先验签再查库。
 
@@ -65,8 +68,8 @@
 1. 支付服务 `POST /internal/refunds`，带 `refundRequestNo`，按请求号幂等做部分退款；支付侧按订单累计处理中+成功金额不得超过实付；
 2. 节目服务 `POST /internal/programs/stock/ticket-release`，按 `operationId` 幂等释放该票库存与座位；
 3. 释放该票的已确认限购额度；
-4. 本地调用 `OrderRefundService`（对应 `POST /internal/orders/refunds`，端点保留）写入退款台账，累计 `refunded_amount`/`refunded_ticket_count`，订单进入部分退款或已退款；
-5. 票标记已退款，退款任务成功。
+4. 同一本地事务内调用 `OrderRefundService`（对应 `POST /internal/orders/refunds`，端点保留）写入退款台账，累计 `refunded_amount`/`refunded_ticket_count`，订单进入部分退款或已退款；
+5. 同一事务内标记票已退款、退款任务成功，并追加 `TICKET_REFUNDED` 通知事件到 `d_trade_notification_outbox`。
 
 支付已成功但后续步骤失败时票保持“退款中”，定时任务用同一请求号幂等重试，不会把已退的钱和仍可入场的票同时留下；
 只有支付服务明确返回失败时才恢复票为可入场。手续费按开演时间计算：≥7 天 0%、48 小时（含）至 7 天 10%、不足 48 小时 30%，开演前 2 小时截止。
@@ -80,7 +83,7 @@
 3. 节目服务按 `CHD-<changeNo>` 幂等扣目标库存并售出目标座位（有座票必须选一个目标座位）；
 4. 迁移账号/证件额度到目标场次；
 5. 按 `CHR-<changeNo>` 幂等释放原场次库存与座位；
-6. 同一本地事务替换票面场次/票档/座位、改签次数 +1、改签申请成功。
+6. 同一本地事务替换票面场次/票档/座位、改签次数 +1、改签申请成功，并追加 `TICKET_CHANGED` 通知事件到 `d_trade_notification_outbox`。
 
 改签票面只影响电子票；订单保留原始购买场次记录。目标库存扣减后任一步失败会退回目标库存并恢复票状态，
 已完成的幂等步骤可安全重试；退款中/改签中的票不能同时办理另一项售后。
@@ -96,6 +99,14 @@
 
 管理员可通过 `POST /ticket/verify/revoke` 撤销核销：必须在开演前且距原核销不超过 30 分钟，
 写撤销审计日志，票恢复可入场；撤销不恢复限购额度。`GET /ticket/verify/records` 核销员只能看自己的记录。
+
+### 3.6 通知事件与本地事务
+
+通知不是交易链路的一步补偿：它只在出票、按票退款、改签成功的本地事务内向 `d_trade_notification_outbox`
+追加事件，`NotificationOutboxRelayJob` 再异步发布到 RabbitMQ；通知中心按 `eventId` 幂等落站内信并按路由
+生成邮件/短信投递任务。RabbitMQ 或渠道故障不回滚交易，事件在 broker 恢复后继续补发。
+出票失败自动整单退款是另一条补偿路径，当前尚未生成用户通知。完整设计、队列拓扑、死信重放与 SSE 见
+[ADR-0004](../adr/0004-notification-center.md) 和 [服务实现规格](02-service-spec.md) 第 10 节。
 
 ## 4. 对外与内部接口
 

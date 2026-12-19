@@ -3,7 +3,11 @@
 > 面向：想独立复刻、吃透或改造这个项目的人。
 > **架构更新（2026-12-19）**：12 个部署单元已收敛为 8 个（order+ticket → ticket-trade-service，base-data → user，mcp → agent，customize → admin），
 > 并移除了只服务内部桥接的 Kafka 与发件箱（[ADR-0003](adr/0003-service-consolidation.md)）。本指南已同步：原“异步落单/发件箱/DLT”内容
-> 替换为交易核心本地事务 + 请求状态机/持久任务/对账；遇到历史设计描述时以当前 8 单元代码为准。
+> 替换为交易核心本地事务 + 请求状态机/持久任务/对账；遇到历史设计描述时以当前代码为准。
+> **通知中心更新（2026-12-19）**：部署单元随后增加为 9 个，新增 `ticket-notification-service` 与通知事件 Outbox，
+> 使用 RabbitMQ 处理出票/退款/改签的用户通知（[ADR-0004](adr/0004-notification-center.md)）；
+> 交易主事务仍然本地化，不恢复旧 Kafka 内部桥接。本文下方仍保留“8 单元 / 无 MQ / 无 Outbox”等表述的地方属于 ADR-0003 基线阶段，
+> 与通知相关的设计、接口、故障演练以 ADR-0004、README 和 [服务实现规格](architecture/02-service-spec.md) 第 10 节为准。
 > 基线：当前仓库 `HEAD b4428a3`（2026-12 中）的代码与文档。文档已按当前实现清理；代码仍在持续演进，**发现与本文不一致时以代码、测试和 SQL 为准**，并参考「§8 实现约定与踩坑清单」。
 > 假设：你已会 Java 基础、SQL 基础，能看懂 Spring Boot 的 Controller/Service。若还不会，先完成 §2.1 的前置补齐，不要在项目里硬啃。
 > 目标：不是"看完所有代码"，而是**能按顺序把一个可用的票务系统重新做出来，并能解释每一处失败为什么不会造成超卖、重复扣款或丢单**。
@@ -82,7 +86,7 @@
 | `ticket-eureka-server` | 8761 | 注册中心 | P1 |
 | `frontend` | 5173 | Vue 3 + Vite 前端 | P1 |
 
-外部依赖：MySQL 8.4、Redis 7.4、Elasticsearch 9.4.9、Nacos 2.5.2（配置中心）、Eureka（服务发现）、Jaeger（可选）。Kafka 已移除。
+外部依赖：MySQL 8.4、Redis 7.4、RabbitMQ 4（仅通知中心）、Elasticsearch 9.4.9、Nacos 2.5.2（配置中心）、Eureka（服务发现）、Jaeger（可选）。旧 Kafka 已移除。
 Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**、ES 9200（容器内 3306/6379/9200），避免与本机已有服务冲突。
 
 > P0 = 不学就无法理解项目；P1 = 构成完整能力闭环，交易学完后学；P2 = 第一轮可略读，第二轮再补。
@@ -92,10 +96,10 @@ Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**
 | 层 | 技术 | 在本项目的用途 |
 |---|---|---|
 | 语言/框架 | JDK 21、Spring Boot 4.2.0 | record、switch 表达式、虚拟线程生态；所有服务的基座 |
-| 微服务 | Spring Cloud 2026.0.0（Gateway、OpenFeign、LoadBalancer、Eureka） | 网关、服务间调用、注册发现（8 个部署单元） |
+| 微服务 | Spring Cloud 2026.0.0（Gateway、OpenFeign、LoadBalancer、Eureka） | 网关、服务间调用、注册发现（9 个部署单元，含通知中心） |
 | 数据层 | MyBatis-Plus 3.5.19、MySQL 8.4 | 分页、审计、乐观锁、逻辑删除；每部署单元独立库（交易核心订单分片表 + 票务单表共用数据源） |
 | 缓存/协调 | Redis 7.4、Caffeine | 详情 L1/L2 缓存、会话、限流、分布式锁、座位视图、延迟队列 |
-| 异步/任务 | 持久任务表 + 定时重试（无 Kafka） | 库存确认/释放、支付通知、退款/改签重试、对账；下单/出票已本地事务化 |
+| 异步/任务 | 持久任务表 + 定时重试 + 通知 RabbitMQ/Outbox（无 Kafka） | 库存确认/释放、支付通知、退款/改签重试、对账；下单/出票已本地事务化；通知 Outbox 只服务用户通知 |
 | 搜索 | Elasticsearch 9.4.9 | 节目中文检索，异常回落 MySQL |
 | 分库分表 | ShardingSphere-JDBC 5.5.3 | 订单 2 库×4 表、支付 2 库×2 表；票务单表以 `!SINGLE` 并入交易数据源；分片基因在订单号末尾 |
 | 配置/发现/治理 | Nacos 2.5.2（配置，自研 ConfigData 客户端）+ Eureka（发现） | 配置中心、热更新、不可用时降级本地 yml；服务注册发现 |
@@ -184,7 +188,7 @@ Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**
 | Spring Cloud | 知道 Eureka/Feign/Gateway 的职责与请求走向，不必读源码 | 网关、`ticket-api` Feign 契约 |
 | MySQL | 能写条件更新、行锁事务，能解释"为什么这样防超卖" | 库存、订单、支付 |
 | Redis | 会写简单 Lua、懂 TTL/缓存/会话/限流键设计 | 缓存、会话、限流、延迟队列 |
-| 分布式一致性 | 懂本地事务边界、幂等、重试/补偿、持久任务与对账；知道 Outbox/Kafka 的设计思想（本项目已移除 Kafka） | 交易核心本地事务、program/pay 远程边界、请求状态机与对账 |
+| 分布式一致性 | 懂本地事务边界、幂等、重试/补偿、持久任务与对账；知道 Outbox/Kafka 的设计思想（交易旧 Kafka/Outbox 已移除，通知中心保留独立 Outbox/RabbitMQ） | 交易核心本地事务、program/pay 远程边界、请求状态机与对账 |
 | ShardingSphere-JDBC | 懂分片键、路由、绑定表、广播；不要求读引擎源码 | 订单/支付分片 |
 | Spring AI | 懂 ChatClient、`@Tool`、Tool Calling、VectorStore、Advisor 概念 | AI 助手 |
 | Vue 3 | 能改页面、看懂路由/请求封装/SSE 解析 | 前端 |
@@ -192,7 +196,7 @@ Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**
 
 ### 2.3 环境与启动准备
 
-- 硬件：建议内存 ≥ 8GB。本地启动是 8 个独立 JVM 进程（Eureka + gateway/user/program/trade/pay/agent/admin），每个约 300–500MB。
+- 硬件：建议内存 ≥ 8GB。本地启动是 9 个独立 JVM 进程（Eureka + gateway/user/program/trade/notification/pay/agent/admin），每个约 300–500MB。
 - 最低依赖：JDK 21、Maven 3.9+、MySQL 8.4、Redis 7.4；Docker Desktop 可选；前端需要 Node 20+。
 - 可选项：Elasticsearch、Nacos 不装也能起，分别降级为 MySQL 搜索、本地 yml；Kafka 已从架构移除。
 - 首次：`copy docker\.env.example docker\.env`，填写 `MYSQL_PASSWORD`、`JWT_SECRET`（≥32 字符）、`DATA_KEY`（Base64 解码后 32 字节）、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`（后两者 ≥32 字符）；`docker\.env` 已被忽略，**不要提交**。
@@ -272,7 +276,7 @@ Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**
 
 ### S0 跑起来：先让系统在你眼前工作（1–2 天）
 
-**目标**：把 8 个后端进程、前端和中间件跑起来，完成一次"登录 → 浏览 → 下单 → Mock 支付 → 出票/票夹 → 按票退票或改签 → 核销"的体验，并能找到每个服务的日志。
+**目标**：把 9 个后端进程、前端和中间件跑起来，完成一次"登录 → 浏览 → 下单 → Mock 支付 → 出票/票夹 → 按票退票或改签 → 核销"的体验，并能找到每个服务的日志。
 
 **先修**：§2.3 的环境；PowerShell 基本命令；会用 Swagger 或浏览器 DevTools。
 
@@ -462,7 +466,7 @@ Docker 方式下宿主机默认端口分别是 MySQL **13306**、Redis **26379**
 7. 超时：每 10 秒合并「数据库到期扫描 + Redis ZSet」；CAS 取消 + 持久化 RELEASE 库存任务
 8. 支付：P+订单号 幂等支付单 → 回调验金额/幂等 → 支付单 CAS → 通知表重试 → 交易核心 markPaid（同一本地事务：订单已支付 + 出票 + CONFIRM 座位任务）
 9. 退款：票级部分退款（refundRequestNo）→ 支付侧幂等退款 → 本地退款台账/票状态/额度 → 远程释放库存；旧整单退款仅 ADMIN 用于无票订单
-10. 跨服务远程步骤（库存预占/释放/确认、支付/退款、通知）失败 → 请求状态机/持久任务/重试 + 对账；没有 Kafka/Outbox
+10. 跨服务远程步骤（库存预占/释放/确认、支付/退款、通知）失败 → 请求状态机/持久任务/重试 + 对账；交易链路没有 Kafka/旧 Outbox，通知有独立 Outbox/RabbitMQ
 11. 对账：订单/库存/支付互证，只报告不改数；反向丢单任务兜底
 ```
 
@@ -545,7 +549,7 @@ sequenceDiagram
 
 #### 4.3 请求状态机、超时与跨服务补偿：把失败当成常态
 
-**目标**：能回答“库存在哪一步扣的、订单在哪一步落的、中间任何一步崩了会怎样”，能读懂请求状态/库存任务/对账表的关系，并说明为什么合并后不再需要 Kafka/Outbox。
+**目标**：能回答“库存在哪一步扣的、订单在哪一步落的、中间任何一步崩了会怎样”，能读懂请求状态/库存任务/对账表的关系，并说明为什么合并后不再需要 Kafka/旧 Outbox，以及通知为什么仍保留 Outbox。
 
 - **为什么需要请求表（而不是发件箱）**：
   - 票务准入/额度与订单已本地事务化；但库存仍在远程 program 服务。如果扣完库存、订单尚未落库就崩了，需要能按 `clientToken` 恢复或释放库存。
@@ -560,7 +564,7 @@ sequenceDiagram
   - 取消成功不直接远程释放库存，而是在同一事务里写 `d_order_stock_task`（RELEASE）；`OrderStockTaskJob` 每秒领取任务，调节目服务 `releaseStock`/`confirmSeats`，成功才删除任务，失败保留重试。`claim` 有约 15 秒租约。
   - 因此：Redis 丢了延迟队列有 DB 扫描；释放调用失败有持久任务；重复释放由库存流水/预占状态幂等。
 - **读己之写**：请求线程落库后直接读订单；并发或未提交时返回 `pending=true` 的占位订单，前端订单页继续轮询 `/status`。`failureCode` 表示失败原因。
-- **Kafka 已移除**：当前代码不存在 `OrderOutboxService`、`OrderOutboxRelayJob`、`OrderCreateConsumer`、`OrderMessagingConfig`、DLT、`d_order_event`/`d_order_paid_event`；原“异步落单 + 同步降级 + 判死补偿”由本地事务 + 请求状态机 + 持久库存任务 + 对账替代。若你看到旧文章讲 Outbox/Kafka，那是历史版本（ADR-0003）。
+- **旧 Kafka/旧发件箱已移除**：当前代码不存在 `OrderOutboxService`、`OrderOutboxRelayJob`、`OrderCreateConsumer`、`OrderMessagingConfig`、DLT、`d_order_event`/`d_order_paid_event`；原“异步落单 + 同步降级 + 判死补偿”由本地事务 + 请求状态机 + 持久库存任务 + 对账替代。通知中心另有 `d_trade_notification_outbox`，不要把它与旧交易发件箱混为一谈（ADR-0003/0004）。
 - **读代码**：`order/application/OrderCreationService.java`、`OrderPersistenceService.java`、`OrderAdmissionService.java`、`OrderTimeoutApplicationService.java`、`job/OrderStockTaskJob.java`、`job/ReverseStockReconcileJob.java`；`order/domain/model/OrderRequest.java`、`OrderStockTask.java`；`order/infrastructure/cache/RedisOrderDelayQueueRepository.java`；`ticket/application/TicketIssuanceService.java`（支付成功出票的本地事务入口）。
 - **动手 / 验收**：
   - 把订单 `expire_at` 改到过去，等超时任务取消；检查 `d_order_stock_task` 的出现与删除、`d_stock_log` 的 RELEASE、余票回补。
@@ -822,7 +826,7 @@ sequenceDiagram
 
 **注意**
 
-- 集成/容量测试需要 Docker 与较大内存，耗时较长；不要与本地 8 个服务进程同时抢资源。
+- 集成/容量测试需要 Docker 与较大内存，耗时较长；不要与本地 9 个服务进程同时抢资源。
 - `CapacityIT` 需显式开启；故障脚本只对本地/测试环境，执行前确认容器名与数据卷，执行后确认组件已恢复。
 - 不要把"能启动"当"通过"；不要把"某次压测结果"当"当前代码保证"；改动后复现同一口径。
 - 文档中的数字与日期对应当时的环境和实现；复现以脚本和当前代码为准。新增功能后同步补测试、文档与证据。
@@ -847,7 +851,7 @@ sequenceDiagram
 | **M2 订单 + 库存（同步单库）** | `clientToken` 请求表幂等；库存条件更新 + 锁座 + 流水 + 预占记录；订单/明细/快照；状态机 CAS；超时关单、取消、读己之写 | 同 token 并发只一单；8 抢 3 恰 3 单；同座只一人；取消回补；过期不能支付 | `OrderServiceImpl`、`OrderCreationService`、`StockDbService`、`OrderStateMachine` |
 | **M3 支付与退款** | `P/R+订单号` 幂等单；Mock 渠道与回调；通知表与重试；整单退款、先查后退、定时重试；库存 CONFIRM/RELEASE | 重复回调只生效一次；取消后支付自动退款；重复退款只一张；退款释放库存 | `PaymentServiceImpl`、`RefundServiceImpl`、`PayOrderNotificationService`、`OrderStockTaskJob` |
 | **M4 拆分与网关** | 拆服务 + Feign + Eureka；网关路由、Cookie/Bearer、白名单、会话、traceId；服务身份令牌；迁 Nacos 可选 | 经网关登录/下单；401/403 正确；直连 `/internal/**` 被拒；traceId 贯通 | `ticket-gateway`、`ticket-api`、`common-security`、`common-web` |
-| **M5 请求状态机与补偿** | 请求表幂等 + 远程预占失败补偿（COMPENSATING/FAILED）；持久库存任务；支付通知重试；正向/反向对账 | 停 program 时下单失败可补偿/释放；超时/取消可回补；对账 finding 正确；无 Kafka/Outbox | `OrderCreationService`、`OrderPersistenceService`、`OrderTimeoutApplicationService`、`OrderStockTaskJob`、`Reconcile*`、`ReverseStockReconcileJob` |
+| **M5 请求状态机与补偿** | 请求表幂等 + 远程预占失败补偿（COMPENSATING/FAILED）；持久库存任务；支付通知重试；正向/反向对账 | 停 program 时下单失败可补偿/释放；超时/取消可回补；对账 finding 正确；无 Kafka/旧交易 Outbox | `OrderCreationService`、`OrderPersistenceService`、`OrderTimeoutApplicationService`、`OrderStockTaskJob`、`Reconcile*`、`ReverseStockReconcileJob` |
 | **M6 读优化与治理** | 缓存 L1/L2 + 三防 + Pub/Sub；ES 或先只做 DB 搜索后再加；限流；Nacos；最后分片（先 single-db 对比） | 缓存失效/降级实验；ES 停用降级；429；订单路由可手算；集成测试通过 | `ProgramQueryServiceImpl`、`ProgramCacheRepositoryImpl`、`ElasticsearchProgramSearchRepository`、`CompositeModShardingAlgorithm` |
 | **M7 AI Agent** | ChatClient 同步/流式；无 Key 降级；工具调用 + 审计；RAG（关键词→向量→混合/RRF）；会话与 trace；MCP 可选 | 无 Key 可用；工具只操作当前用户；检索调试接口可解释；评测下限通过 | `ChatServiceImpl`、`TicketTools`、`HybridRetriever`、`RagBaselineEvalTest` |
 | **M8 前端与工程化** | 登录、节目/选座下单、订单/支付、AI SSE、管理/监控入口；Docker/启动脚本；CI；压测/故障/评测脚本 | 浏览器主流程可用；`npm run build`；CI 通过；能复现一次压测与断言 | `frontend/src`、`docker/`、`.github/workflows/ci.yml`、`tools/` |
@@ -946,7 +950,7 @@ sequenceDiagram
    同一订单的预占/释放由 `d_stock_reservation` 行锁串行化；余票用 `UPDATE ... SET remain_stock = remain_stock - ? WHERE remain_stock >= ?` 的行锁条件更新；座位由唯一约束/行锁保护；`d_stock_log` 的 `(order_number, type)` 唯一键阻止重复扣/释；释放只认已存在的扣减流水；`markReleased` 阻止订单释放后的迟到扣减；这些都在数据库事务里完成。
 9. **请求表、库存任务各存什么？为什么还需要它们？**
    `d_order_request` 存"用户想下什么单/推进到哪"（幂等 + 远程预占失败补偿）；`d_order_stock_task` 存"订单状态变了，需要通知节目服务 CONFIRM/RELEASE"（跨服务副作用重试）；`d_ticket_refund`/`d_ticket_change` 存票务售后的远程步骤重试；支付侧 `d_pay_order_notification` 解决支付→订单的同步。订单与票务已本地事务化，所以不再需要 `d_order_event`/Outbox。
-10. **Kafka/Outbox 为什么被移除？原来它们解决的问题现在靠什么？**
+10. **旧 Kafka/Outbox 为什么被移除？原来它们解决的问题现在靠什么？通知中心为什么又使用 Outbox？**
     Kafka 的两个主题只桥接项目内部的“异步落单”和“支付成功出票”；order 与 ticket 合并后，订单落库、已支付、出票、退款台账都在交易核心本地事务内完成，消息队列不再有真实消费方。原 Outbox 的可靠性目标改由“请求状态机 + 持久任务 + 重试 + 对账”承担；ADR-0003 记录了该决策与触发再拆分的条件。
 11. **同一条支付通知/同一个持久任务被重复执行、或一直失败怎么办？**
     通知表/任务表按业务键唯一 + CAS/claim 租约领取；重复执行时订单按状态机合法跳转与业务键幂等（如出票按订单号唯一、库存按 `orderNumber/type` 或 `operationId` 幂等），不会重复出票/扣库存；失败保留重试时间与错误信息，由定时任务继续重试，超过窗口由对账/告警发现。
@@ -1013,7 +1017,7 @@ sequenceDiagram
 | 库存权威 | MySQL 事务内条件更新 + 预占行锁 + 库存流水（`StockDbService`）；Redis 做座位/余票视图、延迟队列、锁、会话、限流 | `03-seat-selection.md`、`StockDbService`、`d_stock_log` |
 | 网关如何传身份 | 网关剥离外部用户头，签发短期 `X-Ticket-Gateway-Token`；下游 `TicketRequestContextFilter` 验签恢复用户；内部 Feign 用 `X-Service-Token` | `JwtAuthGlobalFilter`、`ServiceIdentity`、`TicketRequestContextFilter` |
 | 会话 Redis key | generation + 按 sessionId 的 session key，`jti` 与会话绑定 | `common-security/.../LoginSessions.java`、`RedisLoginSessionRepository` |
-| 本地事务与补偿 | 交易核心本地事务完成准入/订单/出票/退款台账（`completeLocal`/`markPaid`/`TicketIssuanceService`）；远程 program 库存与 pay 支付通过请求状态机、持久 `d_order_stock_task`、通知与重试收敛；失败是粘性 `FAILED`，换新 token 重下；已无 Kafka/发件箱 | `OrderCreationService`、`OrderPersistenceService`、`OrderStockTaskJob`、`TicketIssuanceService` |
+| 本地事务与补偿 | 交易核心本地事务完成准入/订单/出票/退款台账（`completeLocal`/`markPaid`/`TicketIssuanceService`）；远程 program 库存与 pay 支付通过请求状态机、持久 `d_order_stock_task`、通知与重试收敛；失败是粘性 `FAILED`，换新 token 重下；已无旧 Kafka/旧交易发件箱（通知 Outbox 独立） | `OrderCreationService`、`OrderPersistenceService`、`OrderStockTaskJob`、`TicketIssuanceService` |
 | 支付能力 | 只有 Mock 渠道可用；`AlipayPaymentChannel` 是占位实现（创建/验签/退款直接拒绝），没有支付宝异步回调入口；本地回调是 `POST /api/pay/callback/mock` | `PaymentServiceImpl`、`MockPaymentChannel`、`MockPaymentCallbackController` |
 | 退款能力 | 票级部分退款按 `refundRequestNo` 幂等、支持一单多次、手续费阶梯；旧整单退款仅 ADMIN 无票订单（`R+订单号` 一单一次）；先查后退，处理中可重试，明确失败记为失败 | `TicketRefundService`、`RefundServiceImpl`、`RefundBillMapper` |
 | 登录用法 | 浏览器走 `browser-login` 的 HttpOnly Cookie；网关同时接受 Bearer/`token` 头供 Swagger/脚本；旧 localStorage 字段会被清理 | `UserAuthController`、`JwtAuthGlobalFilter`、`http.js` |
@@ -1036,9 +1040,9 @@ sequenceDiagram
 
 ### 8.3 运行与环境
 
-- **`docker/.env` 五个必填项**：`MYSQL_PASSWORD`、`JWT_SECRET`（≥32）、`DATA_KEY`（Base64 解码后 32 字节）、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`（后两者 ≥32 字符）；格式不对服务会直接启动失败。PowerShell 手动设变量要用单引号，否则含字母的值会被当命令、纯数字会丢前导 0。
+- **`docker/.env` 六个必填项**：`MYSQL_PASSWORD`、`JWT_SECRET`（≥32）、`DATA_KEY`（Base64 解码后 32 字节）、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`（后两者 ≥32 字符）、`RABBITMQ_PASSWORD`；格式不对服务会直接启动失败。PowerShell 手动设变量要用单引号，否则含字母的值会被当命令、纯数字会丢前导 0。
 - **Docker 宿主机端口不同**：MySQL 13306、Redis 26379、ES 9200（默认）；容器内仍是标准端口。IDE/客户端连错端口是常见"连不上"原因。
-- **内存**：本地 8 个 JVM + 中间件，建议 ≥8GB；同时跑集成测试/压测前先停掉不必要的进程。
+- **内存**：本地 9 个 JVM + 中间件，建议 ≥8GB；同时跑集成测试/压测前先停掉不必要的进程。
 - **可选组件按降级设计工作**：ES/Nacos 不启动时分别使用 MySQL 搜索、本地 yml；Nacos 降级时日志有 WARN，不代表失败。`PROGRAM_ES_ENABLED=false` 可用于本次启动的降级实验（设在同一终端再启动脚本）；Kafka 已移除，`ORDER_ASYNC_ENABLED` 等变量不再存在。
 - **本地 HTTP 与 Cookie**：`BROWSER_ORIGINS` 要包含前端来源（如 `http://localhost:5173`），`SESSION_COOKIE_SECURE=false`；生产用 HTTPS + Secure。
 - **日志与健康**：先看 `logs\<service>.log` 开头的 `[ERROR]`、`/actuator/health`、Eureka 注册；启动脚本会等待健康检查，别在未就绪时反复重启。
@@ -1048,7 +1052,7 @@ sequenceDiagram
 ### 8.4 故障语义（最容易说错的地方）
 
 - **Redis 故障**：受保护接口的会话校验依赖 Redis，失败会返回 503（不是放行）；网关限流默认 **fail-open**；渠道验签在 Redis 不可用时是 **fail-closed**（503）；超时延迟队列的读取失败可降级到 DB 扫描；库存与订单的权威在 MySQL。不同路径策略不同，别笼统说"Redis 挂了系统就全挂/全放行"。
-- **Kafka/Outbox 已移除**：下单落单/支付出票都在交易核心本地事务内；跨服务一致性只剩 program（库存预占/释放/确认）、pay（支付/退款）与通知/退款任务重试、对账。不要再用“Kafka 挂了会怎样”描述当前系统。
+- **旧 Kafka/旧交易 Outbox 已移除**：下单落单/支付出票都在交易核心本地事务内；跨服务一致性只剩 program（库存预占/释放/确认）、pay（支付/退款）与通知/退款任务重试、对账。通知中心另有独立 RabbitMQ/通知 Outbox；不要再用“旧 Kafka 挂了会怎样”描述交易主链，通知的 MQ 故障见 ADR-0004。
 - **ES 故障**：搜索降级 MySQL；启动重建/管理端 reindex 恢复；写索引失败仅日志，存在短时不一致窗口。大数据量时注意 `reindex-on-startup` 的启动开销。
 - **Nacos 故障**：启动不可用 → 本地 yml、不监听；恢复需重启。运行期刷新依赖监听与 `@RefreshScope`/`@ConfigurationProperties`，不要假设任意 Bean 都热更新。
 - **至少一次，不是精确一次**：通知、退款、改签、库存任务、对账修复都可能重复执行；幂等靠唯一键/状态 CAS/固定业务号，不靠“只投递一次”。
@@ -1086,7 +1090,7 @@ sequenceDiagram
 建议按"难点 → 方案 → 证据 → 我的工作"讲：
 
 1. **场景与难点（30 秒）**：演出票务的库存/座位是稀缺资源，最怕超卖、重复扣款、丢单；支付/消息/依赖都会失败。
-2. **整体方案（40 秒）**：网关统一鉴权与身份；8 个部署单元中交易核心合并了订单与票务（准入/额度/订单/出票/退改/核销本地事务，原 12 服务中的 Kafka/Outbox 已按 ADR-0003 移除）；program 库存与 pay 支付是远程边界，靠请求状态机、持久库存任务、支付通知、退款/改签重试与对账收敛；订单/支付按基因分片。
+2. **整体方案（40 秒）**：网关统一鉴权与身份；9 个部署单元中交易核心合并了订单与票务（准入/额度/订单/出票/退改/核销本地事务，原 12 服务中的 Kafka/旧发件箱已按 ADR-0003 移除），通知中心通过 RabbitMQ + 通知 Outbox 异步处理用户通知（ADR-0004）；program 库存与 pay 支付是远程边界，靠请求状态机、持久库存任务、支付通知、退款/改签重试与对账收敛；订单/支付按基因分片。
 3. **关键取舍（40 秒）**：库存权威在 DB 而非缓存；幂等靠唯一键与请求表而非单靠 Redis；至少一次 + 幂等而非 exactly-once；对账只报告不自动改数；ES/Nacos/AI 都有明确降级。
 4. **验证（40 秒）**：并发库存/座位测试、历史 409 笔下单零超卖实测（旧架构，需说明口径）、故障演练与 A1–A4 断言、41 题 RAG 基线与回归下限。说清口径与限制。
 5. **我的工作与不足（30 秒）**：你真正实现/复现/改动的部分；当前限制（如 program/pay 仍是远程边界、SimpleVectorStore 内存、缓存短时一致窗口、支付仅 Mock 渠道、收敛后 trade 发布影响面更大）。
@@ -1103,7 +1107,7 @@ sequenceDiagram
 
 只写你真正做过、能讲清、能复现的部分，不要把原项目 README 的数字直接据为己有。示例句式（按实际修改）：
 
-- "基于 Spring Boot + MySQL + Redis 复现票务交易主链路：`clientToken` 请求幂等、条件更新扣减库存与座位、请求状态机与本地事务化、支付通知与票级/整单退款重试、对账兜底与分库分表路由；主导过一次架构收敛（12 个部署单元合并为 8 个、移除 Kafka/Outbox，见 ADR-0003）。"
+- "基于 Spring Boot + MySQL + Redis 复现票务交易主链路：`clientToken` 请求幂等、条件更新扣减库存与座位、请求状态机与本地事务化、支付通知与票级/整单退款重试、对账兜底与分库分表路由；主导架构收敛（12 个部署单元合并为 8 个、移除旧 Kafka/旧发件箱），并新增通知中心（RabbitMQ + 通知 Outbox、重试/死信/管理端重放、SSE 未读与 Redis Pub/Sub 跨实例广播，见 ADR-0003/0004）。"
 - "在本地复跑并发/容量测试，核对订单、库存流水、余票、电子票与支付单，验证无超卖；用故障演练与一致性断言验证依赖抖动后的恢复。"
 - "实现/扩展了 XXX（例如新增一个 Agent 工具并补审计与测试），并把 RAG 离线评测接入回归基线。"
 - "对某处过时说明/实现进行了修正，并补测试/ADR（写清问题、方案、验证）。"
@@ -1123,7 +1127,7 @@ sequenceDiagram
 
 - Spring Boot / Spring Cloud / Spring AI 官方文档（以项目中用到的特性为线索：ConfigData、Gateway、Tool Calling、VectorStore）。
 - ShardingSphere-JDBC 分片与绑定表；Redis Lua 原子性；MCP/Spring AI 工具与检索协议。
-- 分布式系统模式：Transactional Outbox、Idempotent Consumer、Saga/补偿、CQRS（本项目已移除 Kafka/Outbox，但保留持久任务与幂等消费者思想，可对照 ADR-0003 理解“何时该拆出去”）。
+- 分布式系统模式：Transactional Outbox、Idempotent Consumer、Saga/补偿、CQRS（交易旧 Kafka/旧 Outbox 已移除，保留持久任务与幂等消费者思想；通知中心以 RabbitMQ + 通知 Outbox 实现至少一次投递 + 幂等消费，可对照 ADR-0003/0004 理解“何时该拆出去”）。
 - 数据密集型应用系统设计（DDIA）中事务/复制/一致性部分；`Release It!` 关于故障模式与降级。
 - 本项目 `docs/performance.md`、`docs/chaos.md`、`docs/ai-eval.md`：重点学"口径、限制、诚实声明"。
 
@@ -1238,7 +1242,7 @@ java tools\loadtest\LoadTest.java --scenario read-programs --concurrency 50 --du
 | SSE | Server-Sent Events；本项目 AI 流式接口输出 `message`/`done` 事件，前端用 fetch 解析 |
 | RAG / Embedding / RRF | 检索增强生成；把文本转向量；多路召回结果按排名倒数融合（k=60） |
 | MCP | Model Context Protocol；本项目用运维助手调用 `ticket-agent-service` 的工具 |
-| 降级 | 依赖不可用时退到可用路径（ES→MySQL、Nacos→本地 yml、AI 无 Key→检索原文、MCP→本地工具；Kafka 已移除） |
+| 降级 | 依赖不可用时退到可用路径（ES→MySQL、Nacos→本地 yml、AI 无 Key→检索原文、MCP→本地工具；旧 Kafka 已移除，通知中心使用 RabbitMQ） |
 | ACK / claim / 租约 | 消息/任务的确认与领取机制；用到期时间防多实例重复处理 |
 
 ---

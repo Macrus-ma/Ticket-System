@@ -24,6 +24,7 @@ npm run dev
 | `/programs` | 演出列表 | 城市/分类/关键词/排序 + 分页 |
 | `/programs/:id` | 演出详情 | 场次、票档、三态座位图、实名购票人、自动配座、clientToken 幂等下单 |
 | `/orders` | 我的订单 | 状态筛选、详情、取消、Mock 支付演示、异步建单 pending 轮询 |
+| `/notifications` | 通知中心 | 顶栏铃铛角标、通知分页、单条/全部标为已读；未读数经 SSE 实时更新 |
 | `/ai-chat` | AI 助手 | 贴心/规则/运维三个 tab、SSE 流式、模型选择、MCP 状态、停止生成 |
 | `/admin` | 管理后台 | 节目与搜索（节目 CRUD/上下架、ES 状态与重建）、限流规则 CRUD、渠道 CRUD；编辑节目时票档只读 |
 | `/monitor` | 监控中心 | 管理员通过网关同源访问 `/api/admin/monitor/index.html`，支持内嵌和新窗口 |
@@ -48,6 +49,11 @@ AI 观测（今日统计/调用链/会话统计）与 RAG 评测目前只有接�
   改为轮询 `GET /api/order/orders/{orderNumber}/status`（最多 5 轮、每轮间隔 1.2 秒），确认建单后再查一次完整详情，
   失败时直接展示原因。仅网络错误、HTTP 5xx 或业务码 `40402` 才重试；切换或关闭详情会取消尚未完成的查询。
 - 本地演示支付调用 `POST /api/pay/callback/mock`。
+- 通知未读数：登录后由 `src/composables/useNotifications.js` 建立同源 `EventSource`，监听
+  `GET /api/notification/notifications/stream` 的 `unread` 事件；同时用 `/unread-count` 兜底首帧。
+  断线由浏览器重连，SSE 连接彻底关闭时会回查一次未读接口。通知列表、单条已读、全部已读走普通 HTTP；
+  请求失败按统一错误文案展示。通知管理页是后端托管静态页
+  `/api/notification/admin/index.html`（仅管理员），不在 Vue 路由内。
 - 场次接口使用 `GET /api/program/programs/{id}/show-times`，返回结构按当前后端
   `ShowTimeDTO { id, programId, showTime, status }` 展示。无场次数据时页面提示「场次信息待补充」，不加载票档、不能下单。
 - 渠道管理通过 `/api/base-data/channel/admin/channels` 访问，后端已保留带 `/base-data` 前缀的映射。

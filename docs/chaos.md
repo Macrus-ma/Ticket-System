@@ -1,7 +1,8 @@
 # Ticket-System 故障注入与一致性验证
 
-> 当前架构（2026-12-19 起，见 [ADR-0003](adr/0003-service-consolidation.md)）：12 个部署单元收敛为 8 个，
-> 订单与票务合并为 `ticket-trade-service`，Kafka 与发件箱链路已移除。
+> 当前架构（2026-12-19 起，见 [ADR-0003](adr/0003-service-consolidation.md)、[ADR-0004](adr/0004-notification-center.md)）：
+> 部署单元先由 12 个收敛为 8 个，随后新增通知中心（当前 9 个）；订单与票务合并为 `ticket-trade-service`，
+> 旧 Kafka 与旧发件箱已移除；通知中心使用独立的 RabbitMQ + 通知 Outbox，只服务用户通知。
 > 本文第 1–5 节的预期行为按当前代码维护；第 6 节起是历史版本实测记录，按日期明确标注，不作为当前版本验收。
 
 ## 1. 目的与边界
@@ -9,7 +10,7 @@
 - 目的：在**本地/测试环境**主动制造依赖故障，验证业务链路仍然正确（不超卖、不重复出票/核销、库存与订单/支付最终一致），并留下可复现证据。
 - 允许的注入：停止/恢复 `ticket-redis` 容器；重复投递 Mock 支付回调。
 - 明确不注入：生产环境、真实支付渠道、数据删除。
-- Kafka 相关场景已随 Kafka 移除而删除：`order-create` / `order-paid`、DLT、发件箱与 `tools/chaos/kafka-down.ps1` 不再存在。原 Kafka 场景证明的“内部异步桥接不丢单”已由交易核心本地事务替代。
+- Kafka 相关场景已随旧 Kafka 移除而删除：`order-create` / `order-paid`、DLT、旧发件箱与 `tools/chaos/kafka-down.ps1` 不再存在。原 Kafka 场景证明的“内部异步桥接不丢单”已由交易核心本地事务替代；通知中心的 RabbitMQ 故障由 `NotificationOutageIT` 用暂停/恢复 broker 验证，不通过旧 Kafka 脚本注入。
 
 ## 2. 脚本清单
 
@@ -27,8 +28,9 @@
 |---|---|---|---|---|---|
 | 1 | Redis 不可用 | `redis-down.ps1 -Action stop` | 限流 fail-open（可配置）、会话校验失败返回 503 不静默放行、节目缓存回源 MySQL、订单延迟队列写入失败由数据库到期扫描兜底；下单/支付/出票主链不依赖 Redis 写库存 | A1/A1B/A1C/A2/A2B/A3/A4 | `redis-down.ps1 -Action start`，等 15~30s 让应用重连；重跑断言 |
 | 2 | 重复支付回调 | `run-chaos.ps1 -Scenario callback -OrderNumber <订单号> -Token <JWT>` | 支付单按 `outOrderNo` 幂等、订单 CAS 1→3、交易核心同一本地事务幂等出票；重复回调不产生第二张支付单/票/重复退款 | A2/A2B | 回调结束后重跑断言 |
+| 3 | RabbitMQ 不可用（集成测试，无 Chaos 脚本） | `mvn -Pintegration verify -Dit.test=NotificationOutageIT` | 暂停 broker 时支付回调/订单已支付/出票仍成功，通知 Outbox 保持待投递；恢复后 Outbox 重试并补发通知，投递任务完成 | 订单状态 3、票存在、通知与投递最终完成；`ticket_notification` 无丢事件 | `NotificationOutageIT` 自行恢复容器并清理 |
 
-> 远程依赖 `program`（库存）与 `pay`（支付渠道）的失败由持久任务重试与三方对账覆盖；当前 Chaos 工具聚焦上表两项可重复注入的场景。
+> 远程依赖 `program`（库存）与 `pay`（支付渠道）的失败由持久任务重试与三方对账覆盖；当前 Chaos 脚本聚焦第 1、2 项可重复注入的场景，第 3 项是 Testcontainers 集成测试里的 broker 暂停/恢复演练，不手工操作容器。
 
 ## 4. 操作流程（推荐直接用 run-chaos.ps1）
 

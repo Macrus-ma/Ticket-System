@@ -1,6 +1,6 @@
 # 本地启动指南（不使用 Docker）
 
-> 适用：Windows 本机已有 MySQL / Redis，不用 Docker Desktop。
+> 适用：Windows 本机已有 MySQL / Redis / RabbitMQ，不用 Docker Desktop。
 
 已经用 Compose 启动项目时，请使用[已有部署更新](deployment.md#已有部署更新)。
 > 所有命令都在项目根目录 `E:\code\Ticket-System` 执行（PowerShell）。
@@ -13,11 +13,11 @@
 copy docker\.env.example docker\.env
 notepad docker\.env
 
-# 每次启动（脚本会自动增量 mvn install，然后启动 8 个后端进程并轮询健康状态）
+# 每次启动（脚本会自动增量 mvn install，然后启动 9 个后端进程并轮询健康状态）
 .\docker\start-local.ps1
 ```
 
-看到 8 行 `=> UP`（eureka、gateway、user、program、trade、pay、agent、admin）即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
+看到 9 行 `=> UP`（eureka、gateway、user、program、trade、notification、pay、agent、admin）即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
 `. .\tools\local-env.ps1` 把 `docker\.env` 注入当前窗口（详见 [2.1](#21-准备-dockerenv)），并配好服务身份密钥（见 [3.3](#33-手动逐个启动不用脚本时)）。
 
 访问：
@@ -37,11 +37,12 @@ notepad docker\.env
 | Maven | 3.9+ | 是 | 脚本默认用 `E:\Maven\apache-maven-3.9.15\bin\mvn.cmd`，路径不同要改脚本开头的 `$mavenCmd` |
 | MySQL | 8.4 | 是 | 端口 3306，需要先执行 `sql\` 初始化脚本 |
 | Redis | 7.4 | 是 | 端口 6379（缓存 / 限流 / 分布式锁） |
+| RabbitMQ | 4（management） | 是 | 默认 5672 / 管理端口 15672；账号与 `docker\.env` 的 `RABBITMQ_USER/RABBITMQ_PASSWORD` 一致 |
 | Node.js | 20+ | 前端才需要 | 只在跑 `frontend/` 时需要 |
 | Nacos | 2.5.2 | 否 | 配置中心；没起来服务会用本地 `application.yml`（脚本会打 WARN，属正常降级） |
 | Elasticsearch | 9.4.9 | 否 | 节目搜索；不可用时降级 MySQL |
 
-内存建议 ≥ 8GB：本地是 8 个独立 Java 进程（eureka + gateway/user/program/trade/pay/agent/admin），每个约 300~500MB。
+内存建议 ≥ 8GB：本地是 9 个独立 Java 进程（eureka + gateway/user/program/trade/notification/pay/agent/admin），每个约 300~500MB。
 
 > JDK 检查：`java -version`。如果显示 17，设置一次即可：
 >
@@ -61,12 +62,14 @@ copy docker\.env.example docker\.env
 notepad docker\.env
 ```
 
-脚本校验这五个必填项（缺任何一个会直接退出并提示）：
-`MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`。其余项都有默认值。
+脚本校验这六个必填项（缺任何一个会直接退出并提示）：
+`MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`、`RABBITMQ_PASSWORD`。其余项都有默认值。
 
 `MYSQL_PASSWORD` / `REDIS_PASSWORD` 要填**本机真实密码**，不是模板里的 `change-me-app`：
 MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Access denied for user 'ticket'`；
 本机 Redis 没设密码就把 `REDIS_PASSWORD` 留空（写成 `REDIS_PASSWORD=`），别填占位符。
+`RABBITMQ_USER` / `RABBITMQ_PASSWORD` 必须和本机 RabbitMQ 4（或 `docker compose` 的 rabbitmq 服务）的账号一致；
+本地 broker 需要提前启动，`start-local.ps1` 只做 TCP 端口预检，不负责创建 RabbitMQ 用户。
 
 两个密钥都是用**本机随机数**生成的，不需要去任何地方申请或下载，符合格式就行：
 
@@ -105,7 +108,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 ```
 
 它做三件事：逐行读 `docker\.env` 并注入当前窗口、把密钥打成 `49***3d` 再回显（端口/账号照实显示）、
-按上面那张表校验五个必填项、`JWT_SECRET` 长度、`DATA_KEY` 的 32 字节以及 `TICKET_ID_HMAC_KEY`/`TICKET_QR_SIGNING_KEY` 至少 32 字符——不通过就直接告诉你缺哪项、错在哪，
+按上面那张表校验六个必填项、`JWT_SECRET` 长度、`DATA_KEY` 的 32 字节以及 `TICKET_ID_HMAC_KEY`/`TICKET_QR_SIGNING_KEY` 至少 32 字符——不通过就直接告诉你缺哪项、错在哪，
 可以在启动服务前定位配置错误。
 
 两个容易踩的点：
@@ -120,6 +123,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 |---|---|---|
 | `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` | `127.0.0.1` / `3306` / `ticket` | 数据库连接 |
 | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | `127.0.0.1` / `6379` / 空 | Redis 连接 |
+| `RABBITMQ_HOST` / `RABBITMQ_PORT` / `RABBITMQ_USER` / `RABBITMQ_VHOST` | `127.0.0.1` / `5672` / `ticket` / `/` | RabbitMQ 连接；通知中心与交易核心使用 |
 | `AI_BASE_URL` / `AI_API_KEY` / `AI_MODEL` | `https://api.deepseek.com` / 空 / `deepseek-chat` | 仅 AI 助手功能需要，不影响启动 |
 | `BROWSER_ORIGINS` | 脚本默认 `http://localhost:5173,http://127.0.0.1:5173` | 浏览器登录和 Cookie 写请求的 Origin 校验；换前端端口/域名时同步修改 |
 | `SESSION_COOKIE_SECURE` | 脚本默认 `false` | HTTPS 部署应为 `true`；本地 HTTP 调试保持 `false` |
@@ -134,7 +138,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 CREATE USER IF NOT EXISTS 'ticket'@'%' IDENTIFIED BY '你的MySQL密码';
 ```
 
-然后在项目根目录按文件名顺序执行 `sql\` 下的 7 个初始化脚本（`01_ticket_user.sql` → `07_grants.sql`；`06_ticket_admin.sql` 内含运维库授权，`07_grants.sql` 汇总授权）：
+然后在项目根目录按文件名顺序执行 `sql\` 下的 8 个初始化脚本（`01_ticket_user.sql` → `08_ticket_notification.sql`；`06_ticket_admin.sql` 内含运维库授权，`07_grants.sql` 汇总授权）：
 
 ```powershell
 $env:MYSQL_PWD='你的root密码'   # 用完记得删掉这个环境变量
@@ -147,7 +151,7 @@ Remove-Item Env:MYSQL_PWD
 
 说明：
 
-- `03_ticket_trade.sql` 创建**交易核心分片库**（`ticket_order_0/1`，含订单分片表与票务单表），`04_ticket_pay.sql` 创建支付分片库（`ticket_pay_0/1`），这是默认口径；`01_ticket_user.sql` 已包含原基础数据表 `d_area`/`d_channel`，`06_ticket_admin.sql` 创建运维库 `ticket_admin`。
+- `03_ticket_trade.sql` 创建**交易核心分片库**（`ticket_order_0/1`，含订单分片表、票务单表与通知发件箱），`04_ticket_pay.sql` 创建支付分片库（`ticket_pay_0/1`），这是默认口径；`01_ticket_user.sql` 已包含原基础数据表 `d_area`/`d_channel`，`06_ticket_admin.sql` 创建运维库 `ticket_admin`，`08_ticket_notification.sql` 创建通知中心库 `ticket_notification`（站内信/投递/死信）。
 - 从旧版本（12 服务 / Kafka）升级时库布局已变化，本项目允许重建数据库；已有库的迁移方式见 [deployment.md](deployment.md) 的「已有部署更新」，`sql\migrations\` 是历史增量脚本，不覆盖本次库合并。
 
 ### 2.3 可选组件（不装也能启动）
@@ -169,12 +173,12 @@ Remove-Item Env:MYSQL_PWD
 
 脚本依次做这些事（任何一步失败都会打印原因并退出）：
 
-1. **Maven 路径检查** + **MySQL / Redis 端口预检**；
+1. **Maven 路径检查** + **MySQL / Redis / RabbitMQ 端口预检**；
 2. **增量 `mvn -B -DskipTests install`**：服务是按模块 `spring-boot:run` 单独启动的，框架/API 模块
    （`ticket-common-*`、`ticket-*-api`）必须先在本地仓库里；这一步就是治「依赖找不到 → 全部未就绪」的根因。
    源码没变时约 10~20 秒，首次或大改后可能 1~3 分钟；
 3. 启动 eureka，**轮询等待** `/actuator/health` UP（最多 90 秒）；
-4. 依次启动 gateway、user、program、trade、pay、agent、admin，每个间隔 3 秒；
+4. 依次启动 gateway、user、program、trade、notification、pay、agent、admin，每个间隔 3 秒；
 5. **逐个轮询健康状态**（最多 180 秒），成功的打印 `UP`，失败的打印 `未就绪` + 该服务日志里的首条 `[ERROR]`；
 6. 打印访问入口和日志目录。
 
@@ -210,6 +214,7 @@ Remove-Item Env:MYSQL_PWD
 | ticket-user-service | 8091 | `user-service.log`（含原 base-data） |
 | ticket-program-service | 8083 | `program-service.log` |
 | ticket-trade-service | 8084 | `trade-service.log` |
+| ticket-notification-service | 8089 | `notification-service.log`（SSE/通知管理页/死信查询） |
 | ticket-pay-service | 8085 | `pay-service.log`（自动带 `local` profile，启用 Mock 支付） |
 | ticket-agent-service | 8086 | `agent-service.log`（含内置 MCP `/mcp`） |
 | ticket-admin-service（监控中心 + 限流规则） | 10082 | `admin-service.log`，前端通过网关访问 |
@@ -255,6 +260,8 @@ mvn -q -pl ticket-services/ticket-gateway spring-boot:run
 mvn -q -pl ticket-services/ticket-user-service spring-boot:run
 mvn -q -pl ticket-services/ticket-program-service spring-boot:run
 mvn -q -pl ticket-services/ticket-trade-service spring-boot:run
+# 通知中心只需要公钥验签网关令牌，不需要私钥
+mvn -q -pl ticket-services/ticket-notification-service spring-boot:run
 # 支付服务必须带 local（或 test）profile 才注册 Mock 渠道与 Mock 回调
 mvn -q -pl ticket-services/ticket-pay-service -Dspring-boot.run.profiles=local spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
@@ -334,10 +341,10 @@ Stop-Process -Id $ticketGatewayPid
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 8 个服务端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
+| 9 个服务端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
 | `use-java21.ps1` 报 `JDK 21 is required` | `JAVA_HOME`/`TICKET_JAVA_HOME` 指向的不是 21；按 [1. 环境要求](#1-环境要求) 设置 |
 | `找不到 Maven：E:\Maven\...` | 脚本开头的 `$mavenCmd` 改成你的 `mvn.cmd` 路径 |
-| `MySQL 连不上` / `Redis 连不上` | 先启动对应服务；MySQL 还要执行过 `sql\` 初始化脚本 |
+| `MySQL 连不上` / `Redis 连不上` / `RabbitMQ 连不上` | 先启动对应服务；MySQL 还要执行过 `sql\` 初始化脚本，RabbitMQ 账号密码要与 `docker\.env` 一致 |
 | `Access denied for user 'ticket'@'localhost'` | `docker\.env` 的 `MYSQL_PASSWORD` 与本机 MySQL 里 `ticket` 账号的真实密码不一致（还留着 `change-me-app` 就是这样）；改掉后重跑，或启动时传 `-MySqlPassword` |
 | 设环境变量报 `无法将"xxx"项识别为 cmdlet` | 值没加单引号，PowerShell 把 `ticket2024` 当命令执行，变量没设上：改成 `$env:MYSQL_PASSWORD='...'`。纯数字值不报错但会被当数字（`007` → `7`） |
 | 服务报 `ticket.jwt.secret 未配置或长度不足 32 位` | 变量没进到启动 mvn 的那个进程：设在了别的窗口，或在 IDEA 里点 Run（另一个进程）。在同一个窗口 `. .\tools\local-env.ps1` 后用 `$env:JWT_SECRET` 回显确认，长度至少 32（§2.1 示例生成 48 位） |
@@ -364,7 +371,7 @@ Stop-Process -Id $ticketGatewayPid
 
 | 对比项 | `.\docker\start-local.ps1`（本文） | `.\docker\build-and-run.ps1` |
 |---|---|---|
-| 依赖 | 本机 MySQL / Redis（其余可选） | Docker Desktop 提供全部依赖（含 Nacos/ES） |
+| 依赖 | 本机 MySQL / Redis / RabbitMQ（其余可选） | Docker Desktop 提供全部依赖（含 Nacos/ES/RabbitMQ） |
 | 构建 | 自动增量 `mvn install`，再 `spring-boot:run` | `mvn package` + 构建镜像 + compose up |
-| 端口 | 直接占用宿主机 8080/8091/8083/8084/8085/8086/10082/8761 | 同样暴露宿主机端口 |
+| 端口 | 直接占用宿主机 8080/8091/8083/8084/8089/8085/8086/10082/8761 | 同样暴露宿主机端口 |
 | 适用 | 本机调代码最方便（改完重启快） | 演示 / 联调 / 接近生产的多容器拓扑 |

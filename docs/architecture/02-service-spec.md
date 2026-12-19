@@ -300,7 +300,7 @@ springdoc:
 
 ## 4. ticket-trade-service（8084 / ticket_order_0、ticket_order_1）
 
-交易核心：合并原 order-service 与 ticket-service，保留 `com.ticket.order` 与 `com.ticket.ticket` 包结构。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与发件箱链路已移除。
+交易核心：合并原 order-service 与 ticket-service，保留 `com.ticket.order` 与 `com.ticket.ticket` 包结构。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与旧发件箱链路已移除；后续新增的 `d_trade_notification_outbox` 只服务用户通知（见第 10 节 / ADR-0004），不参与交易主事务的跨服务桥接。
 
 ### 公共接口
 
@@ -340,7 +340,7 @@ springdoc:
 补充：
 - `d_order_request` 状态：`REQUESTED`（待预占）→ `CREATED`；失败走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
 - `OrderPersistenceService` 在取消、支付确认、退款时与状态 CAS 同事务写入 `d_order_stock_task`（RELEASE/CONFIRM），由 `OrderStockTaskJob` 领取重试；库存释放/确认由节目服务按订单号幂等处理。
-- 不再存在 Kafka 生产者/消费者、DLT、`d_order_event`、`d_order_paid_event`、relay job 与 `confirm-timeout-ms`/Outbox 配置。
+- 不再存在旧 Kafka 生产者/消费者、DLT、`d_order_event`、`d_order_paid_event` 与旧 relay job；只保留通知事件发件箱 `d_trade_notification_outbox` 与 `NotificationOutboxRelayJob`，由独立通知中心消费，详见第 10 节。
 
 ### 超时关单与状态机
 
@@ -551,3 +551,66 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
   3. 按票退票成功后订单进入部分退款/已退款、库存与额度释放、退款台账有记录；
   4. 同价改签成功后票面更新、改签次数为 1、原场次库存释放、目标场次库存扣减；
   5. CHECKER 只能核销授权场次，管理员可在开演前且核销后 30 分钟内撤销并写审计。
+
+---
+
+## 10. ticket-notification-service（8089 / ticket_notification）
+
+独立通知中心：交易核心通过 RabbitMQ 发来用户通知事件，本服务负责幂等消费、站内信落库、邮件/短信通道投递、
+死信管理与 SSE 未读推送。它不调用交易/用户/支付服务，不需要服务签名私钥，只加载网关身份公钥并验签。
+
+### 事件契约（`ticket-notification-api`）
+
+| 事件类型 | 幂等键 | 交易成功点（同一本地事务写 Outbox） | 载荷快照 |
+|---|---|---|---|
+| `TICKET_ISSUED` | `TICKET_ISSUED:<orderNumber>` | `TicketIssuanceService.issue`（插入电子票之后） | 节目、场馆、场次、票档、数量、总金额、支付时间 |
+| `TICKET_REFUNDED` | `TICKET_REFUNDED:<refundNo>` | `TicketRefundPersistenceService.complete` | 票码、节目、场次、票档、实付、手续费、实退金额、退款原因、退款时间 |
+| `TICKET_CHANGED` | `TICKET_CHANGED:<changeNo>` | `TicketChangePersistenceService.complete` | 票码、节目、场馆、原/目标场次与票档、原/目标座位信息、改签时间 |
+
+- `NotificationEvent` 是统一信封：`eventId/type/userId/orderNumber/occurredAt/payload(JsonNode)`；展示快照由交易核心生成，消费端不回查交易库。
+- 当前退款事件只覆盖按票退票（`TYPE_TICKET`）；出票失败自动整单退款仍走原支付补偿链路，尚未发通知。
+- 队列常量在 `NotificationMessaging`：主交换机 `ticket.notification.exchange`、主队列 `ticket.notification.queue`、死信交换机/队列 `ticket.notification.dlx` / `ticket.notification.dlq`。
+
+### 可靠性
+
+- 交易侧：Outbox relay 每秒扫描到期待投递事件，按 `claim_token` 租约抢占，RabbitMQ publisher confirm 成功才 `SENT`；失败递增尝试次数并按退避继续重试，broker 故障不回滚支付/出票/退款/改签。
+- 消费侧：手动 ack；业务失败在监听器内重试（默认 3 次、300ms 间隔），耗尽后写 `d_notification_dead_letter` 并确认原消息；死信落库失败才 NACK 进 RabbitMQ DLQ。
+- 站内信必发；站外通道路由可配置，默认邮件 + 短信。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。
+- 管理端重放把原始消息发布回主队列，并用 attempts 乐观条件标记 `REPLAYED`；消费端仅按 `event_id` 幂等，不承诺 exactly-once。
+
+### 公共接口（网关前缀 `/api`）
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/notification/notifications?page=&size=` | 当前用户通知分页（时间倒序，size 最大 100） |
+| GET | `/notification/notifications/unread-count` | 当前用户未读数 |
+| POST | `/notification/notifications/{id}/read` | 标记本人单条已读（幂等，不能操作他人通知） |
+| POST | `/notification/notifications/read-all` | 全部标记已读，返回本次更新数量 |
+| GET | `/notification/notifications/stream` | SSE `text/event-stream`，事件名 `unread`，data 为当前未读数；首帧立即推送 |
+| GET | `/notification/admin/dead-letters?page=&size=` | 死信分页（ADMIN，待处理优先） |
+| POST | `/notification/admin/dead-letters/{id}/replay` | 重放原始消息到主队列（ADMIN） |
+| GET | `/notification/admin/index.html` | 通知死信管理静态页（ADMIN，经网关访问） |
+
+SSE 未读数变化在业务事务提交后触发：先推送本实例连接，再经 Redis Pub/Sub 频道 `ticket:notification:unread` 通知其他实例；消息带实例 ID，本实例回送时忽略。连接注册表按用户维护多个标签页并清理断线/超时连接，定时发送注释心跳。
+
+### 数据表（`ticket_notification`）
+
+| 表 | 说明 |
+|---|---|
+| `d_notification` | 站内信：`event_id` 唯一、用户/类型/标题/正文/订单号/业务号、发生/已读/创建时间 |
+| `d_notification_delivery` | 站外投递：`event_id`+`channel` 唯一、收件人/标题/正文快照、状态（0 待投递/1 已投递/2 最终失败）、attempts、lease、最后错误 |
+| `d_notification_dead_letter` | 消费死信：按 `event_id` upsert（解析失败可空）、原始消息、错误、attempts、状态（0 待处理/1 已重放）、重放次数 |
+
+### 配置与指标
+
+- 通道：`ticket.notification.channels.default-channels`、`event-channels`；投递：`ticket.notification.delivery.*`（batch/claim/max-attempts/backoff/interval）；消费：`ticket.notification.consumer.max-attempts`/`retry-backoff-ms`；重放确认超时与 SSE 超时/心跳/频道在 `ticket.notification.replay.*` / `ticket.notification.sse.*`，默认值见 `ticket-notification-service/src/main/resources/application.yml`，可覆盖项在 `docker/nacos/config/ticket-notification-service.yml`。
+- RabbitMQ 连接只走环境变量 `RABBITMQ_HOST/PORT/USER/PASSWORD/VHOST`；`publisher-confirm-type=correlated`、`publisher-returns=true`、监听手动 ack。
+- Micrometer：`ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，经各服务 actuator 暴露。
+
+### 验收
+
+1. 订单支付成功后生成一条站内信与 EMAIL/SMS 两条投递任务，重复消费同一事件不重复创建；
+2. 按票退款与改签成功各生成对应站内信；出票失败自动退款不在当前通知范围内；
+3. broker 暂停期间支付/出票仍成功，Outbox 保持待投递；broker 恢复后通知最终送达；
+4. 消费失败重试耗尽后进入死信表，管理端可见并可重放；死信重放不会误标竞态失败；
+5. SSE 首帧返回当前未读数，已读后归零，新通知到达后增长；前端铃铛与通知页可用。

@@ -34,6 +34,20 @@ Swagger 下拉框选择 `ticket`（`/api-docs/ticket/v3/api-docs`）。经网关
 
 更完整的流程与状态约束见 [票务闭环设计](architecture/05-ticket-lifecycle.md)。
 
+## 通知服务接口
+
+Swagger 下拉框选择 `notification`（`/api-docs/notification/v3/api-docs`）；经网关时前缀同样为 `/api`。
+站内信与通知管理接口都要求登录，管理端死信接口还要求 ADMIN：
+
+| 分组 | 方法与路径 | 说明 |
+|---|---|---|
+| 站内信 | `GET /notification/notifications?page=&size=`、`GET /notification/notifications/unread-count` | 我的通知分页（时间倒序、size 最大 100）与铃铛未读数 |
+| 已读 | `POST /notification/notifications/{id}/read`、`POST /notification/notifications/read-all` | 只能操作本人通知；重复标记幂等，返回实际更新数量 |
+| 实时 | `GET /notification/notifications/stream` | SSE `text/event-stream`；事件名 `unread`，data 为当前未读数；首帧立即返回，事务提交后推送变化，Redis Pub/Sub 跨实例广播 |
+| 管理端 | `GET /notification/admin/dead-letters?page=&size=`、`POST /notification/admin/dead-letters/{id}/replay` | 管理员查看消费死信、把原始消息重放回主队列 |
+
+通知死信管理静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色）。短信/邮件当前是 Mock 渠道；投递失败与死信指标见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.publish`）。通知中心自身不提供业务参数的修改 API，事件类型由交易核心发布、通道路由和重试参数由 yml/Nacos 控制。
+
 ## 这是怎么做的
 
 ```
@@ -56,7 +70,7 @@ Swagger 下拉框选择 `ticket`（`/api-docs/ticket/v3/api-docs`）。经网关
 
 ## 服务直连端口不提供可用的 Swagger
 
-各业务服务（user/program/trade/pay/agent/admin）端口上虽然仍保留 springdoc 的 `/swagger-ui.html` 与 `/v3/api-docs`，但当前 `ticket-common-web` 的 `TicketRequestContextFilter` 会对所有非 `/actuator/**`、非内部路径的请求校验网关注入的 `X-Ticket-Gateway-Token`，所以直接打开 `http://localhost:8091/swagger-ui.html` 或直接请求服务会得到 403。统一使用网关 8080 的入口。
+各业务服务（user/program/trade/notification/pay/agent/admin）端口上虽然仍保留 springdoc 的 `/swagger-ui.html` 与 `/v3/api-docs`，但当前 `ticket-common-web` 的 `TicketRequestContextFilter` 会对所有非 `/actuator/**`、非内部路径的请求校验网关注入的 `X-Ticket-Gateway-Token`，所以直接打开 `http://localhost:8091/swagger-ui.html` 或直接请求服务会得到 403。统一使用网关 8080 的入口。
 
 内部接口 `/internal/**` 没有网关路由，且由 `ServiceIdentityFilter` 校验 `X-Service-Token`；它不适合从浏览器或 Swagger 直接调试，请通过 Feign、`ticket-integration` 集成测试或带完整服务身份凭证的脚本验证。文档 spec 里保留的「直连本服务」server 仅用于描述接口，当前鉴权模型下浏览器直连也会 403。
 

@@ -7,7 +7,7 @@
 | JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
 | Maven | 3.9+ | 多模块构建 |
 | Docker Desktop | 24+ | 含 Docker Compose v2 |
-| 内存 | ≥ 8GB | 默认 12 个容器：8 个 Java 应用（eureka/gateway/user/program/trade/pay/agent/admin）+ 4 个中间件（mysql/redis/elasticsearch/nacos）；Jaeger 可选 |
+| 内存 | ≥ 8GB | 默认 14 个容器：9 个 Java 应用（eureka/gateway/user/program/trade/notification/pay/agent/admin）+ 5 个中间件（mysql/redis/rabbitmq/elasticsearch/nacos）；Jaeger 可选 |
 
 ## 2. 目录与端口
 
@@ -17,13 +17,15 @@
 | ticket-user-service | 8091 | ticket_user（含原 base-data 的 d_area/d_channel） |
 | ticket-program-service | 8083 | ticket_program |
 | ticket-trade-service | 8084 | ticket_order_0 / ticket_order_1（订单分片 + 票务单表，原 order + ticket） |
+| ticket-notification-service | 8089 | ticket_notification（站内信/通道投递/死信） |
 | ticket-pay-service | 8085 | ticket_pay_0 / ticket_pay_1（分片） |
 | ticket-agent-service | 8086 | ticket_agent（含内置 MCP 工具服务，`/mcp`） |
 | ticket-admin-service | 10082 | ticket_admin（监控中心 + 限流规则，原 customize） |
 | ticket-eureka-server | 8761 | — |
 | Nacos | 8848（HTTP）/ 9848（gRPC） | 配置中心，standalone + 内嵌存储 |
-| MySQL | 3306（容器内）/ 13306（宿主机） | 8 个库：user/program/agent/admin + ticket_order_0/1 + ticket_pay_0/1；`single-db` 回退另用 ticket_order/ticket_pay |
+| MySQL | 3306（容器内）/ 13306（宿主机） | 9 个库：user/program/agent/admin/notification + ticket_order_0/1 + ticket_pay_0/1；`single-db` 回退另用 ticket_order/ticket_pay |
 | Redis | 6379（容器内）/ 26379（宿主机） | — |
+| RabbitMQ | 5672（AMQP）/ 15672（management），容器内端口；宿主映射默认 127.0.0.1:5672 / 127.0.0.1:15672 | 仅通知中心；经典 RabbitMQ（`rabbitmq:4-management`） |
 
 > 宿主机端口默认避开 3306/6379，是因为本机经常已有其它项目的 MySQL/Redis 占用。
 > 需要改回时设置环境变量 `TICKET_MYSQL_HOST_PORT` / `TICKET_REDIS_HOST_PORT`
@@ -40,7 +42,7 @@ cd E:\code\Ticket-System
 
 # 首次：准备环境变量
 copy docker\.env.example docker\.env
-notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASSWORD / JWT_SECRET / DATA_KEY / TICKET_ID_HMAC_KEY / TICKET_QR_SIGNING_KEY / AI_API_KEY
+notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASSWORD / RABBITMQ_USER / RABBITMQ_PASSWORD / JWT_SECRET / DATA_KEY / TICKET_ID_HMAC_KEY / TICKET_QR_SIGNING_KEY / AI_API_KEY
 
 # 打包 + 构建镜像 + 启动
 .\docker\build-and-run.ps1
@@ -51,6 +53,7 @@ notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASS
 - MySQL 首次初始化时执行 `sql/` 根目录下的初始化文件。已有数据卷按「已有部署更新」处理（本项目允许重建数据库）。
 - 业务账号 `ticket` 由 MySQL 官方镜像根据 `.env` 创建，`sql/07_grants.sql` 负责授权。
 - 业务服务通过容器网络访问。默认只有网关对外监听，基础设施调试端口绑定 `127.0.0.1`。需要从宿主机调试服务时，叠加 `docker-compose.verify.yml` 使用回环端口。
+- RabbitMQ 默认以 `.env` 的 `RABBITMQ_USER` / `RABBITMQ_PASSWORD` 启动；它是通知中心的异步依赖，不参与支付/出票/退款/改签主事务。通知中心与交易核心都声明主队列/死信队列拓扑（参数保持一致）。
 - `build-and-run.ps1` 在 Nacos 就绪后会自动执行 `tools/nacos/seed-config.ps1`，
   把 `docker/nacos/config/` 下的默认配置发布到 Nacos（group=`ticket-system`）；
   Nacos 控制台：http://localhost:8848/nacos （演示环境未开鉴权，直接进入）。
@@ -62,6 +65,7 @@ notepad docker\.env      # 填 MYSQL_ROOT_PASSWORD / MYSQL_PASSWORD / REDIS_PASS
 docker compose -f docker/docker-compose.yml ps
 docker compose -f docker/docker-compose.yml logs -f gateway
 docker compose -f docker/docker-compose.yml logs -f trade-service
+docker compose -f docker/docker-compose.yml logs -f notification-service
 docker compose -f docker/docker-compose.yml restart trade-service
 docker compose -f docker/docker-compose.yml down          # 停止，保留数据
 ```
@@ -76,6 +80,13 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 - Kafka 容器与 `order-create` / `order-paid` 主题、发件箱表 `d_order_event` / `d_order_paid_event` 已删除；
 - 数据库：`ticket_base_data` 并入 `ticket_user`，`ticket_ticket` 票务单表并入 `ticket_order_0`（`!SINGLE` 规则），
   `ticket_customize` 改名为 `ticket_admin`，票务单表与订单分片表共享交易核心数据源。
+
+> 后续通知中心（2026-12-19，[ADR-0004](adr/0004-notification-center.md)）：在 8 个单元基础上新增
+> `ticket-notification-service`（8089）与 `ticket_notification` 库；新增 RabbitMQ 容器（`rabbitmq:4-management`）
+> 和交易核心通知发件箱 `d_trade_notification_outbox`。这是通知副作用边界，不恢复被删除的 Kafka。
+> 升级已有部署时还需：给 `docker/.env` 补 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`；重建通知库并执行 `sql/08_ticket_notification.sql`；
+> 在交易库/单库补 `d_trade_notification_outbox`；发布 `docker/nacos/config/ticket-notification-service.yml`；
+> 启动 `rabbitmq` 与 `notification-service`（以及重新构建 trade 以写入通知 Outbox）。
 
 ### 1. 数据库处理（演示/本地环境可直接重建）
 
@@ -95,11 +106,13 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 | `ticket_ticket` 的 12 张单表（含 `d_ticket`、`d_ticket_quota_*`、`d_risk_*`、`d_ticket_verify_log`、`d_ticket_refund`、`d_ticket_change`） | `ticket_order_0` 同名表（仅 ds_0） |
 | `ticket_customize.d_rate_limit_rule` | `ticket_admin.d_rate_limit_rule` |
 | `d_order_event` / `d_order_paid_event`（各分片） | 不再使用，迁移前确认无待处理任务后可丢弃 |
-| 原 `ticket_order_*` / `ticket_pay_*` 分片表 | 结构不变；`sql/03_ticket_trade.sql` 已包含票务单表与删除发件箱表 |
+| 原 `ticket_order_*` / `ticket_pay_*` 分片表 | 结构不变；`sql/03_ticket_trade.sql` 已包含票务单表与删除旧发件箱表；通知发件箱 `d_trade_notification_outbox` 为新增单表 |
+| `ticket_notification` 库（站内信/投递/死信） | 新库；执行 `sql/08_ticket_notification.sql`，并确认 `sql/07_grants.sql` 已授权业务账号 |
+| 交易库通知发件箱 | `d_trade_notification_outbox` 位于 `ticket_order_0`（`ds_0` 单表）或单库 `ticket_order`；由 `sql/03_ticket_trade.sql` / `sql/single-db/04_ticket_order.sql` 创建 |
 
 若必须保留已有数据，先停掉全部应用容器，按上表用 `INSERT ... SELECT` / 导出导入完成迁移，再执行
 `sql/01_ticket_user.sql`、`sql/03_ticket_trade.sql`、`sql/06_ticket_admin.sql` 中缺失的建表语句并核对分片表。
-`sql/migrations/` 下的脚本是旧版本的增量升级记录，不覆盖 2026-12-19 的库合并，不能替代上面的迁移。
+`sql/migrations/` 下的脚本是旧版本的增量升级记录，不覆盖 2026-12-19 的库合并和通知库新增，不能替代上面的迁移。
 
 ### 2. 打包并替换应用容器
 
@@ -109,9 +122,9 @@ Docker 镜像从每个应用的 `target/` 复制 JAR。仅执行 `docker compose
 Set-Location E:\code\Ticket-System
 .\tools\use-java21.ps1
 mvn -B -ntp -DskipTests package
-# 服务身份：重新生成后只保留 gateway/trade/pay/agent 的密钥（旧 order/ticket 密钥不再被信任）
+# 服务身份：重新生成后只保留 gateway/trade/pay/agent 的密钥（旧 order/ticket 密钥不再被信任；通知服务只需公钥）
 java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/util/ServiceIdentityKeys.java .service-identities
-$ticketApps = 'gateway','user-service','program-service','trade-service','pay-service','agent-service','admin-service'
+$ticketApps = 'rabbitmq','gateway','user-service','program-service','trade-service','notification-service','pay-service','agent-service','admin-service'
 docker compose --env-file docker/.env -f docker/docker-compose.yml up -d --build --remove-orphans --force-recreate $ticketApps
 docker compose --env-file docker/.env -f docker/docker-compose.yml ps
 ```
@@ -122,7 +135,7 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml ps
 curl.exe -si "http://localhost:8080/api/program/programs?page=1&size=10" | Select-String 'HTTP/|X-RateLimit-Limit'
 ```
 
-Nacos 中的旧 dataId（ticket-order-service.yml、ticket-ticket-service.yml、ticket-base-data-service.yml、ticket-mcp-server.yml、ticket-customize-service.yml）可以删除；新默认配置由 `tools/nacos/seed-config.ps1` 发布（新增 `ticket-trade-service.yml`）。旧应用容器在 `down --remove-orphans` 或上面的 `--remove-orphans` 中清理。
+Nacos 中的旧 dataId（ticket-order-service.yml、ticket-ticket-service.yml、ticket-base-data-service.yml、ticket-mcp-server.yml、ticket-customize-service.yml）可以删除；新默认配置由 `tools/nacos/seed-config.ps1` 发布（新增 `ticket-trade-service.yml`、`ticket-notification-service.yml`）。旧应用容器在 `down --remove-orphans` 或上面的 `--remove-orphans` 中清理。
 
 ### 3. 刷新前端
 
@@ -138,8 +151,8 @@ Nacos 中的旧 dataId（ticket-order-service.yml、ticket-ticket-service.yml、
 
 ## 4. 本地开发部署（不使用 Docker）
 
-1. 启动 MySQL 8.4 与 Redis 7.4（或复用已有实例）。首次安装执行 `sql/` 根目录的 01~07 初始化脚本（**推荐在空库上执行**；本次架构收敛改变了库布局，已有库请按「已有部署更新」迁移或重建）；
-   `03_ticket_trade.sql` 创建**交易核心分片库** `ticket_order_0/1`（订单分片表 + `ticket_order_0` 的票务单表），`04_ticket_pay.sql` 创建支付分片库；`01_ticket_user.sql` 含用户与地区/渠道，`06_ticket_admin.sql` 建运维库；`single-db` 回退 profile 使用 `ticket_order` / `ticket_pay` 单库，建表脚本在 `sql/single-db/`（`04_ticket_order.sql` 为交易/票务单库表、`05_ticket_pay.sql` 为支付单库表，不含发件箱表）；
+1. 启动 MySQL 8.4、Redis 7.4 与 RabbitMQ 4（或复用已有实例；RabbitMQ 可用 `docker compose -f docker/docker-compose.yml up -d rabbitmq` 启动，账号与 `docker/.env` 一致）。首次安装执行 `sql/` 根目录的 01~08 初始化脚本（**推荐在空库上执行**；本次架构收敛改变了库布局，已有库请按「已有部署更新」迁移或重建）；
+   `03_ticket_trade.sql` 创建**交易核心分片库** `ticket_order_0/1`（订单分片表 + 票务单表 + 通知发件箱），`04_ticket_pay.sql` 创建支付分片库；`01_ticket_user.sql` 含用户与地区/渠道，`06_ticket_admin.sql` 建运维库，`08_ticket_notification.sql` 创建通知库（站内信/投递/死信）；`single-db` 回退 profile 使用 `ticket_order` / `ticket_pay` 单库，建表脚本在 `sql/single-db/`（`04_ticket_order.sql` 为交易/票务/通知发件箱单库表、`05_ticket_pay.sql` 为支付单库表）；
 2. 启动 Nacos 配置中心（可选，但不启动时服务只能用本地配置运行）：
    - Docker：`docker compose -f docker/docker-compose.yml up -d nacos`
    - 或复用本机已有 Nacos（standalone），默认地址 `http://localhost:8848`；
@@ -154,7 +167,7 @@ java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/ut
 mvn -B -DskipTests install
 ```
 
-4. 按顺序启动（每个服务一个终端，共 8 个进程：eureka + gateway/user/program/trade/pay/agent/admin）。每个终端先执行：
+4. 按顺序启动（每个服务一个终端，共 9 个进程：eureka + gateway/user/program/trade/notification/pay/agent/admin）。每个终端先执行：
 
 ```powershell
 . .\tools\local-env.ps1
@@ -178,13 +191,15 @@ mvn -q -pl ticket-services/ticket-gateway spring-boot:run
 mvn -q -pl ticket-services/ticket-user-service spring-boot:run
 mvn -q -pl ticket-services/ticket-program-service spring-boot:run
 mvn -q -pl ticket-services/ticket-trade-service spring-boot:run
+# 通知中心：只需要公钥验签网关令牌，不需要私钥
+mvn -q -pl ticket-services/ticket-notification-service spring-boot:run
 # 支付服务必须带 local（或 test）profile 才注册 Mock 渠道与回调
 mvn -q -pl ticket-services/ticket-pay-service -Dspring-boot.run.profiles=local spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
 mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 ```
 
-> `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY` 是本地脚本校验的必填项，其余变量在 `docker\.env` 里都有默认值；
+> `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`、`RABBITMQ_PASSWORD` 是本地脚本校验的必填项，其余变量在 `docker\.env` 里都有默认值（通知中心 RabbitMQ 连接读 `RABBITMQ_HOST/PORT/USER/PASSWORD/VHOST`）；
 > `BROWSER_ORIGINS` 本地默认 `http://localhost:5173,http://127.0.0.1:5173`，`SESSION_COOKIE_SECURE` 本地默认 `false`。
 > 建议直接使用 `.\docker\start-local.ps1`，它会读取 `docker\.env`、生成并注入身份密钥、自动安装依赖并轮询健康状态；
 > 手动赋值时值必须用单引号，否则会报「无法将“xxx”项识别为 cmdlet」，变量根本没设上。
@@ -199,8 +214,10 @@ mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 | http://localhost:8080/swagger-ui.html | 统一接口文档（全服务聚合） |
 | http://localhost:5173 | 前端 UI（`cd frontend; npm run dev`，`/api` 代理到 8080） |
 | http://localhost:8080/api/admin/monitor/index.html | 监控中心页面（仅 ADMIN；页面与 API 均走网关） |
+| http://localhost:8080/api/notification/admin/index.html | 通知死信管理页（仅 ADMIN；页面经网关同源访问） |
+| http://127.0.0.1:15672 | RabbitMQ management（账号为 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`，仅本机监听） |
 
-> 业务服务端口（8091/8083/8084/8085/8086/10082）对所有非 `/actuator/**` 请求校验网关注入的
+> 业务服务端口（8091/8083/8084/8089/8085/8086/10082）对所有非 `/actuator/**` 请求校验网关注入的
 > `X-Ticket-Gateway-Token`，直接打开 `http://localhost:8083/swagger-ui.html` 或直接调用业务接口会得到 403；
 > 调试统一经网关 8080。内部 `/internal/**` 没有网关路由，需带服务身份 `X-Service-Token`。
 
@@ -284,15 +301,15 @@ $env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/pub
 $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-trade-service.key).Path
 ```
 
-用户、节目、交易核心、支付、Agent 和运维台加载公钥目录。网关、交易核心、支付和 Agent 只挂载各自的私钥（原 order/ticket 密钥已合并为 `ticket-trade-service`）。部署时先生成网关密钥对并分发公钥，随后协调发布网关、业务服务和前端。服务身份密钥只影响网关/服务间凭证，不影响已签发的用户 JWT；只有轮换 `JWT_SECRET` 时用户才需要重新登录。
+用户、节目、交易核心、支付、通知中心、Agent 和运维台加载公钥目录。网关、交易核心、支付和 Agent 只挂载各自的私钥（原 order/ticket 密钥已合并为 `ticket-trade-service`；通知中心只验签、不需要私钥）。部署时先生成网关密钥对并分发公钥，随后协调发布网关、业务服务和前端。服务身份密钥只影响网关/服务间凭证，不影响已签发的用户 JWT；只有轮换 `JWT_SECRET` 时用户才需要重新登录。
 
-网关和业务服务通过 HTTP `traceparent` 传播上下文（Kafka 已移除）。库存确认与释放任务、支付和退款通知会保存上下文，重试时恢复原链路。拿到响应头 `X-Trace-Id` 后，可在 Jaeger 按 trace ID 查看。
+网关和业务服务通过 HTTP `traceparent` 传播上下文（旧 Kafka 已移除）。库存确认与释放任务、支付和退款通知会保存上下文，重试时恢复原链路。通知事件经 RabbitMQ 投递的链路当前不携带 `traceparent`，通知侧以 `eventId`、日志和 Micrometer 指标观测；拿到响应头 `X-Trace-Id` 后，可在 Jaeger 按 trace ID 查看交易主链。
 
 在 Compose 的 `docker/.env` 中设置 `TRACING_EXPORT_ENABLED=true`，用 `docker compose --env-file docker/.env -f docker/docker-compose.yml --profile tracing up -d` 启动 Jaeger 及服务。UI 地址是 `http://127.0.0.1:16686`。默认采样率为 10%，联调时可设 `TRACING_SAMPLE_RATE=1`。已有 OTLP 收集器时，设置 `TRACING_OTLP_ENDPOINT` 指向其 HTTP traces 端点。
 
 ## 5. 环境变量
 
-> 本地脚本（`start-local.ps1` / `local-env.ps1`）校验 `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY` 五个必填项；
+> 本地脚本（`start-local.ps1` / `local-env.ps1`）校验 `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`、`RABBITMQ_PASSWORD` 六个必填项；
 > 其余变量有默认值或按需覆盖。Compose 使用的变量在 `docker/.env` 中设置。
 
 | 变量 | 必填 | 说明 |
@@ -301,8 +318,11 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | MYSQL_DATABASE | Docker 部署 | MySQL 容器创建的初始库名（默认 `ticket_user`；业务库由 `sql/` 脚本各自创建） |
 | MYSQL_USER / MYSQL_PASSWORD | 是（MYSQL_PASSWORD） | 业务账号，默认 `ticket` |
 | MYSQL_HOST / MYSQL_PORT | 否 | 默认 127.0.0.1:3306（容器内 mysql:3306） |
-| TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT | 否 | Compose 宿主机映射端口，默认 13306 / 26379 |
+| TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT / TICKET_RABBITMQ_HOST_PORT / TICKET_RABBITMQ_MANAGEMENT_HOST_PORT | 否 | Compose 宿主机映射端口，默认 13306 / 26379 / 5672 / 15672 |
 | REDIS_HOST / REDIS_PORT / REDIS_PASSWORD | 否 | 默认 127.0.0.1:6379；本机 Redis 无密码时留空 |
+| RABBITMQ_USER / RABBITMQ_PASSWORD | 是（RABBITMQ_PASSWORD） | RabbitMQ 账号密码；Compose 同时用于创建 broker 用户，服务经 `RABBITMQ_HOST/PORT/USER/PASSWORD/VHOST` 连接 |
+| RABBITMQ_HOST / RABBITMQ_PORT / RABBITMQ_VHOST | 否 | 默认 127.0.0.1:5672 / `/`；容器内主机名为 `rabbitmq` |
+| NOTIFICATION_* | 否 | 通知消费重试、投递重试、SSE 超时/心跳/Redis 频道、重放确认超时等可调参数；默认值见 `ticket-notification-service/src/main/resources/application.yml` 与 `docker/nacos/config/ticket-notification-service.yml` |
 | SHARDING_SQL_SHOW | 否 | 默认 false；设为 true 打印 ShardingSphere 实际路由 SQL |
 | ORDER_TIMEOUT_MINUTES / ORDER_DELAY_SCAN_BATCH | 否 | 未支付订单自动关单时长/每轮到期扫描条数，默认 10 分钟 / 100 |
 | ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
@@ -314,7 +334,7 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | TICKET_ID_HMAC_KEY | 是（trade-service） | 购票人证件哈希密钥，至少 32 字符；泄露后需轮换并接受历史额度/黑名单哈希不可复用 |
 | TICKET_QR_SIGNING_KEY | 是（trade-service） | 电子票二维码 HMAC 签名密钥，至少 32 字符；轮换会使旧二维码全部失效 |
 | TICKET_SERVICE_IDENTITY_PUBLIC_KEYS | 内部接口接收服务 | 可信服务的 RSA 公钥目录 |
-| TICKET_SERVICE_IDENTITY_PRIVATE_KEY | gateway、trade、pay、agent | 本服务 RSA 私钥文件（trade 使用 `ticket-trade-service.key`） |
+| TICKET_SERVICE_IDENTITY_PRIVATE_KEY | gateway、trade、pay、agent | 本服务 RSA 私钥文件（trade 使用 `ticket-trade-service.key`）；通知中心只需公钥，不配置私钥 |
 | BROWSER_ORIGINS | 浏览器部署 | 逗号分隔的完整来源，用于 CORS、浏览器登录和 Cookie 写请求的 Origin 校验；本地脚本默认 `http://localhost:5173,http://127.0.0.1:5173`，生产填前端 HTTPS 来源 |
 | SESSION_COOKIE_SECURE | 否 | 默认 `true`；本地脚本默认 `false`。本机 HTTP 调试时需为 false |
 | TRUSTED_IP_PROXIES | 否 | 默认为空，直接使用连接对端 IP。反向代理部署时填直接代理 IP，代理必须覆盖 `X-Forwarded-For` 并只写入单个客户端地址 |
@@ -511,7 +531,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 ## 8. 当前验证入口
 
 - **单元测试**：`mvn -B -ntp test`。覆盖网关验签/限流、缓存布隆哈希、监控告警状态机、订单状态机/对账、AI 评测与防护、分片算法等；用例数量与通过状态以 CI 为准，不在本文固化。
-- **集成测试**：`mvn -B -ntp -Pintegration verify`。`ticket-integration` 用 Testcontainers 启动 MySQL/Redis/Jaeger 容器，并拉起 gateway、user、program、trade、pay、admin、agent 等服务，覆盖下单/支付/出票/按票退票、实名额度并发、重复核销与补票、部分退款封顶、退改互斥、Redis Lua、服务身份、会话、限流、监控与链路追踪；需要 Docker。性能阶梯用例 `CapacityIT` 按测试说明以 `-Dticket.benchmark=true` 运行。
+- **集成测试**：`mvn -B -ntp -Pintegration verify`。`ticket-integration` 用 Testcontainers 启动 MySQL/Redis/RabbitMQ/Jaeger 容器，并拉起 gateway、user、program、trade、notification、pay、admin、agent 等服务，覆盖下单/支付/出票/按票退票、实名额度并发、重复核销与补票、部分退款封顶、退改互斥、Redis Lua、服务身份、会话、限流、监控、链路追踪，以及通知的重复投递幂等、消费失败重试与死信落库、管理端重放、SSE 未读/MQ 暂停恢复与指标；需要 Docker。性能阶梯用例 `CapacityIT` 按测试说明以 `-Dticket.benchmark=true` 运行。
 - **端到端脚本**：`docs/smoke-test.ps1`、`docs/es-smoke-test.ps1`、`docs/seat-smoke-test.ps1`（需全部服务与种子数据）。
 - **工具与证据**：性能/压测见 [docs/performance.md](performance.md)（工具在 `tools/loadtest/`），故障与一致性见 [docs/chaos.md](chaos.md)（工具在 `tools/chaos/`），AI 评测见 [docs/ai-eval.md](ai-eval.md)（`RagBaselineEvalTest` 等）。
 - **版本/密钥基线**：`tools/ci/verify-matrix.ps1`、`tools/ci/check-secrets.ps1`。
@@ -539,3 +559,4 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 6. **库存与座位**：库存、余票和座位状态的权威在 MySQL（`StockDbService` 事务内条件更新 + `d_stock_log`）；Redis 就库存而言只承担派生视图（如 `d_stock_cache_task` 驱动的 `SeatViewCache`，缓存不可用时座位图回源数据库）。机制以 `StockDbService` / `SeatServiceImpl` 与 `docs/architecture/03-seat-selection.md` 为准。
 7. **ES 一致性**：节目写操作在业务事务内同步更新 ES，事务回滚或索引失败可能留下短时不一致；索引失败仅记录日志，需通过管理端保存或 `/api/program/admin/es/reindex` 修复（见 `docs/architecture/04-elasticsearch-search.md`）。
 8. **文档与历史数据**：`docs/performance.md`、`docs/chaos.md`、`docs/ai-eval.md` 中的历史结果按日期标注，不是当前版本验收；部署、接口与当前行为以代码、本页与对应文档的当前章节为准。
+9. **通知渠道**：当前只实现 Mock 邮件/短信渠道，收件人是按用户 ID 生成的假地址；不调用用户服务读取真实联系方式。退款通知目前只覆盖按票退票，出票失败自动整单退款尚未发通知。通知链路保证至少一次投递 + `event_id` 幂等，不是 exactly-once；故障测试用暂停/恢复 RabbitMQ 模拟 broker 不可用。

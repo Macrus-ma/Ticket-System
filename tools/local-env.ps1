@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $dotEnvPath = Join-Path $repoRoot 'docker\.env'
-$requiredKeys = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY', 'TICKET_ID_HMAC_KEY', 'TICKET_QR_SIGNING_KEY')
+$requiredKeys = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY', 'TICKET_ID_HMAC_KEY', 'TICKET_QR_SIGNING_KEY', 'RABBITMQ_PASSWORD')
 
 function ConvertTo-DisplayText([string]$Name, [string]$Value) {
     if ([string]::IsNullOrEmpty($Value)) { return '(空)' }
@@ -62,7 +62,7 @@ foreach ($line in Get-Content -LiteralPath $dotEnvPath -Encoding UTF8) {
     $loaded[$name] = $value
 }
 
-# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 8 个服务轮流启动失败 ----------
+# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 9 个服务轮流启动失败 ----------
 $problems = New-Object System.Collections.Generic.List[string]
 
 foreach ($key in $requiredKeys) {

@@ -4,8 +4,9 @@
 
 [快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
 
-> 架构演进：2026-12-19 根据代码事实把 12 个部署单元收敛为 8 个（交易核心合并、外围服务归并、移除了只服务内部桥接的 Kafka/Outbox），
-> 决策与取舍见 [ADR-0003](docs/adr/0003-service-consolidation.md)。
+> 架构演进：2026-12-19 先把 12 个部署单元收敛为 8 个（交易核心合并、外围服务归并、移除了只服务内部桥接的 Kafka/Outbox），
+> 决策与取舍见 [ADR-0003](docs/adr/0003-service-consolidation.md)；随后新增独立通知中心 `ticket-notification-service`，当前为 **9 个部署单元**。
+> 通知中心用 RabbitMQ + 通知 Outbox 解耦出票/退款/改签的用户通知，不恢复旧的 Kafka 内部桥接，见 [ADR-0004](docs/adr/0004-notification-center.md)。
 
 ## 架构概览
 
@@ -19,6 +20,7 @@ flowchart LR
     Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 渠道"]
     Gateway --> Agent["AI 助手 ticket-agent-service<br/>Function Calling / RAG / 内置 MCP"]
     Gateway --> Admin["运维台 ticket-admin-service<br/>监控中心 / 限流规则"]
+    Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信 / 邮件短信 / SSE / 死信管理"]
 
     Trade -->|"购票人校验"| User
     Trade -->|"库存预占/释放/确认"| Program
@@ -29,12 +31,14 @@ flowchart LR
     Agent -->|"用户信息"| User
     Agent -->|"规则检索"| RAG["RAG 知识库"]
     Agent -->|"日志与指标"| MCP["内置 MCP 工具 /mcp"]
+    Trade -->|"通知事件 Outbox"| RabbitMQ[("RabbitMQ 4")]
+    RabbitMQ -->|"ticket.notification"| Notification
 
-    User & Program & Trade & Pay & Agent --> MySQL[("MySQL")]
-    User & Program & Trade & Pay & Agent & Admin --> Redis[("Redis")]
+    User & Program & Trade & Pay & Agent & Notification --> MySQL[("MySQL")]
+    User & Program & Trade & Pay & Agent & Admin & Notification --> Redis[("Redis")]
     Program --> ES[("Elasticsearch")]
-    User & Program & Trade & Pay & Agent & Admin --> Eureka["Eureka 服务发现"]
-    User & Program & Trade & Pay & Agent & Admin --> Nacos["Nacos 配置中心"]
+    User & Program & Trade & Pay & Agent & Admin & Notification --> Eureka["Eureka 服务发现"]
+    User & Program & Trade & Pay & Agent & Admin & Notification --> Nacos["Nacos 配置中心"]
 ```
 
 ## 技术栈
@@ -54,7 +58,7 @@ flowchart LR
 | 向量检索 | Spring AI `SimpleVectorStore` + 可插拔 Embedding（本地哈希 / OpenAI 兼容 `text-embedding-v3`） |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
-| 消息队列 | 已移除（原 Kafka 只桥接 order→order 与 order→ticket，合并后无外部消费方） |
+| 消息队列 | RabbitMQ 4（management）+ Spring AMQP | 仅通知中心使用；Boot 4.2 接入 `spring-boot-starter-rabbitmq`（经典 RabbitMQ，区别于通用 AMQP 1.0 的 `spring-boot-starter-amqp`）；原 Kafka 已移除（ADR-0003/0004） |
 
 > 版本矩阵（已对齐）：Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0。
 > Cloud 2026.0.0 的 BOM 明确声明 `spring-boot.version=4.2.0`，无需关闭 `spring.cloud.compatibility-verifier`。
@@ -71,13 +75,14 @@ ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠�
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
    ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
    ├── ticket-pay-service         :8085  支付单、Mock 渠道、退款（支付宝占位未接入）
+   ├── ticket-notification-service:8089  通知中心：出票/退款/改签事件消费、站内信、邮件/短信通道、SSE、死信重放
    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
    └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
 ticket-eureka-server :8761   服务发现
-Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :9200    Jaeger（可选链路追踪）
+Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（管理端口 :15672）    Elasticsearch :9200    Jaeger（可选链路追踪）
 ```
 
-**8 个可独立部署的后端应用**：gateway、eureka、user、program、trade、pay、agent、admin。
+**9 个可独立部署的后端应用**：gateway、eureka、user、program、trade、notification、pay、agent、admin。
 每个业务服务内部采用四层架构：
 `interfaces（接口）→ application（用例）→ domain（领域）← infrastructure（基础设施）`，
 依赖方向单向，Controller 不碰 Mapper，领域层不依赖 Spring。
@@ -89,6 +94,10 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :92
 - 保留 `program`（节目/库存/ES 读多写少、独立伸缩）与 `pay`（支付渠道外部异步边界、独立分库分表）两个真实远程边界：
   库存预占/释放/确认、支付单/退款仍走远程调用，对应补偿任务与三方对账继续保留。
 - 对外 HTTP API 与前端路径、字段、行为不变；网关把 `/api/order/**`、`/api/ticket/**` 都路由到 `ticket-trade-service`。
+
+通知中心不并入交易核心：发送邮件/短信、维护未读连接、重放死信都属于用户可见的外部副作用。
+交易只在成功事务内向 `d_trade_notification_outbox` 写一条事件，不让 RabbitMQ 或渠道的延迟进入支付/出票/退款/改签事务；
+通知服务拥有独立库、独立部署与独立扩容能力（ADR-0004）。
 
 ## 功能
 
@@ -114,6 +123,15 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :92
 - 分库分表：订单 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；交易核心的票务/限购/风控/核销表通过 `!SINGLE` 单表规则落在 `ticket_order_0`，与订单分片同数据源参与本地事务；`single-db` profile 可回退单库（`ticket_order`）对比排查
 - 链路输出：下单-支付-出票已改为本地事务；支付通知、退款、库存确认等远程步骤失败均有持久任务重试；出票/退款/核销按业务号幂等；订单-库存-支付三方对账继续覆盖远程边界（见「深度验证」）。
 
+### 通知中心（RabbitMQ + Outbox + SSE）
+
+- **业务事件**：支付出票 `TICKET_ISSUED`、按票退票 `TICKET_REFUNDED`、同价改签 `TICKET_CHANGED`；事件载荷由交易核心在成功事务中生成展示快照，通知服务不回查交易库。
+- **可靠投递**：交易核心在出票/退款/改签成功事务内写 `d_trade_notification_outbox`；relay 抢占、发布确认、失败退避重试；通知服务按 `event_id` 幂等消费，手动 ack，失败有限重试后写 `d_notification_dead_letter`。
+- **多渠道**：站内信始终必发；邮件/短信走 `NotificationChannel` SPI，当前为 Mock 实现；`ticket.notification.channels` 可按事件覆盖默认渠道，`d_notification_delivery` 记录通道投递状态并按租约、退避重试。
+- **死信治理**：管理端 API 与静态页（`/api/notification/admin/index.html`，仅 ADMIN）支持死信分页、重放原始消息；重放使用 attempts 条件更新，消费端再次失败时不会被误标为已恢复。
+- **实时未读**：SSE `GET /api/notification/notifications/stream` 推送未读数，事务提交后触发；Redis Pub/Sub 做跨实例广播并带实例标识去重，SSE 定时心跳；HTTP 列表/未读/已读接口仍是数据权威。
+- **前端与指标**：Vue 3 顶栏铃铛角标、`/notifications` 通知列表与已读操作；Micrometer 记录发件箱发布、消费结果、投递结果与死信计数（`/actuator/metrics`）。当前退款事件只覆盖按票退票，出票失败自动整单退款尚未产生通知。
+
 ### AI Agent（Spring AI 2.1）
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
@@ -128,7 +146,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :92
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知死信管理入口
 
 ### 深度验证（可测量、可故障、可演进）
 
@@ -136,15 +154,16 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :92
 
 - **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /api/order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；主对账 6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；反向对账任务另有 `ORPHAN_DEDUCT`（见 `ReverseStockReconcileJob`）；指标 `ticket.order.reconcile.findings{type,severity}`
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
+- **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
 - **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
-- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
+- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`；通知中心新增 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`
 
 ## 安全说明
 
-- 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载；服务身份密钥列表见 `ServiceIdentityKeys`（gateway/trade/pay/agent 及集成测试）。
+- 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入；通知中心使用的 RabbitMQ 账号密码走 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`，不写进受跟踪文件。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载；服务身份密钥列表见 `ServiceIdentityKeys`（gateway/trade/pay/agent 及集成测试；通知中心只需公钥）。
 - 网关、Feign 和持久补偿任务共享 W3C 追踪上下文，可将链路导出到 Jaeger。见 [服务身份与链路追踪](docs/deployment.md#43-服务身份与链路追踪)。
-- `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、出票、按票退票、改签、额度并发、重复核销/补票与 Redis Lua，并从 MySQL 和 Jaeger 核对结果（已移除 Kafka 断言）；前端测试与生产构建在 CI 的 `frontend` job。
+- `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、出票、按票退票、改签、额度并发、重复核销/补票、Redis Lua 以及通知中心的 RabbitMQ 重复投递/消费失败/死信重放/MQ 暂停恢复，并从 MySQL、Jaeger 和 `/actuator/metrics` 核对结果；前端测试与生产构建在 CI 的 `frontend` job。
 - `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
 - 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
 - 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）
@@ -157,9 +176,9 @@ Ticket-System
 ├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/票夹/核销台/票务管理/AI/原管理端/监控）
 ├── tools/              压测器（loadtest）、故障注入/一致性断言（chaos）、Nacos 配置发布（nacos）
 ├── ticket-framework/   公共组件（core/config/web/mybatis/redis/security/sharding）
-├── ticket-api/         服务间 Feign 契约与传输 DTO（user/program/order/pay/ticket）
-├── ticket-services/    8 个可独立部署的 Spring Boot 应用（Eureka、网关、用户、节目、交易核心、支付、AI 助手、运维台）
-├── sql/                MySQL 初始化脚本（01 用户+基础数据 / 02 节目 / 03 交易订单+票务 / 04 支付 / 05 Agent / 06 运维规则 / 07 授权）
+├── ticket-api/         服务间 Feign 契约与传输 DTO（user/program/order/pay/ticket/notification）
+├── ticket-services/    9 个可独立部署的 Spring Boot 应用（Eureka、网关、用户、节目、交易核心、通知中心、支付、AI 助手、运维台）
+├── sql/                MySQL 初始化脚本（01 用户+基础数据 / 02 节目 / 03 交易订单+票务 / 04 支付 / 05 Agent / 06 运维规则 / 07 授权 / 08 通知）
 ├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
 └── docs/               架构、规格、部署、性能、故障、评测与学习指南
 ```
@@ -173,17 +192,17 @@ Ticket-System
 ```powershell
 # 1. 准备环境变量（首次）
 copy docker\.env.example docker\.env
-notepad docker\.env    # 填写 MySQL/Redis 密码、JWT_SECRET、DATA_KEY、TICKET_ID_HMAC_KEY、TICKET_QR_SIGNING_KEY（AI Key 可选）
+notepad docker\.env    # 填写 MySQL/Redis/RabbitMQ 密码、JWT_SECRET、DATA_KEY、TICKET_ID_HMAC_KEY、TICKET_QR_SIGNING_KEY（AI Key 可选）
 
 # 2. 一键打包 + 构建镜像 + 启动
 .\docker\build-and-run.ps1
 ```
 
-不用 Docker 时（本机已有 MySQL 8.4 + Redis 7.4，不需要 Docker Desktop）：
+不用 Docker 时（本机已有 MySQL 8.4 + Redis 7.4 + RabbitMQ 4，不需要 Docker Desktop）：
 
 ```powershell
-copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和密钥
-.\docker\start-local.ps1                # 先增量 mvn install，再启动 8 个后端进程并轮询健康状态
+copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ 密码和密钥
+.\docker\start-local.ps1                # 先增量 mvn install，再启动 9 个后端进程并轮询健康状态
 ```
 
 `docker\start-local.ps1` 会先做一次 `mvn -B -DskipTests install`：服务是按模块
@@ -207,6 +226,8 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 | http://localhost:8761 | Eureka 控制台 |
 | http://localhost:8848/nacos | Nacos 配置中心控制台（演示环境未开鉴权） |
 | http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |
+| http://localhost:8080/api/notification/admin/index.html | 通知死信管理页（仅管理员） |
+| http://127.0.0.1:15672 | RabbitMQ management（账号同 `docker/.env` 的 `RABBITMQ_USER/PASSWORD`） |
 
 ## 架构文档
 
@@ -220,4 +241,5 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 - [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
 - [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
 - [服务收敛与内部 Kafka 移除（ADR-0003）](docs/adr/0003-service-consolidation.md)
+- [独立通知中心与 RabbitMQ 异步边界（ADR-0004）](docs/adr/0004-notification-center.md)
 - [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）
