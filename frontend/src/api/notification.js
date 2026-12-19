@@ -15,6 +15,14 @@ export const notificationApi = {
 
   markAllRead() {
     return http.post('/notification/notifications/read-all', undefined)
+  },
+
+  getPreferences() {
+    return http.get('/notification/preferences')
+  },
+
+  updatePreferences(preferences) {
+    return http.put('/notification/preferences', preferences)
   }
 }
 

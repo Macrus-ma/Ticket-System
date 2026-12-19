@@ -70,3 +70,16 @@ CREATE TABLE IF NOT EXISTS `d_notification_dead_letter` (
   UNIQUE KEY `uk_event_id` (`event_id`),
   KEY `idx_status_create` (`status`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '通知消费死信';
+
+-- 用户站外通知偏好：站内信始终接收，只控制之后的邮件/短信投递任务是否创建。
+-- 没有记录时按两项都开启处理；唯一键保证同一用户只保留一行。
+CREATE TABLE IF NOT EXISTS `d_notification_preference` (
+  `id`            BIGINT       NOT NULL COMMENT '雪花ID',
+  `user_id`       BIGINT       NOT NULL COMMENT '用户ID',
+  `email_enabled` TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '邮件开关',
+  `sms_enabled`   TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '短信开关',
+  `create_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_user_id` (`user_id`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '用户站外通知偏好';

@@ -51,8 +51,11 @@ class CommerceIT {
                     INSERT INTO ticket_program.d_seat
                     (id,program_id,category_id,show_time_id,seat_no,row_no,col_no,area,price)
                     VALUES (11001,1001,2001,3001,'A-01',1,1,'Test',680)
-                    """);
+            """);
             Buyer buyer = register(stack, 1);
+            var defaultPreferences = stack.get("gateway", "/api/notification/preferences", buyer.token()).data();
+            assertThat(defaultPreferences.path("emailEnabled").asBoolean()).isTrue();
+            assertThat(defaultPreferences.path("smsEnabled").asBoolean()).isTrue();
 
             TicketStack.HttpResult create = stack.post("gateway", "/api/order/orders", buyer.token(), Map.of(
                     "programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
@@ -94,6 +97,11 @@ class CommerceIT {
                     .data().path("count").asLong()).isZero();
             awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_ISSUED:" + order + "'");
+            assertThat(put(stack, "/api/notification/preferences", buyer.token(),
+                    Map.of("emailEnabled", true, "smsEnabled", false)).status()).isEqualTo(200);
+            var preferences = stack.get("gateway", "/api/notification/preferences", buyer.token()).data();
+            assertThat(preferences.path("emailEnabled").asBoolean()).isTrue();
+            assertThat(preferences.path("smsEnabled").asBoolean()).isFalse();
 
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
@@ -120,9 +128,11 @@ class CommerceIT {
             });
             assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
                     .data().path("count").asLong()).isEqualTo(1);
-            awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
+            awaitRow(stack, "1:1", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_REFUNDED:"
                     + refundNo + "'");
+            assertThat(scalar(stack, "SELECT channel FROM ticket_notification.d_notification_delivery"
+                    + " WHERE event_id='TICKET_REFUNDED:" + refundNo + "'")).isEqualTo("EMAIL");
             assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", buyer.token()).status())
                     .isEqualTo(403);
             var adminPage = stack.sendRaw(stack.request("gateway", "/api/notification/admin/index.html", admin).GET());

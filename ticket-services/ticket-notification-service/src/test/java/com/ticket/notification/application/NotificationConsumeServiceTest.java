@@ -14,7 +14,9 @@ import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.model.NotificationDeliveryStatus;
+import com.ticket.notification.domain.model.NotificationPreference;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
+import com.ticket.notification.domain.repository.NotificationPreferenceRepository;
 import com.ticket.notification.domain.repository.NotificationRepository;
 import com.ticket.notification.infrastructure.config.NotificationChannelProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -38,7 +40,8 @@ class NotificationConsumeServiceTest {
     private final NotificationDeliveryService deliveryService = new NotificationDeliveryService(
             deliveryRepository,
             new NotificationChannelRouter(new NotificationChannelProperties()),
-            new NotificationRecipientResolver());
+            new NotificationRecipientResolver(),
+            new NotificationPreferenceService(new EmptyPreferenceRepository()));
     private final List<Object> publishedEvents = new ArrayList<>();
     private final NotificationConsumeService service = new NotificationConsumeService(
             repository, new NotificationMessageRenderer(), deliveryService, objectMapper, publishedEvents::add,
@@ -240,6 +243,19 @@ class NotificationConsumeServiceTest {
 
         @Override
         public boolean retryFailed(Long id, LocalDateTime now) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static final class EmptyPreferenceRepository implements NotificationPreferenceRepository {
+
+        @Override
+        public Optional<NotificationPreference> findByUserId(Long userId) {
+            return Optional.empty();
+        }
+
+        @Override
+        public void upsert(NotificationPreference preference) {
             throw new UnsupportedOperationException();
         }
     }

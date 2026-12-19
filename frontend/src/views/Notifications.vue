@@ -14,6 +14,10 @@ const loading = ref(true)
 const listError = ref('')
 const actionError = ref('')
 const noticeMessage = ref('')
+const preferenceError = ref('')
+const preferencesLoading = ref(true)
+const preferencesSaving = ref(false)
+const preferences = reactive({ emailEnabled: true, smsEnabled: true })
 const markingAll = ref(false)
 const markingId = ref('')
 const pageInfo = reactive({ page: 1, size: 10, total: 0 })
@@ -45,7 +49,10 @@ function typeLabel(type) {
   return typeLabels[type] || '系统通知'
 }
 
-onMounted(loadNotifications)
+onMounted(() => {
+  loadNotifications()
+  loadPreferences()
+})
 
 onBeforeUnmount(() => {
   listRequest += 1
@@ -77,6 +84,40 @@ async function loadNotifications() {
 async function reloadAll() {
   await loadNotifications()
   refreshUnread().catch(() => {})
+}
+
+async function loadPreferences() {
+  preferencesLoading.value = true
+  preferenceError.value = ''
+  try {
+    const data = await notificationApi.getPreferences()
+    preferences.emailEnabled = Boolean(data?.emailEnabled)
+    preferences.smsEnabled = Boolean(data?.smsEnabled)
+  } catch (error) {
+    preferenceError.value = describeRequestError(error, '暂时无法读取通知偏好，请稍后重试。')
+  } finally {
+    preferencesLoading.value = false
+  }
+}
+
+async function savePreferences() {
+  if (preferencesLoading.value || preferencesSaving.value) return
+  preferencesSaving.value = true
+  preferenceError.value = ''
+  noticeMessage.value = ''
+  try {
+    const data = await notificationApi.updatePreferences({
+      emailEnabled: preferences.emailEnabled,
+      smsEnabled: preferences.smsEnabled
+    })
+    preferences.emailEnabled = Boolean(data?.emailEnabled)
+    preferences.smsEnabled = Boolean(data?.smsEnabled)
+    noticeMessage.value = '站外通知偏好已保存，之后产生的新通知按此设置投递。'
+  } catch (error) {
+    preferenceError.value = describeRequestError(error, '保存通知偏好失败，请稍后重试。')
+  } finally {
+    preferencesSaving.value = false
+  }
 }
 
 function goToPage(page) {
@@ -143,6 +184,30 @@ async function markAllRead() {
       <span>{{ actionError }}</span>
       <button type="button" class="alert-close" aria-label="关闭提示" @click="actionError = ''">×</button>
     </div>
+
+    <section class="notification-preferences" aria-labelledby="notification-preferences-title">
+      <div class="notification-preferences-head">
+        <div>
+          <h2 id="notification-preferences-title">站外通知偏好</h2>
+          <p>站内信始终接收；邮件和短信开关只影响之后产生的新通知。</p>
+        </div>
+        <span v-if="preferencesLoading" class="notification-preferences-state">读取中…</span>
+      </div>
+      <form class="notification-preferences-form" @submit.prevent="savePreferences">
+        <label class="preference-check">
+          <input v-model="preferences.emailEnabled" type="checkbox" :disabled="preferencesLoading || preferencesSaving">
+          <span>邮件通知</span>
+        </label>
+        <label class="preference-check">
+          <input v-model="preferences.smsEnabled" type="checkbox" :disabled="preferencesLoading || preferencesSaving">
+          <span>短信通知</span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-sm" :disabled="preferencesLoading || preferencesSaving">
+          {{ preferencesSaving ? '保存中…' : '保存偏好' }}
+        </button>
+      </form>
+      <p v-if="preferenceError" class="preference-error" role="alert">{{ preferenceError }}</p>
+    </section>
 
     <div class="notification-toolbar">
       <span role="status">
@@ -276,6 +341,65 @@ async function markAllRead() {
   gap: 12px;
   margin: 18px 0;
   color: var(--muted);
+}
+
+.notification-preferences {
+  margin-top: 18px;
+  padding: 16px 18px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface, #fff);
+}
+
+.notification-preferences-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-preferences h2 {
+  margin: 0 0 4px;
+  font-size: 16px;
+}
+
+.notification-preferences p {
+  margin: 0;
+  color: var(--muted);
+  line-height: 1.6;
+}
+
+.notification-preferences-state {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.notification-preferences-form {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.preference-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.preference-check input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--primary);
+}
+
+.preference-error {
+  margin-top: 12px !important;
+  color: #b91c1c !important;
 }
 
 .notification-toolbar-actions {
