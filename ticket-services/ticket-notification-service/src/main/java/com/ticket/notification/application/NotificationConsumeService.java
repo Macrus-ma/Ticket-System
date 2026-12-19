@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
+import com.ticket.api.notification.event.TicketAutoRefundedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundFailedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
@@ -86,6 +88,10 @@ public class NotificationConsumeService {
                     payload(event.payload(), TicketRefundedPayload.class));
             case TICKET_CHANGED -> renderer.ticketChanged(event.orderNumber(),
                     payload(event.payload(), TicketChangedPayload.class));
+            case TICKET_AUTO_REFUNDED -> renderer.ticketAutoRefunded(event.orderNumber(),
+                    payload(event.payload(), TicketAutoRefundedPayload.class));
+            case TICKET_AUTO_REFUND_FAILED -> renderer.ticketAutoRefundFailed(event.orderNumber(),
+                    payload(event.payload(), TicketAutoRefundFailedPayload.class));
         };
     }
 

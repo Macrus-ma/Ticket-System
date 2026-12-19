@@ -2,6 +2,8 @@ package com.ticket.notification.application;
 
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketChangedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundFailedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.notification.domain.model.NotificationContent;
 import org.springframework.stereotype.Service;
@@ -48,6 +50,22 @@ public class NotificationMessageRenderer {
                 " → " + showSlot(payload.toShowTime(), payload.toCategoryName()) +
                 seatChange(payload.fromSeatInfo(), payload.toSeatInfo()) + "。";
         return new NotificationContent(title, content, payload.changeNo());
+    }
+
+    public NotificationContent ticketAutoRefunded(String orderNumber, TicketAutoRefundedPayload payload) {
+        String content = "订单 " + orderNumber + " 因出票失败已自动整单退款 " +
+                amount(payload.refundAmount()) + " 元" +
+                (isBlank(payload.reason()) ? "" : "（" + payload.reason() + "）") +
+                "，退款将原路退回。";
+        return new NotificationContent("自动退款成功", content, payload.refundNo());
+    }
+
+    public NotificationContent ticketAutoRefundFailed(String orderNumber, TicketAutoRefundFailedPayload payload) {
+        String content = "订单 " + orderNumber + " 的出票失败自动退款未能完成，退款金额 " +
+                amount(payload.refundAmount()) + " 元" +
+                (isBlank(payload.failReason()) ? "" : "（" + payload.failReason() + "）") +
+                "，请联系客服处理。";
+        return new NotificationContent("自动退款失败", content, payload.refundNo());
     }
 
     private String ticketSummary(String programTitle, LocalDateTime showTime, String categoryName) {

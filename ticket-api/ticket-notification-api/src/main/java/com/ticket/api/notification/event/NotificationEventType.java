@@ -12,5 +12,11 @@ public enum NotificationEventType {
     TICKET_REFUNDED,
 
     /** 电子票同价改签成功；按改签单幂等。 */
-    TICKET_CHANGED
+    TICKET_CHANGED,
+
+    /** 出票失败后的整单自动退款成功；按自动退款单号幂等。 */
+    TICKET_AUTO_REFUNDED,
+
+    /** 出票失败后的整单自动退款最终失败；按自动退款单号幂等。 */
+    TICKET_AUTO_REFUND_FAILED
 }

@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationEventType;
+import com.ticket.api.notification.event.TicketAutoRefundedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundFailedPayload;
 import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
@@ -99,6 +101,43 @@ public class NotificationOutboxService {
                 NotificationEventType.TICKET_CHANGED,
                 change.userId(),
                 change.orderNumber(),
+                occurredAt,
+                objectMapper.valueToTree(payload));
+        appendIfAbsent(notification);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void appendTicketAutoRefunded(TicketRefund refund, LocalDateTime occurredAt) {
+        String eventId = NotificationEventType.TICKET_AUTO_REFUNDED.name() + ":" + refund.refundNo();
+        TicketAutoRefundedPayload payload = new TicketAutoRefundedPayload(
+                refund.refundNo(),
+                refund.refundAmount(),
+                refund.reason(),
+                occurredAt);
+        NotificationEvent notification = new NotificationEvent(
+                eventId,
+                NotificationEventType.TICKET_AUTO_REFUNDED,
+                refund.userId(),
+                refund.orderNumber(),
+                occurredAt,
+                objectMapper.valueToTree(payload));
+        appendIfAbsent(notification);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void appendTicketAutoRefundFailed(TicketRefund refund, String failReason, LocalDateTime occurredAt) {
+        String eventId = NotificationEventType.TICKET_AUTO_REFUND_FAILED.name() + ":" + refund.refundNo();
+        TicketAutoRefundFailedPayload payload = new TicketAutoRefundFailedPayload(
+                refund.refundNo(),
+                refund.refundAmount(),
+                refund.reason(),
+                failReason,
+                occurredAt);
+        NotificationEvent notification = new NotificationEvent(
+                eventId,
+                NotificationEventType.TICKET_AUTO_REFUND_FAILED,
+                refund.userId(),
+                refund.orderNumber(),
                 occurredAt,
                 objectMapper.valueToTree(payload));
         appendIfAbsent(notification);

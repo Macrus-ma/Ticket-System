@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationEventType;
+import com.ticket.api.notification.event.TicketAutoRefundedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundFailedPayload;
 import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
@@ -134,6 +136,46 @@ class NotificationConsumeServiceTest {
         assertThat(notification.title()).isEqualTo("改签成功");
         assertThat(notification.bizNo()).isEqualTo("CHG-1");
         assertThat(notification.content()).contains("A-01", "B-02");
+        assertThat(deliveryRepository.inserted).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("消费自动退款成功事件生成订单级通知")
+    void createsAutoRefundedNotification() throws JsonProcessingException {
+        TicketAutoRefundedPayload payload = new TicketAutoRefundedPayload(
+                "AUTO-ORD-4", new BigDecimal("200.00"), "出票超时自动退款",
+                LocalDateTime.of(2026, 12, 19, 20, 0));
+        NotificationEvent event = new NotificationEvent("TICKET_AUTO_REFUNDED:AUTO-ORD-4",
+                NotificationEventType.TICKET_AUTO_REFUNDED, 7L, "ORD-4",
+                LocalDateTime.of(2026, 12, 19, 20, 0), objectMapper.valueToTree(payload));
+
+        service.consume(event);
+
+        Notification notification = repository.inserted.getFirst();
+        assertThat(notification.type()).isEqualTo(NotificationEventType.TICKET_AUTO_REFUNDED);
+        assertThat(notification.title()).isEqualTo("自动退款成功");
+        assertThat(notification.bizNo()).isEqualTo("AUTO-ORD-4");
+        assertThat(notification.content()).contains("ORD-4", "200 元", "原路退回");
+        assertThat(deliveryRepository.inserted).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("消费自动退款最终失败事件生成需人工处理的通知")
+    void createsAutoRefundFailedNotification() throws JsonProcessingException {
+        TicketAutoRefundFailedPayload payload = new TicketAutoRefundFailedPayload(
+                "AUTO-ORD-5", new BigDecimal("200.00"), "出票超时自动退款",
+                "支付服务退款失败", LocalDateTime.of(2026, 12, 19, 20, 0));
+        NotificationEvent event = new NotificationEvent("TICKET_AUTO_REFUND_FAILED:AUTO-ORD-5",
+                NotificationEventType.TICKET_AUTO_REFUND_FAILED, 7L, "ORD-5",
+                LocalDateTime.of(2026, 12, 19, 20, 0), objectMapper.valueToTree(payload));
+
+        service.consume(event);
+
+        Notification notification = repository.inserted.getFirst();
+        assertThat(notification.type()).isEqualTo(NotificationEventType.TICKET_AUTO_REFUND_FAILED);
+        assertThat(notification.title()).isEqualTo("自动退款失败");
+        assertThat(notification.bizNo()).isEqualTo("AUTO-ORD-5");
+        assertThat(notification.content()).contains("ORD-5", "支付服务退款失败", "联系客服");
         assertThat(deliveryRepository.inserted).hasSize(2);
     }
 

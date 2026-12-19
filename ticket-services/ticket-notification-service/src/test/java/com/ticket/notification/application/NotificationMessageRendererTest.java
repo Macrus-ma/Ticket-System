@@ -1,6 +1,8 @@
 package com.ticket.notification.application;
 
 import com.ticket.api.notification.event.TicketChangedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundedPayload;
+import com.ticket.api.notification.event.TicketAutoRefundFailedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.notification.domain.model.NotificationContent;
@@ -87,5 +89,36 @@ class NotificationMessageRendererTest {
                 contains("2026-12-20 19:30 VIP → 2026-12-21 19:30 VIP").
                 contains("座位 A-01 → B-02");
         assertThat(content.bizNo()).isEqualTo("CHG-1");
+    }
+
+    @Test
+    @DisplayName("出票失败自动退款成功文案说明整单退款金额与原因")
+    void rendersTicketAutoRefunded() {
+        NotificationContent content = renderer.ticketAutoRefunded("ORD-4", new TicketAutoRefundedPayload(
+                "AUTO-ORD-4", new BigDecimal("200.00"), "出票超时自动退款", LocalDateTime.of(2026, 12, 19, 20, 0)));
+
+        assertThat(content.title()).isEqualTo("自动退款成功");
+        assertThat(content.content()).
+                contains("订单 ORD-4").
+                contains("自动整单退款 200 元").
+                contains("出票超时自动退款").
+                contains("原路退回");
+        assertThat(content.bizNo()).isEqualTo("AUTO-ORD-4");
+    }
+
+    @Test
+    @DisplayName("出票失败自动退款最终失败文案提示金额、失败原因与人工处理")
+    void rendersTicketAutoRefundFailed() {
+        NotificationContent content = renderer.ticketAutoRefundFailed("ORD-5", new TicketAutoRefundFailedPayload(
+                "AUTO-ORD-5", new BigDecimal("200.00"), "出票超时自动退款",
+                "支付服务退款失败", LocalDateTime.of(2026, 12, 19, 20, 0)));
+
+        assertThat(content.title()).isEqualTo("自动退款失败");
+        assertThat(content.content()).
+                contains("订单 ORD-5").
+                contains("退款金额 200 元").
+                contains("支付服务退款失败").
+                contains("联系客服");
+        assertThat(content.bizNo()).isEqualTo("AUTO-ORD-5");
     }
 }

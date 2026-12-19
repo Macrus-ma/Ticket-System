@@ -32,7 +32,7 @@ public class TicketIssueFailureRefundService {
     private final TicketRefundRepository refunds;
     private final PayClient payClient;
     private final TicketProperties properties;
-    private final QuotaReservationService quotaReservationService;
+    private final TicketAutoRefundPersistenceService autoRefundPersistence;
 
     /** 查找或创建出票失败自动退款申请；已存在时直接返回原记录 */
     public TicketRefund requestAutoRefund(Order order) {
@@ -59,34 +59,43 @@ public class TicketIssueFailureRefundService {
             return;
         }
         LocalDateTime now = LocalDateTime.now();
+        RefundBillDTO bill;
         try {
-            RefundBillDTO bill = RemoteResults.requireSuccess(payClient.refund(
+            bill = RemoteResults.requireSuccess(payClient.refund(
                     new RefundCommand(refund.orderNumber(), refund.refundAmount(), refund.reason())));
-            if (bill != null && Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(bill.status())) {
-                refunds.markSuccess(refund.id(), now);
-                quotaReservationService.releaseHeld(refund.orderNumber());
-                log.info("出票失败自动退款成功 orderNumber={} refundNo={}", refund.orderNumber(), refund.refundNo());
-            } else if (bill != null && Integer.valueOf(RefundBillDTO.STATUS_FAILED).equals(bill.status())) {
-                refunds.markFailed(refund.id(), "支付服务退款失败", now);
-                log.error("出票失败自动退款被支付服务判定失败 orderNumber={} refundNo={}",
-                        refund.orderNumber(), refund.refundNo());
-            } else {
-                // 支付平台处理中不消耗失败次数，稍后继续查询/确认同一笔退款
-                refunds.markRetry(refund.id(), refund.retryCount() == null ? 0 : refund.retryCount(),
-                        now.plusSeconds(10), "支付服务退款处理中");
-            }
         } catch (RuntimeException e) {
-            int retries = (refund.retryCount() == null ? 0 : refund.retryCount()) + 1;
-            if (retries >= properties.getIssue().getRefundMaxRetries()) {
-                refunds.markFailed(refund.id(), "自动退款重试 " + retries + " 次仍失败：" + e.getMessage(), now);
+            handlePaymentFailure(refund, e, now);
+            return;
+        }
+        if (bill != null && Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(bill.status())) {
+            if (autoRefundPersistence.completeSuccess(refund, now)) {
+                log.info("出票失败自动退款成功 orderNumber={} refundNo={}", refund.orderNumber(), refund.refundNo());
+            }
+        } else if (bill != null && Integer.valueOf(RefundBillDTO.STATUS_FAILED).equals(bill.status())) {
+            if (autoRefundPersistence.completeFailure(refund, "支付服务退款失败", now)) {
+                log.error("出票失败自动退款最终失败，需人工处理 orderNumber={} refundNo={}",
+                        refund.orderNumber(), refund.refundNo());
+            }
+        } else {
+            // 支付平台处理中不消耗失败次数，稍后继续查询/确认同一笔退款
+            refunds.markRetry(refund.id(), refund.retryCount() == null ? 0 : refund.retryCount(),
+                    now.plusSeconds(10), "支付服务退款处理中");
+        }
+    }
+
+    private void handlePaymentFailure(TicketRefund refund, RuntimeException e, LocalDateTime now) {
+        int retries = (refund.retryCount() == null ? 0 : refund.retryCount()) + 1;
+        if (retries >= properties.getIssue().getRefundMaxRetries()) {
+            if (autoRefundPersistence.completeFailure(refund,
+                    "自动退款重试 " + retries + " 次仍失败：" + e.getMessage(), now)) {
                 log.error("出票失败自动退款最终失败，需人工处理 orderNumber={} refundNo={}",
                         refund.orderNumber(), refund.refundNo(), e);
-            } else {
-                long delaySeconds = Math.min(300L, 5L * retries);
-                refunds.markRetry(refund.id(), retries, now.plusSeconds(delaySeconds), e.getMessage());
-                log.warn("出票失败自动退款失败，{} 秒后重试 orderNumber={} retry={}",
-                        delaySeconds, refund.orderNumber(), retries);
             }
+            return;
         }
+        long delaySeconds = Math.min(300L, 5L * retries);
+        refunds.markRetry(refund.id(), retries, now.plusSeconds(delaySeconds), e.getMessage());
+        log.warn("出票失败自动退款失败，{} 秒后重试 orderNumber={} retry={}",
+                delaySeconds, refund.orderNumber(), retries);
     }
 }
