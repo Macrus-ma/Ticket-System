@@ -10,6 +10,14 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 3s
+  datasource:
+    # 原 ticket_customize 库并入运维库 ticket_admin（限流规则表 d_rate_limit_rule）
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_admin?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 5
   # ---------- Nacos 配置中心 ----------
   # 本地 yml 只保留默认值，环境相关的可调参数放 Nacos（dataId=服务名.yml，group=ticket-system）。
   # optional: 前缀保证 Nacos 不可用时服务仍能用本地配置启动：配置中心故障不应让服务起不来。
@@ -46,6 +54,10 @@ ticket:
     business-metrics: ${ADMIN_BUSINESS_METRICS:ticket.order.create,ticket.stock.deduct,ticket.order.reconcile.findings,ticket.ai.chat}
     # 实例连续 N 轮巡检未出现在注册中心后清理其告警状态，避免实例下线时误发“恢复”
     alert-absence-tolerance: ${ADMIN_ALERT_ABSENCE_TOLERANCE:3}
+  # 网关限流规则的 Redis 契约：Hash 存规则明细，String 存版本号（网关轮询版本变化后重载）
+  rate-limit:
+    rule-hash-key: ${RATE_LIMIT_RULE_HASH_KEY:ticket:gateway:rate-limit:rules}
+    version-key: ${RATE_LIMIT_RULE_VERSION_KEY:ticket:gateway:rate-limit:version}
 
 eureka:
   client:
@@ -57,6 +69,15 @@ eureka:
     lease-renewal-interval-in-seconds: 5
     lease-expiration-duration-in-seconds: 15
 
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
 management:
   endpoints:
     web:
@@ -67,8 +88,13 @@ management:
     health:
       show-details: always
 
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{40} - %msg%n"
   level:
     com.ticket.admin: INFO
+    com.ticket.customize: INFO

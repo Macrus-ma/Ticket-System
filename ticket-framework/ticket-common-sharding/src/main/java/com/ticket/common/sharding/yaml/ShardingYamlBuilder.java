@@ -29,8 +29,28 @@ public final class ShardingYamlBuilder {
         appendTables(yaml, properties);
         appendBindingGroups(yaml, properties);
         appendAlgorithms(yaml, properties);
+        appendSingleRule(yaml, properties);
         appendProps(yaml, properties);
         return yaml.toString();
+    }
+
+    /**
+     * 追加单表规则：票务、限购等单表与订单分片表同库，保证交易核心的本地事务可以同时写两类表。
+     * 必须放在 SHARDING 规则之后、根 props 之前，才能保持 rules 列表结构合法。
+     */
+    private static void appendSingleRule(StringBuilder yaml, ShardingProperties properties) {
+        if (properties.getSingleTables().isEmpty()) {
+            return;
+        }
+        yaml.append("  - !SINGLE\n");
+        yaml.append("    tables:\n");
+        for (String table : properties.getSingleTables()) {
+            yaml.append("      - ").append(quote(table)).append('\n');
+        }
+        String defaultDataSource = properties.getSingleDefaultDataSource();
+        if (defaultDataSource != null && !defaultDataSource.isBlank()) {
+            yaml.append("    defaultDataSource: ").append(defaultDataSource).append('\n');
+        }
     }
 
     private static void validate(ShardingProperties properties) {

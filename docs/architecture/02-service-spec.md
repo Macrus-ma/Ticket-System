@@ -114,7 +114,7 @@ springdoc:
     path: /swagger-ui.html
 ```
 
-- 端口：gateway 8080、user 8091、base-data 8082、program 8083、order 8084、pay 8085、agent 8086、mcp 8087、customize 8090、admin 10082、eureka 8761（8081 常被本机其他程序占用，用户服务改用 8091）。
+- 端口：gateway 8080、user 8091（含原 base-data）、program 8083、trade 8084（原 order 与 ticket 合并）、pay 8085、agent 8086（含原 mcp）、admin 10082（含原 customize）、eureka 8761（8081 常被本机其他程序占用，用户服务改用 8091）。已释放端口：8082、8087、8088、8090。
 - **禁止**在 yml 中写死真实密码/密钥，全部走 `${ENV:默认值}`。
 - 数据库连接池使用 Boot 默认 Hikari，显式配置 `maximum-pool-size: 10`。
 - 日志：`logging.pattern.console` 带上 `%X{traceId:-}`；不要打印请求体中的密码/证件号。
@@ -136,15 +136,16 @@ springdoc:
 
 ### 0.7 数据库与事务
 
-- 只允许访问本服务对应的 database（见 sql 脚本）。
+- 只允许访问本部署单元对应的 database（见 sql 脚本）；交易核心 `ticket-trade-service` 统一使用 `ticket_order_0/1`（订单分片表 + `!SINGLE` 票务单表），票务单表只在 `ticket_order_0`。
 - 主键 `IdType.INPUT` + `SnowflakeIdGenerator.getInstance().nextId()` 生成。
 - 审计字段由 `BasePO` + `AuditMetaObjectHandler` 自动填充，业务代码不要手写。
 - 状态更新必须使用 CAS（`UPDATE ... SET status = #{target}, version = version + 1 WHERE order_number = ? AND status = #{expected}`），通过 Mapper 自定义 SQL 实现。
-- 订单/支付服务是分库分表实现的（订单 2 库 × 4 表、支付 2 库 × 2 表，见架构文档 §7.1），
+- 交易核心与支付服务是分库分表实现的（订单 2 库 × 4 表、支付 2 库 × 2 表，见架构文档 §7.1），
   写 SQL 时必须让 `WHERE` 带上分片列：`d_order` 用 `user_id` 或 `order_number`，
-  `d_order_item` / `d_order_ticket_user` / `d_order_event` / `d_order_stock_task` / `d_reconcile_record` 用 `order_number`，
+  `d_order_item` / `d_order_ticket_user` / `d_order_refund_ledger` / `d_order_stock_task` / `d_reconcile_record` 用 `order_number`，
   `d_order_request` 用 `user_id` 或 `order_number`，`d_pay_bill` / `d_refund_bill` / `d_pay_order_notification` / `d_mock_refund` 用 `order_number` 或 `out_order_no`；
-  按 `client_token` 查询必须同时带 `user_id`。发件箱巡检、到期扫描、对账这类无分片键的查询会广播到全部分片，必须带 `LIMIT`，只用于定时/兜底任务。
+  按 `client_token` 查询必须同时带 `user_id`。到期扫描、对账这类无分片键的查询会广播到全部分片，必须带 `LIMIT`，只用于定时/兜底任务。
+  票务单表（`d_ticket`、`d_ticket_quota_*`、`d_risk_*`、`d_ticket_verify_log`、`d_ticket_refund` 等）通过 `!SINGLE` 固定路由到 `ds_0`，与订单分片共用本地事务。
 
 ### 0.8 敏感数据处理
 
@@ -195,7 +196,7 @@ springdoc:
 
 ---
 
-## 2. ticket-base-data-service（8082 / ticket_base_data）
+## 2. 基础数据（已并入 ticket-user-service / ticket_user，8082 端口取消）
 
 | 方法 | 路径 | 鉴权 | 说明 |
 |---|---|---|---|
@@ -206,7 +207,7 @@ springdoc:
 | GET | `/internal/areas?parentId=` | 内部 | `Result<List<AreaDTO>>` |
 | GET | `/internal/areas/hot-cities` | 内部 | `Result<List<AreaDTO>>` |
 
-业务规则：结果缓存 Redis `ticket:basedata:area:*` 30 分钟；更新数据时删除缓存；无更新接口时提供 admin 更新可选。
+业务规则：结果缓存 Redis `ticket:basedata:area:*` 30 分钟；更新数据时删除缓存。实现位于 `ticket-user-service` 的 `com.ticket.basedata` 包，库表 `d_area`、`d_channel` 已并入 `ticket_user`；网关 `/api/base-data/**` 路径保持不变（转发到 `ticket-user-service`），渠道公钥缓存 `ticket:basedata:channel` 仍供网关与用户服务读取。原 `BaseDataClient` 已随 `ticket-base-data-api` 删除（无调用方）。
 
 ---
 
@@ -297,7 +298,9 @@ springdoc:
 
 ---
 
-## 4. ticket-order-service（8084 / ticket_order）
+## 4. ticket-trade-service（8084 / ticket_order_0、ticket_order_1）
+
+交易核心：合并原 order-service 与 ticket-service，保留 `com.ticket.order` 与 `com.ticket.ticket` 包结构。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与发件箱链路已移除。
 
 ### 公共接口
 
@@ -316,30 +319,35 @@ springdoc:
 |---|---|---|
 | GET | `/internal/orders/{orderNumber}` | `Result<OrderDTO>` |
 | POST | `/internal/orders` | `Result<OrderDTO>`，body `OrderCreateCommand`（AI 助手创建订单用，userId 来自命令） |
-| POST | `/internal/orders/{orderNumber}/paid` | `Result<Void>`，body `OrderPaidCommand` |
+| POST | `/internal/orders/{orderNumber}/paid` | `Result<Void>`，body `OrderPaidCommand`；本地事务内置已支付并出票 |
 | POST | `/internal/orders/{orderNumber}/refunded` | `Result<Void>` |
 | GET | `/internal/orders/users/{userId}/latest` | `Result<OrderDTO>` |
+| GET | `/internal/orders/paid` | `Result<List<OrderDTO>>`（补票/对账游标查询） |
+| POST | `/internal/orders/refunds` | `Result<OrderDTO>`，票级退款台账（由票务模块本地调用，同时保留内部端点兼容） |
+| POST | `/internal/tickets/purchase-admissions` | 下单准入（票务模块本地调用为主，端点保留） |
+| POST | `/internal/tickets/purchase-admissions/{orderNumber}/release` | 释放额度 |
+| GET | `/internal/tickets/orders/{orderNumber}/issued` | 是否已出票（支付服务旧整单退款前置校验） |
 
 ### 创建订单流程
 
 1. `OrderServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
-2. `OrderCreationService` 按用户与 `clientToken` 查询 `d_order_request`，兼容只有订单记录的历史数据。新请求由唯一索引去重，同一键的请求指纹不一致时返回冲突。
-3. 请求线程和定时重试任务通过条件更新认领 `REQUESTED` 请求。`OrderReservationService` 核对购票人归属、读取节目并按订单号预占库存，使用服务端价格和座位生成快照。未指定座位时不生成排号与座号。
-4. `OrderPersistenceService.prepare` 在同一事务内将请求推进到 `READY` 并写入发件箱，提交后投递 Kafka。缺少发布器或投递失败时尝试同步建单。消费和同步建单共用 `complete` 事务，确认事件、更新请求状态并写入订单、票品与购票人。
-5. 落库完成后调度超时关单。请求线程最多等待 `confirm-timeout-ms` 确认落库，超时返回 `pending=true`。客户端可轮询状态接口，成功后再加载详情。
-6. 不可重试错误、请求过期或发件箱判死会触发补偿。库存释放成功后请求置为 `FAILED`，保留原幂等键用于查询失败结果。重新购票需使用新键。遇到网络超时应先用原键重试，避免重复下单。
+2. `OrderCreationService` 先调用本地票务模块 `PurchaseAdmissionService` 完成风控评估、验证码校验与实名限购额度预占；再按用户与 `clientToken` 查询 `d_order_request`，兼容只有订单记录的历史数据。新请求由唯一索引去重，同一键的请求指纹不一致时返回冲突；并发重复请求释放为孤儿订单号预占的额度。
+3. 请求线程和定时重试任务通过条件更新认领 `REQUESTED` 请求。`OrderReservationService` 远程核对购票人归属（user）、读取节目（program）并按订单号远程预占库存，使用服务端价格和座位生成订单快照。未指定座位时不生成排号与座号。
+4. `OrderPersistenceService.completeLocal` 在一个本地事务内将请求推进到 `CREATED` 并写入订单、明细与购票人快照，随后把订单号放入 Redis 超时关单队列。请求线程直接返回持久化订单；并发竞争/尚未提交时返回 `pending=true`，客户端轮询状态接口。
+5. 不可重试错误、请求过期或补偿流程会触发补偿：`COMPENSATING` 下先本地释放票务额度，再远程释放 program 库存，成功后置为 `FAILED`；保留原幂等键用于查询失败结果，重新购票需使用新键。
+6. 支付回调 `markPaid` 在交易核心本地事务内把订单置为已支付、写库存确认任务并调用票务 `TicketIssuanceService` 幂等出票；出票异常回滚订单状态，由支付通知重试继续推进，避免“订单已支付但无票”与“钱退了票还在”。
 
 补充：
-- `d_order_request` 状态：`REQUESTED`（待预占）→ `READY`（已预占、待落单）→ `CREATED`；失败/判死走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
-- 消费异常重试 2 次后进入 `<topic>.DLT`，由 `OrderCreateDeadLetterListener` 调 `OrderOutboxService.markDeadAndCompensate`；无发布器或发布失败时，`OrderOutboxService.dispatch` 直接调用同一个 `OrderPersistenceService.complete` 同步落单。
+- `d_order_request` 状态：`REQUESTED`（待预占）→ `CREATED`；失败走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
 - `OrderPersistenceService` 在取消、支付确认、退款时与状态 CAS 同事务写入 `d_order_stock_task`（RELEASE/CONFIRM），由 `OrderStockTaskJob` 领取重试；库存释放/确认由节目服务按订单号幂等处理。
-- 发件箱 `relay` 由 `OrderOutboxRelayJob` 调度：按 2s 起、封顶 30s 退避重投；重试 8 次或事件存活超过 180s 判死（`OutboxRetryPolicy`）。
+- 不再存在 Kafka 生产者/消费者、DLT、`d_order_event`、`d_order_paid_event`、relay job 与 `confirm-timeout-ms`/Outbox 配置。
 
 ### 超时关单与状态机
 
 - 每 10 秒合并数据库到期订单和 Redis 延迟队列，只有仍待支付且已到期的订单可以超时关闭。Redis 不可用时仍扫描数据库。
 - 取消或超时执行 1→2，支付执行 1→3，退款执行 3→4。状态更新与库存任务写入同一事务，后台分别确认或释放座位。
 - 支付回写必须提供与路径一致的订单号、实付金额和支付时间。金额不符返回冲突，订单已取消或支付时间达到截止时间返回 `ORDER_STATUS_INVALID`，支付服务据此申请退款。
+- 票务模块（原 ticket-trade-service）与订单共用启动类、数据源和事务管理器：公开接口 `/ticket/tickets*`、`/ticket/refunds*`、`/ticket/changes*`、`/ticket/verify*`，管理端 `/ticket/admin/**`、`/ticket/admin/risk/**`、`/ticket/admin/purchase-rules`，内部接口 `/internal/tickets/**` 全部由交易核心提供；路径与前端契约不变。票务退款先本地冻结票/建退款单，再远程调 pay 部分退款与 program 释放库存，本地写订单退款台账、释放额度并标记票退款；远程步骤失败由 `TicketRefundRetryJob` 幂等重试。改签同理保留 `TicketChangeRetryJob`。
 
 ---
 
@@ -356,7 +364,7 @@ springdoc:
 | POST | `/pay/payments` | 是 | `{orderNumber,channel?}` → `{outOrderNo,payUrl,channel,amount}` |
 | GET | `/pay/payments/orders/{orderNumber}` | 是 | 支付单查询 |
 | POST | `/pay/callback/mock` | 否（仅 MOCK 渠道） | `{outOrderNo,tradeNumber,amount}` 模拟支付成功，用于本地演示 |
-| POST | `/pay/refunds` | 是 | `{orderNumber,amount?,reason?}` 整单退款，金额省略或等于实付金额 |
+| POST | `/pay/refunds` | 仅 ADMIN | `{orderNumber,amount?,reason?}` 旧整单退款，仅用于无票历史订单（已出票订单被 `hasTickets` 拒绝） |
 
 ### 内部接口（必须与 `PayClient` 一致）
 
@@ -390,9 +398,9 @@ public interface PaymentChannel {
 
 ### 退款流程
 
-1. 每个订单只允许一笔整单全额退款（`R + 订单号` 唯一，`amount` 省略或等于实付金额）。用户入口先校验支付单归属，新申请要求支付单已支付。当前未实现阶梯手续费。
+1. 支持票级部分退款：由交易核心以 `refundRequestNo` 发起（同一退款号幂等，按订单累计处理中+成功金额不得超过实付）；同时兼容旧整单退款（`R + 订单号` 唯一，仅 ADMIN 用于无票历史订单）。票级退款的手续费由交易核心按阶梯规则计算后传入。
 2. 插入处理中退款单（`next_attempt_at` 驱动重试），固定退款号为 `R + 订单号`。`RefundServiceImpl` 每 1 秒巡检、15 秒条件更新认领：先按退款号查渠道结果，未找到才发起退款；渠道结果为 PENDING 或查询异常时保留处理中等待下次重试，渠道明确返回失败时标记失败（终态，不再自动重试）。
-3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知；通知订单服务 `markRefunded`（订单 3→4）后确认同步（`order_synchronized=true`）并删除通知。
+3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知；整单退款通知交易核心 `markRefunded`（订单 3→4）后确认同步（`order_synchronized=true`）并删除通知；票级退款的订单退款台账/票状态由交易核心在本地幂等写入。
 4. 升级前若有待处理退款单金额与实付金额不符，重试任务会保留记录并写入错误日志，需人工核对渠道流水。已完成的历史退款不会自动改写。
 
 ---
@@ -471,7 +479,7 @@ public interface PaymentChannel {
 
 ### 运维（ops 类型）
 
-运维助手优先通过 MCP 客户端调用 `ticket-mcp-server` 的工具（`McpToolCatalog`，懒加载 + 失败冷却 + 降级）；MCP 不可用时使用本地 `OpsTools`。两者部分重叠、能力互补：
+运维助手通过 MCP 客户端调用 agent 内部 MCP 工具服务（`ticket-agent-service:8086/mcp`，`McpToolCatalog`，懒加载 + 失败冷却 + 降级）；MCP 不可用时使用本地 `OpsTools`。两者部分重叠、能力互补：
 - MCP 额外：`getGcMetrics`、`getThreadMetrics`、`getCpuMetrics`、`searchLogsByTraceId`。
 - 本地额外：`queryOperationLogs`、`queryAiTraces`。
 - 共同能力：服务列表、JVM 内存指标、日志检索（MCP `searchLogs` 与本地 `queryOperationLogs` 参数不同）。
@@ -487,9 +495,9 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 
 ---
 
-## 7. ticket-mcp-server（8087 / ticket_agent 库）
+## 7. MCP 工具服务（已并入 ticket-agent-service，8087 端口取消）
 
-- 使用 `spring-ai-starter-mcp-server-webmvc`，传输 Streamable HTTP，固定端点 `/mcp`（`application.yml` 的 `spring.ai.mcp.server.streamable-http.mcp-endpoint`）。
+- 使用 `spring-ai-starter-agent-service-webmvc`，传输 Streamable HTTP，固定端点 `/mcp`（`application.yml` 的 `spring.ai.mcp.server.streamable-http.mcp-endpoint`）。
 - 工具（`OpsMcpTools` 的 `@Tool`，经 `McpToolConfig` 的 `ToolCallbackProvider` 暴露；与 agent 本地 `OpsTools` 部分重叠、能力互补，MCP 额外提供 GC/线程/CPU 与按 trace 查日志，本地额外提供 AI 调用链路查询）：
   1. `getServiceList`
   2. `getServiceHealthOverview`
@@ -501,7 +509,7 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
   8. `searchLogsByTraceId`
 - 指标读取：`DiscoveryClient` 找到实例 → `RestClient` 调 actuator `/actuator/metrics/{name}`。
 - 日志读取：`d_operation_log`。
-- 启动后 `McpServerStartupLogger` 打印 `MCP server started, transport=streamable-http, endpoint=/mcp, tools=[...]`；无 MCP 客户端时可调 `/internal/mcp/tools`（受内部令牌保护）查看工具清单。`/mcp` 不要求网关令牌；agent 通过 MCP 客户端或本地降级工具访问。
+- 启动后 `McpServerStartupLogger` 打印 `MCP server started, transport=streamable-http, endpoint=/mcp, tools=[...]`；无 MCP 客户端时可调 `/internal/mcp/tools`（受内部令牌保护）查看工具清单。`/mcp` 不要求网关令牌；agent 通过 MCP 客户端或本地降级工具访问。`TicketRequestContextFilter` 仍对 `/mcp` 放行，MCP 客户端默认指向 `http://localhost:8086`。源码位于 agent 的 `com.ticket.mcp` 包，复用 agent 的 `d_operation_log` Mapper（原 mcp 侧重复 PO/Mapper 已删除）。
 
 ---
 
@@ -525,18 +533,18 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 
 ---
 
-## 9. ticket-ticket-service（8088 / ticket_ticket）
+## 9. 交易核心票务模块（原 ticket-trade-service，已并入 ticket-trade-service / ticket_order_0）
 
-支付成功之后的票务履约服务，详细流程、表结构与接口见
+支付成功之后的票务履约模块，现与订单同进程、同数据源；票务单表通过 `!SINGLE` 规则落在 `ticket_order_0`（原 `ticket_order_0` 库取消）。详细流程、表结构与接口见
 [票务闭环：出票、票夹、退改与实名核销](05-ticket-lifecycle.md)。
 
-- 分层包：`com.ticket.ticket.interfaces / application / domain / infrastructure`；
+- 分层包：`ticket-trade-service` 内的 `com.ticket.ticket.interfaces / application / domain / infrastructure`（与 `com.ticket.order` 并存）；
 - 用户接口 `/ticket/tickets*`、`/ticket/refunds*`、`/ticket/changes*`，核销接口 `/ticket/verify*`；
 - 管理端 `/ticket/admin/purchase-rules`、`/ticket/admin/risk/*`、`/ticket/admin/backfill`、
   `/ticket/admin/verifiers`，以及用户角色管理 `/user/admin/users*`（用户服务）；
-- 内部接口 `/internal/tickets/**` 与用户/订单/节目/支付服务的内部接口通过 Feign + 服务身份令牌调用；
-- 异步边界：消费 `order-paid` 出票，`d_order_paid_event`/`d_ticket_refund`/`d_ticket_change` 分别为订单支付、退款、改签的可重试任务；
-- 配置前缀 `ticket.ticket`：`id-hmac-key`、`qr-signing-key`、`order-paid-topic`、`quota.*`、`verify.*`、`issue.*`；
+- 内部接口 `/internal/tickets/**` 由交易核心提供；调用 user/program/pay 仍通过 Feign + 服务身份令牌（`ticket-trade-service` 密钥）；
+- 事务边界：支付成功出票与订单已支付在同一本地事务；新增订单退款台账、额度释放、票状态更新也在本地完成。`d_ticket_refund` / `d_ticket_change` 为重试任务，覆盖对 pay 退款、program 库存释放/扣减等远程步骤；
+- 配置前缀 `ticket.ticket`：`id-hmac-key`、`qr-signing-key`、`quota.*`、`verify.*`、`issue.*`；`order-paid-topic` 已随 Kafka 移除；
 - 新增验收：
   1. 支付成功后可查询电子票与二维码；重复支付事件不重复出票；
   2. 同一证件并发下单只成功一单；重复核销只成功一次且失败写审计；

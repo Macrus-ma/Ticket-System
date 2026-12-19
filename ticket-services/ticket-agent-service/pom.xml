@@ -57,10 +57,20 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-retry</artifactId>
         </dependency>
-        <!-- MCP 客户端：把 ticket-mcp-server 暴露的运维工具真正接进运维助手（Streamable HTTP） -->
+        <!-- MCP 客户端：运维助手通过 Streamable HTTP 调用本服务内置的 MCP 工具 -->
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-mcp-client</artifactId>
+        </dependency>
+        <!-- MCP 服务端：原 ticket-mcp-server 合并为 agent 内部模块，仍通过 /mcp 暴露工具 -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-mcp-server-webmvc</artifactId>
+        </dependency>
+        <!-- Boot 4 把 RestClient.Builder 自动配置拆到独立 starter，OpsMcpTools 需要 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-restclient</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.cloud</groupId>

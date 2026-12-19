@@ -1,6 +1,6 @@
 # ============================================================
-# 监控中心（Nacos dataId=ticket-admin-service.yml，group=ticket-system）
-# 巡检周期 / 超时 / 告警参数，发布后热更新。
+# 运维台：监控中心 + 限流规则（原 customize 已并入）
+# Nacos dataId=ticket-admin-service.yml，group=ticket-system；巡检周期 / 超时 / 告警参数，发布后热更新。
 # 告警 webhook 含 token，属于敏感信息，走环境变量 ADMIN_ALERT_WEBHOOK。
 # ============================================================
 ticket:
@@ -14,3 +14,7 @@ ticket:
     business-metrics: ${ADMIN_BUSINESS_METRICS:ticket.order.create,ticket.stock.deduct,ticket.order.reconcile.findings,ticket.ai.chat}
     # 实例连续 N 轮巡检未出现在注册中心后清理告警状态，避免实例下线时误发“恢复”
     alert-absence-tolerance: ${ADMIN_ALERT_ABSENCE_TOLERANCE:3}
+  # 网关限流规则的 Redis 契约（admin 写规则/版本，网关轮询版本热加载）
+  rate-limit:
+    rule-hash-key: ${RATE_LIMIT_RULE_HASH_KEY:ticket:gateway:rate-limit:rules}
+    version-key: ${RATE_LIMIT_RULE_VERSION_KEY:ticket:gateway:rate-limit:version}

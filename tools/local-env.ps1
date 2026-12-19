@@ -1,4 +1,4 @@
-# 把 docker\.env 的配置注入当前 PowerShell 窗口，供「手动逐个启动服务」使用。
+﻿# 把 docker\.env 的配置注入当前 PowerShell 窗口，供「手动逐个启动服务」使用。
 #
 # 用法（前面那个点不能省，点源才会作用在当前窗口）：
 #   . .\tools\local-env.ps1
@@ -26,12 +26,12 @@ $ErrorActionPreference = 'Stop'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $dotEnvPath = Join-Path $repoRoot 'docker\.env'
-$requiredKeys = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY')
+$requiredKeys = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY', 'TICKET_ID_HMAC_KEY', 'TICKET_QR_SIGNING_KEY')
 
 function ConvertTo-DisplayText([string]$Name, [string]$Value) {
     if ([string]::IsNullOrEmpty($Value)) { return '(空)' }
     # 只对密钥类打码；端口/账号/模型名要看清楚才好排查
-    if ($Name -notmatch '(?i)(PASSWORD|SECRET|TOKEN|DATA_KEY|API_KEY)') { return $Value }
+    if ($Name -notmatch '(?i)(PASSWORD|SECRET|TOKEN|DATA_KEY|API_KEY|HMAC|SIGNING_KEY)') { return $Value }
     if ($Value.Length -le 6) { return ('*' * $Value.Length) }
     return $Value.Substring(0, 2) + ('*' * 3) + $Value.Substring($Value.Length - 2)
 }
@@ -62,7 +62,7 @@ foreach ($line in Get-Content -LiteralPath $dotEnvPath -Encoding UTF8) {
     $loaded[$name] = $value
 }
 
-# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 11 个服务轮流启动失败 ----------
+# ---------- 和代码里的强校验对齐：缺项/长度不对时提前报，而不是等 8 个服务轮流启动失败 ----------
 $problems = New-Object System.Collections.Generic.List[string]
 
 foreach ($key in $requiredKeys) {
@@ -74,6 +74,12 @@ foreach ($key in $requiredKeys) {
 $jwt = $env:JWT_SECRET
 if ($jwt -and $jwt.Length -lt 32) {
     $problems.Add(('JWT_SECRET 只有 {0} 个字符，代码要求 ≥32' -f $jwt.Length))
+}
+foreach ($key in @('TICKET_ID_HMAC_KEY', 'TICKET_QR_SIGNING_KEY')) {
+    $value = [string](Get-Item -Path ('Env:' + $key)).Value
+    if ($value -and $value.Length -lt 32) {
+        $problems.Add(('{0} 只有 {1} 个字符，代码要求 ≥32' -f $key, $value.Length))
+    }
 }
 
 $dataKeyBytes = 0
@@ -104,4 +110,4 @@ if ($problems.Count -gt 0) {
     return
 }
 
-Write-Host ('校验通过：JWT_SECRET {0} 字符、DATA_KEY 32 字节，可以 mvn spring-boot:run 了。' -f $jwt.Length) -ForegroundColor Green
+Write-Host ('校验通过：JWT_SECRET {0} 字符、DATA_KEY 32 字节、HMAC/QR 密钥 ≥32 字符，可以 mvn spring-boot:run 了。' -f $jwt.Length) -ForegroundColor Green

@@ -27,7 +27,8 @@ public class TicketRequestContextFilter extends OncePerRequestFilter {
 
     public TicketRequestContextFilter(ServiceIdentity identity, @Value("${spring.application.name:}") String service) {
         this.identity = identity;
-        this.mcp = service.equals("ticket-mcp-server");
+        // MCP 服务端已并入 ticket-agent-service：/mcp 仍按 MCP 协议对外开放，不走网关令牌
+        this.mcp = service.equals("ticket-agent-service");
     }
 
     @Override

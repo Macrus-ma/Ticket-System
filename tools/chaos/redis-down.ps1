@@ -17,7 +17,7 @@
     容器名，默认取 docker/docker-compose.yml 中的 ticket-redis。
 
 .PARAMETER WaitSeconds
-    等待容器进入目标状态的最长秒数，默认 30；Kafka/Redis 首次启动较慢时可调大。
+ 等待容器进入目标状态的最长秒数，默认 30；Redis 首次启动较慢时可调大。
 
 .EXAMPLE
     .\tools\chaos\redis-down.ps1 -Action stop

@@ -47,13 +47,13 @@ if ($LASTEXITCODE -ne 0) {
 docker compose -f docker/docker-compose.yml up -d
 
 if ($LASTEXITCODE -ne 0) {
-    Write-Error '容器启动失败。宿主机端口冲突是最常见原因：docker-compose.yml 里 mysql/redis/kafka 的宿主机端口由 TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT / TICKET_KAFKA_HOST_PORT 控制'
+    Write-Error '容器启动失败。宿主机端口冲突是最常见原因：docker-compose.yml 里 mysql/redis 的宿主机端口由 TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT 控制'
     exit 1
 }
 
 Write-Host '==> 3/3 等待 Nacos 就绪并发布默认配置' -ForegroundColor Cyan
 $nacosReady = $false
-for ($i = 0; $i -lt 60; $i++) {
+for ($i = 0; $i -lt 90; $i++) {
     try {
         $health = Invoke-RestMethod 'http://localhost:8848/nacos/v1/console/health/readiness' -TimeoutSec 2
         if ("$health" -match 'OK') { $nacosReady = $true; break }
@@ -63,7 +63,7 @@ for ($i = 0; $i -lt 60; $i++) {
 if ($nacosReady) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\nacos\seed-config.ps1')
 } else {
-    Write-Host 'WARN: Nacos 未在 120 秒内就绪，跳过默认配置发布；服务会用本地配置启动（optional 降级）。' -ForegroundColor Yellow
+    Write-Host 'WARN: Nacos 未在 180 秒内就绪，跳过默认配置发布；服务会用本地配置启动（optional 降级）。' -ForegroundColor Yellow
 }
 
 Write-Host ''

@@ -16,7 +16,7 @@ import java.util.Optional;
 /**
  * MCP 工具目录。
  * <p>
- * 把 ticket-mcp-server 暴露的运维工具真正接到运维助手：懒加载 + 失败冷却 + 降级。
+ * 把 ticket-agent-service 内置 MCP 工具服务的运维工具接到运维助手：懒加载 + 失败冷却 + 降级。
  * <ul>
  *     <li><b>懒加载</b>：应用启动时不强连 MCP Server（配置 initialized=false），首个运维请求才建立连接，
  *         避免 MCP Server 没启动时拖垮 agent 启动；</li>

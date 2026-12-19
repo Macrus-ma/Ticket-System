@@ -12,7 +12,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 /**
  * 票务服务内部接口。订单服务在下单准入、释放额度与出票补偿时调用。
  */
-@FeignClient(name = "ticket-ticket-service")
+@FeignClient(name = "ticket-trade-service", contextId = "ticketClient")
 public interface TicketClient {
 
     /** 下单准入：风控评估 + 验证码校验 + 实名限购额度预占，按订单号幂等 */

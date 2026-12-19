@@ -4,21 +4,21 @@
 -- 用法（推荐）：
 --   .\tools\chaos\run-chaos.ps1 -Auto
 --   run-chaos.ps1 会自动检测「分片模式 / 单库模式」，抽取本文件对应的 CORE 段，
---   用 mysql.exe 批处理执行并解析每条断言；发件箱相关表不存在时只跳过 A5。
+--   用 mysql.exe 批处理执行并解析每条断言。
 --
 -- 手工执行（只复制其中一个段，两个 LAYOUT 段互斥）：
 --   & "C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe" -h127.0.0.1 -P3306 ^
 --       -uticket -p --database=ticket_program -N -B < 抽出的段.sql
 --   注意：临时表需要默认库，务必带 --database（ticket_program 不参与分片，一定有）。
 --
--- 布局约定（与 docker/docker-compose.yml、sql/04_ticket_order.sql、sql/05_ticket_pay.sql 对齐）：
+-- 布局约定（与 docker/docker-compose.yml、sql/03_ticket_trade.sql、sql/04_ticket_pay.sql 对齐）：
 --   分片模式（服务默认）：
 --     订单  ticket_order_0.d_order_0..3、ticket_order_1.d_order_0..3
---     发件箱 ticket_order_0/1.d_order_event_0..3（Outbox 发件箱；老库可能没有）
+--     票务  ticket_order_0.d_ticket 等单表
 --     支付  ticket_pay_0/1.d_pay_bill_0..1、d_refund_bill_0..1
 --     库存/票档/流水都在单库 ticket_program（不参与分片）
 --   单库模式（--spring.profiles.active=single-db）：
---     订单 ticket_order.d_order / d_order_event，支付 ticket_pay.d_pay_bill / d_refund_bill
+--     订单 ticket_order.d_order，支付 ticket_pay.d_pay_bill / d_refund_bill
 --
 -- 判定协议（run-chaos.ps1 按此解析）：
 --   每条断言先输出一行标记  @@ASSERT:<ID>，随后是违规明细行；
@@ -32,18 +32,16 @@
 --   A2B PAID 支付单对应的订单不存在，或订单既不是已支付(3)也不是已退款(4)
 --   A3  有扣减流水但订单不存在，且没有释放流水（丢单 / 库存泄漏）
 --   A4  已取消(2) / 已退款(4) 订单缺释放流水（库存未回补）
---   A5  发件箱事件已判死(status=3) 但扣减流水未释放（死信补偿没落地）
 --
 -- 误报窗口（为什么查询里带时间缓冲）：
---   下单链路是「先扣库存 → 发件箱/Kafka 异步落单」，落单最坏由发件箱在
---   dead-after-seconds(默认 180s) 后判死并释放。A3/A5 用 10 分钟缓冲，
---   避免把仍在途的异步落单误判成丢单；A2/A2B 用 60 秒缓冲覆盖「支付单已 PAID
---   但订单服务回调还在重试」的短暂窗口；A4 用 5 分钟覆盖退款/取消的补偿重试。
+--   下单链路是「先远程扣库存 → 本地落单」；A3 用 10 分钟缓冲，避免把仍在途的
+--   库存释放/重试误判成丢单；A2/A2B 用 60 秒缓冲覆盖「支付单已 PAID 但交易服务
+--   回调还在重试」的短暂窗口；A4 用 5 分钟覆盖退款/取消的补偿重试。
 -- ============================================================================
 
 
 -- ================= LAYOUT:SHARDED-CORE BEGIN =================
--- 适用：order-service / pay-service 以默认分片模式启动（ticket.sharding.enabled=true）
+-- 适用：ticket-trade-service / ticket-pay-service 以默认分片模式启动（ticket.sharding.enabled=true）
 
 -- 0. 把 8 个订单分片、4 个支付分片聚合成临时表，后续断言只面对“逻辑表”。
 --    临时表只给本次 mysql 会话使用，不落库、不改数据。
@@ -166,7 +164,7 @@ WHERE p.status = 3
   AND (o.order_number IS NULL OR o.status NOT IN (3, 4));
 
 -- A3 有扣减流水但订单不存在（丢单），且没有释放流水（库存没被补偿）。预期 0 行。
--- 10 分钟缓冲覆盖发件箱 dead-after-seconds(默认180s) 的最坏判死时间；
+-- 10 分钟缓冲覆盖请求截止（约 5 分钟）与远程库存/支付补偿重试的最坏窗口；
 -- 如果同一订单已有 type=2 释放流水，说明“扣了又退”是补偿动作，不算丢单。
 SELECT '@@ASSERT:A3' AS assertion;
 SELECT l.order_number, l.program_id, l.category_id, l.quantity, l.create_time
@@ -201,62 +199,6 @@ WHERE o.status IN (2, 4)
 
 -- ================= LAYOUT:SHARDED-CORE END =================
 
-
--- ================= LAYOUT:SHARDED-OUTBOX BEGIN =================
--- A5 依赖发件箱表 d_order_event；老库/未初始化该表时由 run-chaos 跳过。
-
-DROP TEMPORARY TABLE IF EXISTS tmp_lt_outbox;
-CREATE TEMPORARY TABLE tmp_lt_outbox (
-  order_number VARCHAR(64) NOT NULL,
-  status       TINYINT     NOT NULL,
-  retry_count  INT         NOT NULL,
-  update_time  DATETIME    NULL,
-  KEY idx_order_number (order_number),
-  KEY idx_status (status)
-) ENGINE = InnoDB;
-
-INSERT INTO tmp_lt_outbox (order_number, status, retry_count, update_time)
-SELECT order_number, status, retry_count, update_time
-FROM ticket_order_0.d_order_event_0 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_0.d_order_event_1 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_0.d_order_event_2 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_0.d_order_event_3 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_1.d_order_event_0 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_1.d_order_event_1 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_1.d_order_event_2 WHERE deleted = 0
-UNION ALL SELECT order_number, status, retry_count, update_time
-FROM ticket_order_1.d_order_event_3 WHERE deleted = 0;
-
--- A5 发件箱已判死(3) 但扣减流水未释放。预期 0 行。
--- 判死事件说明异步落单彻底失败，OrderOutboxService 必须同时释放库存；
--- 若这里命中，说明「死信补偿」没落地，对应库存会永久占用。
-SELECT '@@ASSERT:A5' AS assertion;
-SELECT e.order_number, e.retry_count, e.update_time
-FROM tmp_lt_outbox e
-WHERE e.status = 3
-  AND e.update_time < (NOW() - INTERVAL 10 MINUTE)
-  AND EXISTS (
-      SELECT 1
-      FROM ticket_program.d_stock_log d
-      WHERE d.order_number = e.order_number
-        AND d.type = 1
-        AND d.deleted = 0
-  )
-  AND NOT EXISTS (
-      SELECT 1
-      FROM ticket_program.d_stock_log r
-      WHERE r.order_number = e.order_number
-        AND r.type = 2
-        AND r.deleted = 0
-  );
-
--- ================= LAYOUT:SHARDED-OUTBOX END =================
 
 
 -- ================= LAYOUT:SINGLE-CORE BEGIN =================
@@ -381,41 +323,3 @@ WHERE o.status IN (2, 4)
   );
 
 -- ================= LAYOUT:SINGLE-CORE END =================
-
-
--- ================= LAYOUT:SINGLE-OUTBOX BEGIN =================
-DROP TEMPORARY TABLE IF EXISTS tmp_lt_outbox;
-CREATE TEMPORARY TABLE tmp_lt_outbox (
-  order_number VARCHAR(64) NOT NULL,
-  status       TINYINT     NOT NULL,
-  retry_count  INT         NOT NULL,
-  update_time  DATETIME    NULL,
-  KEY idx_order_number (order_number),
-  KEY idx_status (status)
-) ENGINE = InnoDB;
-
-INSERT INTO tmp_lt_outbox (order_number, status, retry_count, update_time)
-SELECT order_number, status, retry_count, update_time
-FROM ticket_order.d_order_event WHERE deleted = 0;
-
-SELECT '@@ASSERT:A5' AS assertion;
-SELECT e.order_number, e.retry_count, e.update_time
-FROM tmp_lt_outbox e
-WHERE e.status = 3
-  AND e.update_time < (NOW() - INTERVAL 10 MINUTE)
-  AND EXISTS (
-      SELECT 1
-      FROM ticket_program.d_stock_log d
-      WHERE d.order_number = e.order_number
-        AND d.type = 1
-        AND d.deleted = 0
-  )
-  AND NOT EXISTS (
-      SELECT 1
-      FROM ticket_program.d_stock_log r
-      WHERE r.order_number = e.order_number
-        AND r.type = 2
-        AND r.deleted = 0
-  );
-
--- ================= LAYOUT:SINGLE-OUTBOX END =================

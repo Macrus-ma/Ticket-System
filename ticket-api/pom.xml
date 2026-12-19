@@ -14,7 +14,6 @@
 
     <modules>
         <module>ticket-user-api</module>
-        <module>ticket-base-data-api</module>
         <module>ticket-program-api</module>
         <module>ticket-order-api</module>
         <module>ticket-pay-api</module>

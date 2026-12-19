@@ -1,22 +1,22 @@
 # 票务闭环：出票、票夹、退改与实名核销
 
-> 对应服务：`ticket-ticket-service`（8088 / `ticket_ticket`）。
+> 对应模块：`ticket-trade-service` 的票务模块（原 ticket-trade-service，8084 / `ticket_order_0`）。
 > 本文描述支付成功后的电子票生命周期，与 [服务实现规格](02-service-spec.md) 的分层约定配套使用。
 
 ## 1. 服务职责
 
-`ticket-ticket-service` 负责订单支付成功之后的全部票务能力，不保存用户密码，也不直接改订单主表：
+票务模块与订单合并为交易核心，负责下单准入与支付成功之后的全部票务能力；不保存用户密码，订单退款台账与票状态在同一本地事务内更新：
 
 - 下单准入：风控规则/黑名单、图形验证码挑战、按账号与证件的实名限购额度预占；
-- 出票：消费 `order-paid` Kafka 事件幂等生成电子票，定时补票兜底，出票超时自动整单退款；
+- 出票：支付回调回写订单已支付时在同一本地事务内幂等生成电子票，定时补票兜底，出票超时自动整单退款；
 - 票夹：电子票分页/详情、服务端签名二维码、退款试算；
 - 按票退票：手续费规则、支付部分退款编排、释放库存/额度、写订单退款台账、失败重试；
 - 同价改签：同节目/同票档名/同价格、每票一次、开演前 2 小时，扣新库存后放旧库存并迁移额度；
 - 实名核销：核销员/管理员角色与场次授权、开演前 2 小时至开演后 30 分钟窗口、失败也审计；
 - 管理端：限购覆盖、风控规则、黑名单、出票超时补票、核销员授权。
 
-服务自己的库是 `ticket_ticket`，表结构见 [sql/08_ticket_ticket.sql](../../sql/08_ticket_ticket.sql)。
-订单、支付、节目与用户仍由各自服务维护，跨服务只通过 Feign 和 Kafka 事件交互。
+票务单表（原 `ticket_order_0` 库）已并入交易核心数据源 `ticket_order_0`，表结构见 [sql/03_ticket_trade.sql](../../sql/03_ticket_trade.sql)（通过 ShardingSphere `!SINGLE` 路由）。
+订单与票务共享本地事务；支付（pay）、节目（program）、用户（user）仍为远程服务，通过 Feign 交互。
 
 ## 2. 数据表
 
@@ -36,7 +36,7 @@
 
 ### 3.1 下单准入与额度
 
-订单服务生成订单号后调用 `POST /internal/tickets/purchase-admissions`：
+交易核心生成订单号后本地调用 `PurchaseAdmissionService`（对应 `POST /internal/tickets/purchase-admissions`，端点保留）：
 
 1. 读取用户注册时间、购票人证件哈希、设备/IP 与黑名单；
 2. 按 `REJECT > CHALLENGE > ALLOW` 运行风控规则，挑战通过用户服务校验图形验证码；
@@ -47,12 +47,12 @@
 
 ### 3.2 支付成功出票与兜底
 
-订单服务在 `markPaid` 同一事务里写 `d_order_paid_event` 发件箱，relay 任务投递 `order-paid`。
-票务服务消费事件，按订单号幂等检查后逐票插入 `d_ticket`，并在同一事务确认额度占位。
+交易核心在 `markPaid` 本地事务里更新订单已支付、写库存确认任务，并直接调用 `TicketIssuanceService.issue`（按订单号幂等检查后逐票插入 `d_ticket`，同一事务确认额度占位）。
+不再经过 Kafka/发件箱；出票失败回滚订单状态，由支付通知重试继续推进。
 若占位曾被过期回收，已支付订单仍会重新计入额度并强制确认（钱已经收了必须出票）。
 票码是 16 位 Crockford Base32 随机串；二维码内容为 `TKT1.<票码>.<HMAC-SHA256>`，核销端先验签再查库。
 
-定时巡检调用订单服务 `GET /internal/orders/paid`：
+定时巡检本地查询已支付订单（`OrderQueryService.listPaidOrders`，对应 `GET /internal/orders/paid` 端点仍保留）：
 
 - 没有票且没有准入占位的历史/丢事件订单 → 幂等补票；
 - 有准入占位且支付超过 15 分钟仍无票 → 自动发起整单退款（复用支付旧整单退款，由支付通知释放整单库存）；
@@ -65,7 +65,7 @@
 1. 支付服务 `POST /internal/refunds`，带 `refundRequestNo`，按请求号幂等做部分退款；支付侧按订单累计处理中+成功金额不得超过实付；
 2. 节目服务 `POST /internal/programs/stock/ticket-release`，按 `operationId` 幂等释放该票库存与座位；
 3. 释放该票的已确认限购额度；
-4. 订单服务 `POST /internal/orders/refunds` 写入退款台账，累计 `refunded_amount`/`refunded_ticket_count`，订单进入部分退款或已退款；
+4. 本地调用 `OrderRefundService`（对应 `POST /internal/orders/refunds`，端点保留）写入退款台账，累计 `refunded_amount`/`refunded_ticket_count`，订单进入部分退款或已退款；
 5. 票标记已退款，退款任务成功。
 
 支付已成功但后续步骤失败时票保持“退款中”，定时任务用同一请求号幂等重试，不会把已退的钱和仍可入场的票同时留下；
@@ -130,7 +130,7 @@
 ### 服务间内部接口（网关不暴露）
 
 - `/internal/tickets/purchase-admissions`、`.../{orderNumber}/release`、`/internal/tickets/orders/{orderNumber}/issued`；
-- 订单 `/internal/orders/paid`、`/internal/orders/refunds`；
+- 订单与票务内部接口（同进程本地调用为主，端点保留兼容）`/internal/orders/paid`、`/internal/orders/refunds`、`/internal/tickets/**`；
 - 节目 `/internal/programs/stock/ticket-deduct`、`/internal/programs/stock/ticket-release`；
 - 支付 `/internal/refunds`（`refundRequestNo` 非空为票级部分退款）与 `/internal/refunds/requests/{refundRequestNo}`。
 

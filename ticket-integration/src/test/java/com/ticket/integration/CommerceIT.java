@@ -4,9 +4,6 @@ import com.auth0.jwt.JWT;
 import com.auth0.jwt.algorithms.Algorithm;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.ticket.common.security.identity.ServiceIdentity;
-import org.apache.kafka.clients.consumer.ConsumerConfig;
-import org.apache.kafka.clients.consumer.KafkaConsumer;
-import org.apache.kafka.common.serialization.StringDeserializer;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.CleanupMode;
@@ -31,11 +28,10 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.fail;
 
 /**
  * 端到端商务链路集成测试：通过网关完成注册/登录、下单、支付回调、退款，
- * 并校验库存流水、Kafka 事件与跨服务追踪，覆盖服务身份鉴权。
+ * 并校验库存流水与跨服务追踪，覆盖服务身份鉴权。
  */
 class CommerceIT {
     @TempDir(cleanup = CleanupMode.ON_SUCCESS)
@@ -66,7 +62,6 @@ class CommerceIT {
             assertThat(order).as(create.json().toString()).matches("[0-9]+");
             awaitStatus(stack, buyer, order, 1);
             assertThat(stockSnapshot(stack, order, 1)).isEqualTo("1:999:1");
-            assertKafkaEvent(stack, order, create.traceId());
 
             verifyPaidNotificationValidation(stack, order);
             var pay = stack.post("gateway", orderPath(order) + "/pay", buyer.token(), Map.of());
@@ -82,8 +77,8 @@ class CommerceIT {
 
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
-            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
-            String ticketCode = scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
+            String ticketCode = scalar(stack, "SELECT ticket_code FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
             assertThat(ticketCode).hasSize(16);
             var refund = stack.post("gateway", "/api/ticket/tickets/" + ticketCode + "/refund",
                     buyer.token(), Map.of());
@@ -101,13 +96,13 @@ class CommerceIT {
                     + (gene / 4 % 2) + ".d_order_" + (gene % 4) + " WHERE order_number='" + order + "'")).
                     isEqualTo("4:2");
 
-            awaitTrace(stack, create.traceId(), Set.of("ticket-gateway", "ticket-order-service",
+            awaitTrace(stack, create.traceId(), Set.of("ticket-gateway", "ticket-trade-service",
                     "ticket-program-service", "ticket-user-service"));
-            awaitTrace(stack, pay.traceId(), Set.of("ticket-gateway", "ticket-order-service", "ticket-pay-service"));
+            awaitTrace(stack, pay.traceId(), Set.of("ticket-gateway", "ticket-trade-service", "ticket-pay-service"));
             awaitTrace(stack, callback.traceId(), Set.of("ticket-gateway", "ticket-pay-service",
-                    "ticket-order-service", "ticket-program-service"));
-            awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-ticket-service",
-                    "ticket-pay-service", "ticket-order-service", "ticket-program-service"));
+                    "ticket-trade-service", "ticket-program-service"));
+            awaitTrace(stack, refund.traceId(), Set.of("ticket-gateway", "ticket-trade-service",
+                    "ticket-pay-service", "ticket-program-service"));
             verifyIpLimit(stack);
         }
     }
@@ -118,8 +113,8 @@ class CommerceIT {
         for (Map<String, ?> payload : List.of(
                 Map.of("orderNumber", order, "payAmount", 1, "payTime", "2026-01-01T12:00:00"),
                 Map.of("orderNumber", order + "1", "payAmount", 680, "payTime", "2026-01-01T12:00:00"))) {
-            var request = stack.request("order", "/internal/orders/" + order + "/paid", null).
-                    header("X-Service-Token", caller.tokenFor("ticket-order-service")).
+            var request = stack.request("trade", "/internal/orders/" + order + "/paid", null).
+                    header("X-Service-Token", caller.tokenFor("ticket-trade-service")).
                     header("Content-Type", "application/json").
                     POST(HttpRequest.BodyPublishers.ofString(stack.json.writeValueAsString(payload)));
             assertThat(stack.send(request).json().path("code").asInt()).isEqualTo(40900);
@@ -138,7 +133,7 @@ class CommerceIT {
         for (String invalid : List.of(caller.tokenFor("ticket-pay-service"),
                 serviceToken(signer, "ticket-integration", now.minusSeconds(90), now.minusSeconds(30)),
                 serviceToken(signer, "ticket-integration", now, now.plusSeconds(600)),
-                serviceToken(signer, "ticket-order-service", now, now.plusSeconds(60)))) {
+                serviceToken(signer, "ticket-trade-service", now, now.plusSeconds(60)))) {
             var request = stack.request("program", route, null).header("X-Service-Token", invalid).GET();
             assertThat(stack.send(request).status()).isEqualTo(403);
         }
@@ -307,28 +302,6 @@ class CommerceIT {
         update(stack, "UPDATE ticket_user.d_user SET role = 'ADMIN' WHERE email = '" + email + "'");
         return stack.post("gateway", "/api/user/auth/login", null,
                 Map.of("account", email, "password", password)).data().path("token").asText();
-    }
-
-    private void assertKafkaEvent(TicketStack stack, String order, String traceId) {
-        try (var consumer = new KafkaConsumer<String, String>(Map.of(
-                ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, stack.kafka.getBootstrapServers(),
-                ConsumerConfig.GROUP_ID_CONFIG, UUID.randomUUID().toString(),
-                ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest"),
-                new StringDeserializer(), new StringDeserializer())) {
-            consumer.subscribe(List.of("order-create"));
-            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (System.nanoTime() < deadline) {
-                for (var record : consumer.poll(Duration.ofMillis(500))) {
-                    if (order.equals(record.key())) {
-                        var parent = record.headers().lastHeader("traceparent");
-                        assertThat(parent).as("Kafka 下单消息缺少 W3C 上下文").isNotNull();
-                        assertThat(new String(parent.value(), StandardCharsets.UTF_8)).contains(traceId);
-                        return;
-                    }
-                }
-            }
-            fail("Kafka 未收到订单事件 " + order);
-        }
     }
 
     private void awaitTrace(TicketStack stack, String traceId, Set<String> expected) throws Exception {

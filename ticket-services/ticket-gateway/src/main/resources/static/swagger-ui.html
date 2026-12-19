@@ -26,14 +26,12 @@
     window.onload = function () {
         window.ui = SwaggerUIBundle({
             urls: [
-                {name: "用户服务 user", url: "/api-docs/user/v3/api-docs"},
-                {name: "基础数据 base-data", url: "/api-docs/base-data/v3/api-docs"},
+                {name: "用户服务 user（含基础数据）", url: "/api-docs/user/v3/api-docs"},
                 {name: "节目服务 program", url: "/api-docs/program/v3/api-docs"},
-                {name: "订单服务 order", url: "/api-docs/order/v3/api-docs"},
+                {name: "交易核心 trade（订单 + 票务）", url: "/api-docs/order/v3/api-docs"},
                 {name: "支付服务 pay", url: "/api-docs/pay/v3/api-docs"},
-                {name: "票务服务 ticket", url: "/api-docs/ticket/v3/api-docs"},
-                {name: "AI 助手 agent", url: "/api-docs/agent/v3/api-docs"},
-                {name: "限流规则 customize", url: "/api-docs/customize/v3/api-docs"}
+                {name: "AI 助手 agent（含 MCP）", url: "/api-docs/agent/v3/api-docs"},
+                {name: "运维台 admin（监控 + 限流规则）", url: "/api-docs/customize/v3/api-docs"}
             ],
             "urls.primaryName": "用户服务 user",
             dom_id: "#swagger-ui",

@@ -253,11 +253,6 @@
             </dependency>
             <dependency>
                 <groupId>com.ticket</groupId>
-                <artifactId>ticket-base-data-api</artifactId>
-                <version>${revision}</version>
-            </dependency>
-            <dependency>
-                <groupId>com.ticket</groupId>
                 <artifactId>ticket-program-api</artifactId>
                 <version>${revision}</version>
             </dependency>

@@ -16,15 +16,11 @@
         <module>ticket-eureka-server</module>
         <module>ticket-gateway</module>
         <module>ticket-user-service</module>
-        <module>ticket-base-data-service</module>
         <module>ticket-program-service</module>
-        <module>ticket-order-service</module>
+        <module>ticket-trade-service</module>
         <module>ticket-pay-service</module>
         <module>ticket-agent-service</module>
-        <module>ticket-mcp-server</module>
         <module>ticket-admin-service</module>
-        <module>ticket-customize-service</module>
-        <module>ticket-ticket-service</module>
     </modules>
 
     <properties>

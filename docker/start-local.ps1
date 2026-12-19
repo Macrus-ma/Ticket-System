@@ -1,4 +1,4 @@
-# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
+﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
 # 用法：.\docker\start-local.ps1             # 先做一次增量 mvn install，再启动全部服务
 #       .\docker\start-local.ps1 -SkipBuild  # 确认框架/API 模块没改动时跳过安装，启动更快
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
@@ -227,14 +227,10 @@ if (-not (Wait-ServiceHealthy 8761 90)) {
 $modules = @(
     @{ m = 'ticket-gateway'; n = 'gateway' },
     @{ m = 'ticket-user-service'; n = 'user-service' },
-    @{ m = 'ticket-base-data-service'; n = 'base-data-service' },
     @{ m = 'ticket-program-service'; n = 'program-service' },
-    @{ m = 'ticket-order-service'; n = 'order-service' },
+    @{ m = 'ticket-trade-service'; n = 'trade-service' },
     @{ m = 'ticket-pay-service'; n = 'pay-service' },
-    @{ m = 'ticket-ticket-service'; n = 'ticket-service' },
     @{ m = 'ticket-agent-service'; n = 'agent-service' },
-    @{ m = 'ticket-mcp-server'; n = 'mcp-server' },
-    @{ m = 'ticket-customize-service'; n = 'customize-service' },
     @{ m = 'ticket-admin-service'; n = 'admin-service' }
 )
 foreach ($item in $modules) {
@@ -248,14 +244,10 @@ $services = @(
     @{ p = 8761; n = 'eureka' },
     @{ p = 8080; n = 'gateway' },
     @{ p = 8091; n = 'user-service' },
-    @{ p = 8082; n = 'base-data-service' },
     @{ p = 8083; n = 'program-service' },
-    @{ p = 8084; n = 'order-service' },
+    @{ p = 8084; n = 'trade-service' },
     @{ p = 8085; n = 'pay-service' },
-    @{ p = 8088; n = 'ticket-service' },
     @{ p = 8086; n = 'agent-service' },
-    @{ p = 8087; n = 'mcp-server' },
-    @{ p = 8090; n = 'customize-service' },
     @{ p = 10082; n = 'admin-service' }
 )
 $deadline = (Get-Date).AddSeconds(180)

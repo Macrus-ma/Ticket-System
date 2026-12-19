@@ -15,7 +15,6 @@ x-common-env: &common-env
   NACOS_NAMESPACE: ${NACOS_NAMESPACE:-}
   NACOS_USERNAME: ${NACOS_USERNAME:-}
   NACOS_PASSWORD: ${NACOS_PASSWORD:-}
-  KAFKA_BOOTSTRAP_SERVERS: kafka:9092
   MANAGEMENT_TRACING_EXPORT_OTLP_ENABLED: ${TRACING_EXPORT_ENABLED:-false}
   MANAGEMENT_OPENTELEMETRY_TRACING_EXPORT_OTLP_ENDPOINT: ${TRACING_OTLP_ENDPOINT:-http://jaeger:4318/v1/traces}
   MANAGEMENT_TRACING_SAMPLING_PROBABILITY: ${TRACING_SAMPLE_RATE:-0.1}
@@ -24,8 +23,6 @@ x-service-deps: &service-deps
   mysql:
     condition: service_healthy
   redis:
-    condition: service_healthy
-  kafka:
     condition: service_healthy
   eureka:
     condition: service_healthy
@@ -89,39 +86,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
-
-  kafka:
-    # KRaft 单节点（无 ZooKeeper），只用于下单事件的异步落单
-    image: apache/kafka:3.9.1
-    container_name: ticket-kafka
-    restart: unless-stopped
-    environment:
-      TZ: Asia/Shanghai
-      KAFKA_NODE_ID: 1
-      KAFKA_PROCESS_ROLES: broker,controller
-      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
-      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
-      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
-      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
-      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
-      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
-      KAFKA_NUM_PARTITIONS: ${TICKET_KAFKA_NUM_PARTITIONS:-1}
-    ports:
-      # 同上：容器内 9092，宿主机默认 19092
-      - "127.0.0.1:${TICKET_KAFKA_HOST_PORT:-19092}:9092"
-    volumes:
-      - ticket-kafka-data:/var/lib/kafka/data
-    healthcheck:
-      test: [ "CMD-SHELL", "/opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --list || exit 1" ]
-      interval: 10s
-      timeout: 10s
-      retries: 20
-      start_period: 30s
 
   elasticsearch:
     # 服务端镜像固定 9.4.9；Java 客户端由 Boot 4.2.0 BOM 管理（9.5.6），ES 9.x 客户端兼容 9.x 服务端
@@ -240,22 +204,6 @@ services:
     depends_on:
       <<: *service-deps
 
-  base-data-service:
-    build:
-      context: ../ticket-services/ticket-base-data-service
-      dockerfile: ../../docker/Dockerfile
-    image: ticket/base-data-service:1.0.0
-    container_name: ticket-base-data-service
-    restart: unless-stopped
-    volumes:
-      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
-    environment:
-      <<: *common-env
-      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
-      TICKET_WORKER_ID: 3
-    depends_on:
-      <<: *service-deps
-
   program-service:
     build:
       context: ../ticket-services/ticket-program-service
@@ -276,21 +224,24 @@ services:
       elasticsearch:
         condition: service_healthy
 
-  order-service:
+  trade-service:
     build:
-      context: ../ticket-services/ticket-order-service
+      context: ../ticket-services/ticket-trade-service
       dockerfile: ../../docker/Dockerfile
-    image: ticket/order-service:1.0.0
-    container_name: ticket-order-service
+    image: ticket/trade-service:1.0.0
+    container_name: ticket-trade-service
     restart: unless-stopped
     volumes:
       - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
-      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-order-service.key:/run/ticket-identity/service.key:ro"
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-trade-service.key:/run/ticket-identity/service.key:ro"
     environment:
       <<: *common-env
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 5
+      # 证件号哈希与票码签名密钥只能来自环境变量；.env 未配置时服务启动成功但相关功能不可用
+      TICKET_ID_HMAC_KEY: ${TICKET_ID_HMAC_KEY:-}
+      TICKET_QR_SIGNING_KEY: ${TICKET_QR_SIGNING_KEY:-}
     depends_on:
       <<: *service-deps
 
@@ -313,27 +264,6 @@ services:
     depends_on:
       <<: *service-deps
 
-  ticket-service:
-    build:
-      context: ../ticket-services/ticket-ticket-service
-      dockerfile: ../../docker/Dockerfile
-    image: ticket/ticket-service:1.0.0
-    container_name: ticket-ticket-service
-    restart: unless-stopped
-    volumes:
-      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
-      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/private/ticket-ticket-service.key:/run/ticket-identity/service.key:ro"
-    environment:
-      <<: *common-env
-      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
-      TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
-      TICKET_WORKER_ID: 10
-      # 证件号哈希与票码签名密钥只能来自环境变量；.env 未配置时服务启动成功但相关功能不可用
-      TICKET_ID_HMAC_KEY: ${TICKET_ID_HMAC_KEY:-}
-      TICKET_QR_SIGNING_KEY: ${TICKET_QR_SIGNING_KEY:-}
-    depends_on:
-      <<: *service-deps
-
   agent-service:
     build:
       context: ../ticket-services/ticket-agent-service
@@ -349,44 +279,15 @@ services:
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 7
-      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://mcp-server:8087}
+      # MCP 服务端与 Agent 同进程（8086），客户端通过本机端口走 Streamable HTTP
+      MCP_SERVER_URL: ${MCP_SERVER_URL:-http://localhost:8086}
       AI_BASE_URL: ${AI_BASE_URL}
       AI_API_KEY: ${AI_API_KEY}
       AI_MODEL: ${AI_MODEL}
     depends_on:
       <<: *service-deps
 
-  mcp-server:
-    build:
-      context: ../ticket-services/ticket-mcp-server
-      dockerfile: ../../docker/Dockerfile
-    image: ticket/mcp-server:1.0.0
-    container_name: ticket-mcp-server
-    restart: unless-stopped
-    environment:
-      <<: *common-env
-      TICKET_WORKER_ID: 8
-    depends_on:
-      <<: *service-deps
-
-  # 限流规则服务：规则 CRUD 写库后同步 Redis，网关轮询热加载
-  customize-service:
-    build:
-      context: ../ticket-services/ticket-customize-service
-      dockerfile: ../../docker/Dockerfile
-    image: ticket/customize-service:1.0.0
-    container_name: ticket-customize-service
-    restart: unless-stopped
-    volumes:
-      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
-    environment:
-      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
-      <<: *common-env
-      TICKET_WORKER_ID: 9
-    depends_on:
-      <<: *service-deps
-
-  # 监控中心（自研，仅依赖 Eureka + 各实例 actuator，无数据库）
+  # 运维台：监控中心 + 限流规则管理（限流规则落库 ticket_admin）
   admin-service:
     build:
       context: ../ticket-services/ticket-admin-service
@@ -401,16 +302,10 @@ services:
       TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
       ADMIN_ALERT_WEBHOOK: ${ADMIN_ALERT_WEBHOOK:-}
     depends_on:
-      redis:
-        condition: service_healthy
-      eureka:
-        condition: service_healthy
-      nacos:
-        condition: service_healthy
+      <<: *service-deps
 
 volumes:
   ticket-mysql-data:
   ticket-redis-data:
-  ticket-kafka-data:
   ticket-es-data:
   ticket-nacos-data:

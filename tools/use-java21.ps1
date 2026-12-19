@@ -1,4 +1,4 @@
-$javaHome = $env:TICKET_JAVA_HOME
+﻿$javaHome = $env:TICKET_JAVA_HOME
 if (-not $javaHome) {
     $javaHome = [Environment]::GetEnvironmentVariable('TICKET_JAVA_HOME', 'User')
 }

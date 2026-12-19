@@ -9,7 +9,7 @@ http://localhost:8080/swagger-ui.html
 ```
 
 右上角下拉框切换服务，左侧按 Tag 分组（`用户认证`、`节目服务`、`订单服务`、`内部-订单` …）。
-监控中心页面另在 `http://localhost:8080/api/admin/monitor/index.html`（需 ADMIN 角色）；MCP 工具服务只在容器/服务端口提供 `/mcp` 供 agent 客户端连接，不经网关暴露。
+监控中心页面另在 `http://localhost:8080/api/admin/monitor/index.html`（需 ADMIN 角色）；MCP 工具服务已内置在 `ticket-agent-service`（8086），通过 `/mcp` 供 agent 客户端连接，不经网关暴露。
 
 ## 票务服务接口
 
@@ -56,7 +56,7 @@ Swagger 下拉框选择 `ticket`（`/api-docs/ticket/v3/api-docs`）。经网关
 
 ## 服务直连端口不提供可用的 Swagger
 
-各业务服务（user/base-data/program/order/pay/ticket/agent/customize）端口上虽然仍保留 springdoc 的 `/swagger-ui.html` 与 `/v3/api-docs`，但当前 `ticket-common-web` 的 `TicketRequestContextFilter` 会对所有非 `/actuator/**`、非内部路径的请求校验网关注入的 `X-Ticket-Gateway-Token`，所以直接打开 `http://localhost:8091/swagger-ui.html` 或直接请求服务会得到 403。统一使用网关 8080 的入口。
+各业务服务（user/program/trade/pay/agent/admin）端口上虽然仍保留 springdoc 的 `/swagger-ui.html` 与 `/v3/api-docs`，但当前 `ticket-common-web` 的 `TicketRequestContextFilter` 会对所有非 `/actuator/**`、非内部路径的请求校验网关注入的 `X-Ticket-Gateway-Token`，所以直接打开 `http://localhost:8091/swagger-ui.html` 或直接请求服务会得到 403。统一使用网关 8080 的入口。
 
 内部接口 `/internal/**` 没有网关路由，且由 `ServiceIdentityFilter` 校验 `X-Service-Token`；它不适合从浏览器或 Swagger 直接调试，请通过 Feign、`ticket-integration` 集成测试或带完整服务身份凭证的脚本验证。文档 spec 里保留的「直连本服务」server 仅用于描述接口，当前鉴权模型下浏览器直连也会 403。
 

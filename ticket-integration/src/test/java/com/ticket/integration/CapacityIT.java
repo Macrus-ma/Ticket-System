@@ -78,38 +78,19 @@ class CapacityIT {
             }
             Map<String, List<String>> serviceArguments = new HashMap<>();
             serviceArguments.put("program", programArguments);
-            List<String> ticketArguments = new ArrayList<>(List.of(
+            List<String> tradeArguments = new ArrayList<>(List.of(
                     "--ticket.ticket.quota.max-per-account=100000",
                     "--ticket.ticket.quota.max-per-id=100000"));
-            int ticketPoolSize = Integer.getInteger("ticket.benchmark.ticketPoolSize", 0);
-            if (ticketPoolSize > 0) {
-                ticketArguments.add("--spring.datasource.hikari.maximum-pool-size=" + ticketPoolSize);
-            }
-            serviceArguments.put("ticket", ticketArguments);
-            List<String> orderArguments = new ArrayList<>();
-            int confirmTimeoutMs = Integer.getInteger("ticket.benchmark.confirmTimeoutMs", -1);
-            if (confirmTimeoutMs >= 0) {
-                orderArguments.add("--ticket.order.async.confirm-timeout-ms=" + confirmTimeoutMs);
-            }
-            int orderConsumerConcurrency = Integer.getInteger("ticket.benchmark.orderConsumerConcurrency", 0);
-            if (orderConsumerConcurrency > 0) {
-                orderArguments.add("--ticket.order.async.consumer-concurrency=" + orderConsumerConcurrency);
-            }
-            if (Boolean.getBoolean("ticket.benchmark.localComplete")) {
-                orderArguments.add("--ticket.order.local-complete-enabled=true");
-            }
             int orderPoolSize = Integer.getInteger("ticket.benchmark.orderPoolSize", 0);
             if (orderPoolSize > 0) {
-                orderArguments.add("--ticket.sharding.maximum-pool-size=" + orderPoolSize);
+                tradeArguments.add("--ticket.sharding.maximum-pool-size=" + orderPoolSize);
             }
-            if (!orderArguments.isEmpty()) {
-                serviceArguments.put("order", orderArguments);
-            }
+            serviceArguments.put("trade", tradeArguments);
             stack.start(true, false, serviceArguments);
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
             // 容量基线只测交易主链路吞吐与延迟，关闭会主动拒绝压测流量的风控规则；
             // 额度限制已在启动参数中调高，生产默认值不修改。
-            update(stack, "UPDATE ticket_ticket.d_risk_rule SET enabled=0");
+            update(stack, "UPDATE ticket_order_0.d_risk_rule SET enabled=0");
             List<Buyer> buyers = new ArrayList<>();
             for (int index = 0; index < 32; index++) {
                 buyers.add(register(stack, index));
@@ -236,11 +217,11 @@ class CapacityIT {
         assertThat(concurrency).isBetween(1, 500);
         int ticketCount = Integer.getInteger("ticket.benchmark.ticketCount", 8);
         try (TicketStack stack = new TicketStack(Files.createDirectories(reports.resolve("logs-ticket-read")))) {
-            stack.start(true, false, Map.of("ticket", List.of(
+            stack.start(true, false, Map.of("trade", List.of(
                     "--ticket.ticket.quota.max-per-account=100000",
                     "--ticket.ticket.quota.max-per-id=100000")));
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD(NOW(), INTERVAL 14 DAY) WHERE id=3001");
-            update(stack, "UPDATE ticket_ticket.d_risk_rule SET enabled=0");
+            update(stack, "UPDATE ticket_order_0.d_risk_rule SET enabled=0");
             Buyer buyer = register(stack, 1);
             List<String> ticketCodes = new ArrayList<>();
             for (int index = 0; index < ticketCount; index++) {
@@ -253,8 +234,8 @@ class CapacityIT {
                         buyer.token(), Map.of()).data().path("outOrderNo").asText();
                 stack.post("gateway", "/api/pay/callback/mock", buyer.token(), Map.of(
                         "outOrderNo", outOrderNo, "amount", 680, "tradeNumber", "CAP-" + order)).data();
-                awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
-                ticketCodes.add(scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'"));
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
+            ticketCodes.add(scalar(stack, "SELECT ticket_code FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'"));
             }
             String ticket = ticketCodes.getFirst();
             measureTicketEndpoint(stack, reports, "ticket-list", "/api/ticket/tickets?page=1&size=10",
@@ -413,15 +394,8 @@ class CapacityIT {
         long orders = Long.parseLong(orderCounts.split(":")[0]);
         long start = result.path("startedAtEpochMillis").asLong();
         probe.reportWindow(start, start + seconds * 1_000L, accepted);
-        String outboxItems = IntStream.range(0, 8).mapToObj(shard -> """
-                SELECT COUNT(*) AS pending FROM ticket_order_%d.d_order_event_%d
-                WHERE deleted=0 AND status IN (0,1,4)
-                """.formatted(shard / 4, shard % 4)).collect(Collectors.joining(" UNION ALL "));
-        long outboxPending = Long.parseLong(scalar(stack,
-                "SELECT COALESCE(SUM(pending),0) FROM (" + outboxItems + ") pending_events"));
         confirmation.put("accepted", accepted).put("orders", orders).put("deducted", deducted).
-                put("released", released).put("remaining", Long.parseLong(values[2])).
-                put("outboxPending", outboxPending);
+                put("released", released).put("remaining", Long.parseLong(values[2]));
         stack.json.writerWithDefaultPrettyPrinter().writeValue(reports.resolve(stage + "-db.json").toFile(), confirmation);
     }
 

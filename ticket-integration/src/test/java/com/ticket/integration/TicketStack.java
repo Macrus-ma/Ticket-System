@@ -6,7 +6,6 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.ticket.common.core.util.ServiceIdentityKeys;
 import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.MountableFile;
@@ -39,12 +38,12 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * 集成测试基础设施：拉起 MySQL/Redis/Kafka/Jaeger 容器与各服务进程，
+ * 集成测试基础设施：拉起 MySQL/Redis/Jaeger 容器与各服务进程（Kafka 已移除），
  * 提供 HTTP 请求、数据库查询、轮询等待等工具方法，测试结束统一回收资源。
  */
 final class TicketStack implements AutoCloseable {
     static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
-    static final List<String> SERVICES = List.of("user", "program", "order", "pay", "ticket");
+    static final List<String> SERVICES = List.of("user", "program", "trade", "pay");
     private static final String MYSQL_DATABASE = "ticket_user";
 
     private final String mysqlPassword = UUID.randomUUID().toString();
@@ -56,7 +55,6 @@ final class TicketStack implements AutoCloseable {
             withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword).
             withEnv("MYSQL_ROOT_HOST", "%");
     final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
-    final KafkaContainer kafka = new KafkaContainer("apache/kafka:3.9.1");
     private final GenericContainer<?> tracing = new GenericContainer<>("jaegertracing/all-in-one:1.66.0").
             withEnv("COLLECTOR_OTLP_ENABLED", "true").withExposedPorts(4318, 16686);
 
@@ -81,17 +79,13 @@ final class TicketStack implements AutoCloseable {
     }
 
     void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments) throws Exception {
-        Integer kafkaPartitions = Integer.getInteger("ticket.benchmark.kafkaPartitions");
-        if (benchmark && kafkaPartitions != null) {
-            kafka.withEnv("KAFKA_NUM_PARTITIONS", kafkaPartitions.toString());
-        }
-        Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, kafka)
-                : Stream.of(mysql, redis, kafka, tracing);
+        Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis)
+                : Stream.of(mysql, redis, tracing);
         Startables.deepStart(containers).join();
-        List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "03_ticket_program", "04_ticket_order",
-                "05_ticket_pay", "08_ticket_ticket"));
+        List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "02_ticket_program", "03_ticket_trade",
+                "04_ticket_pay", "05_ticket_agent"));
         if (!benchmark) {
-            schemas.add("06_ticket_agent");
+            schemas.add("06_ticket_admin");
             startAlertFixture();
         }
         for (String schema : schemas) {
@@ -103,11 +97,11 @@ final class TicketStack implements AutoCloseable {
                 throw new IllegalStateException(schema + " 初始化失败：" + result.getStderr());
             }
         }
-        ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-order-service", "ticket-pay-service",
-                "ticket-ticket-service", "ticket-integration");
+        ServiceIdentityKeys.generate(identityKeys, "ticket-gateway", "ticket-trade-service", "ticket-pay-service",
+                "ticket-agent-service", "ticket-integration");
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
         if (!benchmark) {
-            applicationsToStart.addAll(List.of("admin", "admin-peer", "order-peer", "agent"));
+            applicationsToStart.addAll(List.of("admin", "admin-peer", "agent"));
         }
         applicationsToStart.add("gateway");
         List<ServerSocket> reservations = new ArrayList<>();
@@ -163,11 +157,9 @@ final class TicketStack implements AutoCloseable {
         List<String> command = new ArrayList<>(List.of(javaExecutable(), "-Xmx384m", "-XX:+UseSerialGC", "-jar", jar.toString(),
                 "--server.address=127.0.0.1", "--server.port=" + ports.get(app),
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",
+                "--management.health.elasticsearch.enabled=false",
                 "--management.tracing.sampling.probability=" + (benchmark ? "0" : "1")));
         command.addAll(serviceArguments);
-        if (app.equals("order") && Boolean.getBoolean("ticket.test.localComplete")) {
-            command.add("--ticket.order.local-complete-enabled=true");
-        }
         if (app.equals("program") && Boolean.getBoolean("ticket.test.stockBatchEnabled")) {
             command.add("--ticket.program.stock.batch-enabled=true");
         }
@@ -186,6 +178,9 @@ final class TicketStack implements AutoCloseable {
             for (String service : SERVICES) {
                 command.add("--spring.cloud.openfeign.client.config." + serviceName(service) + ".url=" + url(service));
             }
+            // OrderClient/TicketClient 合并到 ticket-trade-service 后使用不同 contextId，静态 URL 需按 contextId 配置
+            command.add("--spring.cloud.openfeign.client.config.orderClient.url=" + url("trade"));
+            command.add("--spring.cloud.openfeign.client.config.ticketClient.url=" + url("trade"));
         }
         if (app.equals("pay")) {
             command.add("--spring.profiles.active=local");
@@ -202,7 +197,6 @@ final class TicketStack implements AutoCloseable {
         env.put("MYSQL_PASSWORD", mysqlPassword);
         env.put("REDIS_HOST", redis.getHost());
         env.put("REDIS_PORT", String.valueOf(redis.getMappedPort(6379)));
-        env.put("KAFKA_BOOTSTRAP_SERVERS", kafka.getBootstrapServers());
         env.put("JWT_SECRET", jwtSecret);
         env.put("DATA_KEY", dataKey);
         env.put("TICKET_ID_HMAC_KEY", ticketIdHmacKey);
@@ -225,7 +219,7 @@ final class TicketStack implements AutoCloseable {
         if (!gateway) {
             env.put("TICKET_SERVICE_IDENTITY_PUBLIC_KEYS", identityKeys.resolve("public").toString());
         }
-        if (gateway || instanceService.equals("order") || app.equals("pay") || instanceService.equals("ticket")) {
+        if (gateway || instanceService.equals("trade") || app.equals("pay") || instanceService.equals("agent")) {
             env.put("TICKET_SERVICE_IDENTITY_PRIVATE_KEY", identityKeys.resolve("private").resolve(name + ".key").toString());
         }
         applications.put(app, process.start());
@@ -341,7 +335,7 @@ final class TicketStack implements AutoCloseable {
         }
         applications.values().forEach(Process::destroyForcibly);
         applications.values().forEach(process -> process.onExit().join());
-        Stream.of(tracing, kafka, redis, mysql).forEach(GenericContainer::close);
+        Stream.of(tracing, redis, mysql).forEach(GenericContainer::close);
     }
 
     record HttpResult(int status, JsonNode json, String traceId) {

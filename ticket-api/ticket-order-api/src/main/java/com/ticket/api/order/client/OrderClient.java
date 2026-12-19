@@ -17,7 +17,7 @@ import java.util.List;
 /**
  * 订单服务内部接口：支付服务回写状态、AI 助手查询/创建订单。
  */
-@FeignClient(name = "ticket-order-service")
+@FeignClient(name = "ticket-trade-service", contextId = "orderClient")
 public interface OrderClient {
 
     /** 按订单号查询订单详情 */

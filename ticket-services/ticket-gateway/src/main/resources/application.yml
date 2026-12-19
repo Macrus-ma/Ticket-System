@@ -37,8 +37,8 @@ spring:
                 - Path=/api/user/**
               filters:
                 - StripPrefix=1
-            - id: ticket-base-data-service
-              uri: lb://ticket-base-data-service
+            - id: ticket-user-service-base-data
+              uri: lb://ticket-user-service
               predicates:
                 - Path=/api/base-data/**
               filters:
@@ -49,8 +49,8 @@ spring:
                 - Path=/api/program/**
               filters:
                 - StripPrefix=1
-            - id: ticket-order-service
-              uri: lb://ticket-order-service
+            - id: ticket-trade-service-order
+              uri: lb://ticket-trade-service
               predicates:
                 - Path=/api/order/**
               filters:
@@ -61,8 +61,8 @@ spring:
                 - Path=/api/pay/**
               filters:
                 - StripPrefix=1
-            - id: ticket-ticket-service
-              uri: lb://ticket-ticket-service
+            - id: ticket-trade-service-ticket
+              uri: lb://ticket-trade-service
               predicates:
                 - Path=/api/ticket/**
               filters:
@@ -73,8 +73,8 @@ spring:
                 - Path=/api/agent/**
               filters:
                 - StripPrefix=1
-            - id: ticket-customize-service
-              uri: lb://ticket-customize-service
+            - id: ticket-admin-service-customize
+              uri: lb://ticket-admin-service
               predicates:
                 - Path=/api/customize/**
               filters:
@@ -104,7 +104,7 @@ spring:
               filters:
                 - StripPrefix=2
             - id: api-docs-base-data
-              uri: lb://ticket-base-data-service
+              uri: lb://ticket-user-service
               predicates:
                 - Path=/api-docs/base-data/v3/api-docs
                 - Method=GET
@@ -118,7 +118,7 @@ spring:
               filters:
                 - StripPrefix=2
             - id: api-docs-order
-              uri: lb://ticket-order-service
+              uri: lb://ticket-trade-service
               predicates:
                 - Path=/api-docs/order/v3/api-docs
                 - Method=GET
@@ -132,7 +132,7 @@ spring:
               filters:
                 - StripPrefix=2
             - id: api-docs-ticket
-              uri: lb://ticket-ticket-service
+              uri: lb://ticket-trade-service
               predicates:
                 - Path=/api-docs/ticket/v3/api-docs
                 - Method=GET
@@ -146,7 +146,7 @@ spring:
               filters:
                 - StripPrefix=2
             - id: api-docs-customize
-              uri: lb://ticket-customize-service
+              uri: lb://ticket-admin-service
               predicates:
                 - Path=/api-docs/customize/v3/api-docs
                 - Method=GET

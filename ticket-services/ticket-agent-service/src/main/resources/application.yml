@@ -55,11 +55,21 @@ spring:
         options:
           model: ${AI_MODEL:deepseek-chat}
           temperature: 0.7
-    # ---------- MCP 客户端：运维助手通过 MCP 调用 ticket-mcp-server 的工具 ----------
+    # ---------- MCP：内置工具服务（原 ticket-mcp-server）+ 本地客户端 ----------
     mcp:
+      server:
+        # Streamable HTTP 传输，端点固定为 /mcp；对外仍可被其他 MCP 客户端复用
+        name: ticket-mcp-server
+        version: 1.0.0
+        protocol: streamable
+        stdio: false
+        capabilities:
+          tool: true
+        streamable-http:
+          mcp-endpoint: /mcp
       client:
         enabled: ${MCP_CLIENT_ENABLED:true}
-        # 启动时不强连：MCP Server 没起来时 agent 仍可正常启动，首次调用工具时再连接
+        # 启动时不强连：MCP Server 与 Agent 同进程，首次调用工具时再连接，避免启动顺序问题
         initialized: ${MCP_CLIENT_INITIALIZED:false}
         # 单次 MCP 请求超时：太长会拖慢运维助手首包，太短会误判不可用
         request-timeout: ${MCP_CLIENT_REQUEST_TIMEOUT:3s}
@@ -68,7 +78,8 @@ spring:
         streamable-http:
           connections:
             ticket-mcp:
-              url: ${MCP_SERVER_URL:http://localhost:8087}
+              # 合并后 MCP 服务端监听 agent 自身端口 8086
+              url: ${MCP_SERVER_URL:http://localhost:8086}
               endpoint: ${MCP_SERVER_ENDPOINT:/mcp}
 
 ticket:

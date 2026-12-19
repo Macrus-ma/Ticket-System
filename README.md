@@ -4,32 +4,37 @@
 
 [快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
 
+> 架构演进：2026-12-19 根据代码事实把 12 个部署单元收敛为 8 个（交易核心合并、外围服务归并、移除了只服务内部桥接的 Kafka/Outbox），
+> 决策与取舍见 [ADR-0003](docs/adr/0003-service-consolidation.md)。
+
 ## 架构概览
 
 ```mermaid
 flowchart LR
-    UI["Vue 3 前端"] --> Gateway["统一网关"]
+    UI["Vue 3 前端"] --> Gateway["统一网关 ticket-gateway"]
 
-    Gateway --> Order["订单服务"]
-    Gateway --> Pay["支付服务"]
-    Gateway --> Ticket["票务服务"]
-    Order -->|"预占与回补"| Program["节目与场次库存"]
-    Program --> MySQL[("MySQL")]
-    Order --> MySQL
-    Program --> Redis[("Redis 缓存")]
-    Order -->|"发件箱投递"| Kafka[("Kafka")]
-    Kafka -->|"异步建单"| Order
-    Kafka -->|"支付成功出票"| Ticket
-    Pay -->|"支付与退款回写"| Order
-    Ticket -->|"退款/改签/核销"| Order
-    Ticket -->|"按票释放与占座"| Program
-    Ticket -->|"票级部分退款"| Pay
+    Gateway --> User["用户 ticket-user-service<br/>账号/登录/购票人/地区/渠道"]
+    Gateway --> Program["节目 ticket-program-service<br/>节目/场次/票档/库存/ES"]
+    Gateway --> Trade["交易核心 ticket-trade-service<br/>准入/限购风控/订单/出票/退改/核销"]
+    Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 渠道"]
+    Gateway --> Agent["AI 助手 ticket-agent-service<br/>Function Calling / RAG / 内置 MCP"]
+    Gateway --> Admin["运维台 ticket-admin-service<br/>监控中心 / 限流规则"]
 
-    Gateway --> Agent["AI Agent"]
-    Agent -->|"查票"| Program
-    Agent -->|"购票与查单"| Order
+    Trade -->|"购票人校验"| User
+    Trade -->|"库存预占/释放/确认"| Program
+    Trade -->|"创建支付单/退款"| Pay
+    Pay -->|"支付/退款回写"| Trade
+    Agent -->|"查票/购票/查单"| Program
+    Agent -->|"查票/购票/查单"| Trade
+    Agent -->|"用户信息"| User
     Agent -->|"规则检索"| RAG["RAG 知识库"]
-    Agent -->|"日志与指标"| MCP["MCP 工具"]
+    Agent -->|"日志与指标"| MCP["内置 MCP 工具 /mcp"]
+
+    User & Program & Trade & Pay & Agent --> MySQL[("MySQL")]
+    User & Program & Trade & Pay & Agent & Admin --> Redis[("Redis")]
+    Program --> ES[("Elasticsearch")]
+    User & Program & Trade & Pay & Agent & Admin --> Eureka["Eureka 服务发现"]
+    User & Program & Trade & Pay & Agent & Admin --> Nacos["Nacos 配置中心"]
 ```
 
 ## 技术栈
@@ -43,18 +48,17 @@ flowchart LR
 | MyBatis-Plus | 3.5.19（Spring Boot 4 starter） |
 | MySQL / Redis | 8.4 / 7.4 |
 | Elasticsearch | 9.4.9（服务端）/ 9.5.6（Java Client，Boot 4.2 BOM 管理） |
-| 注册中心 | Eureka（Spring Cloud Netflix） |
-| 配置中心 | Nacos 2.5.2（`spring.config.import=nacos:` + 热更新，见 [ADR-0002](docs/adr/0002-nacos-config-center.md)） |
-| 消息队列 | Kafka（下单事件 `order-create`，异步落单 + 死信补偿） |
-| 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表） |
+| 服务发现 | Eureka（Spring Cloud Netflix） |
+| 注册与配置 | Nacos 2.5.2 配置中心（`spring.config.import=nacos:` + 热更新，见 [ADR-0002](docs/adr/0002-nacos-config-center.md)）；服务发现仍用 Eureka（与 Nacos 的分工见 [ADR-0003](docs/adr/0003-service-consolidation.md)） |
+| 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表；票务单表与订单分片表共用 `ticket_order_0/1` 数据源） |
 | 向量检索 | Spring AI `SimpleVectorStore` + 可插拔 Embedding（本地哈希 / OpenAI 兼容 `text-embedding-v3`） |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
+| 消息队列 | 已移除（原 Kafka 只桥接 order→order 与 order→ticket，合并后无外部消费方） |
 
 > 版本矩阵（已对齐）：Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0。
-> Cloud 2026.0.0 的 BOM 明确声明 `spring-boot.version=4.2.0`，其兼容性校验器默认只接受 Boot 4.2；
-> 因此**不需要**关闭 `spring.cloud.compatibility-verifier`。版本漂移检查见 `tools/ci/verify-matrix.ps1`，
-> 决策记录见 [版本矩阵 ADR](docs/adr/0001-version-matrix.md)。
+> Cloud 2026.0.0 的 BOM 明确声明 `spring-boot.version=4.2.0`，无需关闭 `spring.cloud.compatibility-verifier`。
+> 版本漂移检查见 `tools/ci/verify-matrix.ps1`，决策记录见 [版本矩阵 ADR](docs/adr/0001-version-matrix.md)。
 
 ## 架构
 
@@ -63,33 +67,102 @@ flowchart LR
    │
    ▼
 ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠道验签预留）
-   ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人
-   ├── ticket-base-data-service   :8082  地区树、渠道配置（签名公钥）
+   ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人、地区、渠道配置
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
-   ├── ticket-order-service       :8084  订单、状态机、超时关单、发件箱
+   ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
    ├── ticket-pay-service         :8085  支付单、Mock 渠道、退款（支付宝占位未接入）
-   ├── ticket-ticket-service      :8088  实名限购/风控、支付出票与票夹、按票退改、实名核销
-   ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 运维 / MCP）
-   ├── ticket-customize-service   :8090  限流规则（写库 → Redis → 网关热加载）
-   └── ticket-mcp-server          :8087  MCP 工具服务（指标 / 日志）
-ticket-admin-service :10082  监控中心（自研：Eureka + actuator 聚合 + 告警）
-Eureka :8761    Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :9200
+   ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
+   └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
+ticket-eureka-server :8761   服务发现
+Nacos :8848（配置中心）    MySQL :3306    Redis :6379    Elasticsearch :9200    Jaeger（可选链路追踪）
 ```
 
+**8 个可独立部署的后端应用**：gateway、eureka、user、program、trade、pay、agent、admin。
 每个业务服务内部采用四层架构：
 `interfaces（接口）→ application（用例）→ domain（领域）← infrastructure（基础设施）`，
 依赖方向单向，Controller 不碰 Mapper，领域层不依赖 Spring。
 
-详细设计见：
-- [架构设计](docs/architecture/01-architecture-design.md)
-- [服务实现规格](docs/architecture/02-service-spec.md)
-- [座位图选座设计](docs/architecture/03-seat-selection.md)
-- [Elasticsearch 搜索设计](docs/architecture/04-elasticsearch-search.md)
-- [部署与冒烟测试](docs/deployment.md)
-- [统一接口文档](docs/api-docs.md)
-- [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
-- [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
-- [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）
+### 交易核心为什么合并
+
+- 下单准入（限购额度预占、风控、验证码）、订单落库、支付成功后出票、按票退票台账与票状态，本来属于同一个强一致边界。
+  合并进 `ticket-trade-service` 后这些动作走本地事务，不再需要跨服务 Feign 与 Kafka 事件。
+- 保留 `program`（节目/库存/ES 读多写少、独立伸缩）与 `pay`（支付渠道外部异步边界、独立分库分表）两个真实远程边界：
+  库存预占/释放/确认、支付单/退款仍走远程调用，对应补偿任务与三方对账继续保留。
+- 对外 HTTP API 与前端路径、字段、行为不变；网关把 `/api/order/**`、`/api/ticket/**` 都路由到 `ticket-trade-service`。
+
+## 功能
+
+### 票务
+
+- 用户：注册（手机号需图形验证码；邮箱注册当前不强制验证码）、登录（JWT + 失败锁定，支持手机号或邮箱；浏览器走 `browser-login` 的 HttpOnly Cookie，脚本用 `/login` 返回的 Bearer token）、渠道登录（`channelCode` 校验渠道可用）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
+- 基础数据：地区树、渠道配置（签名公钥/密钥）随用户服务提供，接口路径 `/api/base-data/**` 保持不变
+- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架；节目分组与演出场次（一个节目多场演出，后端接口支持维护；当前前端管理页暂无场次维护入口，票档在编辑页只读）
+- 渠道验签（预留）：网关已实现 `/api/open/**` 的 `X-Channel-Code/X-Timestamp/X-Nonce/X-Sign`（SHA256withRSA）验签、时间窗与 nonce 防重放，渠道公钥由用户服务维护并缓存到 Redis Hash（`ticket:basedata:channel`）。当前仓库未发现 `/api/open/**` 的控制器或网关路由，开放 API 尚未落地，仅过滤器与单测可用
+- 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
+- 缓存治理：节目 ID 布隆过滤器 + 空值缓存防穿透，本地单飞回源防击穿，详情 TTL 随机抖动防雪崩；节目详情/票档 Caffeine L1 + Redis L2，管理端写库后 Redis Pub/Sub 广播让各实例清本机 L1
+- 分布式锁：节目编辑和上下架等流程使用 `@DistributedLock`。下单、库存和支付状态流转通过数据库事务、唯一键及条件更新并发控制。
+- 网关限流：滑动窗口（Redis ZSET + Lua）替代固定窗口，规则化配置（路径 → 维度/限额/窗口），支持用户/IP/AUTO 维度、`Retry-After` 响应头与命中指标；规则由 `ticket-admin-service` 维护，写库后全量重建 Redis，网关轮询版本号热加载
+- 场次与选座：票档、余票、座位按场次隔离。指定座与自动配座走同一个库存事务，Redis 异步刷新座位图。
+- 库存：MySQL 原子更新票档、座位和库存流水。关闭、支付与退款通过持久任务确认座位或释放库存，库存流水支持反向对账。
+- 实名限购与风控：下单准入按账号/证件每场额度原子预占（默认每账号 6 张、每证件 1 张，支持节目覆盖）；风控规则与黑名单命中时要求图形验证码或拒绝，决策审计落库，未知设备通过 `X-Device-Id` 参与风控。
+- 出票与票夹：支付回调回写订单已支付后，**交易核心在同一本地事务内出票**（按订单号幂等）；另有定时补票兜底与出票超时自动整单退款；电子票支持签名二维码、票码与票面详情，出票、退款、改签都按业务号幂等。
+- 按票退改：按票退票手续费（≥7 天 0%、48 小时至 7 天 10%、不足 48 小时 30%，开演前 2 小时截止）、同价改签（同节目/同票档名/同价格、每票一次）；票务状态/额度/退款台账在本地事务内完成，库存释放与支付退款等远程步骤失败时由重试任务幂等补完，退款中与改签中互斥。
+- 实名核销：`CHECKER` 核销员与管理员角色，按节目/场次授权；开演前 2 小时至开演后 30 分钟窗口，核验姓名与证件后 4 位，条件更新防重复核销，成功/失败均写入审计；管理员可在开演前且核销后 30 分钟内撤销核销（不恢复额度）。
+- 用户角色与运营台：管理员可搜索用户并调整 `USER/CHECKER/ADMIN` 角色（角色变更撤销会话）；前端提供票夹、核销扫码台与票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）。
+- 订单：下单幂等（clientToken + 请求状态机）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单（Redis 延迟队列 + 数据库到期扫描兜底）。下单先本地完成实名限购/风控准入，再远程向 program 预占库存并本地落单；库存预占失败/超时由请求状态机补偿释放。
+- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**当前仅 Mock 渠道可用**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册，本地与 Compose 脚本默认以 `local` 启动支付服务；`AlipayPaymentChannel` 是占位实现（默认关闭，创建/退款明确报未接入），真实支付宝支付尚未接入。
+- 分库分表：订单 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；交易核心的票务/限购/风控/核销表通过 `!SINGLE` 单表规则落在 `ticket_order_0`，与订单分片同数据源参与本地事务；`single-db` profile 可回退单库（`ticket_order`）对比排查
+- 链路输出：下单-支付-出票已改为本地事务；支付通知、退款、库存确认等远程步骤失败均有持久任务重试；出票/退款/核销按业务号幂等；订单-库存-支付三方对账继续覆盖远程边界（见「深度验证」）。
+
+### AI Agent（Spring AI 2.1）
+
+- **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
+- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；未配置 AI Key 时仍用本地哈希 embedding 做混合检索并返回命中原文与引用来源，只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常时才退回纯关键词
+- **运维助手**：通过内置 MCP 工具服务（`/mcp` Streamable HTTP，随 agent 进程暴露）提供工具：服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询；MCP 客户端不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
+- **多模型切换**：`/api/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
+- 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
+- 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（本地哈希 embedding）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
+
+### 治理与监控
+
+- **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
+- **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
+- **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口
+
+### 深度验证（可测量、可故障、可演进）
+
+> 不满足于“能跑”：关键链路要能给出**指标、故障证据和评测基线**。
+
+- **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /api/order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；主对账 6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；反向对账任务另有 `ORPHAN_DEDUCT`（见 `ReverseStockReconcileJob`）；指标 `ticket.order.reconcile.findings{type,severity}`
+- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
+- **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
+- **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
+- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
+
+## 安全说明
+
+- 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载；服务身份密钥列表见 `ServiceIdentityKeys`（gateway/trade/pay/agent 及集成测试）。
+- 网关、Feign 和持久补偿任务共享 W3C 追踪上下文，可将链路导出到 Jaeger。见 [服务身份与链路追踪](docs/deployment.md#43-服务身份与链路追踪)。
+- `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、出票、按票退票、改签、额度并发、重复核销/补票与 Redis Lua，并从 MySQL 和 Jaeger 核对结果（已移除 Kafka 断言）；前端测试与生产构建在 CI 的 `frontend` job。
+- `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
+- 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
+- 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）
+- 生产环境请替换为密钥管理服务（Vault/KMS），并关闭 MySQL root 直连，使用最小权限账号
+
+## 目录
+
+```
+Ticket-System
+├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/票夹/核销台/票务管理/AI/原管理端/监控）
+├── tools/              压测器（loadtest）、故障注入/一致性断言（chaos）、Nacos 配置发布（nacos）
+├── ticket-framework/   公共组件（core/config/web/mybatis/redis/security/sharding）
+├── ticket-api/         服务间 Feign 契约与传输 DTO（user/program/order/pay/ticket）
+├── ticket-services/    8 个可独立部署的 Spring Boot 应用（Eureka、网关、用户、节目、交易核心、支付、AI 助手、运维台）
+├── sql/                MySQL 初始化脚本（01 用户+基础数据 / 02 节目 / 03 交易订单+票务 / 04 支付 / 05 Agent / 06 运维规则 / 07 授权）
+├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
+└── docs/               架构、规格、部署、性能、故障、评测与学习指南
+```
 
 ## 快速开始
 
@@ -110,7 +183,7 @@ notepad docker\.env    # 填写 MySQL/Redis 密码、JWT_SECRET、DATA_KEY、TIC
 
 ```powershell
 copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和密钥
-.\docker\start-local.ps1                # 先增量 mvn install，再启动 12 个后端进程并轮询健康状态
+.\docker\start-local.ps1                # 先增量 mvn install，再启动 8 个后端进程并轮询健康状态
 ```
 
 `docker\start-local.ps1` 会先做一次 `mvn -B -DskipTests install`：服务是按模块
@@ -135,78 +208,16 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis 密码和�
 | http://localhost:8848/nacos | Nacos 配置中心控制台（演示环境未开鉴权） |
 | http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |
 
-本地开发（不用 Docker）的启动顺序、环境变量与接口冒烟命令见 [docs/deployment.md](docs/deployment.md)。
+## 架构文档
 
-## 功能
-
-### 票务
-
-- 用户：注册（手机号需图形验证码；邮箱注册当前不强制验证码）、登录（JWT + 失败锁定，支持手机号或邮箱；浏览器走 `browser-login` 的 HttpOnly Cookie，脚本用 `/login` 返回的 Bearer token）、渠道登录（`channelCode` 校验渠道可用）、退出、个人资料、购票人管理（证件号 AES-GCM 加密）
-- 节目：城市/分类/关键字分页检索、详情、票档、管理端上下架；节目分组与演出场次（一个节目多场演出，后端接口支持维护；当前前端管理页暂无场次维护入口，票档在编辑页只读）
-- 渠道验签（预留）：网关已实现 `/api/open/**` 的 `X-Channel-Code/X-Timestamp/X-Nonce/X-Sign`（SHA256withRSA）验签、时间窗与 nonce 防重放，渠道公钥由 base-data 维护并缓存到 Redis Hash（`ticket:basedata:channel`）。当前仓库未发现 `/api/open/**` 的控制器或网关路由，开放 API 尚未落地，仅过滤器与单测可用
-- 搜索：Elasticsearch 9.4.9 中文检索（cjk 分词）优先，索引启动自动重建、管理端实时同步，ES 故障自动降级 MySQL
-- 缓存治理：节目 ID 布隆过滤器 + 空值缓存防穿透，本地单飞回源防击穿，详情 TTL 随机抖动防雪崩；节目详情/票档 Caffeine L1 + Redis L2，管理端写库后 Redis Pub/Sub 广播让各实例清本机 L1
-- 分布式锁：节目编辑和上下架等流程使用 `@DistributedLock`。下单、库存和支付状态流转通过数据库事务、唯一键及条件更新并发控制。
-- 网关限流：滑动窗口（Redis ZSET + Lua）替代固定窗口，规则化配置（路径 → 维度/限额/窗口），支持用户/IP/AUTO 维度、`Retry-After` 响应头与命中指标
-- 场次与选座：票档、余票、座位按场次隔离。指定座与自动配座走同一个库存事务，Redis 异步刷新座位图。
-- 库存：MySQL 原子更新票档、座位和库存流水。关闭、支付与退款通过持久任务确认座位或释放库存，库存流水支持反向对账。
-- 实名限购与风控：下单准入按账号/证件每场额度原子预占（默认每账号 6 张、每证件 1 张，支持节目覆盖）；风控规则与黑名单命中时要求图形验证码或拒绝，决策审计落库，未知设备通过 `X-Device-Id` 参与风控。
-- 出票与票夹：支付成功事件 `order-paid` 幂等出票，定时补票兜底、出票超时自动整单退款；电子票支持签名二维码、票码与票面详情，出票、退款、改签都按业务号幂等。
-- 按票退改：按票退票手续费（≥7 天 0%、48 小时至 7 天 10%、不足 48 小时 30%，开演前 2 小时截止）、同价改签（同节目/同票档名/同价格、每票一次），库存、限购额度与订单退款台账分步补偿重试；退款中与改签中互斥。
-- 实名核销：`CHECKER` 核销员与管理员角色，按节目/场次授权；开演前 2 小时至开演后 30 分钟窗口，核验姓名与证件后 4 位，条件更新防重复核销，成功/失败均写入审计；管理员可在开演前且核销后 30 分钟内撤销核销（不恢复额度）。
-- 用户角色与运营台：管理员可搜索用户并调整 `USER/CHECKER/ADMIN` 角色（角色变更撤销会话）；前端提供票夹、核销扫码台与票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）。
-- 订单：下单幂等（clientToken）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单
-- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务服务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走票务退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**当前仅 Mock 渠道可用**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册，本地与 Compose 脚本默认以 `local` 启动支付服务；`AlipayPaymentChannel` 是占位实现（默认关闭，创建/退款明确报未接入），真实支付宝支付尚未接入。
-- 分库分表：订单库 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；`single-db` profile 可回退单库对比排查
-- 异步落单：先持久化下单请求并分配订单号，再预占库存。客户端通过 `pending` 和 `failureCode` 查询结果，Kafka 故障使用同一个建单处理器完成降级。
-- 发件箱（Outbox）：库存确认后，同分片事务更新下单请求并写 `d_order_event`。消费与判死竞争同一条持久状态，晚到消息无法复活已补偿订单。
-
-### AI Agent（Spring AI 2.1）
-
-- **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
-- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；未配置 AI Key 时仍用本地哈希 embedding 做混合检索并返回命中原文与引用来源，只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常时才退回纯关键词
-- **运维助手**：优先通过 MCP 客户端调用 `ticket-mcp-server` 暴露的工具（Streamable HTTP；服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询）；MCP 不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
-- **多模型切换**：`/api/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
-- 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
-- 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（本地哈希 embedding）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
-
-### 治理与监控
-
-- **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
-- **限流规则服务**：`ticket-customize-service` 管理限流规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
-- **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口
-
-### 深度验证（可测量、可故障、可演进）
-
-> 不满足于“能跑”：关键链路要能给出**指标、故障证据和评测基线**。
-
-- **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /api/order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；主对账 6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；反向对账任务另有 `ORPHAN_DEDUCT`（见 `ReverseStockReconcileJob`）；指标 `ticket.order.reconcile.findings{type,severity}`
-- **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收）
-- **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
-- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`
-
-## 安全说明
-
-- 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载。
-- 网关、Feign、Kafka 和持久补偿任务共享 W3C 追踪上下文，可将链路导出到 Jaeger。见 [服务身份与链路追踪](docs/deployment.md#43-服务身份与链路追踪)。
-- `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、出票、按票退票、改签、额度并发、重复核销/补票与 Redis Lua，并从 MySQL、Kafka 和 Jaeger 核对结果；前端测试与生产构建在 CI 的 `frontend` job。
-- `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
-- 防复发：`tools/ci/check-secrets.ps1` 扫描全部已跟踪文件，命中已知泄露值 / `sk-` Key / 私钥块 / 配置项字面密钥即失败
-- 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）
-- 生产环境请替换为密钥管理服务（Vault/KMS），并关闭 MySQL root 直连，使用最小权限账号
-
-## 目录
-
-```
-Ticket-System
-├── frontend/           Vue 3 + Vite 前端（登录/节目/选座下单/订单/票夹/核销台/票务管理/AI/原管理端/监控）
-├── tools/              压测器（loadtest）、故障注入/一致性断言（chaos）、Nacos 配置发布（nacos）
-├── ticket-framework/   公共组件（core/config/web/mybatis/redis/security/sharding）
-├── ticket-api/         服务间 Feign 契约与传输 DTO
-├── ticket-services/    12 个可独立部署的 Spring Boot 应用（Eureka、网关、10 个业务/治理服务）
-├── sql/                MySQL 初始化脚本（每服务独立库）
-├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
-└── docs/               架构、规格、部署、性能、故障、评测与学习指南
-```
+- [架构设计](docs/architecture/01-architecture-design.md)
+- [服务实现规格](docs/architecture/02-service-spec.md)
+- [座位图选座设计](docs/architecture/03-seat-selection.md)
+- [Elasticsearch 搜索设计](docs/architecture/04-elasticsearch-search.md)
+- [票务生命周期](docs/architecture/05-ticket-lifecycle.md)
+- [部署与冒烟测试](docs/deployment.md)
+- [统一接口文档](docs/api-docs.md)
+- [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
+- [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
+- [服务收敛与内部 Kafka 移除（ADR-0003）](docs/adr/0003-service-consolidation.md)
+- [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）

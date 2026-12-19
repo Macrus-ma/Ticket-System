@@ -48,7 +48,6 @@ class ConcurrencyIT {
             checkStockContention(stack, buyers);
             checkSeatContention(stack, buyers.subList(0, 2));
             checkDependencyFailureAndRetry(stack, buyers.getFirst());
-            checkNullOutboxPayload(stack);
         }
     }
 
@@ -229,17 +228,6 @@ class ConcurrencyIT {
 
     private void awaitOrder(TicketStack stack, String order) throws Exception {
         awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable(order, "d_order") + " WHERE order_number='" + order + "'");
-    }
-
-    private void checkNullOutboxPayload(TicketStack stack) throws Exception {
-        update(stack, """
-                INSERT INTO ticket_order_0.d_order_event_0 (id, order_number, event_id, payload)
-                VALUES (910001, '10000000000000000000', 'null-payload-regression', 'null')
-                """);
-        awaitRow(stack, "3", """
-                SELECT status FROM ticket_order_0.d_order_event_0
-                WHERE event_id = 'null-payload-regression' AND claim_token IS NULL AND last_error IS NOT NULL
-                """);
     }
 
     private String orderTable(String order, String table) {

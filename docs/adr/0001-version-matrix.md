@@ -6,7 +6,7 @@
 
 ## 背景
 
-项目最初使用 **Spring Boot 4.1.3 + Spring Cloud 2026.0.0 + Spring AI 2.1.0**，并在 12 个服务的 `application.yml` 中设置
+项目最初使用 **Spring Boot 4.1.3 + Spring Cloud 2026.0.0 + Spring AI 2.1.0**，并在各服务的 `application.yml` 中设置（当前 8 个部署单元，见 ADR-0003）
 `spring.cloud.compatibility-verifier.enabled=false` 让服务能够启动。
 
 这是“绕过校验”，不是“版本对齐”，带来三个问题：
@@ -23,7 +23,7 @@
 | `spring-cloud-commons-5.1.0` 的 `SpringBootVersionVerifier` 静态初始化 `String 4.2` | 校验器默认只接受 Boot 4.2 |
 | `CompatibilityVerifierProperties` 存在 `enabled` / `compatibleBootVersions` 两个字段 | 官方提供“关闭”和“声明兼容版本”两种逃生口，后者可审计但仍非对齐 |
 | `spring-cloud-commons-4.3.3`（Cloud 2025.0.x）校验器只接受 Boot 3.5 | 本地没有与 Boot 4.1 对齐的 Cloud train，降级路线需连带降 AI/代码，成本更高 |
-| Boot 4.1.3 → 4.2.0 传递版本：Framework 7.0.11→7.1.0、Security 7.1.3→7.2.0、Kafka 4.1.3→4.2.0、Micrometer 1.17.3→1.18.0 | 升级幅度可控，无 Jakarta/Jackson 主版本变化 |
+| Boot 4.1.3 → 4.2.0 传递版本：Framework 7.0.11→7.1.0、Security 7.1.3→7.2.0、Micrometer 1.17.3→1.18.0 | 升级幅度可控，无 Jakarta/Jackson 主版本变化 |
 
 ## 决策
 

@@ -1,17 +1,17 @@
 ﻿# 压测链路启动器
 #
 # 两种形态：
-#   1) 默认（全量）：ES 检索开启、Kafka 异步落单开启、订单分库分表开启
-#      —— 依赖本机（或容器）已提供 MySQL / Redis / Kafka(9092) / Elasticsearch(9200)
-#   2) -Degraded：ES 关闭、Kafka 关闭（同步落单）、订单走单库
+#   1) 默认（全量）：ES 检索开启、订单/票务分库分表开启
+#      —— 依赖本机（或容器）已提供 MySQL / Redis / Elasticsearch(9200)
+#   2) -Degraded：ES 关闭、交易核心走单库回退
 #      —— 只有 MySQL + Redis 时用，能跑通但测的是降级路径，结论必须按降级口径写
 #
-# 启动集合：eureka → gateway、user、program、pay → order
-#   （agent / mcp / admin / customize 与下单链路的压测无关，不启动以省内存）
+# 启动集合：eureka → gateway、user、program、pay → trade
+#   （agent / admin 与下单链路的压测无关，不启动以省内存）
 #
 # 用法：
-#   .\tools\loadtest\start-chain.ps1                 # 全量（推荐，Kafka/ES 可用时）
-#   .\tools\loadtest\start-chain.ps1 -Degraded       # 降级（无 Kafka/ES）
+#   .\tools\loadtest\start-chain.ps1                 # 全量（推荐，ES 可用时）
+#   .\tools\loadtest\start-chain.ps1 -Degraded       # 降级（无 ES）
 #   .\tools\loadtest\start-chain.ps1 -HealthTimeoutSeconds 150
 #
 # 停止：Get-Process java | Stop-Process -Force
@@ -83,14 +83,10 @@ $mode = if ($Degraded) { 'degraded' } else { 'full' }
 if ($Degraded) {
     $env:PROGRAM_ES_ENABLED = 'false'
     $env:PROGRAM_ES_REINDEX_ON_STARTUP = 'false'
-    $env:ORDER_ASYNC_ENABLED = 'false'
-    $env:KAFKA_BOOTSTRAP_SERVERS = 'localhost:9092'
 } else {
     $env:PROGRAM_ES_ENABLED = 'true'
     $env:PROGRAM_ES_REINDEX_ON_STARTUP = 'true'
     $env:ELASTICSEARCH_URIS = 'http://localhost:9200'
-    $env:ORDER_ASYNC_ENABLED = 'true'
-    $env:KAFKA_BOOTSTRAP_SERVERS = 'localhost:9092'
 }
 
 # 压测要打穿网关限流才能测容量基线；结果必须按「限流已放大」口径写进文档
@@ -155,11 +151,11 @@ if (-not (Wait-Health 8085 $HealthTimeoutSeconds 'pay')) { exit 1 }
 
 $orderArgs = @()
 if ($Degraded) { $orderArgs = @('--spring.profiles.active=single-db') }
-$started += Start-Service-Jar 'ticket-order-service' 'order' $orderArgs
+$started += Start-Service-Jar 'ticket-trade-service' 'trade' $orderArgs
 
 $ok = $true
 $ok = (Wait-Health 8080 $HealthTimeoutSeconds 'gateway') -and $ok
-$ok = (Wait-Health 8084 $HealthTimeoutSeconds 'order') -and $ok
+$ok = (Wait-Health 8084 $HealthTimeoutSeconds 'trade') -and $ok
 
 Write-Host ''
 Write-Host ("=== 链路状态（{0}）===" -f $mode) -ForegroundColor Cyan
@@ -169,7 +165,7 @@ $ports = @(
     @{ p = 8091; n = 'user-service' },
     @{ p = 8083; n = 'program-service' },
     @{ p = 8085; n = 'pay-service' },
-    @{ p = 8084; n = 'order-service' }
+    @{ p = 8084; n = 'trade-service' }
 )
 foreach ($item in $ports) {
     try {
@@ -181,9 +177,9 @@ foreach ($item in $ports) {
 }
 Write-Host ''
 if ($Degraded) {
-    Write-Host '口径：ES 关闭（走 MySQL）、Kafka 关闭（同步落单）、order 单库' -ForegroundColor Yellow
+    Write-Host '口径：ES 关闭（走 MySQL）、交易核心走单库回退' -ForegroundColor Yellow
 } else {
-    Write-Host '口径：ES 检索开启、Kafka 异步落单开启、订单分库分表开启' -ForegroundColor Yellow
+    Write-Host '口径：ES 检索开启、订单/票务分库分表开启' -ForegroundColor Yellow
 }
 Write-Host ("限流：/api/order/** 放大到 {0}/分钟，/api/program/** 放大到 {1}/分钟（压测口径，非生产配置）" -f $RateLimitOrder, $RateLimitProgram) -ForegroundColor Yellow
 Write-Host ("日志目录：{0}" -f $LogDir) -ForegroundColor DarkGray

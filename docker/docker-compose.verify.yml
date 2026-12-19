@@ -20,13 +20,10 @@ services:
   user-service:
     ports: !override
       - "127.0.0.1:18091:8091"
-  base-data-service:
-    ports: !override
-      - "127.0.0.1:18082:8082"
   program-service:
     ports: !override
       - "127.0.0.1:18083:8083"
-  order-service:
+  trade-service:
     ports: !override
       - "127.0.0.1:18084:8084"
   pay-service:
@@ -35,6 +32,6 @@ services:
   agent-service:
     ports: !override
       - "127.0.0.1:18086:8086"
-  mcp-server:
+  admin-service:
     ports: !override
-      - "127.0.0.1:18087:8087"
+      - "127.0.0.1:18082:10082"

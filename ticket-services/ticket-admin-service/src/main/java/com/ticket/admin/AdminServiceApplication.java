@@ -3,6 +3,8 @@ package com.ticket.admin;
 import com.ticket.common.security.identity.ServiceIdentity;
 import com.ticket.common.redis.lock.RedisLock;
 import com.ticket.common.web.filter.TicketRequestContextFilter;
+import com.ticket.common.web.handler.GlobalExceptionHandler;
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -19,8 +21,9 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  */
 @EnableDiscoveryClient
 @EnableScheduling
-@Import({ServiceIdentity.class, TicketRequestContextFilter.class, RedisLock.class})
-@SpringBootApplication(scanBasePackages = "com.ticket.admin")
+@Import({ServiceIdentity.class, TicketRequestContextFilter.class, RedisLock.class, GlobalExceptionHandler.class})
+@SpringBootApplication(scanBasePackages = {"com.ticket.admin", "com.ticket.customize"})
+@MapperScan("com.ticket.customize.infrastructure.persistence.mapper")
 public class AdminServiceApplication {
 
     public static void main(String[] args) {

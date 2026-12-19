@@ -1,9 +1,9 @@
 ﻿# 一致性断言执行器（不依赖 Docker）
 #
-# 从 tools\chaos\check-consistency.sql 里按布局抽取 CORE + OUTBOX 段，交给 mysql.exe 执行，
+# 从 tools\chaos\check-consistency.sql 里按布局抽取 CORE 段，交给 mysql.exe 执行，
 # 解析 @@ASSERT 标记与违规明细行，输出 PASS/FAIL 汇总。
 #
-# 为什么单独做这个：run-chaos.ps1 的完整演练需要停 Redis/Kafka 容器（依赖 Docker），
+# 为什么单独做这个：run-chaos.ps1 的完整演练需要停 Redis 容器（依赖 Docker），
 # 但在"只想核对当前数据一致性"或 CI 里没有 Docker 时，只跑断言就够。
 #
 # 用法：
@@ -89,7 +89,7 @@ function Invoke-Sql([string]$sqlText) {
 
 # ---------- 布局判定 ----------
 if ($Layout -eq 'auto') {
-    $hasSharded = Invoke-Sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ticket_order_0' AND table_name='d_order_event_0';"
+    $hasSharded = Invoke-Sql "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema='ticket_order_0' AND table_name='d_order_0';"
     if ($hasSharded.Count -gt 0 -and "$($hasSharded[0])".Trim() -eq '1') {
         $Layout = 'sharded'
     } else {
@@ -111,14 +111,12 @@ function Get-Section([string]$beginMarker, [string]$endMarker) {
 
 if ($Layout -eq 'sharded') {
     $core = Get-Section 'LAYOUT:SHARDED-CORE BEGIN' 'LAYOUT:SHARDED-CORE END'
-    $outbox = Get-Section 'LAYOUT:SHARDED-OUTBOX BEGIN' 'LAYOUT:SHARDED-OUTBOX END'
 } else {
     $core = Get-Section 'LAYOUT:SINGLE-CORE BEGIN' 'LAYOUT:SINGLE-CORE END'
-    $outbox = Get-Section 'LAYOUT:SINGLE-OUTBOX BEGIN' 'LAYOUT:SINGLE-OUTBOX END'
 }
 if ($core.Count -eq 0) { Write-Host "未在 $SqlFile 中找到 $Layout 布局的断言段" -ForegroundColor Red; exit 1 }
 
-$sqlText = ((@($core) + @('')) + @($outbox)) -join "`r`n"
+$sqlText = @($core) -join "`r`n"
 Write-Host ("执行一致性断言：布局={0}" -f $Layout) -ForegroundColor Cyan
 
 $lines = Invoke-Sql $sqlText

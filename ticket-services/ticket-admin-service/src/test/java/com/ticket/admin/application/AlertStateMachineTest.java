@@ -23,20 +23,20 @@ class AlertStateMachineTest {
     void shouldEmitDownOnlyOnce() {
         AlertStateMachine machine = new AlertStateMachine(3);
 
-        assertThat(machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0)).isEmpty();
+        assertThat(machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0)).isEmpty();
 
-        List<AlertEvent> firstDown = machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + MINUTE);
+        List<AlertEvent> firstDown = machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + MINUTE);
         assertThat(firstDown).singleElement().satisfies(event -> {
             assertThat(event.type()).isEqualTo(AlertEvent.Type.DOWN);
-            assertThat(event.serviceId()).isEqualTo("ticket-order-service");
+            assertThat(event.serviceId()).isEqualTo("ticket-trade-service");
             assertThat(event.instanceId()).isEqualTo("order-1");
             assertThat(event.timestamp()).isEqualTo(T0 + MINUTE);
             assertThat(event.time()).isNotBlank();
             assertThat(event.message()).contains("状态异常").contains("DOWN");
         });
 
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + 2 * MINUTE)).isEmpty();
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + 3 * MINUTE)).isEmpty();
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + 2 * MINUTE)).isEmpty();
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + 3 * MINUTE)).isEmpty();
     }
 
     @Test
@@ -79,8 +79,8 @@ class AlertStateMachineTest {
     @DisplayName("实例从注册中心消失不发恢复；连续缺席达到阈值后清理状态")
     void shouldClearStateAfterInstanceDisappearedWithoutRecovery() {
         AlertStateMachine machine = new AlertStateMachine(2);
-        machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0);
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + MINUTE)).hasSize(1);
+        machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0);
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + MINUTE)).hasSize(1);
         assertThat(machine.trackedInstanceCount()).isEqualTo(1);
 
         // 第 1 轮缺席：不清理，也不发事件（避免把“下线”误报成“恢复”）
@@ -92,18 +92,18 @@ class AlertStateMachineTest {
         assertThat(machine.trackedInstanceCount()).isZero();
 
         // 状态清理后重新出现（即使是 UP）也不再补发恢复
-        assertThat(machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0 + 4 * MINUTE)).isEmpty();
+        assertThat(machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0 + 4 * MINUTE)).isEmpty();
     }
 
     @Test
     @DisplayName("实例短暂消失后以原状态回来，不会重复发 DOWN")
     void shouldNotRepeatDownAfterShortDisappearance() {
         AlertStateMachine machine = new AlertStateMachine(3);
-        machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0);
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + MINUTE)).hasSize(1);
+        machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0);
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + MINUTE)).hasSize(1);
 
         assertThat(machine.evaluate(List.of(), T0 + 2 * MINUTE)).isEmpty();
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + 3 * MINUTE)).isEmpty();
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + 3 * MINUTE)).isEmpty();
     }
 
     @Test
@@ -127,18 +127,18 @@ class AlertStateMachineTest {
         // 入参故意乱序，输出应稳定
         assertThat(machine.evaluate(List.of(
                 up("ticket-pay-service", "pay-1"),
-                up("ticket-order-service", "order-1")), T0)).isEmpty();
+                up("ticket-trade-service", "order-1")), T0)).isEmpty();
 
         List<AlertEvent> events = machine.evaluate(List.of(
                 down("ticket-pay-service", "pay-1"),
-                down("ticket-order-service", "order-1")), T0 + MINUTE);
+                down("ticket-trade-service", "order-1")), T0 + MINUTE);
         assertThat(events).extracting(AlertEvent::serviceId).
-                containsExactly("ticket-order-service", "ticket-pay-service");
+                containsExactly("ticket-pay-service", "ticket-trade-service");
 
         // 只有 pay 恢复：只发 pay 的 RECOVERY
         assertThat(machine.evaluate(List.of(
                 up("ticket-pay-service", "pay-1"),
-                down("ticket-order-service", "order-1")), T0 + 2 * MINUTE)).
+                down("ticket-trade-service", "order-1")), T0 + 2 * MINUTE)).
                 singleElement().
                 satisfies(event -> {
                     assertThat(event.type()).isEqualTo(AlertEvent.Type.RECOVERY);
@@ -150,10 +150,10 @@ class AlertStateMachineTest {
     @DisplayName("非 UP 之间互相切换（DOWN→UNKNOWN）不算恢复，不发事件")
     void shouldNotEmitBetweenNonUpStatuses() {
         AlertStateMachine machine = new AlertStateMachine(3);
-        machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0);
-        assertThat(machine.evaluate(List.of(down("ticket-order-service", "order-1")), T0 + MINUTE)).hasSize(1);
+        machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0);
+        assertThat(machine.evaluate(List.of(down("ticket-trade-service", "order-1")), T0 + MINUTE)).hasSize(1);
 
-        assertThat(machine.evaluate(List.of(status("ticket-order-service", "order-1", "UNKNOWN", "")), T0 + 2 * MINUTE)).
+        assertThat(machine.evaluate(List.of(status("ticket-trade-service", "order-1", "UNKNOWN", "")), T0 + 2 * MINUTE)).
                 isEmpty();
     }
 
@@ -161,7 +161,7 @@ class AlertStateMachineTest {
     @DisplayName("缺席容忍轮数小于 1 时按 1 处理")
     void shouldTreatNonPositiveAbsenceToleranceAsOne() {
         AlertStateMachine machine = new AlertStateMachine(0);
-        machine.evaluate(List.of(up("ticket-order-service", "order-1")), T0);
+        machine.evaluate(List.of(up("ticket-trade-service", "order-1")), T0);
         assertThat(machine.evaluate(List.of(), T0 + MINUTE)).isEmpty();
         assertThat(machine.trackedInstanceCount()).isZero();
     }

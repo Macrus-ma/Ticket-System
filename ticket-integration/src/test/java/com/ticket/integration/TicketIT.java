@@ -79,11 +79,11 @@ class TicketIT {
         assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
                 .as("同一张票并发核销只能成功一次")
                 .containsExactlyInAnyOrder(0, 40909);
-        assertThat(scalar(stack, "SELECT status FROM ticket_ticket.d_ticket WHERE ticket_code='" + code + "'"))
+        assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket WHERE ticket_code='" + code + "'"))
                 .isEqualTo("2");
-        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket_verify_log WHERE ticket_code='"
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_verify_log WHERE ticket_code='"
                 + code + "' AND action=1 AND result='SUCCESS'")).isEqualTo("1");
-        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket_verify_log WHERE ticket_code='"
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_verify_log WHERE ticket_code='"
                 + code + "' AND action=1 AND result<>'SUCCESS'")).isEqualTo("1");
     }
 
@@ -91,13 +91,13 @@ class TicketIT {
         CommerceIT.Buyer buyer = register(stack, 4);
         String order = createPaidOrder(stack, buyer, 680);
         awaitTicketCode(stack, order);
-        update(stack, "DELETE FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+        update(stack, "DELETE FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
         String from = LocalDateTime.now().minusDays(1).withNano(0).toString();
         Map<String, Object> request = Map.of("fromPayTime", from);
         stack.post("gateway", "/api/ticket/admin/backfill", admin, request).data();
         var second = stack.post("gateway", "/api/ticket/admin/backfill", admin, request);
         assertThat(second.data().path("issued").asInt()).isZero();
-        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'"))
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'"))
                 .isEqualTo("1");
     }
 
@@ -106,21 +106,21 @@ class TicketIT {
         String order = createPaidOrder(stack, buyer, 680);
         String code = awaitTicketCode(stack, order);
 
-        update(stack, "UPDATE ticket_ticket.d_ticket SET status=3 WHERE ticket_code='" + code + "'");
+        update(stack, "UPDATE ticket_order_0.d_ticket SET status=3 WHERE ticket_code='" + code + "'");
         var duringRefund = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
                 buyer.token(), Map.of("toShowTimeId", "3002"));
         assertThat(duringRefund.json().path("code").asInt()).as("退款中的票不能改签").isEqualTo(40910);
 
-        update(stack, "UPDATE ticket_ticket.d_ticket SET status=5 WHERE ticket_code='" + code + "'");
+        update(stack, "UPDATE ticket_order_0.d_ticket SET status=5 WHERE ticket_code='" + code + "'");
         var duringChange = stack.post("gateway", "/api/ticket/tickets/" + code + "/refund",
                 buyer.token(), Map.of());
         assertThat(duringChange.json().path("code").asInt()).as("改签中的票不能退票").isEqualTo(40911);
 
-        update(stack, "UPDATE ticket_ticket.d_ticket SET status=1 WHERE ticket_code='" + code + "'");
+        update(stack, "UPDATE ticket_order_0.d_ticket SET status=1 WHERE ticket_code='" + code + "'");
         var changed = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
                 buyer.token(), Map.of("toShowTimeId", "3002"));
         assertThat(changed.data().path("status").asInt()).as("同价改签应成功").isEqualTo(2);
-        assertThat(scalar(stack, "SELECT CONCAT(show_time_id,':',change_count) FROM ticket_ticket.d_ticket WHERE ticket_code='"
+        assertThat(scalar(stack, "SELECT CONCAT(show_time_id,':',change_count) FROM ticket_order_0.d_ticket WHERE ticket_code='"
                 + code + "'")).isEqualTo("3002:1");
         var secondChange = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
                 buyer.token(), Map.of("toShowTimeId", "3002"));
@@ -133,8 +133,8 @@ class TicketIT {
         String gene = order.substring(order.length() - 4);
         String firstRequestNo = "IT" + randomHex(8) + gene;
         String secondRequestNo = "IT" + randomHex(8) + gene;
-        var caller = new ServiceIdentity("ticket-ticket-service",
-                stack.identities().resolve("private/ticket-ticket-service.key").toString(), "");
+        var caller = new ServiceIdentity("ticket-trade-service",
+                stack.identities().resolve("private/ticket-trade-service.key").toString(), "");
         String serviceToken = caller.tokenFor("ticket-pay-service");
 
         var first = refundInternal(stack, serviceToken, order, 600, firstRequestNo);
@@ -188,8 +188,8 @@ class TicketIT {
     }
 
     private String awaitTicketCode(TicketStack stack, String order) throws Exception {
-        awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
-        return scalar(stack, "SELECT ticket_code FROM ticket_ticket.d_ticket WHERE order_number='" + order + "'");
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
+        return scalar(stack, "SELECT ticket_code FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'");
     }
 
     private List<TicketStack.HttpResult> race(List<Callable<TicketStack.HttpResult>> calls) throws Exception {

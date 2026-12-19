@@ -1,0 +1,28 @@
+# ============================================================
+# 交易核心服务（Nacos dataId=ticket-trade-service.yml，group=ticket-system）
+# 订单与票务已合并：超时关单、额度/核销/出票/退款阈值可热更新。
+# 注意：分片配置（ticket.sharding.*）涉及数据路由，不放进配置中心热更新。
+# ============================================================
+ticket:
+  order:
+    # 下单后未支付自动关单时长（分钟）
+    timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
+    # 每轮扫描的到期订单数，避免一次扫太多拖长任务
+    delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
+  ticket:
+    quota:
+      max-per-account: ${TICKET_MAX_PER_ACCOUNT:6}
+      max-per-id: ${TICKET_MAX_PER_ID:1}
+      reservation-grace-minutes: ${TICKET_RESERVATION_GRACE_MINUTES:5}
+      cleanup-interval-ms: ${TICKET_QUOTA_CLEANUP_INTERVAL_MS:30000}
+    verify:
+      early-minutes: ${TICKET_VERIFY_EARLY_MINUTES:120}
+      late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}
+      revoke-window-minutes: ${TICKET_VERIFY_REVOKE_WINDOW_MINUTES:30}
+    issue:
+      auto-refund-delay-minutes: ${TICKET_AUTO_REFUND_DELAY_MINUTES:15}
+      reconcile-interval-ms: ${TICKET_RECONCILE_INTERVAL_MS:60000}
+      reconcile-lookback-hours: ${TICKET_RECONCILE_LOOKBACK_HOURS:24}
+      reconcile-batch-size: ${TICKET_RECONCILE_BATCH_SIZE:100}
+      refund-retry-interval-ms: ${TICKET_REFUND_RETRY_INTERVAL_MS:10000}
+      refund-max-retries: ${TICKET_REFUND_MAX_RETRIES:5}

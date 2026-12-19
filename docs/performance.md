@@ -1,9 +1,10 @@
 # Ticket-System 性能压测方法与记录
 
-> 状态（2026-12-09 12:20 实测，历史记录）：已在**全量链路**上跑出真实数据——ES 检索开启、Kafka 异步落单开启、
-> 订单分库分表开启，6 个服务（eureka/gateway/user/program/pay/order）本机进程运行。
-> 第 6 节是 2026-12-09 版本的实测结果，文末多账号/前后对照分别是 2026-12-12、2026-12-13 的测量；
-> **这些数字不是当前 HEAD 的容量保证**，引用前请看各节的日期与版本说明；当前交易实现见 `architecture/01-architecture-design.md`。
+> 状态说明（2026-12-19 架构收敛后）：当前版本是 8 个部署单元（gateway/eureka/user/program/trade/pay/agent/admin），
+> 订单与票务合并为 `ticket-trade-service`，Kafka/Outbox 已移除（见 [ADR-0003](adr/0003-service-consolidation.md)）。
+> **本文从第 6 节起的所有历史数字（2026-12-09 ~ 2026-12-19）都测于“12 服务 + Kafka 异步落单”的旧架构**，
+> 当时压测包含 Kafka 消费者/发件箱延迟与 order/ticket 拆分，现架构下相关窗口已改为本地事务，**这些数字不是当前 HEAD 的容量保证**，
+> 仅作调优历程和对比参考；引用前请看各节的日期与版本说明。当前实现见 `architecture/01-architecture-design.md`。
 > 第 6.3 节是配套一致性核对；第 9 节写清口径与不能外推的部分。
 > 复现脚本：`tools/loadtest/start-chain.ps1`（启动链路）+ `tools/loadtest/LoadTest.java`（压测；当前参数见 `--help` 与 `tools/README.md`）。
 > 性能目标与分阶段改造路线见 [performance-roadmap.md](performance-roadmap.md)。
@@ -28,7 +29,7 @@
 | 项 | 要求 | 说明 |
 |---|---|---|
 | JDK | 21+ | 只依赖 JDK 标准库；`java tools/loadtest/LoadTest.java ...` 直接跑，无需编译产物 |
-| 服务端 | eureka + gateway + program/order/pay（下单链路还要 user、Kafka） | 网关 8080 必须可访问 |
+| 服务端 | eureka + gateway + program/trade/pay（下单链路还要 user；已无 Kafka） | 网关 8080 必须可访问 |
 | 数据库 | MySQL/Redis 已启动；`sql/` 已初始化 | 下单场景需要真实库存 |
 | 账号数据 | 一个可登录用户 + 至少一个购票人 | 购票人必须属于该用户 |
 | 机器 | 客户端与服务端同机时结论要注明 | 同机会争抢 CPU/磁盘，QPS 会偏低 |
@@ -39,8 +40,8 @@
    节目浏览默认每分钟 1,200 次，已验证会话按账户计数，匿名请求按 IP 计数。
    Redis 动态规则优先，启用时在管理端修改额度。使用静态规则时，可通过
    `GATEWAY_RATE_LIMIT_PROGRAM`、`GATEWAY_RATE_LIMIT_ORDER`、`GATEWAY_RATE_LIMIT_ORDER_STATUS` 调节额度。
-   已初始化的定制化库可按需执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，
-   然后重启定制化服务发布规则。
+   限流规则由 `ticket-admin-service` 维护（库表 `ticket_admin.d_rate_limit_rule`），保存/重启后重建 Redis 供网关热加载；
+   旧 `customize` 库与迁移脚本不再适用当前版本。
    高并发下单会大量返回 `HTTP 429`（body `code=42900`），这是受控失败，不是系统故障。
    做容量基线时可调大当前生效的订单限流额度，或在隔离环境临时设置 `GATEWAY_RATE_LIMIT_ENABLED=false`，
    并在结果表里记录该配置。
@@ -252,10 +253,10 @@ JSON 结果建议按 `tools/loadtest/result-{场景}-{并发}-{日期}.json` 命
 | p99 高但 p50 正常 | 看错误样例、GC 日志、慢 SQL | GC 停顿、锁等待、连接池不足、个别慢请求 | 开 GC 日志、看 HikariCP 活跃连接、看 `SHARDING_SQL_SHOW` |
 | HTTP 429 比例高 | 看响应 `X-RateLimit-*`、网关日志 `网关限流命中` | 触到 `order/pay/program-read` 限流规则 | 调大规则或关闭限流后复测，并在结果中注明 |
 | 下单成功率低且以 40903 为主 | 看 `d_ticket_category.remain_stock`、失败分类 | 库存耗尽 | 补库存/换票档；或接受并单独统计 |
-| 下单 5xx / 503 | 看 order/program 日志 `traceId`；看 Redis/MySQL 是否健康 | 库存/预占行锁等待、Feign 超时、Kafka 抖动、会话或锁 Redis 故障 | 结合 `docs/chaos.md` 的故障矩阵定位 |
+| 下单 5xx / 503 | 看 trade/program 日志 `traceId`；看 Redis/MySQL 是否健康 | 库存/预占行锁等待、Feign 超时、支付/库存依赖不可用、会话或锁 Redis 故障 | 结合 `docs/chaos.md` 的故障矩阵定位 |
 | 读接口慢但 DB 不忙 | Redis 命中率、缓存回源日志 | 缓存失效/回源、布隆过滤器、本地锁单飞 | 预热、查缓存 key TTL、看 Redis 延迟 |
 | 吞吐随并发线性掉、p99 暴涨 | 看 Tomcat/Netty 线程、连接数、`ss -s` | 连接池/线程池打满 | 调整池大小，做阶梯压测找拐点 |
-| 成功率抖动、失败分类散 | 看错误样例与时间分布 | Kafka 异步 pending、超时关单、重试 | 关注订单 `pending` 与 Outbox 重投日志 |
+| 成功率抖动、失败分类散 | 看错误样例与时间分布 | 本地落单并发 pending、远程库存超时、超时关单、补偿重试 | 关注订单 `pending`、`d_order_request` 状态与库存任务重试日志 |
 
 调优必须一次只改一个变量，并记录变更与配置 diff。
 
@@ -282,7 +283,11 @@ JSON 结果建议按 `tools/loadtest/result-{场景}-{并发}-{日期}.json` 命
 5. **未覆盖**：HTTP/2、TLS、AI 接口（依赖外部模型，延迟受网络影响）、WebSocket/SSE。
 6. **JWT 有效期**：默认 120 分钟；长稳压测需中途重新登录。
 
-## 多账号同场次争抢（2026-12-12）
+> **以下为历史测量记录（旧架构：12 服务 + order/ticket 拆分 + Kafka/Outbox + 当时库存写模型）**。
+> 数据、命令和结论仅用于回顾当年的优化过程与对比提升幅度；当前 8 单元本地事务架构（ADR-0003）尚未在这些口径下重新压测，
+> 报告中的 Kafka 分区/lag、发件箱积压、order/ticket 拆分阶段等指标在当前版本已不存在。要作为当前容量承诺，需按第 5 节脚本在当前版本重新测量。
+
+## 多账号同场次争抢（2026-12-12，历史架构）
 
 8 个真实登录测试账号经网关抢同一场次的 25 张票，持续 8 秒。337 次请求中，25 次受理，
 312 次返回余票不足，限流 0 次。25 个样本全数建单，建单失败和轮询超时均为 0。

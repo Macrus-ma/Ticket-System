@@ -6,14 +6,13 @@
 tools/
 ├─ loadtest/
 │  ├─ LoadTest.java          零依赖压测器（单文件，java 直接运行）
-│  └─ start-chain.ps1        启动压测链路（eureka+gateway/user/program/pay/order）：默认全量（ES+Kafka+分片），-Degraded 走降级
+│  └─ start-chain.ps1        启动压测链路（eureka+gateway/user/program/pay/trade）：默认全量（ES+分片），-Degraded 关闭 ES 并走单库回退；不启动 agent/admin
 ├─ nacos/
 │  └─ seed-config.ps1        把 docker/nacos/config 下的 yml 发布到 Nacos（可反复执行）
 ├─ chaos/
 │  ├─ redis-down.ps1         Redis 容器停止/启动/状态
-│  ├─ kafka-down.ps1         Kafka 容器停止/启动/状态
 │  ├─ duplicate-pay-callback.ps1  重复支付回调幂等验证
-│  ├─ check-consistency.sql  8 条一致性断言（A1/A1B/A1C/A2/A2B/A3/A4/A5，分片/单库）
+│  ├─ check-consistency.sql  7 条一致性断言（A1/A1B/A1C/A2/A2B/A3/A4，分片/单库；A5 已随 Kafka 移除）
 │  ├─ assert-consistency.ps1 只跑断言、不需要 Docker（自动判定分片/单库）
 │  └─ run-chaos.ps1          故障演练编排 + PASS/FAIL 摘要
 └─ ci/
@@ -139,9 +138,6 @@ mvn -B -ntp -Pintegration "-Dit.test=CapacityIT" "-Dticket.benchmark=true" verif
 .\tools\chaos\redis-down.ps1 -Action start
 .\tools\chaos\redis-down.ps1 -Action status
 
-.\tools\chaos\kafka-down.ps1 -Action stop
-.\tools\chaos\kafka-down.ps1 -Action start
-
 # 重复回调（已知订单号 + JWT）
 .\tools\chaos\duplicate-pay-callback.ps1 -OrderNumber <订单号> -Token $env:LT_JWT -Times 5
 
@@ -149,19 +145,18 @@ mvn -B -ntp -Pintegration "-Dit.test=CapacityIT" "-Dticket.benchmark=true" verif
 .\tools\chaos\duplicate-pay-callback.ps1 -OutOrderNo P<订单号> -Amount 180 -Times 5
 ```
 
-容器名默认来自 `docker/docker-compose.yml`（`ticket-redis`、`ticket-kafka`），
+容器名默认来自 `docker/docker-compose.yml`（`ticket-redis`），
 本机不是 Docker 方式时脚本会给出提示，可用 `-ContainerName` 覆盖。
 
 ### 2.3 一致性 SQL
 
 `check-consistency.sql` 内含分片与单库两套互斥布局，`run-chaos.ps1` 会自动选择并抽取；
 手工执行时只复制其中一段（文件头有说明）。每条断言先输出 `@@ASSERT:<ID>`，
-**违规明细 0 行 = 通过**；A1~A5 的语义与误报窗口见 [`docs/chaos.md`](../docs/chaos.md) 第 5 节。
+**违规明细 0 行 = 通过**；A1~A4 的语义与误报窗口见 [`docs/chaos.md`](../docs/chaos.md) 第 5 节（A5 发件箱断言已随 Kafka 移除；Kafka 故障场景不再存在）。
 
 ## 3. 安全与边界
 
 - 只用于本地/测试环境；故障注入会真实停容器、下单会真实扣库存，不要对生产执行。
 - 脚本不修改 Java 源码、pom、yml、sql；只读取 `docker/.env` 中的数据库账号（不打印密码）。
-- 演练后务必确认组件已恢复：`.\tools\chaos\redis-down.ps1 -Action status` /
-  `kafka-down.ps1 -Action status`。
+- 演练后务必确认组件已恢复：`.\tools\chaos\redis-down.ps1 -Action status`。
 - 已跑过的验证、环境差异和未覆盖范围见 `docs/chaos.md` 与 `docs/performance.md` 的日期记录；不要用本 README 代替这些记录，也不要把历史结果外推为当前版本保证。

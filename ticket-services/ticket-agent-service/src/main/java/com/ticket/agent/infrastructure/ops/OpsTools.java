@@ -27,7 +27,7 @@ import java.util.function.Supplier;
 
 /**
  * 运维助手工具。这里刻意不经过 MCP 客户端，直接注入 Eureka 发现与本地库查询，
- * 降低部署复杂度（agent 不依赖 mcp-server 也能提供运维问答）。
+ * 降低部署复杂度（原独立 mcp-server 已合并，MCP 客户端不可用时仍能提供运维问答）。
  * <p>
  * 运维工具同样要审计：它能看到全平台服务状态与日志，是最需要“谁在什么时候查了什么”的一类工具。
  * 但运维助手不绑定具体购票用户，因此审计里 userId/chatId 为空，由 ToolAuditRecorder 用 traceId 或 "system" 兜底标识调用方。
@@ -58,13 +58,13 @@ public class OpsTools {
 
     @Tool(name = "getServiceHealth", description = "查询指定服务所有实例的 actuator 健康状态")
     public String getServiceHealth(
-            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
+    @ToolParam(description = "服务名，例如 ticket-trade-service") String serviceName) {
         return recordAudit("getServiceHealth", () -> doGetServiceHealth(serviceName));
     }
 
     @Tool(name = "getJvmMetrics", description = "查询指定服务的 JVM 内存使用指标（jvm.memory.used）")
     public String getJvmMetrics(
-            @ToolParam(description = "服务名，例如 ticket-order-service") String serviceName) {
+    @ToolParam(description = "服务名，例如 ticket-trade-service") String serviceName) {
         return recordAudit("getJvmMetrics", () -> fetchMetric(serviceName, "jvm.memory.used", true));
     }
 

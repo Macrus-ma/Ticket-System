@@ -21,7 +21,7 @@ class MetricHistoryStoreTest {
     private final MetricHistoryStore store = new MetricHistoryStore();
 
     private final MetricHistoryStore.InstanceKey orderInstance =
-            new MetricHistoryStore.InstanceKey("ticket-order-service", "order-1");
+            new MetricHistoryStore.InstanceKey("ticket-trade-service", "order-1");
 
     @Test
     @DisplayName("每实例最多保留 720 个点，超出后丢弃最旧的点")
@@ -59,7 +59,7 @@ class MetricHistoryStoreTest {
     @Test
     @DisplayName("没有数据的实例返回空列表，指标缺失时点位仍保留但数值为 null")
     void shouldReturnEmptyForUnknownInstanceAndPreserveMissingMetrics() {
-        assertThat(store.history(new MetricHistoryStore.InstanceKey("ticket-order-service", "nobody"), 0L)).isEmpty();
+        assertThat(store.history(new MetricHistoryStore.InstanceKey("ticket-trade-service", "nobody"), 0L)).isEmpty();
 
         store.append(orderInstance, new MetricHistoryStore.MetricPoint(T0, null, null, "DOWN"));
         assertThat(store.history(orderInstance, 0L)).singleElement().satisfies(point -> {

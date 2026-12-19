@@ -13,11 +13,11 @@
 copy docker\.env.example docker\.env
 notepad docker\.env
 
-# 每次启动（脚本会自动增量 mvn install，然后启动 12 个后端进程并轮询健康状态）
+# 每次启动（脚本会自动增量 mvn install，然后启动 8 个后端进程并轮询健康状态）
 .\docker\start-local.ps1
 ```
 
-看到 11 行 `=> UP` 即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
+看到 8 行 `=> UP`（eureka、gateway、user、program、trade、pay、agent、admin）即启动完成。不用脚本、想自己逐个 `mvn spring-boot:run` 的，先执行
 `. .\tools\local-env.ps1` 把 `docker\.env` 注入当前窗口（详见 [2.1](#21-准备-dockerenv)），并配好服务身份密钥（见 [3.3](#33-手动逐个启动不用脚本时)）。
 
 访问：
@@ -39,10 +39,9 @@ notepad docker\.env
 | Redis | 7.4 | 是 | 端口 6379（缓存 / 限流 / 分布式锁） |
 | Node.js | 20+ | 前端才需要 | 只在跑 `frontend/` 时需要 |
 | Nacos | 2.5.2 | 否 | 配置中心；没起来服务会用本地 `application.yml`（脚本会打 WARN，属正常降级） |
-| Kafka | 3.x | 否 | 下单异步链路；不可用时下单自动降级同步落库 |
 | Elasticsearch | 9.4.9 | 否 | 节目搜索；不可用时降级 MySQL |
 
-内存建议 ≥ 8GB：本地是 12 个独立 Java 进程（eureka + gateway/user/base-data/program/order/pay/ticket/agent/mcp/customize/admin），每个约 300~500MB。
+内存建议 ≥ 8GB：本地是 8 个独立 Java 进程（eureka + gateway/user/program/trade/pay/agent/admin），每个约 300~500MB。
 
 > JDK 检查：`java -version`。如果显示 17，设置一次即可：
 >
@@ -62,8 +61,8 @@ copy docker\.env.example docker\.env
 notepad docker\.env
 ```
 
-脚本**只认这三个必填项**（缺任何一个会直接退出并提示）：
-`MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`。其余项都有默认值。
+脚本校验这五个必填项（缺任何一个会直接退出并提示）：
+`MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`。其余项都有默认值。
 
 `MYSQL_PASSWORD` / `REDIS_PASSWORD` 要填**本机真实密码**，不是模板里的 `change-me-app`：
 MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Access denied for user 'ticket'`；
@@ -106,7 +105,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 ```
 
 它做三件事：逐行读 `docker\.env` 并注入当前窗口、把密钥打成 `49***3d` 再回显（端口/账号照实显示）、
-按上面那张表校验 `JWT_SECRET` 长度和 `DATA_KEY` 的 32 字节——不通过就直接告诉你缺哪项、错在哪，
+按上面那张表校验五个必填项、`JWT_SECRET` 长度、`DATA_KEY` 的 32 字节以及 `TICKET_ID_HMAC_KEY`/`TICKET_QR_SIGNING_KEY` 至少 32 字符——不通过就直接告诉你缺哪项、错在哪，
 可以在启动服务前定位配置错误。
 
 两个容易踩的点：
@@ -135,8 +134,7 @@ MySQL 的 `ticket` 账号密码改了这里也要跟着改，否则就是 `Acces
 CREATE USER IF NOT EXISTS 'ticket'@'%' IDENTIFIED BY '你的MySQL密码';
 ```
 
-然后在项目根目录按文件名顺序执行 `sql\` 下的初始化脚本（`01`→`07`；`07_grants.sql` 必须在
-`07_ticket_customize.sql` 之前，按名字排序天然满足）：
+然后在项目根目录按文件名顺序执行 `sql\` 下的 7 个初始化脚本（`01_ticket_user.sql` → `07_grants.sql`；`06_ticket_admin.sql` 内含运维库授权，`07_grants.sql` 汇总授权）：
 
 ```powershell
 $env:MYSQL_PWD='你的root密码'   # 用完记得删掉这个环境变量
@@ -149,16 +147,14 @@ Remove-Item Env:MYSQL_PWD
 
 说明：
 
-- `04_ticket_order.sql` / `05_ticket_pay.sql` 会额外创建**分片库**（`ticket_order_0/1`、`ticket_pay_0/1`），
-  这是默认口径；`sql\single-db\` 下是单库回退用的脚本，**不要**在默认流程里执行。
-- 已经有库要升级时，业务数据迁移脚本在 `sql\migrations\`，按 [deployment.md](deployment.md) 的说明执行。
+- `03_ticket_trade.sql` 创建**交易核心分片库**（`ticket_order_0/1`，含订单分片表与票务单表），`04_ticket_pay.sql` 创建支付分片库（`ticket_pay_0/1`），这是默认口径；`01_ticket_user.sql` 已包含原基础数据表 `d_area`/`d_channel`，`06_ticket_admin.sql` 创建运维库 `ticket_admin`。
+- 从旧版本（12 服务 / Kafka）升级时库布局已变化，本项目允许重建数据库；已有库的迁移方式见 [deployment.md](deployment.md) 的「已有部署更新」，`sql\migrations\` 是历史增量脚本，不覆盖本次库合并。
 
 ### 2.3 可选组件（不装也能启动）
 
 | 组件 | 不装的影响 | 本机启动前的开关 |
 |---|---|---|
 | Nacos | 打印 `WARN: Nacos 不可用`，用本地 yml；想用就 `powershell -File tools\nacos\seed-config.ps1` 发默认配置。若服务启动后 Nacos 才恢复，需重启服务才会接上热更新（启动时未注册监听） | — |
-| Kafka | 下单走同步落库 | `$env:ORDER_ASYNC_ENABLED='false'` |
 | Elasticsearch | 搜索降级 MySQL | `$env:PROGRAM_ES_ENABLED='false'` |
 
 开关是给「本次启动」用的：在同一个终端先设环境变量，再执行启动脚本，子进程会继承。
@@ -178,7 +174,7 @@ Remove-Item Env:MYSQL_PWD
    （`ticket-common-*`、`ticket-*-api`）必须先在本地仓库里；这一步就是治「依赖找不到 → 全部未就绪」的根因。
    源码没变时约 10~20 秒，首次或大改后可能 1~3 分钟；
 3. 启动 eureka，**轮询等待** `/actuator/health` UP（最多 90 秒）；
-4. 依次启动 gateway、user、base-data、program、order、pay、agent、mcp、customize、admin，每个间隔 3 秒；
+4. 依次启动 gateway、user、program、trade、pay、agent、admin，每个间隔 3 秒；
 5. **逐个轮询健康状态**（最多 180 秒），成功的打印 `UP`，失败的打印 `未就绪` + 该服务日志里的首条 `[ERROR]`；
 6. 打印访问入口和日志目录。
 
@@ -192,13 +188,10 @@ Remove-Item Env:MYSQL_PWD
   eureka           :8761 => UP
   gateway          :8080 => UP
   user-service     :8091 => UP
-  base-data-service :8082 => UP
   program-service  :8083 => UP
-  order-service    :8084 => UP
+  trade-service    :8084 => UP
   pay-service      :8085 => UP
   agent-service    :8086 => UP
-  mcp-server       :8087 => UP
-  customize-service :8090 => UP
   admin-service   :10082 => UP
 ```
 
@@ -214,15 +207,12 @@ Remove-Item Env:MYSQL_PWD
 |---|---|---|
 | ticket-eureka-server | 8761 | `eureka.log` / `eureka.err.log` |
 | ticket-gateway | 8080 | `gateway.log` |
-| ticket-user-service | 8091 | `user-service.log` |
-| ticket-base-data-service | 8082 | `base-data-service.log` |
+| ticket-user-service | 8091 | `user-service.log`（含原 base-data） |
 | ticket-program-service | 8083 | `program-service.log` |
-| ticket-order-service | 8084 | `order-service.log` |
+| ticket-trade-service | 8084 | `trade-service.log` |
 | ticket-pay-service | 8085 | `pay-service.log`（自动带 `local` profile，启用 Mock 支付） |
-| ticket-agent-service | 8086 | `agent-service.log` |
-| ticket-mcp-server | 8087 | `mcp-server.log` |
-| ticket-customize-service | 8090 | `customize-service.log` |
-| ticket-admin-service（监控中心） | 10082 | `admin-service.log`，前端通过网关访问 |
+| ticket-agent-service | 8086 | `agent-service.log`（含内置 MCP `/mcp`） |
+| ticket-admin-service（监控中心 + 限流规则） | 10082 | `admin-service.log`，前端通过网关访问 |
 
 ### 3.3 手动逐个启动（不用脚本时）
 
@@ -250,7 +240,7 @@ java ticket-framework/ticket-common-core/src/main/java/com/ticket/common/core/ut
 $env:TICKET_SERVICE_IDENTITY_PUBLIC_KEYS = (Resolve-Path .service-identities/public).Path
 ```
 
-**仅 gateway/order/pay/agent** 的终端再设置自己的私钥（其他服务不要设置）：
+**仅 gateway/trade/pay/agent** 的终端再设置自己的私钥（其他服务不要设置；trade 使用 `ticket-trade-service.key`）：
 
 ```powershell
 $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/private/ticket-gateway.key).Path
@@ -263,14 +253,11 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 mvn -q -pl ticket-services/ticket-eureka-server spring-boot:run
 mvn -q -pl ticket-services/ticket-gateway spring-boot:run
 mvn -q -pl ticket-services/ticket-user-service spring-boot:run
-mvn -q -pl ticket-services/ticket-base-data-service spring-boot:run
 mvn -q -pl ticket-services/ticket-program-service spring-boot:run
-mvn -q -pl ticket-services/ticket-order-service spring-boot:run
+mvn -q -pl ticket-services/ticket-trade-service spring-boot:run
 # 支付服务必须带 local（或 test）profile 才注册 Mock 渠道与 Mock 回调
 mvn -q -pl ticket-services/ticket-pay-service -Dspring-boot.run.profiles=local spring-boot:run
 mvn -q -pl ticket-services/ticket-agent-service spring-boot:run
-mvn -q -pl ticket-services/ticket-mcp-server spring-boot:run
-mvn -q -pl ticket-services/ticket-customize-service spring-boot:run
 mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 ```
 
@@ -341,13 +328,13 @@ Stop-Process -Id $ticketGatewayPid
 | 改了 `ticket-framework` / `ticket-api` 里的模块 | 停止相关应用，先执行 `mvn -B -DskipTests install` 再重启这些应用。整组通过本地脚本启动时，结束本项目的后端进程再执行 `.\docker\start-local.ps1`，使用默认的依赖安装步骤 |
 | 只改前端 | 页面代码由 Vite 热更新。更新 `vite.config.js` 或代理环境变量后重启 Vite |
 
-改动涉及公共模块和多个服务时，使用上表的跨模块流程。已有定制化库需要采用新默认限流规则时，在 MySQL 客户端执行 [默认限流规则迁移](../sql/migrations/20261213-gateway-rate-limit-defaults.sql)，然后启动定制化服务，将规则发布到 Redis。
+改动涉及公共模块和多个服务时，使用上表的跨模块流程。限流规则由 `ticket-admin-service` 启动后从 `ticket_admin` 库重建到 Redis，旧版本迁移脚本仅作历史参考。
 
 ## 6. 常见问题
 
 | 现象 | 原因 / 处理 |
 |---|---|
-| 12 个端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
+| 8 个服务端口全「未就绪」 | 以前是缺本地仓库依赖（脚本已自动 install 修复）。如果还出现，看脚本打印的「日志首条错误」，或直接看 `logs\<服务>.log` 第 1 行的 `[ERROR]` |
 | `use-java21.ps1` 报 `JDK 21 is required` | `JAVA_HOME`/`TICKET_JAVA_HOME` 指向的不是 21；按 [1. 环境要求](#1-环境要求) 设置 |
 | `找不到 Maven：E:\Maven\...` | 脚本开头的 `$mavenCmd` 改成你的 `mvn.cmd` 路径 |
 | `MySQL 连不上` / `Redis 连不上` | 先启动对应服务；MySQL 还要执行过 `sql\` 初始化脚本 |
@@ -364,7 +351,7 @@ Stop-Process -Id $ticketGatewayPid
 | IDEA 里点链接弹出空白窗口 + 「GPU 进程(JCEF)重启次数过多」 | IDEA 内置浏览器（JCEF）自身渲染问题，和项目无关；换外部 Chrome 打开即可。也可以 IDEA 设置里禁用 GPU 加速 / 只用外部浏览器 |
 | 前端页面正常但接口 404 / 跨域 | 后端没起、或没通过 `npm run dev`（代理在 Vite 里）访问 |
 | 启动很慢 | 每个服务是独立 JVM，健康检查脚本最多等待 180 秒 |
-| `mcp-server` 起不来，报 `No qualifying bean of type RestClient$Builder` | 缺 `spring-boot-starter-restclient`（Boot 4 把它拆成独立 starter 了）；当前仓库已补在 mcp 和 admin 的 pom 里 |
+| `agent-service` 起不来，报 `No qualifying bean of type RestClient$Builder` | 缺 `spring-boot-starter-restclient`（Boot 4 把它拆成独立 starter 了）；当前仓库已补在 agent（内置 MCP）和 admin 的 pom 里 |
 
 ## 7. 日志与排查
 
@@ -377,7 +364,7 @@ Stop-Process -Id $ticketGatewayPid
 
 | 对比项 | `.\docker\start-local.ps1`（本文） | `.\docker\build-and-run.ps1` |
 |---|---|---|
-| 依赖 | 本机 MySQL / Redis（其余可选） | Docker Desktop 提供全部依赖（含 Nacos/Kafka/ES） |
+| 依赖 | 本机 MySQL / Redis（其余可选） | Docker Desktop 提供全部依赖（含 Nacos/ES） |
 | 构建 | 自动增量 `mvn install`，再 `spring-boot:run` | `mvn package` + 构建镜像 + compose up |
-| 端口 | 直接占用宿主机 8080/8091/8082~8087/8090/10082/8761 | 同样暴露宿主机端口 |
+| 端口 | 直接占用宿主机 8080/8091/8083/8084/8085/8086/10082/8761 | 同样暴露宿主机端口 |
 | 适用 | 本机调代码最方便（改完重启快） | 演示 / 联调 / 接近生产的多容器拓扑 |

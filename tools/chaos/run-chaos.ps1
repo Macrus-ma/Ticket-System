@@ -5,9 +5,8 @@
 .DESCRIPTION
     可选组件（-Scenario）：
       redis    停止 ticket-redis → 引导压测 → 恢复 → 断言
-      kafka    停止 ticket-kafka → 引导压测 → 恢复 → 断言
       callback 重复投递 Mock 支付回调 → 校验支付单/订单幂等
-      all      依次执行 redis + kafka + callback（callback 需要 -OrderNumber）
+      all      依次执行 redis + callback（callback 需要 -OrderNumber）
 
     流程（与 docs/chaos.md 对齐）：
       1. 预检：网关可访问、Docker 可用、MySQL 客户端可用（可选）；
@@ -20,7 +19,7 @@
     未检测到 mysql.exe 时，SQL 断言标记 SKIPPED 并给出手工执行命令（不判失败）。
 
 .PARAMETER Scenario
-    all | redis | kafka | callback，默认 all。
+    all | redis | callback，默认 all。
 
 .PARAMETER Auto
     自动模式：不等待人工确认；停故障后等待 ObserveSeconds 再恢复。
@@ -50,7 +49,7 @@
     显示压测命令的同时，用本机 java 直接执行压测器（需要 Token + TicketUserIds）。
 
 .PARAMETER RecoveryWaitSeconds
-    组件恢复后再等待的秒数，给 Outbox 重投/缓存重连留时间，默认 10。
+    组件恢复后再等待的秒数，给缓存重连/补偿任务留时间，默认 10。
 
 .PARAMETER OrderNumber
     callback 场景用的订单号（已创建支付单）。不传则 callback 标记 SKIPPED。
@@ -75,7 +74,7 @@
 #>
 [CmdletBinding()]
 param(
-    [ValidateSet('all', 'redis', 'kafka', 'callback')]
+    [ValidateSet('all', 'redis', 'callback')]
     [string]$Scenario = 'all',
 
     [switch]$Auto,
@@ -114,7 +113,7 @@ $repoRoot = (Resolve-Path (Join-Path $scriptRoot '..\..')).Path
 $consistencySqlPath = Join-Path $scriptRoot 'check-consistency.sql'
 $script:StepResults = New-Object System.Collections.ArrayList
 
-# 子脚本（redis-down / kafka-down / duplicate-pay-callback）内部会调用 exit；
+# 子脚本（redis-down / duplicate-pay-callback）内部会调用 exit；
 # 在同一个 PowerShell 会话里用 & 调用会把当前编排脚本一起退出，因此必须用独立进程执行。
 $script:PowerShellExe = (Get-Process -Id $PID).Path
 if ([string]::IsNullOrWhiteSpace($script:PowerShellExe) -or -not (Test-Path -LiteralPath $script:PowerShellExe)) {
@@ -439,7 +438,7 @@ function Resolve-DbLayout {
     if ($singleCount -eq 1) {
         return [pscustomobject]@{ Name = 'single-db'; Reason = '检测到单库 ticket_order.d_order' }
     }
-    throw '未找到订单表：ticket_order_0/1 或 ticket_order 都不存在。请先执行 sql/04_ticket_order.sql 初始化。'
+    throw '未找到订单表：ticket_order_0/1 或 ticket_order 都不存在。请先执行 sql/03_ticket_trade.sql 初始化。'
 }
 
 function Get-MaxCreateTime {
@@ -467,21 +466,6 @@ FROM (
         return [datetime]'1000-01-01'
     }
     try { return [datetime]::Parse($result.Text) } catch { return [datetime]'1000-01-01' }
-}
-
-function Test-OutboxTables {
-    param([string]$LayoutName)
-
-    if ($LayoutName -eq 'sharded') {
-        $sql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema IN ('ticket_order_0','ticket_order_1') AND table_name IN ('d_order_event_0','d_order_event_1','d_order_event_2','d_order_event_3');"
-        $expected = 8
-    } else {
-        $sql = "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = 'ticket_order' AND table_name = 'd_order_event';"
-        $expected = 1
-    }
-    $result = Invoke-MySqlText -Sql $sql
-    if ($result.Code -ne 0) { return $false }
-    return ([int]$result.Text -eq $expected)
 }
 
 function Convert-AssertionOutput {
@@ -515,17 +499,10 @@ function Invoke-ConsistencyCheck {
         $layoutName = $script:DbLayout.Name
         if ($layoutName -eq 'sharded') {
             $coreSection = Get-SqlSection -Text $script:ConsistencySqlText -Name 'SHARDED-CORE'
-            $outboxSection = Get-SqlSection -Text $script:ConsistencySqlText -Name 'SHARDED-OUTBOX'
         } else {
             $coreSection = Get-SqlSection -Text $script:ConsistencySqlText -Name 'SINGLE-CORE'
-            $outboxSection = Get-SqlSection -Text $script:ConsistencySqlText -Name 'SINGLE-OUTBOX'
         }
         $sqlText = $coreSection
-        $outboxEvaluated = $false
-        if ($script:OutboxAvailable) {
-            $sqlText += "`n" + $outboxSection
-            $outboxEvaluated = $true
-        }
 
         $tempFile = Join-Path $env:TEMP ('ticket-consistency-' + [guid]::NewGuid().ToString('N') + '.sql')
         [System.IO.File]::WriteAllText($tempFile, $sqlText, (New-Object System.Text.UTF8Encoding($true)))
@@ -540,16 +517,14 @@ function Invoke-ConsistencyCheck {
             return [pscustomobject]@{
                 Error = "执行一致性 SQL 失败（mysql 退出码 $($execution.Code)）：`n$errorText"
                 Rows = [ordered]@{}
-                OutboxEvaluated = $false
             }
         }
         return [pscustomobject]@{
             Error = ''
             Rows = Convert-AssertionOutput -Lines $execution.Lines
-            OutboxEvaluated = $outboxEvaluated
         }
     } catch {
-        return [pscustomobject]@{ Error = $_.Exception.Message; Rows = [ordered]@{}; OutboxEvaluated = $false }
+        return [pscustomobject]@{ Error = $_.Exception.Message; Rows = [ordered]@{} }
     }
 }
 
@@ -560,8 +535,7 @@ $script:AssertionMeta = @(
     [pscustomobject]@{ Id = 'A2'; Title = '已支付订单缺 PAID 支付单' },
     [pscustomobject]@{ Id = 'A2B'; Title = 'PAID 支付单对应订单缺失/状态异常' },
     [pscustomobject]@{ Id = 'A3'; Title = '有扣减流水但订单不存在（丢单）' },
-    [pscustomobject]@{ Id = 'A4'; Title = '已取消/退款订单缺释放流水' },
-    [pscustomobject]@{ Id = 'A5'; Title = '发件箱判死但库存未释放' }
+    [pscustomobject]@{ Id = 'A4'; Title = '已取消/退款订单缺释放流水' }
 )
 
 function Show-ConsistencyComparison {
@@ -585,8 +559,6 @@ function Show-ConsistencyComparison {
         }
         $evaluated = $true
         if ($null -eq $Post) {
-            $evaluated = $false
-        } elseif ($id -eq 'A5' -and -not $Post.OutboxEvaluated) {
             $evaluated = $false
         } elseif (-not $Post.Rows.Contains($id)) {
             # mysql 输出里没有该 marker，说明 SQL 没执行到（例如段缺失），按未评估处理
@@ -645,7 +617,7 @@ if ([string]::IsNullOrWhiteSpace($BaseUrl)) {
 $BaseUrl = $BaseUrl.TrimEnd('/')
 
 $selected = @()
-if ($Scenario -eq 'all') { $selected = @('redis', 'kafka', 'callback') } else { $selected = @($Scenario) }
+if ($Scenario -eq 'all') { $selected = @('redis', 'callback') } else { $selected = @($Scenario) }
 
 Write-Host "场景选择 : $Scenario（$($selected -join ', ')）"
 Write-Host "网关地址 : $BaseUrl"
@@ -657,10 +629,9 @@ Write-Host '  1) 预检网关 / Docker / MySQL'
 Write-Host '  2) 记录一致性基线'
 foreach ($component in $selected) {
     if ($component -eq 'redis') { Write-Host '  3) Redis 故障：stop → 引导压测 → start → 等待重连' }
-    if ($component -eq 'kafka') { Write-Host '  4) Kafka 故障：stop → 引导压测 → start → 等待 Outbox 重投' }
     if ($component -eq 'callback') { Write-Host '  5) 重复支付回调：连续 N 次 Mock 回调 → 校验支付单/订单幂等' }
 }
-Write-Host '  6) 恢复后一致性断言（A1~A5）并对比基线'
+Write-Host '  6) 恢复后一致性断言（A1~A4）并对比基线'
 Write-Host ''
 
 # 1) 网关预检
@@ -673,7 +644,7 @@ Write-Ok '网关预检通过'
 Add-StepResult -Name '网关预检' -Status 'PASS'
 
 # Docker 预检（仅注入组件需要）
-$needDocker = ($selected -contains 'redis') -or ($selected -contains 'kafka')
+$needDocker = ($selected -contains 'redis')
 if ($needDocker) {
     $dockerProblem = Test-DockerReady
     if ($dockerProblem -ne '') {
@@ -690,7 +661,6 @@ $script:MySqlExe = Find-MySqlExe
 $script:MySqlReady = $false
 $script:MySqlSettings = $null
 $script:DbLayout = $null
-$script:OutboxAvailable = $false
 $script:ConsistencySqlText = ''
 
 if ([string]::IsNullOrWhiteSpace($script:MySqlExe)) {
@@ -704,9 +674,8 @@ if ([string]::IsNullOrWhiteSpace($script:MySqlExe)) {
         $script:MySqlReady = $true
         try {
             $script:DbLayout = Resolve-DbLayout
-            $script:OutboxAvailable = Test-OutboxTables -LayoutName $script:DbLayout.Name
             $script:ConsistencySqlText = [System.IO.File]::ReadAllText($consistencySqlPath, [System.Text.Encoding]::UTF8)
-            Write-Ok "MySQL 可用，布局=$($script:DbLayout.Name)（$($script:DbLayout.Reason)），Outbox 表=$($script:OutboxAvailable)"
+            Write-Ok "MySQL 可用，布局=$($script:DbLayout.Name)（$($script:DbLayout.Reason)）"
             Add-StepResult -Name 'MySQL 预检' -Status 'PASS'
         } catch {
             Write-Fail "数据库布局检测失败：$($_.Exception.Message)"
@@ -761,17 +730,10 @@ if (-not $Auto) {
 function Invoke-ComponentChaos {
     param([string]$Component)
 
-    if ($Component -eq 'redis') {
-        $stopScript = Join-Path $scriptRoot 'redis-down.ps1'
-        $startScript = Join-Path $scriptRoot 'redis-down.ps1'
-        $displayName = 'Redis'
-        $componentLabel = 'redis'
-    } else {
-        $stopScript = Join-Path $scriptRoot 'kafka-down.ps1'
-        $startScript = Join-Path $scriptRoot 'kafka-down.ps1'
-        $displayName = 'Kafka'
-        $componentLabel = 'kafka'
-    }
+    $stopScript = Join-Path $scriptRoot 'redis-down.ps1'
+    $startScript = Join-Path $scriptRoot 'redis-down.ps1'
+    $displayName = 'Redis'
+    $componentLabel = 'redis'
 
     Write-Title "$displayName 故障注入"
     Write-Step "1/3 停止 $displayName 容器 ..."
@@ -813,13 +775,13 @@ function Invoke-ComponentChaos {
     }
 
     if ($RecoveryWaitSeconds -gt 0) {
-        Write-Info "等待 $RecoveryWaitSeconds 秒，让应用重连 / Outbox 重投 / 延迟队列恢复 ..."
+        Write-Info "等待 $RecoveryWaitSeconds 秒，让应用重连 / 延迟队列恢复 ..."
         Start-Sleep -Seconds $RecoveryWaitSeconds
     }
 }
 
 foreach ($component in $selected) {
-    if ($component -eq 'redis' -or $component -eq 'kafka') {
+    if ($component -eq 'redis') {
         Invoke-ComponentChaos -Component $component
     }
     if ($component -eq 'callback') {
@@ -854,7 +816,7 @@ $post = $null
 $comparison = $null
 if ($script:MySqlReady) {
     Write-Title '恢复后一致性断言'
-    Write-Step '等待 2 秒让延迟队列/Outbox 的补偿动作收口 ...'
+    Write-Step '等待 2 秒让延迟队列/补偿任务收口 ...'
     Start-Sleep -Seconds 2
     $post = Invoke-ConsistencyCheck -StageLabel '恢复后'
     if ($null -ne $post -and -not [string]::IsNullOrWhiteSpace($post.Error)) {
@@ -901,6 +863,6 @@ if ($failCount -eq 0) {
     exit 0
 } else {
     Write-Host "整场判定：FAIL（$failCount 项失败，$passCount 项通过，$skipCount 项跳过）" -ForegroundColor Red
-    Write-Host '请按失败步骤的提示排查；若组件未恢复，先执行 .\tools\chaos\redis-down.ps1 -Action start / kafka-down.ps1 -Action start。'
+    Write-Host '请按失败步骤的提示排查；若组件未恢复，先执行 .\tools\chaos\redis-down.ps1 -Action start。'
     exit 1
 }

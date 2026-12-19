@@ -70,6 +70,15 @@ public class ShardingProperties {
     /** 逻辑表规则：key 即逻辑表名 */
     private Map<String, TableSpec> tables = new LinkedHashMap<>();
 
+    /**
+     * 单表规则：形如 {@code ds_0.d_ticket} 的「数据源.物理表」列表。
+     * 与分片表共用同一个 ShardingSphere 数据源，才能参与同一个本地事务。
+     */
+    private List<String> singleTables = new ArrayList<>();
+
+    /** 单表默认数据源（仅 CREATE TABLE 时生效）；本项目的单表统一落在首个分片库 */
+    private String singleDefaultDataSource = "ds_0";
+
     /** 绑定表组，组内表落在同一分片，避免跨库 JOIN */
     private List<String> bindingGroups = new ArrayList<>();
 

@@ -13,7 +13,7 @@ ticket:
       default-limit: ${GATEWAY_RATE_LIMIT_DEFAULT:120}
       default-window-seconds: ${GATEWAY_RATE_LIMIT_DEFAULT_WINDOW:60}
       dynamic:
-        # 从 Redis 轮询动态规则（ticket-customize-service 写入）的间隔
+        # 从 Redis 轮询动态规则（ticket-admin-service 写入）的间隔
         refresh-interval-ms: ${GATEWAY_RATE_LIMIT_REFRESH_MS:5000}
     signature:
       enabled: ${GATEWAY_SIGNATURE_ENABLED:true}

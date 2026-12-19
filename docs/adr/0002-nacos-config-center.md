@@ -10,7 +10,7 @@
 `application.yml` + 环境变量，没有任何配置中心：
 
 1. 环境差异全靠 11 份 yml 复制粘贴，改一个限流参数要改代码、重新打包、重启全部实例；
-2. 无法在线调整业务参数（限流阈值、关单时长、发件箱补偿、缓存 TTL、AI 检索参数）；
+2. 无法在线调整业务参数（限流阈值、关单时长、缓存 TTL、AI 检索参数等）；
 3. 配置漂移无人发现，yml 与部署脚本各写一份默认值。
 
 目标：引入配置中心，支持集中管理 + 启动时拉取 + 运行期热更新，同时**不牺牲可用性**：
@@ -21,7 +21,7 @@
 | 方案 | 结论 | 原因 |
 |---|---|---|
 | `spring-cloud-starter-alibaba-nacos-config`（2023.0.3.2） | 放弃 | 该版本编译依赖 Boot 3.2 的 `org.springframework.boot.actuate.*`（Boot 4.2 已迁到 `spring-boot-health` 等新包）与 `org.springframework.boot.BootstrapRegistry`（Boot 4.2 已移到 `org.springframework.boot.bootstrap`）；本地离线仓库也没有与 Boot 4.2 / Cloud 2026 对齐的 SCA 版本。实测加载即 `NoClassDefFoundError`，不是改几个版本号能解决的 |
-| 降级到 Boot 3.5 + Cloud 2025 + SCA 2025 | 放弃 | 与项目已采纳的版本矩阵（ADR-0001）冲突，且要连带降 Spring AI / Security / Kafka，成本与风险远大于收益 |
+| 降级到 Boot 3.5 + Cloud 2025 + SCA 2025 | 放弃 | 与项目已采纳的版本矩阵（ADR-0001）冲突，且要连带降 Spring AI / Security，成本与风险远大于收益 |
 | Spring Cloud Config Server | 放弃 | 引入额外服务端 + Git 后端，运维面更大；用户明确要求用 Nacos |
 | Nacos 官方客户端 + Boot 4.2 ConfigData 扩展点（本方案） | 采纳 | nacos-client 2.3.2 只依赖 Nacos 协议，与 Spring 版本解耦；ConfigData 是 Boot 官方扩展点，`spring.config.import=nacos:` 的写法和 SCA 完全一致，后续 SCA 出 Boot 4 版本时可直接换回 starter |
 
@@ -38,7 +38,7 @@
 - 所有 import 都写 `optional:`：Nacos 不可用时记 WARN 继续启动，本地 yml 是完整可用的默认值；
 - 热更新链路：Nacos 监听回调 → 原地替换属性源里的 Map → 发布 `EnvironmentChangeEvent`
   （`@ConfigurationProperties` 重新绑定）→ 刷新 `@RefreshScope` bean；
-- 依赖放在 `ticket-services` 父 POM，12 个服务统一获得，避免漏配；
+- 依赖放在 `ticket-services` 父 POM，8 个部署单元统一获得，避免漏配；
 - 配置内容按 `docker/nacos/config/<dataId>.yml` 版本化，`tools/nacos/seed-config.ps1` 一键发布。
 
 ## 后果
