@@ -47,7 +47,7 @@ class ConcurrencyIT {
             checkOrderValidation(stack, buyers.getFirst());
             checkStockContention(stack, buyers);
             checkSeatContention(stack, buyers.subList(0, 2));
-            checkDependencyFailureAndRetry(stack, buyers.getFirst());
+            checkDependencyFailureAndRetry(stack);
         }
     }
 
@@ -201,7 +201,9 @@ class ConcurrencyIT {
         assertThat(rejected.json().path("code").asInt()).isEqualTo(40300);
     }
 
-    private void checkDependencyFailureAndRetry(TicketStack stack, CommerceIT.Buyer buyer) throws Exception {
+    private void checkDependencyFailureAndRetry(TicketStack stack) throws Exception {
+        // 前面的名额/座位竞争会让部分买家留下占用中的限购额度，这里用新买家隔离依赖失败重试场景
+        var buyer = register(stack, 8);
         var attempt = new Attempt(buyer, 9101, "NONE", List.of(), UUID.randomUUID().toString());
         stack.stop("user");
         var failed = attempt.send(stack);

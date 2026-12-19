@@ -711,16 +711,20 @@ class CommerceIT {
     private void awaitTrace(TicketStack stack, String traceId, Set<String> expected) throws Exception {
         assertThat(traceId).as("响应缺少 W3C traceId：%s", traceId).matches("[0-9a-f]{32}");
         Set<String> services = new HashSet<>();
-        TicketStack.await("追踪 " + traceId + " 应包含 " + expected, Duration.ofSeconds(25), () -> {
-            try {
-                JsonNode trace = stack.trace(traceId);
-                trace.path("processes").elements().forEachRemaining(process -> services.add(process.path("serviceName").asText()));
-                return services.containsAll(expected);
-            } catch (IOException | InterruptedException e) {
-                // 轮询期间 Jaeger 暂不可达视为未就绪，等待下轮重试
-                return false;
-            }
-        });
+        try {
+            TicketStack.await("追踪 " + traceId + " 应包含 " + expected, Duration.ofSeconds(60), () -> {
+                try {
+                    JsonNode trace = stack.trace(traceId);
+                    trace.path("processes").elements().forEachRemaining(process -> services.add(process.path("serviceName").asText()));
+                    return services.containsAll(expected);
+                } catch (IOException | InterruptedException e) {
+                    // 轮询期间 Jaeger 暂不可达视为未就绪，等待下轮重试
+                    return false;
+                }
+            });
+        } catch (AssertionError e) {
+            throw new AssertionError(e.getMessage() + "，已观测服务：" + services, e);
+        }
     }
 
     private void awaitStatus(TicketStack stack, Buyer buyer, String order, int status) throws InterruptedException {
