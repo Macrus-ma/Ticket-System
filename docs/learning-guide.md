@@ -586,9 +586,9 @@ sequenceDiagram
 - **票务出票兜底**：`TicketOrderReconcileService` 定时巡检本地已支付订单：无票且无准入占位的历史订单幂等补票；有准入占位且支付超过阈值仍无票的订单自动发起整单退款；管理端 `/ticket/admin/backfill` 可人工补票（不给退款处理中/已成功的订单补）。
 - **票级退款**（`TicketRefundService` + 支付侧 `RefundServiceImpl`）：
   - `POST /ticket/tickets/{ticketCode}/refund` 先试算手续费、冻结票（可入场→退款中）并写 `d_ticket_refund`（处理中）；随后按顺序执行：支付服务 `POST /internal/refunds`（带 `refundRequestNo`，按请求号幂等做部分退款；支付侧按订单累计处理中+成功金额不得超过实付）→ 节目服务 `POST /internal/programs/stock/ticket-release`（按 `operationId` 幂等释放该票库存/座位）→ 本地释放已确认限购额度、写订单退款台账（`d_order_refund_ledger`，累计 `refunded_amount`/`refunded_ticket_count`，订单进入部分退款或已退款）→ 票标记已退款。支付成功但后续远程步骤失败时票保持“退款中”，由 `TicketRefundRetryJob` 用同一请求号幂等重试；只有支付服务明确失败才恢复可入场。
-  - 支付侧退款：申请先落 `d_refund_bill`（处理中），`claim` 租约执行；**先向渠道查询退款结果，再决定是否发起退款**（`queryRefund` → 不存在才 `refund`，PENDING 等下次重试）；成功后 `confirmChannel` 置退款成功、支付单 3→4、写通知；渠道明确失败标记失败，不自动重试失败单。Mock 渠道用 `d_mock_refund` 表记录/查询结果，验证同一退款号不能换金额、重复退款不重复退钱。
+  - 支付侧退款：申请先落 `d_refund_bill`（处理中），`claim` 租约执行；按订单聚合原订单支付 + 改签补款支付的可退余额，单张支付单可覆盖时保持单退款单，跨多张时创建聚合父请求 + 子退款单（父行只汇总状态、不调渠道；子单各自绑定支付单渠道并幂等重试，已成功子单不重发）。**先向渠道查询退款结果，再决定是否发起退款**（`queryRefund` → 不存在才 `refund`，PENDING 等下次重试）；成功后 `confirmChannel` 置退款成功，旧整单退款才把支付单 3→4 并写通知；渠道明确失败标记失败，不自动重试失败单。Mock 渠道用 `d_mock_refund` 表记录/查询结果，验证同一退款号不能换金额、重复退款不重复退钱。
   - 旧整单退款 `POST /api/pay/refunds`：仅 ADMIN、无票历史订单；`R + 订单号` 唯一、一单一次；成功后通知交易核心 `markRefunded` 并释放整单库存。已出票订单走票级退票流程。
-- **同价改签**（`TicketChangeService`）：可入场且未改签过，开演前 2 小时前办理；校验同节目/同票档名/同价格目标场次并预检查额度；冻结票→写改签申请→远程 program 扣目标库存（`CHD-<changeNo>` 幂等）→本地迁移额度→远程释放原库存（`CHR-<changeNo>`）→本地替换票面、改签次数+1、申请成功；失败由 `TicketChangeRetryJob` 重试，退款中/改签中互斥。
+- **改签补差价/退差价**（`TicketChangeService`）：可入场且未改签过，开演前 2 小时前办理；同节目任意可售场次/票档，服务端重算差价 `目标价-当前价`；冻结票→写改签申请→远程 program 扣目标库存（`CHD-<changeNo>` 幂等）→本地迁移额度；补款时创建独立 `CHANGE_DIFF` 支付单并进入待补款（默认原渠道、可切换，默认 10 分钟超时），由 `TicketChangeRetryJob` 轮询支付状态；补款成功/无需补款后释放原库存（`CHR-<changeNo>`）、替换票面（含票价）、改签次数+1、改签成功并写订单补款台账；退差在换票成功后独立发起退款子流程并持久重试；超时撤销恢复原票，迟到支付自动退款；订单净实付=原实付+补款成功-退差成功，退款上限/全退判定按净实付，退差不计退票张数/不改订单退款状态。
 - **读代码**：`pay/application/PaymentServiceImpl.java`、`PaymentCallbackServiceImpl.java`、`RefundServiceImpl.java`、`PayOrderNotificationService.java`、`RefundPersistenceService.java`、`PaymentChannelRegistry.java`、`pay/domain/channel/PaymentChannel.java`、`MockPaymentChannel.java`、`AlipayPaymentChannel.java`、`MockPaymentCallbackController.java`、`PayController.java`；`ticket/application/TicketRefundService.java`、`TicketChangeService.java`、`TicketIssuanceService.java`、`TicketOrderReconcileService.java`、`TicketRefundRetryJob.java`、`TicketChangeRetryJob.java`；订单侧 `OrderServiceImpl`、`OrderRefundService`、`OrderStockTaskJob`。
 - **动手 / 验收**：
   - 连续投递 5 次同一 Mock 支付回调（`tools/chaos/duplicate-pay-callback.ps1` 或 Swagger），支付单/订单只成功一次，库存只 CONFIRM 一次，电子票不重复。
@@ -1116,10 +1116,10 @@ sequenceDiagram
 
 ### 9.4 五个进阶练习（按难度递增）
 
-1. **扩展退改规则**：当前已支持票级部分退款、阶梯手续费与同价改签；可在此基础上增加跨场次/补差价改签或更细的阶梯规则，从金额校验、退款/改签任务模型、渠道契约、订单状态、对账到测试完整改一遍；先写失败场景（多次退款、渠道超时、并发）。这是把 S4 学透的最好方式。
+1. **扩展退改规则**：当前已支持票级部分退款、阶梯手续费与同节目跨场次/跨票档补差价改签；可在此基础上增加跨节目改签、候补转正或更细的阶梯规则，从金额校验、退款/改签任务模型、渠道契约、订单状态、对账到测试完整改一遍；先写失败场景（多次退款、渠道超时、并发）。这是把 S4 学透的最好方式。
 2. **补齐开放 API 渠道验签**：仓库有 `ChannelSignatureGlobalFilter`、渠道表和公钥，但未发现 `/api/open/**` 路由/控制器；设计一个只读开放接口（或核对是否已在别处实现），补重放/时间窗/密钥轮换测试，注意失败关闭。
 3. **给 AI 助手加一个工具**：例如按订单号查询（只读）或退款规则查询；必须限制用户归属、加审计、补 `TicketToolEvalTest` 风格的测试，并验证模型不可用时的行为。
-4. **真实 embedding + 持久化向量库**：切换 `text-embedding-v3`、换成持久化存储、对比同题指标与延迟；思考知识库更新/索引重建策略，并诚实更新评测结论。
+4. **检索/裁判策略实验**：在现有多节点 ES kNN + Redis 快照降级 + 证据门槛/模型裁判基础上，比较不同 embedding/重排/裁判模型对 41 题检索与 44 题答案质量指标、延迟和成本的影响，并诚实更新评测结论。
 5. **补齐可观测与压测**：给库存任务积压/重试、支付通知延迟、退款/改签重试、出票失败率、AI token/费用加指标与告警阈值；设计一个故障矩阵，用演练验证告警是否真能触发；同时对当前 8 单元架构重新跑一遍容量基线。
    （可选：多级缓存的跨实例一致性与延迟双删实验；用数据证明改进而不是"感觉更快"。）
 

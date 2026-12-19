@@ -30,6 +30,7 @@ public class OrderRefundLedgerRepositoryImpl implements OrderRefundLedgerReposit
         po.setId(ledger.id() == null ? SnowflakeIdGenerator.getInstance().nextId() : ledger.id());
         po.setOrderNumber(ledger.orderNumber());
         po.setTicketRefundNo(ledger.ticketRefundNo());
+        po.setLedgerType(ledger.ledgerType() == null ? OrderRefundLedger.TYPE_TICKET_REFUND : ledger.ledgerType());
         po.setTicketId(ledger.ticketId());
         po.setTicketCode(ledger.ticketCode());
         po.setRefundAmount(ledger.refundAmount());
@@ -39,8 +40,9 @@ public class OrderRefundLedgerRepositoryImpl implements OrderRefundLedgerReposit
     }
 
     private OrderRefundLedger toDomain(OrderRefundLedgerPO po) {
-        return new OrderRefundLedger(po.getId(), po.getOrderNumber(), po.getTicketRefundNo(), po.getTicketId(),
-                po.getTicketCode(), po.getRefundAmount(), po.getFeeAmount(), po.getRefundedAt(),
-                po.getCreateTime());
+        return new OrderRefundLedger(po.getId(), po.getOrderNumber(), po.getTicketRefundNo(),
+                po.getLedgerType() == null ? OrderRefundLedger.TYPE_TICKET_REFUND : po.getLedgerType(),
+                po.getTicketId(), po.getTicketCode(), po.getRefundAmount(), po.getFeeAmount(),
+                po.getRefundedAt(), po.getCreateTime());
     }
 }

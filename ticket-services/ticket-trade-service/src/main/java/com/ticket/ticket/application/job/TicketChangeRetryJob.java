@@ -27,18 +27,47 @@ public class TicketChangeRetryJob {
 
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.refund-retry-interval-ms:10000}")
     public void retry() {
+        LocalDateTime now = LocalDateTime.now();
         List<TicketChange> due;
         try {
-            due = changes.findDue(LocalDateTime.now(), BATCH_SIZE);
+            due = changes.findDue(now, BATCH_SIZE);
         } catch (RuntimeException e) {
             log.error("扫描改签任务失败，等待下一轮重试", e);
-            return;
+            due = List.of();
         }
         for (TicketChange change : due) {
             try {
                 changeService.process(change);
             } catch (RuntimeException e) {
                 log.warn("改签任务处理失败 changeNo={}", change.changeNo(), e);
+            }
+        }
+        List<TicketChange> pendingPay;
+        try {
+            pendingPay = changes.findPendingPay(now, BATCH_SIZE);
+        } catch (RuntimeException e) {
+            log.error("扫描改签待补款任务失败，等待下一轮重试", e);
+            pendingPay = List.of();
+        }
+        for (TicketChange change : pendingPay) {
+            try {
+                changeService.pollPendingPay(change);
+            } catch (RuntimeException e) {
+                log.warn("改签待补款任务处理失败 changeNo={}", change.changeNo(), e);
+            }
+        }
+        List<TicketChange> refundDue;
+        try {
+            refundDue = changes.findRefundDue(now, BATCH_SIZE);
+        } catch (RuntimeException e) {
+            log.error("扫描改签退款任务失败，等待下一轮重试", e);
+            refundDue = List.of();
+        }
+        for (TicketChange change : refundDue) {
+            try {
+                changeService.processRefund(change);
+            } catch (RuntimeException e) {
+                log.warn("改签退款任务处理失败 changeNo={}", change.changeNo(), e);
             }
         }
     }

@@ -23,6 +23,8 @@ public class TicketProperties {
 
     private Issue issue = new Issue();
 
+    private Change change = new Change();
+
     @Data
     public static class Quota {
 
@@ -72,5 +74,12 @@ public class TicketProperties {
 
         /** 出票失败自动退款的最大失败重试次数 */
         private int refundMaxRetries = 5;
+    }
+
+    @Data
+    public static class Change {
+
+        /** 改签补款等待支付超时时间（秒），默认 10 分钟 */
+        private long payTimeoutSeconds = 600;
     }
 }

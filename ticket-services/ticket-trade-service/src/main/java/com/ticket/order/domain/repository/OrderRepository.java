@@ -79,4 +79,10 @@ public interface OrderRepository {
     /** CAS 累加退款金额与张数并更新订单状态，返回是否成功 */
     boolean applyRefund(String orderNumber, int expectedStatus, int newStatus,
                         java.math.BigDecimal amount, int ticketCount);
+
+    /** 累加改签补款成功金额（不改变订单状态与退票张数） */
+    boolean applyChangeSupplement(String orderNumber, java.math.BigDecimal amount);
+
+    /** 累加改签退差成功金额（不改变订单状态与退票张数，且净实付不能低于已退票金额） */
+    boolean applyChangeRefund(String orderNumber, java.math.BigDecimal amount);
 }

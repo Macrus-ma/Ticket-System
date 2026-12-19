@@ -22,3 +22,8 @@
 
 `20261220-agent-knowledge.sql` 为 Agent 库新增知识库不可变版本/文档/片段表
 （`d_knowledge_version`、`d_knowledge_document`、`d_knowledge_chunk`），全新安装已由 `sql/05_ticket_agent.sql` 包含。
+
+`20261220-change-settlement-sharded.sql` 与 `20261220-change-settlement-single-db.sql` 为改签补差价/退差价增量：
+支付单增加业务类型/业务单号，退款单增加业务类型/父退款请求号/聚合标记，订单增加改签补款/退差累计与退款台账类型，
+改签表增加票价差/支付单号/退款状态等字段。脚本使用 `ALTER TABLE ... ADD COLUMN/ADD KEY`，**非幂等，只能执行一次**；
+全新安装已由 `sql/03_ticket_trade.sql`、`sql/04_ticket_pay.sql` 及 `sql/single-db/` 对应脚本包含。

@@ -132,7 +132,8 @@ public class TicketRepositoryImpl implements TicketRepository {
                 set(TicketPO::getCategoryId, changedTicket.categoryId()).
                 set(TicketPO::getCategoryName, changedTicket.categoryName() == null ? "" : changedTicket.categoryName()).
                 set(TicketPO::getSeatNo, changedTicket.seatNo()).
-                set(TicketPO::getSeatInfo, changedTicket.seatInfo() == null ? "" : changedTicket.seatInfo())) > 0;
+                set(TicketPO::getSeatInfo, changedTicket.seatInfo() == null ? "" : changedTicket.seatInfo()).
+                set(TicketPO::getPrice, changedTicket.price())) > 0;
     }
 
     @Override

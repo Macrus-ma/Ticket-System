@@ -47,6 +47,7 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
     public Optional<RefundBill> findByOrderNumber(String orderNumber) {
         List<RefundBillPO> rows = refundBillMapper.selectList(Wrappers.<RefundBillPO>lambdaQuery().
                 eq(RefundBillPO::getOrderNumber, orderNumber).
+                eq(RefundBillPO::getAggregateFlag, 0).
                 orderByAsc(RefundBillPO::getId).
                 last("LIMIT 1"));
         return rows.isEmpty() ? Optional.empty() : Optional.of(refundBillConverter.toDomain(rows.getFirst()));
@@ -68,6 +69,7 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
         return refundBillMapper.selectList(Wrappers.<RefundBillPO>lambdaQuery().
                         ge(RefundBillPO::getCreateTime, from).
                         lt(RefundBillPO::getCreateTime, to).
+                        eq(RefundBillPO::getAggregateFlag, 0).
                         orderByAsc(RefundBillPO::getCreateTime, RefundBillPO::getId).
                         last("LIMIT " + safeLimit)).stream().
                 map(refundBillConverter::toDomain).

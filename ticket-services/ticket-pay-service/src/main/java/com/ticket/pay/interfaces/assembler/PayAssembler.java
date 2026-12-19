@@ -5,6 +5,8 @@ import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.model.RefundBill;
 
+import java.math.BigDecimal;
+
 /**
  * 领域模型 → 跨服务/对外 DTO 的转换。
  */
@@ -54,6 +56,12 @@ public final class PayAssembler {
                 refundBill.getAmount(),
                 refundBill.getStatus(),
                 refundBill.getRefundTime(),
-                refundBill.isOrderSynchronized());
+                refundBill.isOrderSynchronized(),
+                refundBill.getBizType(),
+                refundBill.getBizNo(),
+                refundBill.getParentRefundRequestNo(),
+                refundBill.getFailReason(),
+                refundBill.getSuccessAmount() == null ? BigDecimal.ZERO : refundBill.getSuccessAmount(),
+                refundBill.isAggregate());
     }
 }

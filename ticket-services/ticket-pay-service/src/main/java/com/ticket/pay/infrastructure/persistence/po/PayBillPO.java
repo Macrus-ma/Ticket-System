@@ -18,6 +18,8 @@ public class PayBillPO extends BasePO {
 
     private String outOrderNo;
     private String orderNumber;
+    private String bizType;
+    private String bizNo;
     private Long userId;
     private BigDecimal amount;
     private String channel;

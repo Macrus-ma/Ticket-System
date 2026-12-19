@@ -20,7 +20,7 @@ Swagger 下拉框选择 `ticket`（`/api-docs/ticket/v3/api-docs`）。经网关
 | 电子票 | `GET /ticket/tickets`、`GET /ticket/tickets/{ticketCode}` | 我的票夹分页（可按状态筛选）与票面详情，仅票主可查 |
 | 电子票 | `GET /ticket/tickets/{ticketCode}/qrcode` | 返回签名二维码内容与 PNG Base64 |
 | 退票 | `GET /ticket/tickets/{ticketCode}/refund-quote`、`POST .../refund`、`GET /ticket/refunds/{refundNo}` | 手续费试算、按票退票、查询本人退款申请 |
-| 改签 | `GET /ticket/tickets/{ticketCode}/change-options`、`POST .../change`、`GET /ticket/changes/{changeNo}` | 同价可改签场次、提交改签、查询本人改签申请 |
+| 改签 | `GET /ticket/tickets/{ticketCode}/change-options`、`POST .../change`、`GET /ticket/changes/{changeNo}` | 同节目任意可售场次/票档与票价差、提交改签（`toShowTimeId`、`toCategoryId`、`toSeatNos`、可选补款渠道；服务端重算差额）、查询本人改签申请（含待补款 payUrl/过期时间、退差状态） |
 | 核销 | `POST /ticket/verify`、`POST /ticket/verify/revoke`、`GET /ticket/verify/records` | 实名核销（CHECKER/ADMIN）、管理员撤销、核销记录 |
 | 管理端 | `/ticket/admin/purchase-rules`、`/ticket/admin/risk/rules|blacklist|decisions`、`/ticket/admin/backfill`、`/ticket/admin/verifiers` | 限购覆盖、风控规则/黑名单/决策、补票、核销员授权（ADMIN） |
 | 用户角色 | `GET /user/admin/users`、`PUT /user/admin/users/{userId}/role` | 搜索用户、调整 `USER/CHECKER/ADMIN` 角色（ADMIN；角色变更撤销会话） |
@@ -30,7 +30,7 @@ Swagger 下拉框选择 `ticket`（`/api-docs/ticket/v3/api-docs`）。经网关
 - 票务：`/internal/tickets/purchase-admissions`、`.../{orderNumber}/release`、`/internal/tickets/orders/{orderNumber}/issued`；
 - 订单：`/internal/orders/paid`、`/internal/orders/refunds`；
 - 节目：`/internal/programs/stock/ticket-deduct`、`/internal/programs/stock/ticket-release`；
-- 支付：`/internal/refunds`（`refundRequestNo` 非空为票级部分退款）与 `/internal/refunds/requests/{refundRequestNo}`。
+- 支付：`/internal/refunds`（`refundRequestNo` 非空为票级/改签/迟到支付退款，支持跨支付单聚合拆分）与 `/internal/refunds/requests/{refundRequestNo}`；改签专用 `POST /internal/payments/change`（`CHANGE_DIFF` 支付单）与 `GET /internal/payments/out-orders/{outOrderNo}`（轮询补款状态/收银台地址）。
 
 更完整的流程与状态约束见 [票务闭环设计](architecture/05-ticket-lifecycle.md)。
 

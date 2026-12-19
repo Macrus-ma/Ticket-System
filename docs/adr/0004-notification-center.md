@@ -26,7 +26,7 @@ ADR-0003 把 12 个部署单元收敛为 8 个，并移除了只服务内部桥�
 
 - 新增 `ticket-notification-service`（8089，独立库 `ticket_notification`）与 `ticket-notification-api`
   事件契约模块；部署单元由 8 个增加到 **9 个**。
-- 交易核心处理支付出票、按票退款、同价改签成功时，分别产生
+- 交易核心处理支付出票、按票退款、改签成功时，分别产生
   `TICKET_ISSUED`、`TICKET_REFUNDED`、`TICKET_CHANGED` 事件；事件由契约模块统一定义，
   载荷是交易核心在该次成功事务里生成的展示快照，通知服务不回查交易库。
 - 出票失败整单自动退款成功或最终失败时，分别产生 `TICKET_AUTO_REFUNDED`、

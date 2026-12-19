@@ -25,6 +25,8 @@ CREATE TABLE IF NOT EXISTS `d_pay_bill_0` (
   `id`            BIGINT        NOT NULL,
   `out_order_no`  VARCHAR(64)   NOT NULL COMMENT '支付单业务号 = P + 订单号（唯一，幂等键）',
   `order_number`  VARCHAR(64)   NOT NULL COMMENT '订单号（分片键，末 4 位为基因）',
+  `biz_type`      VARCHAR(20)   NOT NULL DEFAULT 'ORDER' COMMENT '业务类型：ORDER订单支付 CHANGE_DIFF改签差价',
+  `biz_no`        VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '业务单号：订单号/改签单号',
   `user_id`       BIGINT        NOT NULL,
   `amount`        DECIMAL(10,2) NOT NULL,
   `channel`       VARCHAR(20)   NOT NULL DEFAULT 'MOCK' COMMENT 'MOCK/ALIPAY',
@@ -40,6 +42,7 @@ CREATE TABLE IF NOT EXISTS `d_pay_bill_0` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   KEY `idx_order_number` (`order_number`),
+  KEY `idx_order_biz` (`order_number`, `biz_type`),
   KEY `idx_status_create` (`status`, `create_time`),
   KEY `idx_alipay_query` (`channel`, `status`, `next_query_time`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付单（分片 0-0）';
@@ -48,12 +51,18 @@ CREATE TABLE IF NOT EXISTS `d_pay_bill_0` (
 CREATE TABLE IF NOT EXISTS `d_refund_bill_0` (
   `id`           BIGINT        NOT NULL,
   `out_order_no` VARCHAR(64)   NOT NULL COMMENT '退款单业务号 = R + 订单号（唯一）',
-  `pay_bill_id`  BIGINT        NOT NULL,
+  `pay_bill_id`  BIGINT        NULL DEFAULT NULL COMMENT '绑定的支付单ID（聚合父请求为空）',
   `order_number` VARCHAR(64)   NOT NULL COMMENT '订单号（分片键）',
+  `biz_type`     VARCHAR(20)   NOT NULL DEFAULT '' COMMENT '业务类型：TICKET_REFUND/CHANGE_REFUND/LATE_PAYMENT/ORDER_REFUND',
+  `biz_no`       VARCHAR(64)   NOT NULL DEFAULT '' COMMENT '业务单号',
+  `parent_refund_request_no` VARCHAR(64) NULL DEFAULT NULL COMMENT '聚合父退款请求号（子单指向父单）',
+  `aggregate_flag` TINYINT     NOT NULL DEFAULT 0 COMMENT '1聚合父请求汇总行，不参与渠道处理',
+  `channel`      VARCHAR(20)   NOT NULL DEFAULT '' COMMENT '退款支付单渠道',
   `refund_scene` TINYINT       NOT NULL DEFAULT 1 COMMENT '1整单退款(旧流程) 2票级退款(票务编排)',
   `amount`       DECIMAL(10,2) NOT NULL,
   `status`       TINYINT       NOT NULL DEFAULT 1 COMMENT '1处理中 2成功 3失败',
   `reason`       VARCHAR(255)  NOT NULL DEFAULT '',
+  `fail_reason`  VARCHAR(255)  NOT NULL DEFAULT '',
   `next_attempt_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `order_synchronized` BOOLEAN NOT NULL DEFAULT FALSE,
   `refund_time`  DATETIME      NULL,
@@ -64,7 +73,9 @@ CREATE TABLE IF NOT EXISTS `d_refund_bill_0` (
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   KEY `idx_order_number` (`order_number`),
   KEY `idx_refund_retry` (`status`, `next_attempt_at`, `order_number`),
-  KEY `idx_pay_bill` (`pay_bill_id`)
+  KEY `idx_pay_bill` (`pay_bill_id`),
+  KEY `idx_parent_refund` (`parent_refund_request_no`),
+  KEY `idx_order_active` (`order_number`, `status`, `aggregate_flag`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '退款单（分片 0-0）';
 
 -- ---------- ds_0 的分片 1 ----------

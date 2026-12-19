@@ -2,6 +2,7 @@ package com.ticket.pay.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticket.api.pay.enums.PayStatus;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
@@ -43,10 +44,23 @@ public class PayBillRepositoryImpl implements PayBillRepository {
     @Override
     public Optional<PayBill> findByOrderNumber(String orderNumber) {
         PayBillPO po = payBillMapper.selectOne(new LambdaQueryWrapper<PayBillPO>().
+                eq(PayBillPO::getBizType, PayBill.BIZ_ORDER).
                 eq(PayBillPO::getOrderNumber, orderNumber).
                 orderByDesc(PayBillPO::getCreateTime).
                 last("LIMIT 1"));
         return Optional.ofNullable(payBillConverter.toDomain(po));
+    }
+
+    @Override
+    public List<PayBill> findPaidByOrderNumber(String orderNumber) {
+        return payBillMapper.selectList(Wrappers.<PayBillPO>lambdaQuery().
+                        eq(PayBillPO::getOrderNumber, orderNumber).
+                        in(PayBillPO::getBizType, PayBill.BIZ_ORDER, PayBill.BIZ_CHANGE_DIFF).
+                        eq(PayBillPO::getStatus, PayStatus.PAID.getCode()).
+                        orderByAsc(PayBillPO::getId)).
+                stream().
+                map(payBillConverter::toDomain).
+                toList();
     }
 
     @Override

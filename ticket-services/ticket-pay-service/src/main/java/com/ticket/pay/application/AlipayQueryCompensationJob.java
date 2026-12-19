@@ -98,7 +98,10 @@ public class AlipayQueryCompensationJob {
         // 已通过回调/其他实例确认时 CAS 返回 false，但后续通知仍需幂等投递
         boolean confirmed = persistence.confirmPayment(bill, tradeNumber, payTime);
         stopQueries(bill, now, confirmed ? "查单确认支付成功" : "支付单已处理");
-        notifications.deliver(bill.getOrderNumber(), PayOrderNotificationService.PAID);
+        // 改签差价单只由交易核心轮询；不能 enqueue/deliver 原订单 PAID 通知
+        if (bill.isOrderBill()) {
+            notifications.deliver(bill.getOrderNumber(), PayOrderNotificationService.PAID);
+        }
     }
 
     private void stopQueries(PayBill bill, LocalDateTime now, String reason) {

@@ -48,7 +48,9 @@ public class PaymentCallbackServiceImpl implements PaymentCallbackService {
         if (payment.getStatus() == PayStatus.NO_PAY) {
             persistence.confirmPayment(payment, request.tradeNumber(), LocalDateTime.now());
         }
-        notifications.deliver(payment.getOrderNumber(), PayOrderNotificationService.PAID);
+        if (payment.isOrderBill()) {
+            notifications.deliver(payment.getOrderNumber(), PayOrderNotificationService.PAID);
+        }
     }
 
     @Override
@@ -91,7 +93,9 @@ public class PaymentCallbackServiceImpl implements PaymentCallbackService {
             persistence.confirmPayment(payment, tradeNumber, parseTime(rawParams.get("gmt_payment")));
         }
         // 重复通知/查单补偿都可能走到这里：通知任务按 (orderNumber, PAID) 幂等认领
-        notifications.deliver(payment.getOrderNumber(), PayOrderNotificationService.PAID);
+        if (payment.isOrderBill()) {
+            notifications.deliver(payment.getOrderNumber(), PayOrderNotificationService.PAID);
+        }
     }
 
     private LocalDateTime parseTime(String text) {

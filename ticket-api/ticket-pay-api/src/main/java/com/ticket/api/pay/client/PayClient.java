@@ -2,6 +2,7 @@ package com.ticket.api.pay.client;
 
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.PayCreateCommand;
+import com.ticket.api.pay.dto.ChangePayCreateCommand;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
@@ -24,6 +25,14 @@ public interface PayClient {
     /** 按订单号查询支付单 */
     @GetMapping("/internal/payments/orders/{orderNumber}")
     Result<PayBillDTO> getByOrderNumber(@PathVariable("orderNumber") String orderNumber);
+
+    /** 创建（或复用）改签差价支付单，返回渠道收银台地址 */
+    @PostMapping("/internal/payments/change")
+    Result<PayBillDTO> createChangePayment(@RequestBody ChangePayCreateCommand command);
+
+    /** 按支付单业务号查询支付单（含渠道收银台地址）；没有记录时 data 为 null */
+    @GetMapping("/internal/payments/out-orders/{outOrderNo}")
+    Result<PayBillDTO> getByOutOrderNo(@PathVariable("outOrderNo") String outOrderNo);
 
     /** 发起退款，返回退款单 */
     @PostMapping("/internal/refunds")

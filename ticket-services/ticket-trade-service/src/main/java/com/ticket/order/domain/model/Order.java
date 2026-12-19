@@ -35,6 +35,8 @@ public class Order {
     private LocalDateTime createTime;
     private BigDecimal refundedAmount = BigDecimal.ZERO;
     private Integer refundedTicketCount = 0;
+    private BigDecimal changeSupplementAmount = BigDecimal.ZERO;
+    private BigDecimal changeRefundAmount = BigDecimal.ZERO;
     private List<OrderItem> items = new ArrayList<>();
     private List<OrderTicketUser> tickets = new ArrayList<>();
 
@@ -81,5 +83,13 @@ public class Order {
 
     public boolean isRefunded() {
         return status == OrderStatus.REFUNDED;
+    }
+
+    /** 净实付：初始订单实付 + 改签补款成功 - 改签退差成功；退款上限与全退判定都以它为准 */
+    public BigDecimal netPaidAmount() {
+        BigDecimal base = totalAmount == null ? BigDecimal.ZERO : totalAmount;
+        BigDecimal supplement = changeSupplementAmount == null ? BigDecimal.ZERO : changeSupplementAmount;
+        BigDecimal changeRefund = changeRefundAmount == null ? BigDecimal.ZERO : changeRefundAmount;
+        return base.add(supplement).subtract(changeRefund);
     }
 }

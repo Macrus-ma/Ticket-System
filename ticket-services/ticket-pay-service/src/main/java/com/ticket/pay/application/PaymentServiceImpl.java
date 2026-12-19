@@ -4,6 +4,7 @@ import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.api.pay.dto.PayCreateCommand;
+import com.ticket.api.pay.dto.ChangePayCreateCommand;
 import com.ticket.api.pay.enums.PayStatus;
 import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
@@ -82,6 +83,8 @@ public class PaymentServiceImpl implements PaymentService {
         PayBill payBill = new PayBill();
         payBill.setOutOrderNo(outOrderNo);
         payBill.setOrderNumber(orderNumber);
+        payBill.setBizType(PayBill.BIZ_ORDER);
+        payBill.setBizNo(orderNumber);
         payBill.setUserId(userId);
         payBill.setAmount(amount);
         payBill.setChannel(channel.code());
@@ -96,6 +99,61 @@ public class PaymentServiceImpl implements PaymentService {
         log.info("支付单已创建 outOrderNo={} orderNumber={} amount={} channel={}",
                 outOrderNo, orderNumber, amount, channel.code());
         return payBill;
+    }
+
+    @Override
+    public PayBill createChangePayment(ChangePayCreateCommand command) {
+        String orderNumber = command.orderNumber();
+        String gene = orderNumber.length() <= 4 ? orderNumber
+                : orderNumber.substring(orderNumber.length() - 4);
+        String outOrderNo = "PC" + command.changeNo() + "-" + gene;
+        if (outOrderNo.length() > 64) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "改签支付单号长度不能超过 64");
+        }
+        Optional<PayBill> existing = payBillRepository.findByOutOrderNo(outOrderNo);
+        if (existing.isPresent()) {
+            return reuseChangePayment(existing.get(), command);
+        }
+        String requestedChannel = command.channel();
+        if (requestedChannel == null || requestedChannel.isBlank()) {
+            requestedChannel = payBillRepository.findByOrderNumber(orderNumber).
+                    map(PayBill::getChannel).
+                    orElse(null);
+        }
+        PaymentChannel channel = channelRegistry.resolve(requestedChannel);
+        PayBill payBill = new PayBill();
+        payBill.setOutOrderNo(outOrderNo);
+        payBill.setOrderNumber(orderNumber);
+        payBill.setBizType(PayBill.BIZ_CHANGE_DIFF);
+        payBill.setBizNo(command.changeNo());
+        payBill.setUserId(command.userId());
+        payBill.setAmount(command.amount());
+        payBill.setChannel(channel.code());
+        payBill.setStatus(PayStatus.NO_PAY);
+        try {
+            payBillRepository.save(payBill);
+        } catch (DuplicateKeyException e) {
+            PayBill saved = payBillRepository.findByOutOrderNo(outOrderNo).orElseThrow(() -> e);
+            return reuseChangePayment(saved, command);
+        }
+        log.info("改签差价支付单已创建 outOrderNo={} orderNumber={} changeNo={} amount={} channel={}",
+                outOrderNo, orderNumber, command.changeNo(), command.amount(), channel.code());
+        return payBill;
+    }
+
+    private PayBill reuseChangePayment(PayBill bill, ChangePayCreateCommand command) {
+        if (!bill.getUserId().equals(command.userId())
+                || bill.getAmount() == null || bill.getAmount().compareTo(command.amount()) != 0
+                || !bill.getOrderNumber().equals(command.orderNumber())
+                || !PayBill.BIZ_CHANGE_DIFF.equals(bill.getBizType())
+                || !command.changeNo().equals(bill.getBizNo())) {
+            throw new BusinessException(ResultCode.CONFLICT, "同一改签支付单不能更换订单、用户或金额");
+        }
+        if (command.channel() != null && !command.channel().isBlank()
+                && !command.channel().equalsIgnoreCase(bill.getChannel())) {
+            throw new BusinessException(ResultCode.CONFLICT, "同一改签支付单不能更换支付渠道");
+        }
+        return bill;
     }
 
     private PayBill reusePayment(PayBill bill, Long userId, BigDecimal amount) {
@@ -124,6 +182,14 @@ public class PaymentServiceImpl implements PaymentService {
             throw new BusinessException(ResultCode.PARAM_ERROR, "订单号不能为空");
         }
         return payBillRepository.findByOrderNumber(orderNumber);
+    }
+
+    @Override
+    public Optional<PayBill> findByOutOrderNo(String outOrderNo) {
+        if (outOrderNo == null || outOrderNo.isBlank()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "支付单号不能为空");
+        }
+        return payBillRepository.findByOutOrderNo(outOrderNo);
     }
 
     /** 用户只能查询自己的支付单 */

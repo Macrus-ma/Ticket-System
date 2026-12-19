@@ -10,7 +10,7 @@
 | 能力来源 | 提供的能力 | 在 Ticket-System 中的位置 |
 |---|---|---|
 | 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/pay-service` + `ticket-gateway` + 交易核心 `ticket-trade-service` |
-| 票务履约 | 实名限购与风控、出票/票夹、按票退票与同价改签、实名核销与审计 | 交易核心 `ticket-trade-service` 的票务模块 + 前端票夹/核销台 |
+| 票务履约 | 实名限购与风控、出票/票夹、按票退票与改签（补差价/退差价）、实名核销与审计 | 交易核心 `ticket-trade-service` 的票务模块 + 前端票夹/核销台 |
 | 用户通知 | 出票/退款/改签事件的站内信、邮件/短信通道、用户渠道偏好、死信/失败投递管理与 SSE 实时未读 | 独立 `ticket-notification-service` + RabbitMQ + 通知 Outbox |
 | AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service`（内置 MCP 工具服务） |
 

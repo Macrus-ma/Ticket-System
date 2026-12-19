@@ -42,6 +42,8 @@ CREATE TABLE IF NOT EXISTS `d_order_0` (
   `cancel_time`   DATETIME      NULL COMMENT '取消时间',
   `refunded_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '累计已退款金额（净退款，不含手续费）',
   `refunded_ticket_count` INT NOT NULL DEFAULT 0 COMMENT '累计已退款票数',
+  `change_supplement_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '改签补款累计成功金额',
+  `change_refund_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '改签退差累计成功金额',
   `version`       INT           NOT NULL DEFAULT 0 COMMENT '乐观锁版本',
   `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
@@ -94,6 +96,7 @@ CREATE TABLE IF NOT EXISTS `d_order_refund_ledger_0` (
   `id`              BIGINT        NOT NULL,
   `order_number`    VARCHAR(64)   NOT NULL COMMENT '业务订单号（分片基因）',
   `ticket_refund_no` VARCHAR(64)  NOT NULL COMMENT '票务退款请求号（幂等键）',
+  `ledger_type`     VARCHAR(32)   NOT NULL DEFAULT 'TICKET_REFUND' COMMENT '台账类型：TICKET_REFUND/CHANGE_SUPPLEMENT/CHANGE_REFUND',
   `ticket_id`       BIGINT        NOT NULL,
   `ticket_code`     VARCHAR(32)   NOT NULL,
   `refund_amount`   DECIMAL(10,2) NOT NULL COMMENT '实际退款金额',
@@ -480,7 +483,18 @@ CREATE TABLE IF NOT EXISTS `d_ticket_change` (
   `to_seat_no`       VARCHAR(32)   NULL DEFAULT NULL,
   `from_seat_info`   VARCHAR(100)  NOT NULL DEFAULT '',
   `to_seat_info`     VARCHAR(100)  NOT NULL DEFAULT '',
-  `status`           TINYINT       NOT NULL DEFAULT 1 COMMENT '1处理中 2成功 3失败',
+  `from_price`       DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '改签前票面价',
+  `to_price`         DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '目标票面价',
+  `price_diff`       DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '票价差=目标价-当前价，正数需补款、负数应退差',
+  `pay_channel`      VARCHAR(20)   NOT NULL DEFAULT '' COMMENT '改签补款支付渠道',
+  `pay_bill_no`      VARCHAR(64)   NULL DEFAULT NULL COMMENT '改签差价支付单业务号',
+  `pay_expire_at`    DATETIME      NULL DEFAULT NULL COMMENT '补款截止时间',
+  `paid_time`        DATETIME      NULL DEFAULT NULL COMMENT '补款确认时间',
+  `refund_request_no` VARCHAR(64)  NULL DEFAULT NULL COMMENT '改签退差或迟到支付退款请求号',
+  `refund_purpose`   VARCHAR(20)   NOT NULL DEFAULT '' COMMENT '退款用途：CHANGE_REFUND/LATE_PAYMENT',
+  `refund_status`    TINYINT       NOT NULL DEFAULT 0 COMMENT '0未发起 1处理中 2成功 3失败',
+  `refund_fail_reason` VARCHAR(255) NOT NULL DEFAULT '',
+  `status`           TINYINT       NOT NULL DEFAULT 1 COMMENT '1处理中 2成功 3失败/已取消 4待补款',
   `fail_reason`      VARCHAR(255)  NOT NULL DEFAULT '',
   `retry_count`      INT           NOT NULL DEFAULT 0,
   `next_attempt_at`  DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
@@ -490,7 +504,8 @@ CREATE TABLE IF NOT EXISTS `d_ticket_change` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_change_no` (`change_no`),
   KEY `idx_ticket` (`ticket_id`),
-  KEY `idx_status_attempt` (`status`, `next_attempt_at`)
+  KEY `idx_status_attempt` (`status`, `next_attempt_at`),
+  KEY `idx_refund_due` (`refund_status`, `next_attempt_at`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '电子票改签申请与重试任务';
 
 -- ---------- 默认风控规则 ----------

@@ -304,6 +304,14 @@ class ChannelReconcileServiceImplTest {
         }
 
         @Override
+        public List<PayBill> findPaidByOrderNumber(String orderNumber) {
+            return payments.values().stream()
+                    .filter(bill -> orderNumber.equals(bill.getOrderNumber()))
+                    .filter(bill -> bill.getStatus() == PayStatus.PAID)
+                    .toList();
+        }
+
+        @Override
         public Optional<PayBill> findById(Long id) {
             return payments.values().stream().filter(bill -> id.equals(bill.getId())).findFirst();
         }

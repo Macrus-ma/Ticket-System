@@ -54,12 +54,12 @@ public record Ticket(
         };
     }
 
-    /** 改签完成后的票面：场次、票档、座位快照替换为目标场次，改签次数加一，状态恢复可入场 */
+    /** 改签完成后的票面：场次、票档、座位与票面价格替换为目标票档，改签次数加一，状态恢复可入场 */
     public Ticket afterChange(Long newShowTimeId, LocalDateTime newShowTime, Long newCategoryId,
-                              String newCategoryName, String newSeatNo, String newSeatInfo) {
+                              String newCategoryName, String newSeatNo, String newSeatInfo, BigDecimal newPrice) {
         return new Ticket(id, ticketCode, orderNumber, ticketUserId, userId, programId, newShowTimeId,
                 newCategoryId, newCategoryName, programTitle, venueName, newShowTime, newSeatNo, newSeatInfo,
-                price, holderName, idType, idLast4, idHash, STATUS_VALID,
+                newPrice == null ? price : newPrice, holderName, idType, idLast4, idHash, STATUS_VALID,
                 (changeCount == null ? 0 : changeCount) + 1, issuedAt, usedAt, refundedAt);
     }
 }

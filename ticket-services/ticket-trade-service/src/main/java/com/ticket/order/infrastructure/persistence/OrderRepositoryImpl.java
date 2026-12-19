@@ -212,6 +212,16 @@ public class OrderRepositoryImpl implements OrderRepository {
         return orderMapper.applyRefund(orderNumber, expectedStatus, newStatus, amount, ticketCount) > 0;
     }
 
+    @Override
+    public boolean applyChangeSupplement(String orderNumber, java.math.BigDecimal amount) {
+        return orderMapper.applyChangeSupplement(orderNumber, amount) > 0;
+    }
+
+    @Override
+    public boolean applyChangeRefund(String orderNumber, java.math.BigDecimal amount) {
+        return orderMapper.applyChangeRefund(orderNumber, amount) > 0;
+    }
+
     private Optional<Order> attachChildren(OrderPO po) {
         return Optional.ofNullable(po).map(converted -> {
             Order order = orderConverter.toDomain(converted);

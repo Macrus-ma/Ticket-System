@@ -390,6 +390,7 @@ public interface PaymentChannel {
 - `MockPaymentChannel`：`@Profile({"local","test"})`；`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额与支付单一致；退款记录写入 `d_mock_refund`。
 - `AlipayPaymentChannel`：仅 `ticket.pay.alipay.enabled=true` 时注册；公钥模式 RSA2、默认沙箱网关、自实现最小协议客户端（无官方 SDK）。支持 `page.pay`（返回收银台 URL）、`trade.query`、`trade.refund`、`refund.query` 与异步通知验签；`PaymentChannel` 新增默认 `query(PayBill)` 用于回调丢失补偿。密钥只走环境变量，默认关闭，详见 [支付宝接入](../alipay-integration.md)。
 - 渠道侧对账：`ChannelReconcileJob` 每日 02:20 对前一自然日执行（Redis 锁），优先解析支付宝 `trade` 日账单，账单不可用或渠道无账单能力时降级逐笔查询；批次/差异落 `d_pay_channel_reconcile_batch`、`d_pay_channel_reconcile_finding`（`ds_0` 单表）。主对账只报告不自动修复，ADMIN 接口 `POST /pay/admin/reconcile` 可手动补跑，只读页 `/admin/pay-reconcile` 查看。对账表通过支付服务 `single-tables` 映射到 `ds_0`。
+- 改签差价结算：`d_pay_bill.biz_type=CHANGE_DIFF` + `biz_no=changeNo`，`out_order_no=PC{changeNo}-{订单基因}` 保留分片路由；支付回调/查单补偿对 CHANGE_DIFF 只确认支付，不触发原订单 PAID 通知。退款按订单聚合已支付 ORDER+CHANGE_DIFF 支付单余额；跨多张支付单时创建聚合父请求与子退款单（`parent_refund_request_no`/`aggregate_flag`），父请求汇总子单状态，子单各自绑定支付单渠道并幂等重试，已成功子单不重发。
 
 ### 回调流程
 
@@ -403,10 +404,11 @@ public interface PaymentChannel {
 
 ### 退款流程
 
-1. 支持票级部分退款：由交易核心以 `refundRequestNo` 发起（同一退款号幂等，按订单累计处理中+成功金额不得超过实付）；同时兼容旧整单退款（`R + 订单号` 唯一，仅 ADMIN 用于无票历史订单）。票级退款的手续费由交易核心按阶梯规则计算后传入。
-2. 插入处理中退款单（`next_attempt_at` 驱动重试），固定退款号为 `R + 订单号`。`RefundServiceImpl` 每 1 秒巡检、15 秒条件更新认领：先按退款号查渠道结果，未找到才发起退款；渠道结果为 PENDING 或查询异常时保留处理中等待下次重试，渠道明确返回失败时标记失败（终态，不再自动重试）。
-3. 渠道确认成功后，在本地事务内将退款单置为成功、支付单置为已退款并创建 `REFUNDED` 通知；整单退款通知交易核心 `markRefunded`（订单 3→4）后确认同步（`order_synchronized=true`）并删除通知；票级退款的订单退款台账/票状态由交易核心在本地幂等写入。
-4. 升级前若有待处理退款单金额与实付金额不符，重试任务会保留记录并写入错误日志，需人工核对渠道流水。已完成的历史退款不会自动改写。
+1. 支持票级部分退款：由交易核心以 `refundRequestNo` 发起（同一退款号幂等，按订单累计处理中+成功金额不得超过可退余额）；同时兼容旧整单退款（`R + 订单号` 唯一，仅 ADMIN 用于无票历史订单）。票级退款的手续费由交易核心按阶梯规则计算后传入。
+2. 可退余额按订单聚合：已支付原订单支付单（`ORDER`）+ 改签补款支付单（`CHANGE_DIFF`）- 处理中/成功退款（聚合父行不重复计入）。单张支付单能覆盖时保持原行为（`out_order_no=refundRequestNo`）；需要跨多张支付单时创建父聚合请求（`aggregate_flag=1`，`out_order_no=refundRequestNo`）与子退款单（`parent_refund_request_no`，各自绑定 `pay_bill_id`/渠道，`out_order_no` 末尾带订单基因）。父行不参与渠道退款和重试，仅汇总子单状态：全部成功=成功、任一处理中=处理中、任一明确失败=失败并记录 `fail_reason` 告警线索；已成功子单不重发。
+3. 插入处理中退款单（`next_attempt_at` 驱动重试）。`RefundServiceImpl` 每 1 秒巡检、15 秒条件更新认领：先按退款号查渠道结果，未找到才发起退款；渠道结果为 PENDING 或查询异常时保留处理中等待下次重试，渠道明确返回失败时标记失败（终态，不再自动重试）。
+4. 渠道确认成功后，在本地事务内将退款单置为成功；旧整单退款才把支付单置为已退款并创建 `REFUNDED` 通知（交易核心 `markRefunded` 订单 3→4 后确认同步）；票级退款/改签退差/迟到退款的订单台账与票状态由交易核心按业务号幂等写入。改签退差不计入退票张数、不改变订单退款状态。
+5. 升级前若有待处理退款单金额与实付金额不符，重试任务会保留记录并写入错误日志，需人工核对渠道流水。已完成的历史退款不会自动改写。
 
 ---
 
@@ -568,7 +570,7 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
   1. 支付成功后可查询电子票与二维码；重复支付事件不重复出票；
   2. 同一证件并发下单只成功一单；重复核销只成功一次且失败写审计；
   3. 按票退票成功后订单进入部分退款/已退款、库存与额度释放、退款台账有记录；
-  4. 同价改签成功后票面更新、改签次数为 1、原场次库存释放、目标场次库存扣减；
+  4. 改签成功后票面更新（含票面价改为目标票价）、改签次数为 1、原场次库存释放、目标场次库存扣减；补款/退差/超时撤销与迟到支付退款见票务生命周期文档；
   5. CHECKER 只能核销授权场次，管理员可在开演前且核销后 30 分钟内撤销并写审计。
 
 ---

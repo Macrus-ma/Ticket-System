@@ -7,6 +7,7 @@ import lombok.Getter;
 import lombok.Setter;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 
 @Getter
 @Setter
@@ -34,6 +35,17 @@ public class TicketChangePO {
     private String toSeatNo;
     private String fromSeatInfo;
     private String toSeatInfo;
+    private BigDecimal fromPrice;
+    private BigDecimal toPrice;
+    private BigDecimal priceDiff;
+    private String payChannel;
+    private String payBillNo;
+    private LocalDateTime payExpireAt;
+    private LocalDateTime paidTime;
+    private String refundRequestNo;
+    private String refundPurpose;
+    private Integer refundStatus;
+    private String refundFailReason;
     private Integer status;
     private String failReason;
     private Integer retryCount;

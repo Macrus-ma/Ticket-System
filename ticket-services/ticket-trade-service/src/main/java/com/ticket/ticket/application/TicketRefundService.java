@@ -20,6 +20,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -116,9 +117,22 @@ public class TicketRefundService {
                 throw new IllegalStateException("支付服务未返回退款单");
             }
             if (Integer.valueOf(RefundBillDTO.STATUS_FAILED).equals(bill.status())) {
+                BigDecimal successAmount = bill.successAmount() == null ? java.math.BigDecimal.ZERO
+                        : bill.successAmount();
+                if (successAmount.signum() > 0) {
+                    // 拆分退款已有部分子单成功：不能把票恢复为可入场，否则会出现“已退一部分钱仍可入场”
+                    refunds.markFailed(refund.id(), "支付渠道部分退款成功（" + successAmount.toPlainString()
+                            + " 元）且存在失败子单，需人工处理", now);
+                    log.error("按票拆分退款部分成功，已保留票冻结待人工处理 refundNo={} successAmount={}",
+                            refund.refundNo(), successAmount);
+                    return;
+                }
                 tickets.unfreezeRefund(ticket.id());
-                refunds.markFailed(refund.id(), "支付渠道退款失败", now);
-                log.warn("按票退款被支付渠道拒绝，已恢复电子票 refundNo={}", refund.refundNo());
+                String failReason = bill.failReason() == null || bill.failReason().isBlank()
+                        ? "支付渠道退款失败" : bill.failReason();
+                refunds.markFailed(refund.id(), failReason, now);
+                log.warn("按票退款被支付渠道拒绝，已恢复电子票 refundNo={} reason={}",
+                        refund.refundNo(), failReason);
                 return;
             }
             if (!Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(bill.status())) {

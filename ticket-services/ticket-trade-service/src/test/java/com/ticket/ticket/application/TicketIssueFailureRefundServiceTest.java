@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.pay.client.PayClient;
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.PayCreateCommand;
+import com.ticket.api.pay.dto.ChangePayCreateCommand;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
@@ -331,6 +332,16 @@ class TicketIssueFailureRefundServiceTest {
 
         @Override
         public Result<PayBillDTO> getByOrderNumber(String orderNumber) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Result<PayBillDTO> createChangePayment(ChangePayCreateCommand command) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Result<PayBillDTO> getByOutOrderNo(String outOrderNo) {
             throw new UnsupportedOperationException();
         }
 

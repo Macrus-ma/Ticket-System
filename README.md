@@ -115,17 +115,17 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - 库存：MySQL 原子更新票档、座位和库存流水。关闭、支付与退款通过持久任务确认座位或释放库存，库存流水支持反向对账。
 - 实名限购与风控：下单准入按账号/证件每场额度原子预占（默认每账号 6 张、每证件 1 张，支持节目覆盖）；风控规则与黑名单命中时要求图形验证码或拒绝，决策审计落库，未知设备通过 `X-Device-Id` 参与风控。
 - 出票与票夹：支付回调回写订单已支付后，**交易核心在同一本地事务内出票**（按订单号幂等）；另有定时补票兜底与出票超时自动整单退款；电子票支持签名二维码、票码与票面详情，出票、退款、改签都按业务号幂等。
-- 按票退改：按票退票手续费（≥7 天 0%、48 小时至 7 天 10%、不足 48 小时 30%，开演前 2 小时截止）、同价改签（同节目/同票档名/同价格、每票一次）；票务状态/额度/退款台账在本地事务内完成，库存释放与支付退款等远程步骤失败时由重试任务幂等补完，退款中与改签中互斥。
+- 按票退改：按票退票手续费（≥7 天 0%、48 小时至 7 天 10%、不足 48 小时 30%，开演前 2 小时截止）、同节目内任意场次/票档改签（只结算票价差、不收手续费、每票一次、开演前 2 小时截止）；补款创建独立 `CHANGE_DIFF` 支付单（默认原渠道、可切换，等待支付默认 10 分钟，超时撤销并恢复原票，迟到支付自动退款）；退差在换票成功后走独立可重试退款子流程；票务状态/额度/退款台账在本地事务内完成，库存释放与支付退款等远程步骤失败时由重试任务幂等补完，退款中与改签中互斥。
 - 实名核销：`CHECKER` 核销员与管理员角色，按节目/场次授权；开演前 2 小时至开演后 30 分钟窗口，核验姓名与证件后 4 位，条件更新防重复核销，成功/失败均写入审计；管理员可在开演前且核销后 30 分钟内撤销核销（不恢复额度）。
 - 用户角色与运营台：管理员可搜索用户并调整 `USER/CHECKER/ADMIN` 角色（角色变更撤销会话）；前端提供票夹、核销扫码台与票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）。
 - 订单：下单幂等（clientToken + 请求状态机）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单（Redis 延迟队列 + 数据库到期扫描兜底）。下单先本地完成实名限购/风控准入，再远程向 program 预占库存并本地落单；库存预占失败/超时由请求状态机补偿释放。
-- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**Mock 与支付宝沙箱双渠道**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册；`AlipayPaymentChannel` 默认关闭，开启 `ticket.pay.alipay.enabled=true` 后支持电脑网站支付 `page.pay`、`trade.query`、`trade.refund`、`refund.query`（公钥模式 RSA2，自实现最小协议客户端，不引入官方 SDK），回调 `POST /api/pay/callback/alipay` 验签/核对应用与金额/幂等确认；支付查单补偿任务按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 NO_PAY 支付宝单，金额不一致/交易关闭会停止并告警。**渠道侧对账**：每日 02:20 对前一自然日，优先下载支付宝 `trade` 日账单（`alipay.data.dataservice.bill.downloadurl.query` + GBK zip/CSV 解析），账单不可用时降级逐笔 `trade.query`/`refund.query` 并标记 `BILL_FALLBACK`；差异写入对账批次/明细表，只报告不自动改状态，ADMIN 可手动指定窗口补跑并通过只读页 `/admin/pay-reconcile` 查看。密钥只走环境变量（`ALIPAY_APP_ID`/`ALIPAY_PRIVATE_KEY`/`ALIPAY_PUBLIC_KEY` 等），配置与沙箱冒烟步骤见 [支付宝接入](docs/alipay-integration.md)。
+- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；改签补差创建独立 `CHANGE_DIFF` 支付单（业务类型/业务单号落库，`out_order_no` 保留原订单号末 4 位分片基因，回调/查单只确认支付、不触发原订单 PAID 通知）；支付服务按订单聚合可退余额（原订单支付 + 改签补款 - 改签退差/票退款），单笔退款跨多张支付单时拆分为父子退款单，父请求按子单汇总状态（全成功=成功、任一处理中=处理中、任一失败=失败并告警，已成功子单不重发）；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**Mock 与支付宝沙箱双渠道**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册；`AlipayPaymentChannel` 默认关闭，开启 `ticket.pay.alipay.enabled=true` 后支持电脑网站支付 `page.pay`、`trade.query`、`trade.refund`、`refund.query`（公钥模式 RSA2，自实现最小协议客户端，不引入官方 SDK），回调 `POST /api/pay/callback/alipay` 验签/核对应用与金额/幂等确认；支付查单补偿任务按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 NO_PAY 支付宝单，金额不一致/交易关闭会停止并告警。**渠道侧对账**：每日 02:20 对前一自然日，优先下载支付宝 `trade` 日账单（`alipay.data.dataservice.bill.downloadurl.query` + GBK zip/CSV 解析），账单不可用时降级逐笔 `trade.query`/`refund.query` 并标记 `BILL_FALLBACK`；差异写入对账批次/明细表，只报告不自动改状态，ADMIN 可手动指定窗口补跑并通过只读页 `/admin/pay-reconcile` 查看。密钥只走环境变量（`ALIPAY_APP_ID`/`ALIPAY_PRIVATE_KEY`/`ALIPAY_PUBLIC_KEY` 等），配置与沙箱冒烟步骤见 [支付宝接入](docs/alipay-integration.md)。
 - 分库分表：订单 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；交易核心的票务/限购/风控/核销表通过 `!SINGLE` 单表规则落在 `ticket_order_0`，与订单分片同数据源参与本地事务；`single-db` profile 可回退单库（`ticket_order`）对比排查
 - 链路输出：下单-支付-出票已改为本地事务；支付通知、退款、库存确认等远程步骤失败均有持久任务重试；出票/退款/核销按业务号幂等；订单-库存-支付三方对账继续覆盖远程边界（见「深度验证」）。
 
 ### 通知中心（RabbitMQ + Outbox + SSE）
 
-- **业务事件**：支付出票 `TICKET_ISSUED`、按票退票 `TICKET_REFUNDED`、同价改签 `TICKET_CHANGED`、出票失败自动退款成功/最终失败 `TICKET_AUTO_REFUNDED`/`TICKET_AUTO_REFUND_FAILED`；事件载荷由交易核心在成功事务中生成展示快照，通知服务不回查交易库。
+- **业务事件**：支付出票 `TICKET_ISSUED`、按票退票 `TICKET_REFUNDED`、改签 `TICKET_CHANGED`、出票失败自动退款成功/最终失败 `TICKET_AUTO_REFUNDED`/`TICKET_AUTO_REFUND_FAILED`；事件载荷由交易核心在成功事务中生成展示快照，通知服务不回查交易库。
 - **可靠投递**：交易核心在出票/退款/改签成功事务内写 `d_trade_notification_outbox`；relay 抢占、发布确认、失败退避重试；通知服务按 `event_id` 幂等消费，手动 ack，失败有限重试后写 `d_notification_dead_letter`。
 - **多渠道与韧性**：站内信始终必发；邮件/短信走 `NotificationChannel` SPI。邮件通过 `ticket.notification.channels.email.provider=mock|smtp` 切换：Mock 不连接外部服务；SMTP 使用 Spring Mail 发送 HTML + 纯文本兜底邮件，投递时通过用户服务内部联系方式接口解析真实邮箱并回写 `recipient` 快照；无邮箱为永久失败，查询失败/4xx/超时按临时失败重试并计入熔断，5xx 拒收直接 `FAILED` 不重试不计熔断。投递支持有界并发、发送超时与按渠道 Resilience4j 熔断，熔断打开保留 `PENDING` 且不消耗尝试次数；`d_notification_delivery` 按租约、退避重试。MailHealthIndicator 已关闭，避免 SMTP 故障拖垮服务健康状态。
 - **用户偏好**：`GET/PUT /api/notification/preferences` 保存当前用户的邮件/短信开关，未保存时两项都开启；创建投递任务时按偏好跳过关闭的渠道，发送前再次复核并取消关闭渠道的 `PENDING` 任务，站内信不受影响。前端通知页提供对应设置。
@@ -154,7 +154,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、知识库管理页、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/改签补差退差与支付轮询）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、知识库管理页、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
 
 ### 深度验证（可测量、可故障、可演进）
 

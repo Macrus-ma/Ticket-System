@@ -16,7 +16,11 @@ public interface PayBillRepository {
 
     Optional<PayBill> findByOutOrderNo(String outOrderNo);
 
+    /** 按订单号查询原订单支付单（不含改签差价支付单） */
     Optional<PayBill> findByOrderNumber(String orderNumber);
+
+    /** 查询订单下所有已支付支付单（原订单 + 改签补款），用于聚合可退余额与拆分退款 */
+    List<PayBill> findPaidByOrderNumber(String orderNumber);
 
     Optional<PayBill> findById(Long id);
 

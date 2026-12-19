@@ -2,6 +2,7 @@ package com.ticket.pay.interfaces.rest;
 
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.api.pay.dto.PayCreateCommand;
+import com.ticket.api.pay.dto.ChangePayCreateCommand;
 import com.ticket.api.pay.dto.RefundBillDTO;
 import com.ticket.api.pay.dto.RefundCommand;
 import com.ticket.common.core.api.Result;
@@ -48,6 +49,21 @@ public class PayInternalController {
     public Result<PayBillDTO> getByOrderNumber(@PathVariable("orderNumber") String orderNumber) {
         PayBill payBill = paymentService.getByOrderNumber(orderNumber);
         return Result.ok(PayAssembler.toPayBillDTO(payBill));
+    }
+
+    @Operation(summary = "创建改签差价支付单（内部）", description = "按改签单号幂等；默认沿用原订单渠道，可显式切换")
+    @PostMapping("/payments/change")
+    public Result<PayBillDTO> createChangePayment(@Valid @RequestBody ChangePayCreateCommand command) {
+        PayBill payBill = paymentService.createChangePayment(command);
+        return Result.ok(PayAssembler.toPayBillDTO(payBill, paymentService.payUrl(payBill)));
+    }
+
+    @Operation(summary = "按支付单业务号查支付单（内部）", description = "返回当前渠道收银台地址；没有支付单时 data 为 null")
+    @GetMapping("/payments/out-orders/{outOrderNo}")
+    public Result<PayBillDTO> getByOutOrderNo(@PathVariable("outOrderNo") String outOrderNo) {
+        return Result.ok(paymentService.findByOutOrderNo(outOrderNo).
+                map(bill -> PayAssembler.toPayBillDTO(bill, paymentService.payUrl(bill))).
+                orElse(null));
     }
 
     @Operation(summary = "发起退款（内部）")

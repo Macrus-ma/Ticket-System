@@ -23,6 +23,7 @@ public interface RefundBillMapper extends BaseMapper<RefundBillPO> {
         return selectObjs(Wrappers.<RefundBillPO>lambdaQuery().
                 select(RefundBillPO::getOutOrderNo).
                 eq(RefundBillPO::getStatus, RefundBill.STATUS_PROCESSING).
+                eq(RefundBillPO::getAggregateFlag, 0).
                 le(RefundBillPO::getNextAttemptAt, now).
                 orderByAsc(RefundBillPO::getNextAttemptAt, RefundBillPO::getOutOrderNo).
                 last("LIMIT 100"));
@@ -50,13 +51,13 @@ public interface RefundBillMapper extends BaseMapper<RefundBillPO> {
     default int failByOutOrderNo(String outOrderNo, String reason) {
         return update(forStatus(outOrderNo, RefundBill.STATUS_PROCESSING).
                 set(RefundBillPO::getStatus, RefundBill.STATUS_FAILED).
-                set(RefundBillPO::getReason, reason));
+                set(RefundBillPO::getFailReason, reason));
     }
 
     /** 计算订单处理中与已成功的退款金额，用于累计退款不超过实付的校验 */
     @Select("""
             SELECT COALESCE(SUM(amount), 0) FROM d_refund_bill
-            WHERE order_number = #{orderNumber} AND status IN (1, 2) AND deleted = 0
+            WHERE order_number = #{orderNumber} AND status IN (1, 2) AND aggregate_flag = 0 AND deleted = 0
             """)
     BigDecimal sumActiveAmountByOrderNumber(@Param("orderNumber") String orderNumber);
 

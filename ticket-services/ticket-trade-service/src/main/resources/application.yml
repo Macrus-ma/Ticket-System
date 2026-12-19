@@ -87,6 +87,9 @@ ticket:
       reconcile-batch-size: ${TICKET_RECONCILE_BATCH_SIZE:100}
       refund-retry-interval-ms: ${TICKET_REFUND_RETRY_INTERVAL_MS:10000}
       refund-max-retries: ${TICKET_REFUND_MAX_RETRIES:5}
+    change:
+      # 改签补款等待支付超时时间（秒），默认 10 分钟
+      pay-timeout-seconds: ${TICKET_CHANGE_PAY_TIMEOUT_SECONDS:600}
   # ---------- 分库分表（默认开启）----------
   # 订单主表 + 明细 + 购票人快照：2 库 × 4 表 = 8 个物理分片。
   # 分片基因 = user_id；订单号末 4 位同样是 user_id % 10000，因此「按订单号」与「按用户」落同一分片。

@@ -4,6 +4,7 @@ import '../assets/booking.css'
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import { describeRequestError } from '../api/http'
+import { payApi } from '../api/pay'
 import { programApi } from '../api/program'
 import { ticketApi } from '../api/ticket'
 import {
@@ -48,10 +49,15 @@ const changeSelectedSeatNo = ref('')
 const changeSubmitting = ref(false)
 const changeError = ref('')
 const changeResult = ref(null)
+const changePayChannel = ref('')
+const changePayError = ref('')
+const changePaySubmitting = ref(false)
+const changePollRemaining = ref(0)
 
 let listRequest = 0
 let pollTimer
 let changeSeatRequest = 0
+let changePollTimer
 
 const totalPages = computed(() => Math.max(1, Math.ceil(pageInfo.total / pageInfo.size)))
 const hasPagination = computed(() => pageInfo.total > pageInfo.size)
@@ -76,9 +82,25 @@ const qrImageSrc = computed(() => {
 const selectedChangeOption = computed(
   () =>
     changeOptions.value.find(
-      option => String(option.showTimeId) === String(selectedChangeOptionId.value)
+      option => changeOptionKey(option) === String(selectedChangeOptionId.value)
     ) || null
 )
+const selectedChangePriceDiff = computed(() => {
+  const option = selectedChangeOption.value
+  if (!option) return 0
+  if (option.priceDiff !== undefined && option.priceDiff !== null) {
+    return Number(option.priceDiff) || 0
+  }
+  return (Number(option.price) || 0) - (Number(changeTicket.value?.price) || 0)
+})
+const isChangePendingPay = computed(
+  () => Number(changeResult.value?.status) === 4 && Number(changeResult.value?.priceDiff) > 0
+)
+const isChangeMockPay = computed(() => {
+  const channel = String(changeResult.value?.payChannel || '').toUpperCase()
+  const payUrl = String(changeResult.value?.payUrl || '')
+  return channel === 'MOCK' || /mock/i.test(payUrl)
+})
 const changeSeatRows = computed(() => {
   const seats = Array.isArray(changeSeatMap.value?.seats) ? changeSeatMap.value.seats : []
   const rowCount = Math.max(
@@ -118,6 +140,7 @@ onMounted(loadTickets)
 onBeforeUnmount(() => {
   listRequest++
   clearTimeout(pollTimer)
+  clearTimeout(changePollTimer)
 })
 
 async function loadTickets() {
@@ -279,6 +302,11 @@ async function openChange(ticket) {
   changeSelectedSeatNo.value = ''
   changeError.value = ''
   changeResult.value = null
+  changePayChannel.value = ''
+  changePayError.value = ''
+  changePaySubmitting.value = false
+  changePollRemaining.value = 0
+  clearTimeout(changePollTimer)
   try {
     const options = await ticketApi.getChangeOptions(ticket.ticketCode)
     changeOptions.value = Array.isArray(options) ? options : []
@@ -301,11 +329,15 @@ function closeChange() {
   changeSelectedSeatNo.value = ''
   changeError.value = ''
   changeResult.value = null
+  changePayChannel.value = ''
+  changePayError.value = ''
+  changePollRemaining.value = 0
+  clearTimeout(changePollTimer)
   ++changeSeatRequest
 }
 
 async function chooseChangeOption(option) {
-  selectedChangeOptionId.value = option.showTimeId
+  selectedChangeOptionId.value = changeOptionKey(option)
   changeSelectedSeatNo.value = ''
   changeSeatMap.value = null
   changeSeatError.value = ''
@@ -338,6 +370,101 @@ async function chooseChangeOption(option) {
   }
 }
 
+function changeOptionKey(option) {
+  return `${option.showTimeId}-${option.categoryId}`
+}
+
+function priceDiffLabel(priceDiff) {
+  const value = Number(priceDiff) || 0
+  if (value > 0) return '需补差价'
+  if (value < 0) return '应退差价'
+  return '无差价'
+}
+
+function changeAlertClass(change) {
+  const status = Number(change?.status)
+  if (status === 3) return 'alert-error'
+  if (status === 4) return 'alert-warning'
+  return 'alert-success'
+}
+
+function changeAlertMark(change) {
+  const status = Number(change?.status)
+  if (status === 3) return '!'
+  if (status === 4) return '¥'
+  return '✓'
+}
+
+function shouldPollChange(change) {
+  const status = Number(change?.status)
+  const refundStatus = Number(change?.refundStatus || 0)
+  return status === 1 || status === 4 || refundStatus === 1
+}
+
+function scheduleChangePoll(delay = 2000) {
+  clearTimeout(changePollTimer)
+  if (!changeOpen.value || changePollRemaining.value <= 0) return
+  changePollTimer = setTimeout(pollChange, delay)
+}
+
+async function pollChange() {
+  const current = changeResult.value
+  if (!current?.changeNo || !changeOpen.value) return
+  changePollRemaining.value -= 1
+  try {
+    const latest = await ticketApi.getChange(current.changeNo)
+    if (!changeOpen.value || changeResult.value?.changeNo !== current.changeNo) return
+    changeResult.value = latest
+    if (Number(latest.status) === 2) {
+      noticeMessage.value =
+        Number(latest.refundStatus) === 1
+          ? '改签成功，电子票已更新；退差价正在原路退回。'
+          : Number(latest.refundStatus) === 3
+            ? '改签成功，但退差价失败，请查看提示并联系客服。'
+            : '改签成功，电子票已更新到新场次。'
+    } else if (Number(latest.status) === 3) {
+      noticeMessage.value = '改签已取消或失败，电子票保持原场次。'
+    }
+    await loadTickets()
+    if (shouldPollChange(latest) && changePollRemaining.value > 0) {
+      scheduleChangePoll(2000)
+    }
+  } catch {
+    if (changeOpen.value && changePollRemaining.value > 0) {
+      scheduleChangePoll(3000)
+    }
+  }
+}
+
+async function refreshChangeOnce() {
+  const current = changeResult.value
+  if (!current?.changeNo) return
+  changePayError.value = ''
+  changePollRemaining.value = Math.max(changePollRemaining.value, 1)
+  await pollChange()
+}
+
+async function mockPayChange() {
+  const current = changeResult.value
+  if (!current?.payBillNo || changePaySubmitting.value) return
+  changePaySubmitting.value = true
+  changePayError.value = ''
+  try {
+    await payApi.mockCallback({
+      outOrderNo: current.payBillNo,
+      tradeNumber: `MOCK-${Date.now()}`,
+      amount: Number(current.priceDiff)
+    })
+    noticeMessage.value = 'Mock 补款回调已受理，正在确认改签状态。'
+    changePollRemaining.value = 30
+    await pollChange()
+  } catch (error) {
+    changePayError.value = describeRequestError(error, 'Mock 补款失败，请稍后重试。')
+  } finally {
+    changePaySubmitting.value = false
+  }
+}
+
 function seatStatusClass(seat) {
   const status = Number(seat.status)
   if (status === 2) return 'seat-sold'
@@ -367,16 +494,30 @@ async function submitChange() {
   }
   changeSubmitting.value = true
   changeError.value = ''
+  changePayError.value = ''
   try {
-    const payload = { toShowTimeId: option.showTimeId }
+    const payload = { toShowTimeId: option.showTimeId, toCategoryId: option.categoryId }
     if (changeTicket.value.seatNo) {
       payload.toSeatNos = [changeSelectedSeatNo.value]
     }
+    if (selectedChangePriceDiff.value > 0 && changePayChannel.value) {
+      payload.channel = changePayChannel.value
+    }
     const result = await ticketApi.changeTicket(changeTicket.value.ticketCode, payload)
     changeResult.value = result
-    noticeMessage.value =
-      Number(result?.status) === 2 ? '改签成功，电子票已更新到新场次。' : '改签申请已提交，系统正在处理中。'
+    changePayError.value = ''
+    changePollRemaining.value = shouldPollChange(result) ? 90 : 0
+    noticeMessage.value = Number(result?.status) === 2
+      ? '改签成功，电子票已更新到新场次。'
+      : Number(result?.status) === 4
+        ? '改签待补款，请在有效期内完成支付。'
+        : Number(result?.status) === 3
+          ? '改签未成功，请查看原因。'
+          : '改签申请已提交，系统正在处理中。'
     await loadTickets()
+    if (shouldPollChange(result)) {
+      scheduleChangePoll(1500)
+    }
   } catch (error) {
     changeError.value = describeRequestError(error, '改签失败，请稍后重试或选择其他场次。')
   } finally {
@@ -390,7 +531,7 @@ async function submitChange() {
     <div class="page-hero">
       <div>
         <h1><Ticket :size="30" />我的票夹</h1>
-        <p class="page-lead">查看电子票、入场二维码，办理按票退票与同价改签。</p>
+        <p class="page-lead">查看电子票、入场二维码，办理按票退票与改签（补差价/退差价）。</p>
       </div>
     </div>
 
@@ -519,7 +660,7 @@ async function submitChange() {
             class="btn btn-ghost btn-sm"
             @click="openChange(ticket)"
           >
-            同价改签
+            改签
           </button>
         </div>
         <p v-if="Number(ticket.status) === 1 && !isBeforeDeadline(ticket)" class="ticket-deadline-hint">
@@ -625,7 +766,7 @@ async function submitChange() {
       <div class="modal modal-small change-modal" role="dialog" aria-modal="true" aria-labelledby="change-title">
         <div class="modal-head">
           <div>
-            <h2 id="change-title">同价改签</h2>
+            <h2 id="change-title">改签</h2>
           </div>
           <button type="button" class="icon-button" aria-label="关闭改签" :disabled="changeSubmitting" @click="closeChange">×</button>
         </div>
@@ -634,16 +775,63 @@ async function submitChange() {
             当前：{{ changeTicket.categoryName }} · {{ formatDateTime(changeTicket.showTime) }} ·
             {{ changeTicket.seatInfo || '未指定座位' }}
           </p>
-          <p class="muted-text">仅支持同节目、同票档名、同价格的其他场次；每张票只能改签一次，开演前 2 小时截止。</p>
+          <p class="muted-text">同一节目内可选择其他场次或票档，系统按目标票价自动计算补差/退差；每张票只能改签一次，开演前 2 小时截止。</p>
 
           <div v-if="changeResult" class="change-result">
-            <div class="alert" :class="Number(changeResult.status) === 3 ? 'alert-error' : 'alert-success'" role="status">
-              <span class="alert-mark">{{ Number(changeResult.status) === 3 ? '!' : '✓' }}</span>
+            <div class="alert" :class="changeAlertClass(changeResult)" role="status">
+              <span class="alert-mark">{{ changeAlertMark(changeResult) }}</span>
               <span>
                 改签{{ changeResult.statusDescription || '已提交' }}：
                 {{ changeResult.fromCategoryName }} → {{ changeResult.toCategoryName }}，
-                {{ formatDateTime(changeResult.fromShowTime) }} → {{ formatDateTime(changeResult.toShowTime) }}。
+                {{ formatDateTime(changeResult.fromShowTime) }} → {{ formatDateTime(changeResult.toShowTime) }}；
+                {{ priceDiffLabel(changeResult.priceDiff) }} {{ formatMoney(Math.abs(Number(changeResult.priceDiff) || 0)) }}，
+                目标座位：{{ changeResult.toSeatInfo || '未指定座位' }}。
               </span>
+            </div>
+            <div v-if="Number(changeResult.status) === 3 && changeResult.failReason" class="alert alert-error" role="alert">
+              <span class="alert-mark">!</span><span>{{ changeResult.failReason }}</span>
+            </div>
+            <div v-if="Number(changeResult.refundStatus) === 1" class="alert alert-info" role="status">
+              <span class="alert-mark">…</span><span>退差价正在原路退回，改签已成功，页面会自动刷新退款状态。</span>
+            </div>
+            <div v-if="Number(changeResult.refundStatus) === 3" class="alert alert-error" role="alert">
+              <span class="alert-mark">!</span>
+              <span>
+                退差价失败：{{ changeResult.refundFailReason || '支付渠道退款失败' }}。
+                请勿重复操作，等待人工核对处理。
+              </span>
+            </div>
+            <div v-if="isChangePendingPay" class="change-pay-panel">
+              <p class="muted-text">
+                请在 {{ formatDateTime(changeResult.payExpireAt) }} 前完成补款
+                {{ formatMoney(changeResult.priceDiff) }}，超时改签将自动取消。
+              </p>
+              <p v-if="changeResult.payUrl" class="muted-text change-pay-url">
+                支付单 {{ changeResult.payBillNo }} · 渠道 {{ changeResult.payChannel || '原渠道' }}：
+                <a :href="changeResult.payUrl" target="_blank" rel="noopener noreferrer">{{ changeResult.payUrl }}</a>
+              </p>
+              <div class="modal-actions change-pay-actions">
+                <button
+                  v-if="isChangeMockPay"
+                  type="button"
+                  class="btn btn-primary"
+                  :disabled="changePaySubmitting"
+                  @click="mockPayChange"
+                >
+                  {{ changePaySubmitting ? '支付确认中…' : 'Mock 支付成功' }}
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-ghost"
+                  :disabled="changePaySubmitting"
+                  @click="refreshChangeOnce"
+                >
+                  刷新支付状态
+                </button>
+              </div>
+              <div v-if="changePayError" class="alert alert-error" role="alert">
+                <span class="alert-mark">!</span><span>{{ changePayError }}</span>
+              </div>
             </div>
             <div class="modal-actions">
               <button type="button" class="btn btn-primary" @click="closeChange">完成</button>
@@ -656,22 +844,28 @@ async function submitChange() {
               <span class="alert-mark">!</span><span>{{ changeOptionsError }}</span>
             </div>
             <div v-else-if="changeOptions.length === 0" class="empty-inline">
-              暂无可改签场次（需同节目、同票档名、同价格且未停售）。
+              暂无可改签的场次或票档（需同节目且未停售）。
             </div>
             <template v-else>
               <div class="change-option-list">
                 <button
                   v-for="option in changeOptions"
-                  :key="option.showTimeId"
+                  :key="changeOptionKey(option)"
                   type="button"
                   class="change-option"
-                  :class="{ active: String(selectedChangeOptionId) === String(option.showTimeId) }"
-                  :aria-pressed="String(selectedChangeOptionId) === String(option.showTimeId)"
+                  :class="{ active: String(selectedChangeOptionId) === changeOptionKey(option) }"
+                  :aria-pressed="String(selectedChangeOptionId) === changeOptionKey(option)"
                   @click="chooseChangeOption(option)"
                 >
                   <span>{{ formatDateTime(option.showTime) }}</span>
                   <strong>{{ option.categoryName }}</strong>
                   <small>{{ formatMoney(option.price) }}</small>
+                  <small class="change-diff" :class="Number(option.priceDiff || 0) > 0 ? 'need-pay' : Number(option.priceDiff || 0) < 0 ? 'refund' : ''">
+                    {{ priceDiffLabel(option.priceDiff) }}
+                    <template v-if="Number(option.priceDiff || 0) !== 0">
+                      {{ formatMoney(Math.abs(Number(option.priceDiff) || 0)) }}
+                    </template>
+                  </small>
                 </button>
               </div>
 
@@ -714,6 +908,32 @@ async function submitChange() {
                 </template>
               </template>
               <p v-else-if="selectedChangeOption" class="muted-text">该电子票为无座票，确认目标场次后即可提交改签。</p>
+              <div v-if="selectedChangeOption" class="change-target-summary">
+                <div class="summary-row"><span>目标场次</span><strong>{{ formatDateTime(selectedChangeOption.showTime) }}</strong></div>
+                <div class="summary-row"><span>目标票档</span><strong>{{ selectedChangeOption.categoryName }} · {{ formatMoney(selectedChangeOption.price) }}</strong></div>
+                <div class="summary-row"><span>目标座位</span><strong>{{ changeTicket.seatNo ? (changeSelectedSeatNo || '未选择') : '无座票' }}</strong></div>
+                <div class="summary-row total">
+                  <span>{{ priceDiffLabel(selectedChangePriceDiff) }}</span>
+                  <strong>{{ formatMoney(Math.abs(selectedChangePriceDiff)) }}</strong>
+                </div>
+              </div>
+              <template v-if="selectedChangePriceDiff > 0">
+                <h3 class="modal-section-title">补款支付渠道</h3>
+                <div class="change-channel-list" role="radiogroup" aria-label="补款支付渠道">
+                  <label class="change-channel-option">
+                    <input v-model="changePayChannel" type="radio" value="" />
+                    <span>沿用原支付渠道（默认）</span>
+                  </label>
+                  <label class="change-channel-option">
+                    <input v-model="changePayChannel" type="radio" value="MOCK" />
+                    <span>Mock 渠道</span>
+                  </label>
+                  <label class="change-channel-option">
+                    <input v-model="changePayChannel" type="radio" value="ALIPAY" />
+                    <span>支付宝</span>
+                  </label>
+                </div>
+              </template>
             </template>
 
             <div v-if="changeError" class="alert alert-error" role="alert">
@@ -822,6 +1042,52 @@ async function submitChange() {
 
 .change-option small {
   color: var(--muted);
+}
+
+.change-option .change-diff {
+  grid-column: 1 / -1;
+}
+
+.change-option .change-diff.need-pay {
+  color: var(--danger, #b42318);
+}
+
+.change-option .change-diff.refund {
+  color: var(--success, #067647);
+}
+
+.change-target-summary {
+  margin-top: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--line-soft);
+}
+
+.change-channel-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 12px;
+}
+
+.change-channel-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.change-pay-panel {
+  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+}
+
+.change-pay-url {
+  overflow-wrap: anywhere;
+}
+
+.change-pay-actions {
+  margin-top: 8px;
 }
 
 .change-option.active {

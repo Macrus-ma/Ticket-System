@@ -3,6 +3,7 @@ package com.ticket.ticket.interfaces.rest;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.Result;
 import com.ticket.common.core.context.UserContext;
+import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.ticket.application.TicketQrCodeService;
 import com.ticket.ticket.application.TicketQueryService;
 import com.ticket.ticket.application.TicketRefundService;
@@ -90,21 +91,22 @@ public class TicketController {
                 refundNo, UserContext.requireUserId())));
     }
 
-    @Operation(summary = "同价改签", description = "仅同节目、同票档名、同价格、每票一次、开演前 2 小时；需传目标场次与座位")
+    @Operation(summary = "改签", description = "同节目任意场次/票档、每票一次、开演前 2 小时；服务端计算票价差，补款进入待补款")
     @PostMapping("/tickets/{ticketCode}/change")
     public Result<ChangeView> change(@PathVariable("ticketCode") String ticketCode,
                                      @Valid @RequestBody ChangeTicketRequest request) {
         return Result.ok(toChangeView(ticketChangeService.requestChange(ticketCode,
-                UserContext.requireUserId(), request.toShowTimeId(), request.toSeatNos())));
+                UserContext.requireUserId(), request.toShowTimeId(), request.toCategoryId(),
+                request.toSeatNos(), request.channel())));
     }
 
-    @Operation(summary = "可用改签场次", description = "返回同票档名同价且仍可售的目标场次，供前端选座前展示")
+    @Operation(summary = "可用改签场次与票档", description = "返回同节目全部可售场次票档及票价差，供前端选座前展示")
     @GetMapping("/tickets/{ticketCode}/change-options")
     public Result<List<ChangeOptionView>> changeOptions(@PathVariable("ticketCode") String ticketCode) {
         return Result.ok(ticketChangeService.listChangeOptions(ticketCode, UserContext.requireUserId()).
                 stream().
                 map(option -> new ChangeOptionView(option.showTimeId(), option.showTime(),
-                        option.categoryId(), option.categoryName(), option.price())).
+                        option.categoryId(), option.categoryName(), option.price(), option.priceDiff())).
                 toList());
     }
 
@@ -143,11 +145,20 @@ public class TicketController {
     }
 
     private ChangeView toChangeView(TicketChange change) {
+        PayBillDTO payBill = change.status() != null
+                && change.status() == TicketChange.STATUS_PENDING_PAY
+                ? ticketChangeService.queryPayBill(change) : null;
         return new ChangeView(change.changeNo(), change.ticketCode(), change.status(),
                 changeStatusDescription(change.status()), change.fromShowTimeId(), change.toShowTimeId(),
                 change.fromShowTime(), change.toShowTime(), change.fromCategoryName(), change.toCategoryName(),
                 change.fromSeatInfo(), change.toSeatInfo(), change.failReason(), change.retryCount(),
-                change.completedAt());
+                change.completedAt(), change.fromPrice(), change.toPrice(), change.priceDiff(),
+                change.payChannel(), change.payBillNo(),
+                payBill == null ? null : payBill.payUrl(),
+                payBill == null ? null : payBill.status(),
+                change.payExpireAt(), change.paidTime(),
+                change.refundRequestNo(), change.refundPurpose(), change.refundStatus(),
+                changeRefundStatusDescription(change.refundStatus()), change.refundFailReason());
     }
 
     private String changeStatusDescription(Integer status) {
@@ -157,7 +168,21 @@ public class TicketController {
         return switch (status) {
             case TicketChange.STATUS_PROCESSING -> "改签处理中";
             case TicketChange.STATUS_SUCCESS -> "改签成功";
-            case TicketChange.STATUS_FAILED -> "改签失败";
+            case TicketChange.STATUS_FAILED -> "改签失败/已取消";
+            case TicketChange.STATUS_PENDING_PAY -> "待补款";
+            default -> "未知状态";
+        };
+    }
+
+    private String changeRefundStatusDescription(Integer status) {
+        if (status == null) {
+            return "";
+        }
+        return switch (status) {
+            case TicketChange.REFUND_STATUS_NONE -> "无需退款";
+            case TicketChange.REFUND_STATUS_PROCESSING -> "退差处理中";
+            case TicketChange.REFUND_STATUS_SUCCESS -> "退差成功";
+            case TicketChange.REFUND_STATUS_FAILED -> "退差失败";
             default -> "未知状态";
         };
     }
@@ -206,7 +231,7 @@ public class TicketController {
     }
 
     public record ChangeOptionView(Long showTimeId, LocalDateTime showTime, Long categoryId,
-                                   String categoryName, BigDecimal price) {
+                                   String categoryName, BigDecimal price, BigDecimal priceDiff) {
     }
 
     public record ChangeView(
@@ -224,6 +249,20 @@ public class TicketController {
             String toSeatInfo,
             String failReason,
             Integer retryCount,
-            LocalDateTime completedAt) {
+            LocalDateTime completedAt,
+            BigDecimal fromPrice,
+            BigDecimal toPrice,
+            BigDecimal priceDiff,
+            String payChannel,
+            String payBillNo,
+            String payUrl,
+            Integer payStatus,
+            LocalDateTime payExpireAt,
+            LocalDateTime paidTime,
+            String refundRequestNo,
+            String refundPurpose,
+            Integer refundStatus,
+            String refundStatusDescription,
+            String refundFailReason) {
     }
 }

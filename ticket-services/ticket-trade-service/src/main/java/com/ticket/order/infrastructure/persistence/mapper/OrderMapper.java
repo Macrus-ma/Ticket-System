@@ -68,14 +68,37 @@ public interface OrderMapper extends BaseMapper<OrderPO> {
                    update_time = NOW()
              WHERE order_number = #{orderNumber}
                AND status = #{expectedStatus}
-               AND refunded_amount + #{amount} <= total_amount
+               AND refunded_amount + #{amount} <= total_amount + change_supplement_amount - change_refund_amount
                AND deleted = 0
-            """)
+             """)
     int applyRefund(@Param("orderNumber") String orderNumber,
                     @Param("expectedStatus") int expectedStatus,
                     @Param("newStatus") int newStatus,
                     @Param("amount") BigDecimal amount,
                     @Param("ticketCount") int ticketCount);
+
+    @Update("""
+            UPDATE d_order
+               SET change_supplement_amount = change_supplement_amount + #{amount},
+                   version = version + 1,
+                   update_time = NOW()
+             WHERE order_number = #{orderNumber}
+               AND status IN (3, 5)
+               AND deleted = 0
+            """)
+    int applyChangeSupplement(@Param("orderNumber") String orderNumber, @Param("amount") BigDecimal amount);
+
+    @Update("""
+            UPDATE d_order
+               SET change_refund_amount = change_refund_amount + #{amount},
+                   version = version + 1,
+                   update_time = NOW()
+             WHERE order_number = #{orderNumber}
+               AND status IN (3, 5)
+               AND change_refund_amount + #{amount} <= total_amount + change_supplement_amount - refunded_amount
+               AND deleted = 0
+            """)
+    int applyChangeRefund(@Param("orderNumber") String orderNumber, @Param("amount") BigDecimal amount);
 
     private LambdaUpdateWrapper<OrderPO> cancelOrder(String orderNumber, LocalDateTime cancelTime) {
         return transition(orderNumber, OrderStatus.NO_PAY, OrderStatus.CANCEL).

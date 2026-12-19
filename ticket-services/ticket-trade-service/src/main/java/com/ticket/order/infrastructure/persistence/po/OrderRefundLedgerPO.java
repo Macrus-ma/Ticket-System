@@ -15,6 +15,7 @@ public class OrderRefundLedgerPO extends BasePO {
 
     private String orderNumber;
     private String ticketRefundNo;
+    private String ledgerType;
     private Long ticketId;
     private String ticketCode;
     private BigDecimal refundAmount;

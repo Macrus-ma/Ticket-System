@@ -125,6 +125,9 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 AI 知识库版本化新增 `d_knowledge_version`、`d_knowledge_document`、`d_knowledge_chunk`（`ticket_agent`），
 已有库执行 `sql/migrations/20261220-agent-knowledge.sql`；全新安装已由 `sql/05_ticket_agent.sql` 直接包含。
 从旧单节点 ES 数据卷切换为 3 节点集群时，先备份/迁移数据或重建演示数据卷，再通过知识库管理端重新发布/重建索引。
+改签补差价/退差价新增支付业务类型、退款聚合拆分、订单净实付与改签结算字段，已有库按部署形态执行
+`sql/migrations/20261220-change-settlement-sharded.sql` 或 `20261220-change-settlement-single-db.sql`；
+这些迁移脚本使用 `ALTER TABLE ... ADD COLUMN`，**非幂等，只能执行一次**（全新安装已由基础脚本包含）。
 
 ### 2. 打包并替换应用容器
 
@@ -356,6 +359,7 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY / ALIPAY_PUBLIC_KEY / ALIPAY_NOTIFY_URL / ALIPAY_RETURN_URL / ALIPAY_GATEWAY_URL | 开启支付宝时必填 | 支付宝沙箱/生产应用凭据与回调地址，只走环境变量；私钥为 PKCS8 Base64，公钥为 X509 Base64；默认沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`；详见 [支付宝接入](alipay-integration.md) |
 | PAY_CHANNEL_RECONCILE_ENABLED / PAY_CHANNEL_RECONCILE_CHANNEL / PAY_CHANNEL_RECONCILE_CRON | 否 | 渠道对账定时任务开关、渠道（默认 `ALIPAY`）与 cron（默认每日 02:20 对前一自然日）；达到扫描上限或账单降级见对账批次 |
 | PAY_CHANNEL_RECONCILE_MAX_SCAN / PAY_CHANNEL_RECONCILE_MAX_WINDOW_DAYS / ALIPAY_BILL_MAX_BYTES | 否 | 单次扫描上限（默认 5000）、手动窗口最大天数（默认 7）、支付宝账单压缩包大小上限（默认 20MB） |
+| TICKET_CHANGE_PAY_TIMEOUT_SECONDS | 否 | 改签补款等待支付超时秒数，默认 600（10 分钟）；超时自动撤销并恢复原票，迟到支付自动退款 |
 | NOTIFICATION_EMAIL_PROVIDER | 否 | 默认 `mock`；`smtp` 时注册 SMTP 邮件渠道，同一时刻只注册一个 EMAIL Bean |
 | NOTIFICATION_EMAIL_FROM / NOTIFICATION_EMAIL_FROM_NAME | 否 | SMTP 发件人地址与显示名，默认 `no-reply@tickets.local` / `Ticket System` |
 | NOTIFICATION_MAIL_HOST / PORT / USERNAME / PASSWORD / SMTP_AUTH / SMTP_STARTTLS | `provider=smtp` 时 Host 必填 | SMTP 服务器与凭据，只走环境变量；连接/读写超时默认 5 秒，与投递 send-timeout 对齐；SMTP 测试使用 MailHog + Toxiproxy，命令见 `ticket-notification-service` 的 `SmtpNotificationIT` |
