@@ -113,6 +113,8 @@
             overflow: hidden;
         }
 
+        .panel + .panel { margin-top: 18px; }
+
         .toolbar {
             display: flex;
             align-items: center;
@@ -120,6 +122,18 @@
             gap: 12px;
             padding: 14px 18px;
             border-bottom: 1px solid var(--line);
+        }
+
+        .toolbar-main {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px 14px;
+        }
+
+        .panel-title {
+            margin: 0;
+            font-size: 16px;
         }
 
         .summary { color: var(--muted); }
@@ -217,8 +231,8 @@
 <main class="page">
     <header class="top">
         <div>
-            <h1>通知死信管理</h1>
-            <p class="subtitle">查看消费重试耗尽的通知消息，排查错误并把原始消息重新投递回主队列。</p>
+            <h1>通知运维台</h1>
+            <p class="subtitle">查看消费死信与最终失败的站外投递；重放死信或把失败投递重新交回异步重试。</p>
         </div>
         <div class="actions">
             <a class="link" href="/api/admin/monitor/index.html">返回运维台</a>
@@ -230,7 +244,10 @@
 
     <section class="panel">
         <div class="toolbar">
-            <span id="summary" class="summary">加载中…</span>
+            <div class="toolbar-main">
+                <h2 class="panel-title">通知死信管理</h2>
+                <span id="summary" class="summary">加载中…</span>
+            </div>
         </div>
         <div class="table-wrap">
             <table>
@@ -256,11 +273,45 @@
             <button id="next" type="button">下一页</button>
         </div>
     </section>
+
+    <section class="panel">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 class="panel-title">失败投递</h2>
+                <span id="deliverySummary" class="summary">加载中…</span>
+            </div>
+            <button id="refreshDeliveries" type="button">刷新</button>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>事件 ID</th>
+                    <th>渠道</th>
+                    <th>收件人</th>
+                    <th>标题</th>
+                    <th>投递尝试</th>
+                    <th>失败原因</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+                </thead>
+                <tbody id="deliveryRows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <span id="deliveryPageInfo"></span>
+            <button id="deliveryPrev" type="button">上一页</button>
+            <button id="deliveryNext" type="button">下一页</button>
+        </div>
+    </section>
 </main>
 
 <script>
     const API = '/api/notification/admin/dead-letters';
+    const DELIVERY_API = '/api/notification/admin/deliveries';
     const state = { page: 1, size: 20, total: 0, loading: false };
+    const deliveryState = { page: 1, size: 20, total: 0, loading: false };
     const $ = (id) => document.getElementById(id);
 
     async function api(path, options) {
@@ -354,6 +405,49 @@
         });
     }
 
+    function renderDeliveries(records) {
+        const tbody = $('deliveryRows');
+        tbody.replaceChildren();
+        if (!records || records.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.className = 'empty';
+            td.textContent = '暂无最终失败的投递';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+        records.forEach((record) => {
+            const tr = document.createElement('tr');
+            const eventCell = document.createElement('td');
+            eventCell.className = 'mono';
+            eventCell.textContent = record.eventId || '—';
+            tr.appendChild(eventCell);
+            tr.appendChild(cell(record.channel));
+            tr.appendChild(cell(record.recipient, 'mono'));
+            tr.appendChild(cell(record.title));
+            tr.appendChild(cell(record.attempts));
+            const errorCell = document.createElement('td');
+            const errorBox = document.createElement('div');
+            errorBox.className = 'error';
+            errorBox.textContent = text(record.lastError);
+            errorCell.appendChild(errorBox);
+            tr.appendChild(errorCell);
+            tr.appendChild(cell(formatTime(record.createTime)));
+            const actionCell = document.createElement('td');
+            const retry = document.createElement('button');
+            retry.type = 'button';
+            retry.className = 'danger';
+            retry.textContent = '重试';
+            retry.disabled = record.status !== 'FAILED';
+            retry.addEventListener('click', () => retryDelivery(record, retry));
+            actionCell.appendChild(retry);
+            tr.appendChild(actionCell);
+            tbody.appendChild(tr);
+        });
+    }
+
     async function load() {
         if (state.loading) return;
         state.loading = true;
@@ -393,6 +487,48 @@
         }
     }
 
+    async function loadDeliveries() {
+        if (deliveryState.loading) return;
+        deliveryState.loading = true;
+        $('refreshDeliveries').disabled = true;
+        $('deliverySummary').textContent = '加载中…';
+        try {
+            const page = await api(DELIVERY_API + '?page=' + deliveryState.page + '&size=' + deliveryState.size);
+            deliveryState.total = page.total;
+            renderDeliveries(page.records);
+            const pages = Math.max(1, Math.ceil(page.total / deliveryState.size));
+            $('deliverySummary').textContent = '共 ' + page.total + ' 条最终失败的投递；人工重试会重置为待投递并交给后台异步执行。';
+            $('deliveryPageInfo').textContent = '第 ' + deliveryState.page + ' / ' + pages + ' 页';
+            $('deliveryPrev').disabled = deliveryState.page <= 1;
+            $('deliveryNext').disabled = deliveryState.page >= pages;
+        } catch (error) {
+            $('deliverySummary').textContent = '加载失败';
+            $('deliveryRows').replaceChildren();
+            showNotice(error.message);
+        } finally {
+            deliveryState.loading = false;
+            $('refreshDeliveries').disabled = false;
+        }
+    }
+
+    async function retryDelivery(record, button) {
+        if (!window.confirm('确认把这条最终失败的站外投递重新交给后台重试？')) return;
+        button.disabled = true;
+        button.textContent = '重试中…';
+        try {
+            await api(DELIVERY_API + '/' + encodeURIComponent(record.id) + '/retry', { method: 'POST' });
+            await loadDeliveries();
+        } catch (error) {
+            showNotice(error.message);
+            button.disabled = false;
+            button.textContent = '重试';
+        }
+    }
+
+    async function loadAll() {
+        await Promise.all([load(), loadDeliveries()]);
+    }
+
     function showNotice(message) {
         const notice = $('notice');
         notice.textContent = message;
@@ -403,7 +539,18 @@
         $('notice').classList.remove('show');
     }
 
-    $('refresh').addEventListener('click', load);
+    $('refresh').addEventListener('click', loadAll);
+    $('refreshDeliveries').addEventListener('click', loadDeliveries);
+    $('deliveryPrev').addEventListener('click', () => {
+        if (deliveryState.page > 1) {
+            deliveryState.page -= 1;
+            loadDeliveries();
+        }
+    });
+    $('deliveryNext').addEventListener('click', () => {
+        deliveryState.page += 1;
+        loadDeliveries();
+    });
     $('prev').addEventListener('click', () => {
         if (state.page > 1) {
             state.page -= 1;
@@ -415,7 +562,7 @@
         load();
     });
 
-    load();
+    loadAll();
 </script>
 </body>
 </html>

@@ -227,5 +227,20 @@ class NotificationConsumeServiceTest {
         public void markFailed(Long id, String token, int attempts, String lastError) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public PageResult<NotificationDelivery> pageFailed(int page, int size) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<NotificationDelivery> findById(Long id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean retryFailed(Long id, LocalDateTime now) {
+            throw new UnsupportedOperationException();
+        }
     }
 }

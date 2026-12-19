@@ -128,6 +128,7 @@ class CommerceIT {
             var adminPage = stack.sendRaw(stack.request("gateway", "/api/notification/admin/index.html", admin).GET());
             assertThat(adminPage.statusCode()).isEqualTo(200);
             assertThat(adminPage.body()).contains("通知死信管理");
+            assertThat(adminPage.body()).contains("失败投递");
             long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token())
                     .data().path("id").asLong();
             try (NotificationSseProbe sse = NotificationSseProbe.open(stack.url("gateway"), buyer.token())) {
@@ -206,6 +207,37 @@ class CommerceIT {
                     .isEqualTo(200);
             assertThat(stack.get("trade", "/actuator/metrics/ticket.trade.notification.outbox.publish", null).status())
                     .isEqualTo(200);
+
+            assertThat(stack.get("gateway", "/api/notification/admin/deliveries", buyer.token()).status())
+                    .isEqualTo(403);
+            long failedDeliveryNotificationId = Long.parseLong(scalar(stack,
+                    "SELECT id FROM ticket_notification.d_notification ORDER BY create_time DESC, id DESC LIMIT 1"));
+            long failedDeliveryId = 987654321012345682L;
+            String failedDeliveryEventId = "TICKET_ISSUED:IT-DELIVERY-FAIL-" + UUID.randomUUID();
+            insertFailedDelivery(stack, failedDeliveryId, failedDeliveryNotificationId, failedDeliveryEventId,
+                    buyerUserId);
+            TicketStack.await("失败投递管理页", Duration.ofSeconds(30), () -> {
+                try {
+                    JsonNode page = stack.get("gateway", "/api/notification/admin/deliveries", admin).data();
+                    for (JsonNode record : page.path("records")) {
+                        if (record.path("id").asLong() == failedDeliveryId
+                                && "FAILED".equals(record.path("status").asText())) {
+                            return true;
+                        }
+                    }
+                    return false;
+                } catch (Exception e) {
+                    return false;
+                }
+            });
+            assertThat(stack.post("gateway", "/api/notification/admin/deliveries/" + failedDeliveryId + "/retry",
+                    buyer.token(), Map.of()).status()).isEqualTo(403);
+            assertThat(stack.post("gateway", "/api/notification/admin/deliveries/" + failedDeliveryId + "/retry",
+                    admin, Map.of()).status()).isEqualTo(200);
+            awaitRow(stack, "1:1", "SELECT CONCAT(status,':',attempts)"
+                    + " FROM ticket_notification.d_notification_delivery WHERE id=" + failedDeliveryId);
+            assertThat(stack.post("gateway", "/api/notification/admin/deliveries/" + failedDeliveryId + "/retry",
+                    admin, Map.of()).json().path("code").asInt()).isEqualTo(40900);
 
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
@@ -491,6 +523,25 @@ class CommerceIT {
             statement.setLong(4, userId);
             statement.setString(5, messageJson);
             statement.setInt(6, attempts);
+            statement.executeUpdate();
+        }
+    }
+
+    static void insertFailedDelivery(TicketStack stack, long id, long notificationId, String eventId, long userId)
+            throws SQLException {
+        try (var connection = stack.database();
+             var statement = connection.prepareStatement("""
+                     INSERT INTO ticket_notification.d_notification_delivery
+                     (id, notification_id, event_id, user_id, channel, recipient, title, content,
+                      status, attempts, next_retry_at, last_error, create_time)
+                     VALUES (?, ?, ?, ?, 'EMAIL', ?, '模拟失败投递', 'IT 构造的失败投递', 2, 5, NOW(3),
+                             'IT 模拟渠道错误', NOW())
+                     """)) {
+            statement.setLong(1, id);
+            statement.setLong(2, notificationId);
+            statement.setString(3, eventId);
+            statement.setLong(4, userId);
+            statement.setString(5, "user" + userId + "@mock.tickets.local");
             statement.executeUpdate();
         }
     }

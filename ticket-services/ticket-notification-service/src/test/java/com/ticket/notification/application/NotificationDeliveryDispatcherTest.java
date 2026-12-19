@@ -2,6 +2,7 @@ package com.ticket.notification.application;
 
 import com.ticket.notification.application.support.NotificationChannelRegistry;
 import com.ticket.notification.application.support.NotificationMetrics;
+import com.ticket.common.core.api.PageResult;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.channel.NotificationChannel;
 import com.ticket.notification.domain.channel.NotificationChannelMessage;
@@ -15,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -155,6 +157,21 @@ class NotificationDeliveryDispatcherTest {
         @Override
         public void markFailed(Long id, String token, int attempts, String lastError) {
             replace(id, NotificationDeliveryStatus.FAILED, attempts, null, lastError, null);
+        }
+
+        @Override
+        public PageResult<NotificationDelivery> pageFailed(int page, int size) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<NotificationDelivery> findById(Long id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean retryFailed(Long id, LocalDateTime now) {
+            throw new UnsupportedOperationException();
         }
 
         private void replace(Long id, NotificationDeliveryStatus status, int attempts,

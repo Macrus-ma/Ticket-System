@@ -1,5 +1,9 @@
 package com.ticket.notification.infrastructure.persistence;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.NotificationDelivery;
@@ -12,6 +16,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 @RequiredArgsConstructor
@@ -62,6 +67,27 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
     @Override
     public void markFailed(Long id, String token, int attempts, String lastError) {
         deliveries.markFailed(id, token, attempts, lastError);
+    }
+
+    @Override
+    public PageResult<NotificationDelivery> pageFailed(int page, int size) {
+        LambdaQueryWrapper<NotificationDeliveryPO> wrapper = Wrappers.<NotificationDeliveryPO>lambdaQuery()
+                .eq(NotificationDeliveryPO::getStatus, NotificationDeliveryStatus.FAILED.code())
+                .orderByDesc(NotificationDeliveryPO::getCreateTime)
+                .orderByDesc(NotificationDeliveryPO::getId);
+        Page<NotificationDeliveryPO> result = deliveries.selectPage(new Page<>(page, size), wrapper);
+        return PageResult.of(result.getRecords().stream().map(this::toDomain).toList(),
+                result.getTotal(), page, size);
+    }
+
+    @Override
+    public Optional<NotificationDelivery> findById(Long id) {
+        return Optional.ofNullable(deliveries.selectById(id)).map(this::toDomain);
+    }
+
+    @Override
+    public boolean retryFailed(Long id, LocalDateTime now) {
+        return deliveries.retryFailed(id, now) > 0;
     }
 
     private NotificationDelivery toDomain(NotificationDeliveryPO po) {

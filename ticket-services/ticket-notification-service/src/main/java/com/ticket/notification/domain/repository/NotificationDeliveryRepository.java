@@ -1,9 +1,11 @@
 package com.ticket.notification.domain.repository;
 
+import com.ticket.common.core.api.PageResult;
 import com.ticket.notification.domain.model.NotificationDelivery;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 public interface NotificationDeliveryRepository {
 
@@ -18,4 +20,16 @@ public interface NotificationDeliveryRepository {
     void markRetry(Long id, String token, int attempts, LocalDateTime nextRetryAt, String lastError);
 
     void markFailed(Long id, String token, int attempts, String lastError);
+
+    /**
+     * 管理端只查看最终失败的投递，按创建时间倒序分页。
+     */
+    PageResult<NotificationDelivery> pageFailed(int page, int size);
+
+    Optional<NotificationDelivery> findById(Long id);
+
+    /**
+     * 仅允许把最终失败记录重置为待投递；条件更新保证已被重试或已成功的记录不会被重复重置。
+     */
+    boolean retryFailed(Long id, LocalDateTime now);
 }
