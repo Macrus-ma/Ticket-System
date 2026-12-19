@@ -128,22 +128,34 @@ class CommerceIT {
             var adminPage = stack.sendRaw(stack.request("gateway", "/api/notification/admin/index.html", admin).GET());
             assertThat(adminPage.statusCode()).isEqualTo(200);
             assertThat(adminPage.body()).contains("通知死信管理");
-            long deadLetterId = 987654321012345678L;
-            String replayEventId = "TICKET_ISSUED:IT-REPLAY-" + UUID.randomUUID();
-            String replayOrder = "REPLAY-" + UUID.randomUUID();
-            String replayMessage = """
-                    {"eventId":"%s","type":"TICKET_ISSUED","userId":999999,"orderNumber":"%s",
-                     "occurredAt":"2026-12-19T19:00:00","payload":{"programId":1001,"programTitle":"回放测试",
-                     "venueName":"大剧院","showTime":"2026-12-20T19:30:00","categoryName":"VIP","quantity":1,
-                     "totalAmount":100.00,"payTime":"2026-12-19T18:00:00"}}
-                    """.formatted(replayEventId, replayOrder);
-            insertDeadLetter(stack, deadLetterId, replayEventId, replayOrder, replayMessage);
-            assertThat(stack.post("gateway", "/api/notification/admin/dead-letters/" + deadLetterId + "/replay",
-                    admin, Map.of()).status()).isEqualTo(200);
-            awaitRow(stack, "1", "SELECT status FROM ticket_notification.d_notification_dead_letter WHERE id="
-                    + deadLetterId);
-            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification"
-                    + " WHERE event_id='" + replayEventId + "'");
+            long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token())
+                    .data().path("id").asLong();
+            try (NotificationSseProbe sse = NotificationSseProbe.open(stack.url("gateway"), buyer.token())) {
+                assertThat(sse.nextUnread(10)).isEqualTo("1");
+                long refundNotificationId = stack.get("gateway", "/api/notification/notifications", buyer.token())
+                        .data().path("records").path(0).path("id").asLong();
+                assertThat(stack.post("gateway", "/api/notification/notifications/" + refundNotificationId + "/read",
+                        buyer.token(), Map.of()).status()).isEqualTo(200);
+                assertThat(sse.nextUnread(10)).isEqualTo("0");
+
+                long deadLetterId = 987654321012345678L;
+                String replayEventId = "TICKET_ISSUED:IT-REPLAY-" + UUID.randomUUID();
+                String replayOrder = "REPLAY-" + UUID.randomUUID();
+                String replayMessage = """
+                        {"eventId":"%s","type":"TICKET_ISSUED","userId":%d,"orderNumber":"%s",
+                         "occurredAt":"2026-12-19T19:00:00","payload":{"programId":1001,"programTitle":"回放测试",
+                         "venueName":"大剧院","showTime":"2026-12-20T19:30:00","categoryName":"VIP","quantity":1,
+                         "totalAmount":100.00,"payTime":"2026-12-19T18:00:00"}}
+                        """.formatted(replayEventId, buyerUserId, replayOrder);
+                insertDeadLetter(stack, deadLetterId, replayEventId, replayOrder, buyerUserId, replayMessage);
+                assertThat(stack.post("gateway", "/api/notification/admin/dead-letters/" + deadLetterId + "/replay",
+                        admin, Map.of()).status()).isEqualTo(200);
+                assertThat(sse.nextUnread(10)).isEqualTo("1");
+                awaitRow(stack, "1", "SELECT status FROM ticket_notification.d_notification_dead_letter WHERE id="
+                        + deadLetterId);
+                awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification"
+                        + " WHERE event_id='" + replayEventId + "'");
+            }
             assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", admin)
                     .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
@@ -411,18 +423,19 @@ class CommerceIT {
     }
 
     static void insertDeadLetter(TicketStack stack, long id, String eventId, String orderNumber,
-                                 String messageJson) throws SQLException {
+                                 long userId, String messageJson) throws SQLException {
         try (var connection = stack.database();
              var statement = connection.prepareStatement("""
                      INSERT INTO ticket_notification.d_notification_dead_letter
                      (id, event_id, event_type, order_number, user_id, message_json, error_message,
                       attempts, status, replay_count, create_time, update_time)
-                     VALUES (?, ?, 'TICKET_ISSUED', ?, 999999, ?, 'IT 构造死信', 3, 0, 0, NOW(3), NOW(3))
+                     VALUES (?, ?, 'TICKET_ISSUED', ?, ?, ?, 'IT 构造死信', 3, 0, 0, NOW(3), NOW(3))
                      """)) {
             statement.setLong(1, id);
             statement.setString(2, eventId);
             statement.setString(3, orderNumber);
-            statement.setString(4, messageJson);
+            statement.setLong(4, userId);
+            statement.setString(5, messageJson);
             statement.executeUpdate();
         }
     }

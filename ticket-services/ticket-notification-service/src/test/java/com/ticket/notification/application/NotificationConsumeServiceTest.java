@@ -37,8 +37,9 @@ class NotificationConsumeServiceTest {
             deliveryRepository,
             new NotificationChannelRouter(new NotificationChannelProperties()),
             new NotificationRecipientResolver());
+    private final List<Object> publishedEvents = new ArrayList<>();
     private final NotificationConsumeService service = new NotificationConsumeService(
-            repository, new NotificationMessageRenderer(), deliveryService, objectMapper);
+            repository, new NotificationMessageRenderer(), deliveryService, objectMapper, publishedEvents::add);
 
     @Test
     @DisplayName("消费出票成功事件生成一条站内信")
@@ -60,6 +61,7 @@ class NotificationConsumeServiceTest {
                 delivery.notificationId().equals(notification.id())
                         && delivery.status() == NotificationDeliveryStatus.PENDING
                         && delivery.status().code() == 0);
+        assertThat(publishedEvents).hasSize(1);
     }
 
     @Test
@@ -71,6 +73,7 @@ class NotificationConsumeServiceTest {
 
         assertThat(repository.inserted).hasSize(1);
         assertThat(deliveryRepository.inserted).hasSize(2);
+        assertThat(publishedEvents).hasSize(1);
     }
 
     @Test
@@ -82,6 +85,7 @@ class NotificationConsumeServiceTest {
 
         assertThat(repository.inserted).isEmpty();
         assertThat(deliveryRepository.inserted).isEmpty();
+        assertThat(publishedEvents).isEmpty();
     }
 
     @Test

@@ -6,6 +6,7 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -21,6 +22,7 @@ public class NotificationInboxService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final NotificationRepository notifications;
+    private final ApplicationEventPublisher events;
 
     @Transactional(readOnly = true)
     public PageResult<Notification> pageMine(Long userId, int page, int size) {
@@ -44,11 +46,17 @@ public class NotificationInboxService {
         if (notification.isRead()) {
             return;
         }
-        notifications.markRead(id, userId, LocalDateTime.now());
+        if (notifications.markRead(id, userId, LocalDateTime.now()) > 0) {
+            events.publishEvent(new NotificationUnreadChangedEvent(userId));
+        }
     }
 
     @Transactional
     public int markAllRead(Long userId) {
-        return notifications.markAllRead(userId, LocalDateTime.now());
+        int updated = notifications.markAllRead(userId, LocalDateTime.now());
+        if (updated > 0) {
+            events.publishEvent(new NotificationUnreadChangedEvent(userId));
+        }
+        return updated;
     }
 }

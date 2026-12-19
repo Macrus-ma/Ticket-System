@@ -14,6 +14,7 @@ import com.ticket.notification.domain.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,6 +38,7 @@ public class NotificationConsumeService {
     private final NotificationMessageRenderer renderer;
     private final NotificationDeliveryService deliveryService;
     private final ObjectMapper objectMapper;
+    private final ApplicationEventPublisher events;
 
     @Transactional
     public void consume(NotificationEvent event) {
@@ -68,6 +70,7 @@ public class NotificationConsumeService {
             return;
         }
         deliveryService.createForEvent(event, content, notificationId, now);
+        events.publishEvent(new NotificationUnreadChangedEvent(event.userId()));
     }
 
     private NotificationContent render(NotificationEvent event) {

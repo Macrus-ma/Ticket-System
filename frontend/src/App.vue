@@ -1,13 +1,16 @@
 <script setup>
-import { computed, nextTick, ref, watch } from 'vue'
-import { Search, Sparkles, UserRound, X } from '@lucide/vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { Bell, Search, Sparkles, UserRound, X } from '@lucide/vue'
 import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuth } from './composables/useAuth'
+import { useNotifications } from './composables/useNotifications'
 import { describeRequestError } from './api/http'
 
 const route = useRoute()
 const router = useRouter()
 const { state, isLoggedIn, isAdmin, isChecker, displayName, logout } = useAuth()
+const { state: notificationState, connect: connectNotifications, disconnect: disconnectNotifications } =
+  useNotifications()
 
 const userInitial = computed(() => {
   const name = displayName.value || 'U'
@@ -45,6 +48,16 @@ async function searchPrograms() {
 
 const logoutError = ref('')
 const loggingOut = ref(false)
+
+watch(isLoggedIn, (loggedIn) => {
+  if (loggedIn) {
+    connectNotifications()
+  } else {
+    disconnectNotifications()
+  }
+}, { immediate: true })
+
+onBeforeUnmount(disconnectNotifications)
 
 async function handleLogout() {
   logoutError.value = ''
@@ -102,6 +115,21 @@ async function handleLogout() {
             <Search v-else :size="20" />
           </button>
           <template v-if="isLoggedIn">
+            <RouterLink
+              :to="{ name: 'notifications' }"
+              class="notification-entry"
+              :aria-label="notificationState.unreadCount > 0
+                ? `通知中心，${notificationState.unreadCount} 条未读`
+                : '通知中心'"
+              :title="notificationState.unreadCount > 0
+                ? `${notificationState.unreadCount} 条未读通知`
+                : '通知中心'"
+            >
+              <Bell :size="18" />
+              <span v-if="notificationState.unreadCount > 0" class="notification-badge">
+                {{ notificationState.unreadCount > 99 ? '99+' : notificationState.unreadCount }}
+              </span>
+            </RouterLink>
             <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
             <span class="account-name" :title="displayName">{{ displayName }}</span>
             <span v-if="isAdmin" class="role-chip">管理员</span>

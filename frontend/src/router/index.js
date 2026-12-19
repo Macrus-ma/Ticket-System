@@ -37,6 +37,12 @@ const routes = [
     meta: { requiresAuth: true, title: '我的票夹' }
   },
   {
+    path: '/notifications',
+    name: 'notifications',
+    component: () => import('../views/Notifications.vue'),
+    meta: { requiresAuth: true, title: '通知中心' }
+  },
+  {
     path: '/ai-chat',
     name: 'ai-chat',
     component: () => import('../views/AiChat.vue'),

@@ -23,3 +23,7 @@ ticket:
       retry-backoff-ms: ${NOTIFICATION_CONSUMER_RETRY_BACKOFF_MS:300}
     replay:
       confirm-timeout-ms: ${NOTIFICATION_REPLAY_CONFIRM_TIMEOUT_MS:5000}
+    sse:
+      timeout-ms: ${NOTIFICATION_SSE_TIMEOUT_MS:1800000}
+      heartbeat-interval-ms: ${NOTIFICATION_SSE_HEARTBEAT_INTERVAL_MS:20000}
+      redis-channel: ${NOTIFICATION_SSE_REDIS_CHANNEL:ticket:notification:unread}
