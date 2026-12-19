@@ -51,20 +51,56 @@ const visiblePages = computed(() => {
 const statusLabel = computed(() => ORDER_STATUS_OPTIONS.find(option => option.value === activeStatus.value)?.label)
 let listRequest = 0
 let detailRequest
+let paymentPollTimer = null
+let paymentPollRemaining = 0
 
 onBeforeUnmount(() => {
   listRequest++
   detailRequest?.abort()
+  stopPaymentReturnPolling()
 })
 
 onMounted(() => {
   loadOrders()
+  if (route.query.paymentReturn) {
+    startPaymentReturnPolling()
+  }
   const created = typeof route.query.created === 'string' ? route.query.created : ''
   if (created) {
     noticeMessage.value = `下单请求 ${created} 已受理。`
     loadDetail(created, { retryForAsyncOrder: true })
   }
 })
+
+function stopPaymentReturnPolling() {
+  if (paymentPollTimer) {
+    clearTimeout(paymentPollTimer)
+    paymentPollTimer = null
+  }
+  paymentPollRemaining = 0
+}
+
+/**
+ * 支付宝同步跳回 /orders?paymentReturn=1 后，异步通知可能晚几秒才落库；
+ * 这里短轮询 15 次（每 2 秒）刷新订单列表，约 30 秒后自动停止，不依赖用户手动刷新。
+ */
+function startPaymentReturnPolling() {
+  stopPaymentReturnPolling()
+  paymentPollRemaining = 15
+  noticeMessage.value = '正在同步支付结果，订单状态会自动刷新。'
+  const tick = async () => {
+    paymentPollTimer = null
+    await loadOrders()
+    if (detailOpen.value && selectedOrder.value?.orderNumber) {
+      await loadDetail(selectedOrder.value.orderNumber)
+    }
+    paymentPollRemaining -= 1
+    if (paymentPollRemaining > 0) {
+      paymentPollTimer = setTimeout(tick, 2000)
+    }
+  }
+  paymentPollTimer = setTimeout(tick, 1000)
+}
 
 async function loadOrders() {
   const currentRequest = ++listRequest

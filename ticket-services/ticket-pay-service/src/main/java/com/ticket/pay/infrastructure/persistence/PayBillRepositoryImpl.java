@@ -1,6 +1,7 @@
 package com.ticket.pay.infrastructure.persistence;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
@@ -11,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -61,5 +63,31 @@ public class PayBillRepositoryImpl implements PayBillRepository {
     @Override
     public boolean markRefunded(String outOrderNo) {
         return payBillMapper.refundByOutOrderNo(outOrderNo) > 0;
+    }
+
+    @Override
+    public List<PayBill> findAlipayQueryCandidates(LocalDateTime now, LocalDateTime createdAfter,
+                                                   LocalDateTime createdBefore, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 1000));
+        return payBillMapper.selectList(Wrappers.<PayBillPO>lambdaQuery().
+                        eq(PayBillPO::getChannel, "ALIPAY").
+                        eq(PayBillPO::getStatus, com.ticket.api.pay.enums.PayStatus.NO_PAY.getCode()).
+                        between(PayBillPO::getCreateTime, createdAfter, createdBefore).
+                        and(wrapper -> wrapper.isNull(PayBillPO::getNextQueryTime).
+                                or().le(PayBillPO::getNextQueryTime, now)).
+                        orderByAsc(PayBillPO::getCreateTime).
+                        last("LIMIT " + safeLimit)).stream().
+                map(payBillConverter::toDomain).
+                toList();
+    }
+
+    @Override
+    public boolean claimQuery(String outOrderNo, LocalDateTime now, LocalDateTime leaseUntil) {
+        return payBillMapper.claimQuery(outOrderNo, now, leaseUntil);
+    }
+
+    @Override
+    public void scheduleNextQuery(String outOrderNo, LocalDateTime nextQueryTime) {
+        payBillMapper.scheduleNextQuery(outOrderNo, nextQueryTime);
     }
 }

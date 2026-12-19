@@ -213,7 +213,7 @@ sequenceDiagram
 ### 6.3 支付、出票与退款
 
 1. 交易核心 `POST /api/order/orders/{orderNumber}/pay` → Feign 创建支付单；支付单号 `P + 订单号` 唯一，按 `orderNumber` 幂等，重复请求复用同一笔。
-2. 渠道只有 `MOCK` 可用（`local`/`test` 配置下注册）；`AlipayPaymentChannel` 是占位实现（`ticket.pay.alipay.enabled=true` 时才注册，创建/验签/退款均拒绝），没有支付宝回调 Controller。回调入口只有 `POST /api/pay/callback/mock`（`MockPaymentCallbackController` → `PaymentCallbackServiceImpl`）。
+2. 支付渠道支持 `MOCK`（`local`/`test` 配置下注册，默认演示）与 `ALIPAY`（`ticket.pay.alipay.enabled=true` 显式开启）。支付宝渠道使用公钥模式 RSA2 与自实现最小协议客户端，支持 `page.pay`、`trade.query`、`trade.refund`、`refund.query`；支付宝异步回调入口 `POST /api/pay/callback/alipay` 依次验签、核对 `app_id`/订单/金额，再按 CAS 幂等确认支付并写通知。支付查单补偿任务 `AlipayQueryCompensationJob` 按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 `NO_PAY` 支付宝单，金额不一致或交易关闭时停止查询并记录日志。Mock 回调入口仍为 `POST /api/pay/callback/mock`。密钥只走环境变量，配置与冒烟步骤见 [支付宝接入](../alipay-integration.md)。
 3. 回调按 `outOrderNo` 查支付单并校验金额；`RefundPersistenceService.confirmPayment` 把支付单 CAS 1→3，并在同一事务写 `d_pay_order_notification` 的 PAID 通知；`PayOrderNotificationService` 至少一次重试投递，调用交易核心 `markPaid`（订单 CAS 1→3，校验订单号/金额/过期时间）。交易核心在同一本地事务内把订单置为已支付、写库存确认任务并调用票务模块幂等出票；出票失败会回滚订单状态，由支付通知重试继续推进。订单已取消或支付超时返回 40902 时，支付服务先落整单退款再确认通知。
 4. 退款：票级部分退款由交易核心按 `refundRequestNo` 发起，支付侧按请求号幂等、按订单累计处理中+成功金额不超过实付；旧整单退款 `R + 订单号` 一单一次、仅 ADMIN 用于无票历史订单（已出票订单会因 `hasTickets` 校验被拒绝）。申请先落 `d_refund_bill`（处理中），`RefundServiceImpl` 定时重试：先按退款号查渠道，未找到才发起退款；成功后 `confirmChannel` 置退款成功、支付单 3→4、写通知；整单退款通知交易核心 `markRefunded`（订单 3→4）后确认同步。票级退款成功后，交易核心在本地把票标记已退款、写订单退款台账并释放额度，库存释放通过 program 远程接口并带重试。渠道明确拒绝时标记失败（终态，不再自动重试）；查询异常/待确认保留处理中继续重试。先查后退避免重复退款。
 5. 所有状态更新使用 `UPDATE ... WHERE status = #{expected}` 的 CAS；支付/退款通知都落 `d_pay_order_notification` 由重试任务投递。
@@ -263,7 +263,7 @@ flowchart LR
 - 模型来源是 `ticket.ai.models[]`（OpenAI 兼容端点，`ticket.ai.default-model` 兜底）；`AiModelRegistry` 首次使用时构建并缓存 `ChatClient`，请求的 `model` 不可用时按「默认模型 → 首个可用模型」回退。`spring.ai.openai.*` 仅保留兼容配置，不是聊天模型来源。
 - 无可用 Key 时：规则助手仍返回离线检索原文与引用；其他助手同步接口抛 `AI_MODEL_NOT_CONFIGURED`（文案「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」），流式推送该提示后以 `done` 结束。
 - RAG：默认本地哈希 Embedding（512 维，可配置）+ 关键词混合检索、RRF 融合与重排；仅在 `rag.version<2`、向量索引不可用或向量检索异常时降级为纯关键词。系统提示由 `AssistantPrompts` 每次请求注入，规则助手只能依据提供的官方规则片段，未覆盖必须说明规则库未收录，禁止编造。
-- 对话支持多轮历史；规则回答带引用来源，同步接口返回 `sources`；输入防护（prompt 注入拦截 + 日志 PII 脱敏）与模型熔断（连续失败 3 次/冷却 30 秒）在编排层生效。`d_ai_trace.model` 记录实际模型，离线/防护/熔断时记录 `rag-hybrid`/`rag-keyword`/`guardrail`/`circuit-open` 等标记。
+- 对话支持多轮历史；规则回答带引用来源，同步接口返回 `sources`。编排层具备：输入防护（prompt 注入拦截 + 日志 PII 脱敏）、模型链路 PII 全链路脱敏（手机号/身份证/邮箱/银行卡，输入脱敏、输出与流式还原、工具参数还原、工具结果回传模型前脱敏，失败 fail-closed）、每模型独立熔断（连续失败 3 次/冷却 30 秒）与按配置顺序 fallback（仅首包前、仅超时/连接/429/5xx 等可重试错误切换，4xx/内容策略不切换且不计熔断）、跨轮下单幂等（Redis 会话级 token，30 分钟 TTL，`newOrder` 显式轮换，Redis 故障确定性哈希兜底，结果未知保留 token 并自动查一次最新订单）、写操作两步确认（`createOrder` 标 `requiresConfirmation` 暂停、5 分钟一次性确认单、预校验订单摘要、前端确认后 SSE 续跑、同步接口拒绝写工具）、工具轮次上限 5 轮（超限下一轮强制不带工具）与 `d_operation_log` 每轮轨迹（`AiRound`）。`d_ai_trace.model` 记录实际模型，离线/防护/熔断时记录 `rag-hybrid`/`rag-keyword`/`guardrail`/`circuit-open` 等标记。
 - 运维助手通过 MCP 客户端调用 agent 内置 MCP 工具服务的 `/mcp`（GC/线程/CPU/按 trace 查日志等，端口 8086），MCP 不可用时降级到本地 `OpsTools`（服务列表/健康/JVM/操作日志/AI 链路）；两者部分重叠、能力互补。
 - 会话历史自研表 `d_chat_history`（不依赖 Spring AI 的 Session/ChatMemory，避免 2.1 迁移期的表结构问题），每轮取最近 N 条消息拼入 Prompt。
 - 可观测：每次调用记录模型、tokens、耗时、成功/失败到 `d_ai_trace`，提供统计接口。

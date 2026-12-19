@@ -14,6 +14,11 @@ public final class PayAssembler {
     }
 
     public static PayBillDTO toPayBillDTO(PayBill payBill) {
+        return toPayBillDTO(payBill, resolvePayUrl(payBill));
+    }
+
+    /** 内部创建支付单时传入渠道现取的支付地址（支付宝 page.pay 需要每次签名生成）。 */
+    public static PayBillDTO toPayBillDTO(PayBill payBill, String payUrl) {
         return new PayBillDTO(
                 payBill.getId(),
                 payBill.getOutOrderNo(),
@@ -25,7 +30,7 @@ public final class PayAssembler {
                 payBill.getTradeNumber(),
                 payBill.getPayTime(),
                 payBill.getCreateTime(),
-                resolvePayUrl(payBill));
+                payUrl == null ? "" : payUrl);
     }
 
     /**

@@ -25,4 +25,8 @@ public class PayBill {
     private String tradeNumber;
     private LocalDateTime payTime;
     private LocalDateTime createTime;
+    /** 支付宝查单补偿的下次查询时间；null 表示尚未查询。 */
+    private LocalDateTime nextQueryTime;
+    /** 已查询次数，用于计算指数退避。 */
+    private Integer queryCount;
 }

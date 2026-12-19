@@ -1,8 +1,14 @@
 package com.ticket.agent.infrastructure.config;
 
 import com.ticket.agent.domain.repository.OperationLogRepository;
+import com.ticket.agent.application.AiRoundRecorder;
 import com.ticket.agent.application.tool.ToolAuditRecorder;
-import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
+import com.ticket.agent.infrastructure.ai.AiToolRoundAdvisor;
+import com.ticket.agent.infrastructure.ai.TracingToolCallingManager;
+import io.micrometer.observation.ObservationRegistry;
+import org.springframework.ai.model.tool.DefaultToolCallingManager;
+import org.springframework.ai.model.tool.ToolCallConfirmationPolicy;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -23,9 +29,26 @@ public class AgentAiConfig {
      * 熔断器按配置装配。状态机本身是无 Spring 依赖的纯逻辑类（不含字段注入/注解装配），
      * 便于单测用假时钟直接构造。
      */
+    /**
+     * 工具管理器：保留 Spring AI 内置的工具确认（按 @Tool.requiresConfirmation 元数据暂停）
+     * 与工具执行逻辑，用装饰器补每轮工具轨迹；轮次预算由 {@link AiToolRoundAdvisor} 在模型调用前控制，
+     * 因此关闭内置的按次数量上限，避免两套预算互相截断。
+     */
     @Bean
-    public ModelCircuitBreaker modelCircuitBreaker(AgentAiProperties properties) {
-        return new ModelCircuitBreaker(properties);
+    public ToolCallingManager toolCallingManager(AiRoundRecorder aiRoundRecorder) {
+        ToolCallingManager delegate = DefaultToolCallingManager.builder().
+                observationRegistry(ObservationRegistry.NOOP).
+                unlimitedCallsPerTool().
+                unlimitedTotalToolCalls().
+                toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()).
+                build();
+        return new TracingToolCallingManager(delegate, aiRoundRecorder);
+    }
+
+    /** 轮次上限与模型轮次轨迹顾问，必须排在 ToolCallingAdvisor 内层，才能看到每一轮模型调用。 */
+    @Bean
+    public AiToolRoundAdvisor aiToolRoundAdvisor(AiRoundRecorder aiRoundRecorder) {
+        return new AiToolRoundAdvisor(aiRoundRecorder);
     }
 
     /** 域层审计器不标注 Spring 组件，由基础设施配置装配。 */

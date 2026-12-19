@@ -17,7 +17,7 @@ flowchart LR
     Gateway --> User["用户 ticket-user-service<br/>账号/登录/购票人/地区/渠道"]
     Gateway --> Program["节目 ticket-program-service<br/>节目/场次/票档/库存/ES"]
     Gateway --> Trade["交易核心 ticket-trade-service<br/>准入/限购风控/订单/出票/退改/核销"]
-    Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 渠道"]
+    Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 与支付宝沙箱渠道"]
     Gateway --> Agent["AI 助手 ticket-agent-service<br/>Function Calling / RAG / 内置 MCP"]
     Gateway --> Admin["运维台 ticket-admin-service<br/>监控中心 / 限流规则"]
 Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信 / 邮件短信 / SSE / 死信、投递与审计运维"]
@@ -74,7 +74,7 @@ ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠�
    ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人、地区、渠道配置
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
    ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
-   ├── ticket-pay-service         :8085  支付单、Mock 渠道、退款（支付宝占位未接入）
+    ├── ticket-pay-service         :8085  支付单、退款、Mock/支付宝沙箱渠道、支付宝查单补偿
    ├── ticket-notification-service:8089  通知中心：出票/退款/改签/自动退款事件消费、站内信、邮件/短信通道、SSE、死信/投递/审计与保留清理
    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
    └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
@@ -119,7 +119,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - 实名核销：`CHECKER` 核销员与管理员角色，按节目/场次授权；开演前 2 小时至开演后 30 分钟窗口，核验姓名与证件后 4 位，条件更新防重复核销，成功/失败均写入审计；管理员可在开演前且核销后 30 分钟内撤销核销（不恢复额度）。
 - 用户角色与运营台：管理员可搜索用户并调整 `USER/CHECKER/ADMIN` 角色（角色变更撤销会话）；前端提供票夹、核销扫码台与票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）。
 - 订单：下单幂等（clientToken + 请求状态机）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单（Redis 延迟队列 + 数据库到期扫描兜底）。下单先本地完成实名限购/风控准入，再远程向 program 预占库存并本地落单；库存预占失败/超时由请求状态机补偿释放。
-- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**当前仅 Mock 渠道可用**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册，本地与 Compose 脚本默认以 `local` 启动支付服务；`AlipayPaymentChannel` 是占位实现（默认关闭，创建/退款明确报未接入），真实支付宝支付尚未接入。
+- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**Mock 与支付宝沙箱双渠道**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册；`AlipayPaymentChannel` 默认关闭，开启 `ticket.pay.alipay.enabled=true` 后支持电脑网站支付 `page.pay`、`trade.query`、`trade.refund`、`refund.query`（公钥模式 RSA2，自实现最小协议客户端，不引入官方 SDK），回调 `POST /api/pay/callback/alipay` 验签/核对应用与金额/幂等确认；支付查单补偿任务按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 NO_PAY 支付宝单，金额不一致/交易关闭会停止并告警。密钥只走环境变量（`ALIPAY_APP_ID`/`ALIPAY_PRIVATE_KEY`/`ALIPAY_PUBLIC_KEY` 等），配置与沙箱冒烟步骤见 [支付宝接入](docs/alipay-integration.md)。
 - 分库分表：订单 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；交易核心的票务/限购/风控/核销表通过 `!SINGLE` 单表规则落在 `ticket_order_0`，与订单分片同数据源参与本地事务；`single-db` profile 可回退单库（`ticket_order`）对比排查
 - 链路输出：下单-支付-出票已改为本地事务；支付通知、退款、库存确认等远程步骤失败均有持久任务重试；出票/退款/核销按业务号幂等；订单-库存-支付三方对账继续覆盖远程边界（见「深度验证」）。
 
@@ -139,6 +139,11 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；未配置 AI Key 时仍用本地哈希 embedding 做混合检索并返回命中原文与引用来源，只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常时才退回纯关键词
 - **运维助手**：通过内置 MCP 工具服务（`/mcp` Streamable HTTP，随 agent 进程暴露）提供工具：服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询；MCP 客户端不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
 - **多模型切换**：`/api/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
+- **模型容灾**：按模型独立熔断（连续失败 3 次/冷却 30 秒/半开探测）；请求模型优先、按配置顺序 fallback，仅首包前且仅对超时/连接/429/5xx 切换，4xx/内容策略不切换也不计熔断
+- **跨轮下单幂等**：下单幂等键提升到会话级（Redis，userId+chatId+购票参数，TTL 30 分钟），跨轮追问/重试复用同一 token；只有 `newOrder=true` 才轮换；结果未知时保留 token 并自动查一次最新订单；Redis 故障普通下单退化为确定性哈希，`newOrder` fail-closed
+- **写操作两步确认**：`createOrder` 标记 `requiresConfirmation` 后模型请求只暂停不执行；服务端预校验订单摘要并写一次性确认单（Redis，5 分钟、绑定用户/会话/工具/参数指纹），前端聊天流内卡片确认；确认接口返回 SSE 续跑，同步接口直接拒绝写工具
+- **工具轮次预算与轨迹**：最多 5 轮工具调用（可配），超限后下一轮强制不带工具收尾；每轮模型/工具/耗时/token 写 `d_operation_log`（`AiRound`），不迁移 `d_ai_trace`
+- **模型链路 PII 脱敏**：手机号/身份证/邮箱/银行卡在发给模型前替换为稳定占位符，回答流式/同步还原，工具参数还原、工具结果回传模型前再脱敏；脱敏链路异常 fail-closed 拒绝本次模型调用
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（本地哈希 embedding）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
 
@@ -147,7 +152,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知运维入口
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知运维入口
 
 ### 深度验证（可测量、可故障、可演进）
 
@@ -157,12 +162,13 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
 - **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款/自动退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、失败投递人工重试、发送前偏好取消、管理审计、保留清理、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
-- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`；通知中心计数器含 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，Gauge 含 `ticket.trade.notification.outbox.backlog`、`ticket.trade.notification.outbox.oldest_pending_age_seconds`、`ticket.notification.delivery.backlog{status}`、`ticket.notification.dead_letter.backlog{status}`
+- **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护、模型输入/输出/工具全链路 PII 脱敏、工具调用审计（`d_operation_log`）、模型级熔断与 fallback、跨轮下单幂等、写操作两步确认、工具轮次上限与每轮轨迹（离线单测覆盖 `PiiMaskingContextTest`、`OrderIdempotencyServiceTest`、`ToolRoundAdvisorTest`、`ModelErrorClassifierTest`、`ConfirmationStoreTest`）
+- **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit{model}`、`ticket.ai.model.fallback{from,to,result}`；通知中心计数器含 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，Gauge 含 `ticket.trade.notification.outbox.backlog`、`ticket.trade.notification.outbox.oldest_pending_age_seconds`、`ticket.notification.delivery.backlog{status}`、`ticket.notification.dead_letter.backlog{status}`
 
 ## 安全说明
 
 - 密码、用户 JWT 密钥和数据加密密钥通过环境变量注入；通知中心使用的 RabbitMQ 账号密码走 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`，不写进受跟踪文件。内部 REST 调用按服务签发 60 秒 JWT，私钥单独挂载；服务身份密钥列表见 `ServiceIdentityKeys`（gateway/trade/pay/agent 及集成测试；通知中心只需公钥）。
+- 支付宝渠道密钥只走环境变量（`ALIPAY_APP_ID` / `ALIPAY_PRIVATE_KEY` / `ALIPAY_PUBLIC_KEY` / `ALIPAY_NOTIFY_URL` 等），默认关闭；AI 助手 PII 映射仅存当前请求内存或 5 分钟确认单 Redis，不落库；写操作确认单一次性消费且绑定用户、会话、工具与参数指纹。
 - 网关、Feign 和持久补偿任务共享 W3C 追踪上下文，可将链路导出到 Jaeger。见 [服务身份与链路追踪](docs/deployment.md#43-服务身份与链路追踪)。
 - `mvn -B -ntp -Pintegration verify` 使用 Docker 验证下单、支付、出票、按票退票、改签、额度并发、重复核销/补票、Redis Lua 以及通知中心的 RabbitMQ 重复投递/消费失败/死信重放/MQ 暂停恢复，并从 MySQL、Jaeger 和 `/actuator/metrics` 核对结果；前端测试与生产构建在 CI 的 `frontend` job。
 - `docker/.env` 已被 `.gitignore` 忽略，**不要提交到 Git**；`docker/start-local.ps1` 不再内联任何密钥，缺失时直接报错退出
@@ -239,8 +245,11 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ �
 - [票务生命周期](docs/architecture/05-ticket-lifecycle.md)
 - [部署与冒烟测试](docs/deployment.md)
 - [统一接口文档](docs/api-docs.md)
+- [支付宝沙箱接入与查单补偿](docs/alipay-integration.md)
 - [版本矩阵决策（ADR-0001）](docs/adr/0001-version-matrix.md)
 - [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
 - [服务收敛与内部 Kafka 移除（ADR-0003）](docs/adr/0003-service-consolidation.md)
 - [独立通知中心与 RabbitMQ 异步边界（ADR-0004）](docs/adr/0004-notification-center.md)
+- [AI 助手工具调用安全与可靠性（ADR-0005）](docs/adr/0005-ai-agent-tool-safety.md)
+- [支付渠道支付宝沙箱接入与查单补偿（ADR-0006）](docs/adr/0006-alipay-channel.md)
 - [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）

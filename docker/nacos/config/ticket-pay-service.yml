@@ -10,4 +10,19 @@ ticket:
       # 未配置支付宝密钥时保持关闭，避免启动失败
       enabled: ${PAY_ALIPAY_ENABLED:false}
       app-id: ${ALIPAY_APP_ID:}
+      private-key: ${ALIPAY_PRIVATE_KEY:}
+      alipay-public-key: ${ALIPAY_PUBLIC_KEY:}
+      gateway-url: ${ALIPAY_GATEWAY_URL:https://openapi-sandbox.dl.alipaydev.com/gateway.do}
       notify-url: ${ALIPAY_NOTIFY_URL:}
+      return-url: ${ALIPAY_RETURN_URL:http://localhost:5173/orders?paymentReturn=1}
+      product-code: ${ALIPAY_PRODUCT_CODE:FAST_INSTANT_TRADE_PAY}
+      subject-prefix: ${ALIPAY_SUBJECT_PREFIX:票务订单 }
+      connect-timeout-ms: ${ALIPAY_CONNECT_TIMEOUT_MS:3000}
+      read-timeout-ms: ${ALIPAY_READ_TIMEOUT_MS:8000}
+      query-interval-ms: ${ALIPAY_QUERY_INTERVAL_MS:60000}
+      query-initial-delay-ms: ${ALIPAY_QUERY_INITIAL_DELAY_MS:60000}
+      query-min-age-minutes: ${ALIPAY_QUERY_MIN_AGE_MINUTES:2}
+      query-max-age-hours: ${ALIPAY_QUERY_MAX_AGE_HOURS:24}
+      query-batch-size: ${ALIPAY_QUERY_BATCH_SIZE:100}
+      query-base-backoff-minutes: ${ALIPAY_QUERY_BASE_BACKOFF_MINUTES:1}
+      query-max-backoff-minutes: ${ALIPAY_QUERY_MAX_BACKOFF_MINUTES:30}

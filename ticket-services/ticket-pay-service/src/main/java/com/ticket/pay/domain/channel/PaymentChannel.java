@@ -24,6 +24,13 @@ public interface PaymentChannel {
 
     RefundQueryStatus queryRefund(PayBill bill, String refundNumber);
 
+    /**
+     * 主动查单（补偿回调丢失）。默认不支持；Alipay 渠道实现真实交易查询。
+     */
+    default PaymentQueryResult query(PayBill bill) {
+        return PaymentQueryResult.unknown();
+    }
+
     enum RefundQueryStatus {
         NOT_FOUND, PENDING, SUCCEEDED
     }

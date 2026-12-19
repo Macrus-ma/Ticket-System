@@ -16,13 +16,16 @@ CREATE TABLE `d_pay_bill` (
   `trade_number`  VARCHAR(128)  NULL COMMENT '渠道交易号',
   `pay_time`      DATETIME      NULL,
   `version`       INT           NOT NULL DEFAULT 0,
+  `next_query_time` DATETIME    NULL COMMENT '支付宝查单补偿下次查询时间',
+  `query_count`   INT           NOT NULL DEFAULT 0 COMMENT '支付宝查单补偿已查询次数',
   `create_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `update_time`   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   `deleted`       TINYINT       NOT NULL DEFAULT 0,
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_out_order_no` (`out_order_no`),
   KEY `idx_order_number` (`order_number`),
-  KEY `idx_status_create` (`status`, `create_time`)
+  KEY `idx_status_create` (`status`, `create_time`),
+  KEY `idx_alipay_query` (`channel`, `status`, `next_query_time`, `create_time`)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付单';
 
 DROP TABLE IF EXISTS `d_refund_bill`;

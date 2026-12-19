@@ -64,7 +64,7 @@
   → 浏览节目、场次、票档（ES 中文检索，失败降级 MySQL）
   → 选择场次/座位（NONE / SPECIFIC / AUTO）、填写购票人
   → 提交订单：clientToken 幂等 → 票务本地准入/限购 → MySQL 远程预占库存/座位 → 本地事务落单（请求状态机处理远程失败/补偿）
-  → 支付：创建支付单（P+订单号）→ 本地 Mock 渠道（支付宝为占位实现）→ 回调 → 通知交易核心已支付 → 同一本地事务出票 + 确认座位任务
+  → 支付：创建支付单（P+订单号）→ Mock 渠道（默认演示）或支付宝沙箱页码支付（显式开启）→ 回调验签/查单补偿 → 通知交易核心已支付 → 同一本地事务出票 + 确认座位任务
   → 取消/超时关单：CAS 状态流转 → 回补库存 → 释放座位
   → 退款：票级部分退款（refundRequestNo，按票手续费）→ 支付侧退款 → 本地写退款台账/票状态/额度 → 释放库存；旧整单退款仅 ADMIN 用于无票订单
   → 对账：订单/库存/支付互证，只报告、不自动改数
@@ -579,8 +579,8 @@ sequenceDiagram
 
 **目标**：能画出支付成功、取消后收到支付、票级退款成功三条时序，解释每张通知表/退款任务表为什么存在。
 
-- **支付单幂等**（`PaymentServiceImpl`）：支付单号固定为 `P + 订单号`，`out_order_no` 唯一；并发创建时捕获 `DuplicateKeyException` 后读取先落库的那张；重复调用还要校验用户/金额不变且仍待支付。渠道抽象 `PaymentChannel`：当前可用的是 `MOCK`（local/test profile）；`ALIPAY` 渠道默认关闭且仍是**占位实现**（创建/验签/退款均直接拒绝）。创建支付前订单状态与过期时间都要校验（通过 OrderClient 调交易核心）。
-- **支付回调**（`PaymentCallbackServiceImpl` + `MockPaymentCallbackController`）：入口 `POST /api/pay/callback/mock`。先查支付单、校验渠道与回调金额，再做支付单 CAS 确认，并在同一事务写入 `PAID` 通知。重复回调靠支付单 CAS + 通知 claim 幂等。回调成功不等于订单已更新，通知由 `PayOrderNotificationService` 至少一次重试送达交易核心。
+- **支付单幂等**（`PaymentServiceImpl`）：支付单号固定为 `P + 订单号`，`out_order_no` 唯一；并发创建时捕获 `DuplicateKeyException` 后读取先落库的那张；重复调用还要校验用户/金额不变且仍待支付。渠道抽象 `PaymentChannel`：`MOCK` 只在 local/test profile 注册；`ALIPAY` 默认关闭，开启后提供公钥模式 RSA2 的 page.pay、trade.query、trade.refund、refund.query 与回调验签（自实现协议客户端，无官方 SDK），并有一个基于 `next_query_time/query_count` 的支付查单补偿任务。创建支付前订单状态与过期时间都要校验（通过 OrderClient 调交易核心）。
+- **支付回调**（`PaymentCallbackServiceImpl` + `MockPaymentCallbackController` / `AlipayCallbackController`）：Mock 入口 `POST /api/pay/callback/mock`；支付宝入口 `POST /api/pay/callback/alipay`，先做 RSA2 验签并核对 `app_id`/订单号/渠道交易号/金额，再查支付单并做 CAS 确认，同一事务写入 `PAID` 通知。重复回调靠支付单 CAS + 通知 claim 幂等。回调成功不等于订单已更新，通知由 `PayOrderNotificationService` 至少一次重试送达交易核心；回调丢失时 `AlipayQueryCompensationJob` 会主动查单补偿。
 - **通知表**（`d_pay_order_notification` + `PayOrderNotificationService`）：按 `(order_number, operation)` 唯一；定时任务每秒领取（约 15 秒租约）；`PAID` → 调交易核心 `markPaid`（再次校验订单号/金额/状态）；若订单已取消或支付超时（返回 `ORDER_STATUS_INVALID`），**先持久化原路退款申请**再确认通知；`REFUNDED` → 调交易核心 `markRefunded`（旧整单退款）成功后确认。通知失败保留并重试。
 - **交易核心支付回写**（`OrderServiceImpl#markPaid`）：`@Transactional` 内校验状态、CAS 订单已支付、写 CONFIRM 库存任务，并调用票务 `TicketIssuanceService.issue` 在同一事务内逐票插入 `d_ticket`、确认额度占位（按订单号幂等）。出票失败会回滚订单状态，由支付通知重试继续推进；订单之后被取消/过期则下次通知返回 `ORDER_STATUS_INVALID` 触发自动退款。**订单已支付与出票不再经 Kafka，二者同成同败**。
 - **票务出票兜底**：`TicketOrderReconcileService` 定时巡检本地已支付订单：无票且无准入占位的历史订单幂等补票；有准入占位且支付超过阈值仍无票的订单自动发起整单退款；管理端 `/ticket/admin/backfill` 可人工补票（不给退款处理中/已成功的订单补）。
@@ -598,7 +598,7 @@ sequenceDiagram
   - 参考：`CommerceIT` 的支付/退款断言、`TicketIT` 的退改/核销断言、`check-consistency.sql` 的 A2/A2B。
 - **注意**：
   - 支付单、订单、退款单、通知表各有自己的状态与重试；“支付成功”与出票在交易核心本地事务内一致，但与支付渠道/通知仍是最终一致。
-  - 不要在生产/真实渠道上练习重复回调；本地用 Mock。支付宝渠道当前是占位实现；真正接入需要补 SDK/RSA2 验签、回调入口、退款查询与安全评审。
+  - 不要在生产/真实渠道上练习重复回调；本地用 Mock。支付宝沙箱只在显式配置凭据与公网 `notify_url` 后开启，验签、金额核对、退款查询和查单补偿已有离线测试与文档（`docs/alipay-integration.md`）。
   - 退款是金额敏感操作，重点看“校验什么、谁先落库、重试是否幂等”。
 
 #### 4.5 对账与反向兜底：不一致时如何发现
@@ -1018,7 +1018,7 @@ sequenceDiagram
 | 网关如何传身份 | 网关剥离外部用户头，签发短期 `X-Ticket-Gateway-Token`；下游 `TicketRequestContextFilter` 验签恢复用户；内部 Feign 用 `X-Service-Token` | `JwtAuthGlobalFilter`、`ServiceIdentity`、`TicketRequestContextFilter` |
 | 会话 Redis key | generation + 按 sessionId 的 session key，`jti` 与会话绑定 | `common-security/.../LoginSessions.java`、`RedisLoginSessionRepository` |
 | 本地事务与补偿 | 交易核心本地事务完成准入/订单/出票/退款台账（`completeLocal`/`markPaid`/`TicketIssuanceService`）；远程 program 库存与 pay 支付通过请求状态机、持久 `d_order_stock_task`、通知与重试收敛；失败是粘性 `FAILED`，换新 token 重下；已无旧 Kafka/旧交易发件箱（通知 Outbox 独立） | `OrderCreationService`、`OrderPersistenceService`、`OrderStockTaskJob`、`TicketIssuanceService` |
-| 支付能力 | 只有 Mock 渠道可用；`AlipayPaymentChannel` 是占位实现（创建/验签/退款直接拒绝），没有支付宝异步回调入口；本地回调是 `POST /api/pay/callback/mock` | `PaymentServiceImpl`、`MockPaymentChannel`、`MockPaymentCallbackController` |
+| 支付能力 | 默认 Mock 渠道（local/test）与显式开启的支付宝沙箱渠道（page.pay/查单/退款/退款查询/回调验签/查单补偿）；本地回调是 `POST /api/pay/callback/mock`，支付宝回调是 `/api/pay/callback/alipay` | `PaymentServiceImpl`、`MockPaymentChannel`、`AlipayPaymentChannel`、`AlipayQueryCompensationJob`、`AlipayCallbackController` |
 | 退款能力 | 票级部分退款按 `refundRequestNo` 幂等、支持一单多次、手续费阶梯；旧整单退款仅 ADMIN 无票订单（`R+订单号` 一单一次）；先查后退，处理中可重试，明确失败记为失败 | `TicketRefundService`、`RefundServiceImpl`、`RefundBillMapper` |
 | 登录用法 | 浏览器走 `browser-login` 的 HttpOnly Cookie；网关同时接受 Bearer/`token` 头供 Swagger/脚本；旧 localStorage 字段会被清理 | `UserAuthController`、`JwtAuthGlobalFilter`、`http.js` |
 | 开放 API / 渠道签名 | 网关有 `ChannelSignatureGlobalFilter` 与签名配置，但当前未找到 `/api/open/**` 的控制器与路由；它是已有安全组件 + 待补的开放接口 | 网关配置、`ChannelSignatureGlobalFilter`、`ticket_user.d_channel`（渠道配置） |

@@ -25,4 +25,8 @@ public class PayBillPO extends BasePO {
     private String tradeNumber;
     private LocalDateTime payTime;
     private Integer version;
+    /** 支付宝查单补偿的下次查询时间；由查询补偿任务维护。 */
+    private LocalDateTime nextQueryTime;
+    /** 已查询次数，用于计算指数退避。 */
+    private Integer queryCount;
 }

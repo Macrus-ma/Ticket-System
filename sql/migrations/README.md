@@ -11,3 +11,7 @@
 不要把 2026-12-19 之前的旧脚本直接套用到当前版本的库上，也不要混跑旧脚本与 `sql/single-db/`。
 `20261219-notification-preference.sql` 与 `20261219-notification-audit.sql` 是通知中心后续新增的用户偏好表、
 管理操作审计表增量脚本，已有 `d_notification` 的库可幂等执行。
+
+`20261219-pay-alipay-query-sharded.sql` 与 `20261219-pay-alipay-query-single-db.sql` 是当前架构下支付宝查单补偿的
+支付库增量脚本，分别用于分库分表和单库部署，为 `d_pay_bill` 增加 `next_query_time`、`query_count` 与 `idx_alipay_query`；
+全新安装已由 `sql/04_ticket_pay.sql` / `sql/single-db/05_ticket_pay.sql` 直接包含，不需要再执行。

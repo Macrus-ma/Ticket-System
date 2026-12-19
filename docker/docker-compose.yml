@@ -308,6 +308,15 @@ services:
       TICKET_SERVICE_IDENTITY_PRIVATE_KEY: /run/ticket-identity/service.key
       TICKET_WORKER_ID: 6
       SPRING_PROFILES_ACTIVE: ${PAY_PROFILES:-local}
+      # 支付宝沙箱/生产渠道：默认关闭，密钥只从容器环境注入
+      PAY_DEFAULT_CHANNEL: ${PAY_DEFAULT_CHANNEL:-MOCK}
+      PAY_ALIPAY_ENABLED: ${PAY_ALIPAY_ENABLED:-false}
+      ALIPAY_APP_ID: ${ALIPAY_APP_ID:-}
+      ALIPAY_PRIVATE_KEY: ${ALIPAY_PRIVATE_KEY:-}
+      ALIPAY_PUBLIC_KEY: ${ALIPAY_PUBLIC_KEY:-}
+      ALIPAY_GATEWAY_URL: ${ALIPAY_GATEWAY_URL:-https://openapi-sandbox.dl.alipaydev.com/gateway.do}
+      ALIPAY_NOTIFY_URL: ${ALIPAY_NOTIFY_URL:-}
+      ALIPAY_RETURN_URL: ${ALIPAY_RETURN_URL:-http://localhost:5173/orders?paymentReturn=1}
     depends_on:
       <<: *service-deps
 
@@ -331,6 +340,9 @@ services:
       AI_BASE_URL: ${AI_BASE_URL}
       AI_API_KEY: ${AI_API_KEY}
       AI_MODEL: ${AI_MODEL}
+      AI_TOOL_MAX_ROUNDS: ${AI_TOOL_MAX_ROUNDS:-5}
+      AI_ORDER_IDEMPOTENCY_TTL_MINUTES: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:-30}
+      AI_CONFIRMATION_TTL_MINUTES: ${AI_CONFIRMATION_TTL_MINUTES:-5}
     depends_on:
       <<: *service-deps
 

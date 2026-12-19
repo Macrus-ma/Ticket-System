@@ -123,6 +123,16 @@ ticket:
     circuit-breaker:
       failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
       cooldown-ms: ${AI_CIRCUIT_COOLDOWN_MS:30000}
+    # ---------- 工具轮次与写操作确认 ----------
+    # 每轮指一次模型响应触发的工具执行；达到上限后下一轮强制不带工具，要求模型基于已有结果收尾。
+    tool-calling:
+      max-rounds: ${AI_TOOL_MAX_ROUNDS:5}
+    # 跨轮下单幂等键保留时长，需覆盖订单 5 分钟落单窗口与用户追问间隔。
+    order-idempotency:
+      ttl-minutes: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:30}
+    # 写操作两步确认单有效期，一次性消费。
+    confirmation:
+      ttl-minutes: ${AI_CONFIRMATION_TTL_MINUTES:5}
     # ---------- Embedding（向量化）----------
     embedding:
       # local：本地哈希向量，零依赖可离线跑；openai：任意 OpenAI 兼容 /embeddings 接口

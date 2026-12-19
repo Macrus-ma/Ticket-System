@@ -1,6 +1,7 @@
 package com.ticket.agent.infrastructure.metrics;
 
 import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
+import com.ticket.agent.infrastructure.ai.ModelCircuitBreakerRegistry;
 import io.micrometer.core.instrument.Gauge;
 import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
@@ -13,7 +14,8 @@ import org.springframework.stereotype.Component;
  *     <li>{@code ticket.ai.chat{result=success|fail|blocked}}：一次聊天请求的最终结果；
  *         失败与“被防护拦截”分开统计，否则注入攻击会把正常失败率抬高；</li>
  *     <li>{@code ticket.ai.tokens}：模型 token 消耗累计值，按实际 usage 累加；</li>
- *     <li>{@code ticket.ai.circuit}：熔断器状态（0=关闭 1=半开 2=打开），用于配置告警。</li>
+ *     <li>{@code ticket.ai.circuit{model}}：每个模型独立的熔断器状态（0=关闭 1=半开 2=打开）；</li>
+ *     <li>{@code ticket.ai.model.fallback{from,to,result}}：主模型失败后切换到备用模型的尝试。</li>
  * </ul>
  */
 @Component
@@ -29,14 +31,18 @@ public class AiMetrics {
 
     private final MeterRegistry meterRegistry;
 
-    public AiMetrics(MeterRegistry meterRegistry, ModelCircuitBreaker circuitBreaker) {
+    public AiMetrics(MeterRegistry meterRegistry, ModelCircuitBreakerRegistry circuitBreakers) {
         this.meterRegistry = meterRegistry;
         try {
             // micrometer 的 Gauge 默认只持弱引用：这里 lambda 只被 gauge 引用，不加强引用会随时被 GC 回收导致指标变成 NaN
-            Gauge.builder(CIRCUIT_METRIC, () -> stateValue(circuitBreaker.state())).
-                    description("AI 熔断器状态：0=关闭 1=半开 2=打开").
-                    strongReference(true).
-                    register(meterRegistry);
+            for (String modelId : circuitBreakers.modelIds()) {
+                Gauge.builder(CIRCUIT_METRIC, circuitBreakers,
+                                registry -> stateValue(registry.breaker(modelId).state())).
+                        tag("model", modelId).
+                        description("AI 模型熔断器状态：0=关闭 1=半开 2=打开").
+                        strongReference(true).
+                        register(meterRegistry);
+            }
         } catch (RuntimeException e) {
             log.warn("注册熔断状态指标失败", e);
         }
@@ -60,6 +66,18 @@ public class AiMetrics {
             meterRegistry.counter(TOKEN_METRIC).increment(totalTokens);
         } catch (RuntimeException e) {
             log.debug("上报 token 指标失败 tokens={}", totalTokens, e);
+        }
+    }
+
+    /** 记录一次模型 fallback 尝试：from 为失败模型、to 为切换目标、result 为尝试结果。 */
+    public void modelFallback(String fromModel, String toModel, String result) {
+        try {
+            meterRegistry.counter("ticket.ai.model.fallback",
+                    "from", fromModel == null ? "-" : fromModel,
+                    "to", toModel == null ? "-" : toModel,
+                    "result", result).increment();
+        } catch (RuntimeException e) {
+            log.debug("上报模型 fallback 指标失败", e);
         }
     }
 

@@ -10,6 +10,7 @@ import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /**
  * 支付单 Mapper。状态流转用 CAS，保证重复回调、并发退款不会重复扣减/重复退款。
@@ -40,5 +41,36 @@ public interface PayBillMapper extends BaseMapper<PayBillPO> {
                 eq(PayBillPO::getStatus, expected.getCode()).
                 set(PayBillPO::getStatus, target.getCode()).
                 setIncrBy(PayBillPO::getVersion, 1);
+    }
+
+    default List<PayBillPO> findAlipayQueryCandidates(LocalDateTime now, LocalDateTime createdAfter,
+                                                      LocalDateTime createdBefore, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 1000));
+        return selectList(Wrappers.<PayBillPO>lambdaQuery().
+                eq(PayBillPO::getChannel, "ALIPAY").
+                eq(PayBillPO::getStatus, PayStatus.NO_PAY.getCode()).
+                between(PayBillPO::getCreateTime, createdAfter, createdBefore).
+                and(wrapper -> wrapper.isNull(PayBillPO::getNextQueryTime).
+                        or().le(PayBillPO::getNextQueryTime, now)).
+                orderByAsc(PayBillPO::getCreateTime).
+                last("LIMIT " + safeLimit));
+    }
+
+    /** 仅当支付单仍为 NO_PAY 且下一查询时间已到时才更新租约，多实例下只有一个能认领成功。 */
+    default boolean claimQuery(String outOrderNo, LocalDateTime now, LocalDateTime leaseUntil) {
+        return update(Wrappers.<PayBillPO>lambdaUpdate().
+                eq(PayBillPO::getOutOrderNo, outOrderNo).
+                eq(PayBillPO::getChannel, "ALIPAY").
+                eq(PayBillPO::getStatus, PayStatus.NO_PAY.getCode()).
+                and(wrapper -> wrapper.isNull(PayBillPO::getNextQueryTime).
+                        or().le(PayBillPO::getNextQueryTime, now)).
+                set(PayBillPO::getNextQueryTime, leaseUntil).
+                setIncrBy(PayBillPO::getQueryCount, 1)) > 0;
+    }
+
+    default void scheduleNextQuery(String outOrderNo, LocalDateTime nextQueryTime) {
+        update(Wrappers.<PayBillPO>lambdaUpdate().
+                eq(PayBillPO::getOutOrderNo, outOrderNo).
+                set(PayBillPO::getNextQueryTime, nextQueryTime));
     }
 }

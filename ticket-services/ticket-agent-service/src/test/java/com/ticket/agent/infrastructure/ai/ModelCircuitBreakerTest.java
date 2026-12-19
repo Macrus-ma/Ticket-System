@@ -92,6 +92,23 @@ class ModelCircuitBreakerTest {
     }
 
     @Test
+    @DisplayName("半开探测遇到非重试类错误：释放探测标记并恢复关闭，不会永久卡住")
+    void shouldReleaseProbeOnNonRetryableOutcome() {
+        ModelCircuitBreaker breaker = newBreaker(1, 30_000L);
+        breaker.recordFailure();
+        now.addAndGet(30_000L);
+        assertThat(breaker.allowRequest()).isTrue();
+
+        breaker.recordReachable();
+
+        assertThat(breaker.state()).isEqualTo(ModelCircuitBreaker.State.CLOSED);
+        assertThat(breaker.consecutiveFailures()).isZero();
+        // 探针标记已释放：连续两次放行都应为 true
+        assertThat(breaker.allowRequest()).isTrue();
+        assertThat(breaker.allowRequest()).isTrue();
+    }
+
+    @Test
     @DisplayName("成功一次会清零失败计数：中断连续失败不会误触发熔断")
     void shouldResetFailuresOnSuccess() {
         ModelCircuitBreaker breaker = newBreaker(3, 30_000L);

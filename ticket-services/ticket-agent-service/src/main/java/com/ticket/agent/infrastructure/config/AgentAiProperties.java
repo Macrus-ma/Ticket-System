@@ -34,6 +34,12 @@ public class AgentAiProperties {
 
     private CircuitBreakerSpec circuitBreaker = new CircuitBreakerSpec();
 
+    private ToolCallingSpec toolCalling = new ToolCallingSpec();
+
+    private OrderIdempotencySpec orderIdempotency = new OrderIdempotencySpec();
+
+    private ConfirmationSpec confirmation = new ConfirmationSpec();
+
     @Data
     public static class ModelSpec {
 
@@ -112,5 +118,33 @@ public class AgentAiProperties {
 
         /** 熔断打开后的冷却时间；冷却结束进入半开，只放一个探测请求 */
         private long cooldownMs = 30_000L;
+    }
+
+    /**
+     * 工具调用轮次预算。每一轮指一次模型响应触发的工具执行；超过轮次后由内层顾问剥离工具定义，
+     * 强制模型基于已有结果收尾，避免循环调用刷 token。
+     */
+    @Data
+    public static class ToolCallingSpec {
+
+        private int maxRounds = 5;
+    }
+
+    /**
+     * 跨轮下单幂等键保留时长。比订单 5 分钟落单窗口更长，覆盖用户隔轮追问、模型重试等场景。
+     */
+    @Data
+    public static class OrderIdempotencySpec {
+
+        private long ttlMinutes = 30;
+    }
+
+    /**
+     * 写操作两步确认单有效期；确认单一次性消费，参数指纹变化后必须重新确认。
+     */
+    @Data
+    public static class ConfirmationSpec {
+
+        private long ttlMinutes = 5;
     }
 }

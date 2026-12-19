@@ -53,7 +53,7 @@ public class JwtAuthGlobalFilter implements GlobalFilter, Ordered {
                     "/api/program/categories", "/api/program/groups",
                     "/api-docs/*/v3/api-docs"),
             HttpMethod.POST, List.of("/api/user/auth/login", BROWSER_LOGIN, "/api/user/auth/register",
-                    "/api/pay/callback/mock"));
+                    "/api/pay/callback/mock", "/api/pay/callback/alipay"));
     private static final RedisScript<Long> CHECK_SESSION = RedisScript.of("""
             local values = redis.call('MGET', KEYS[1], KEYS[2])
             if values[1] and values[1] == values[2] then

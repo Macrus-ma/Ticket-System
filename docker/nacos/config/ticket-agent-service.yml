@@ -22,6 +22,15 @@ ticket:
       # 连续失败达到阈值就打开熔断；冷却结束进入半开，只放一个探测请求
       failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
       cooldown-ms: ${AI_CIRCUIT_COOLDOWN_MS:30000}
+    # 工具调用轮次上限：达到后下一轮强制不带工具，要求模型基于已有结果收尾
+    tool-calling:
+      max-rounds: ${AI_TOOL_MAX_ROUNDS:5}
+    # 跨轮下单幂等键保留时长
+    order-idempotency:
+      ttl-minutes: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:30}
+    # 写操作两步确认单有效期（一次性消费）
+    confirmation:
+      ttl-minutes: ${AI_CONFIRMATION_TTL_MINUTES:5}
     embedding:
       # local：本地哈希向量，零依赖可离线跑；openai：任意 OpenAI 兼容 /embeddings 接口
       provider: ${EMBEDDING_PROVIDER:local}

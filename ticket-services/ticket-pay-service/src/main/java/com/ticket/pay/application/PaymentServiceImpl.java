@@ -64,6 +64,14 @@ public class PaymentServiceImpl implements PaymentService {
         return createPayment(command.orderNumber(), command.userId(), command.amount(), null);
     }
 
+    @Override
+    public String payUrl(PayBill bill) {
+        if (bill == null || bill.getStatus() != PayStatus.NO_PAY) {
+            return "";
+        }
+        return channelRegistry.resolve(bill.getChannel()).create(bill).payUrl();
+    }
+
     private PayBill createPayment(String orderNumber, Long userId, BigDecimal amount, String channelCode) {
         String outOrderNo = OUT_ORDER_NO_PREFIX + orderNumber;
         Optional<PayBill> existing = payBillRepository.findByOutOrderNo(outOrderNo);

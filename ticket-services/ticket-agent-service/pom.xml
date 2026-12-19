@@ -24,6 +24,11 @@
             <groupId>com.ticket</groupId>
             <artifactId>ticket-common-mybatis</artifactId>
         </dependency>
+        <!-- 跨轮下单幂等键与写操作确认单需要跨实例共享、带过期时间的存储 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-data-redis</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.ticket</groupId>
             <artifactId>ticket-program-api</artifactId>

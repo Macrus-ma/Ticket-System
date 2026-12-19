@@ -1,17 +1,31 @@
 package com.ticket.agent.application;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.agent.application.confirmation.ConfirmationItem;
+import com.ticket.agent.application.confirmation.ConfirmationMessage;
+import com.ticket.agent.application.confirmation.ConfirmationRecord;
+import com.ticket.agent.application.confirmation.ConfirmationStore;
+import com.ticket.agent.application.confirmation.ConfirmationToolCall;
+import com.ticket.agent.application.confirmation.ConfirmationUnavailableException;
+import com.ticket.agent.application.pii.PiiMaskingContext;
+import com.ticket.agent.application.pii.PiiMaskingException;
+import com.ticket.agent.application.tool.ToolAuditRecorder;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.domain.model.ChatMessage;
 import com.ticket.agent.domain.model.ChatSession;
 import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.domain.repository.ChatMessageRepository;
 import com.ticket.agent.domain.repository.ChatSessionRepository;
-import com.ticket.agent.infrastructure.tool.TicketTools;
-import com.ticket.agent.application.tool.ToolAuditRecorder;
+import com.ticket.agent.infrastructure.ai.AiCallContext;
 import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AiModelStatus;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
 import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
+import com.ticket.agent.infrastructure.ai.ModelCircuitBreakerRegistry;
+import com.ticket.agent.infrastructure.ai.ModelErrorClassifier;
+import com.ticket.agent.infrastructure.ai.PiiMaskingToolCallback;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.mcp.McpToolCatalog;
 import com.ticket.agent.infrastructure.metrics.AiMetrics;
@@ -19,6 +33,7 @@ import com.ticket.agent.infrastructure.ops.OpsTools;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
 import com.ticket.agent.infrastructure.rag.RagResult;
+import com.ticket.agent.infrastructure.tool.TicketTools;
 import com.ticket.agent.interfaces.dto.ChatRequest;
 import com.ticket.agent.interfaces.dto.ChatSyncResponse;
 import com.ticket.api.order.client.OrderClient;
@@ -30,12 +45,22 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.ChatClientResponse;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.SystemMessage;
 import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.DefaultToolCallingChatOptions;
+import org.springframework.ai.model.tool.ToolCallDecision;
+import org.springframework.ai.model.tool.ToolCallDecisions;
+import org.springframework.ai.model.tool.ToolCallingManager;
+import org.springframework.ai.model.tool.ToolExecutionResult;
+import org.springframework.ai.support.ToolCallbacks;
 import org.springframework.ai.tool.ToolCallback;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
@@ -43,7 +68,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.Duration;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,20 +79,20 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * 聊天用例编排：会话/历史消息落库 → 按助手类型准备提示词与工具 → 调用模型（流式或非流式）
  * → 写回消息与调用链路。未配置模型时走明确降级：rule 返回规则原文，其他类型返回中文提示。
  * <p>
- * AI 深度包接入点（都放在编排层，不污染领域逻辑）：
+ * 本类承载 AI 生产化能力（都放在编排层，不污染领域逻辑）：
  * <ul>
- *     <li>输入防护：调模型前先过 {@link GuardrailService}，命中即拒绝；</li>
- *     <li>多轮改写：规则助手检索前用 {@link QueryRewriter} 补全省略/指代问题；</li>
- *     <li>引用溯源：规则助手答案附 {@link CitationFormatter} 来源，同步接口额外返回 sources；</li>
- *     <li>熔断降级：{@link ModelCircuitBreaker} 打开时不再调模型，直接给规则原文或中文提示；</li>
- *     <li>指标：{@link AiMetrics} 上报成功/失败/拦截与 token 消耗。</li>
+ *     <li>输入与输出 PII 脱敏/还原，fail-closed；</li>
+ *     <li>模型级熔断 + 按配置顺序 fallback，只在首包前、无可重试工具副作用时切换；</li>
+ *     <li>工具轮次上限与每轮轨迹（轮次顾问 + 工具管理器）；</li>
+ *     <li>写操作两步确认：模型要求确认时暂停，确认单存 Redis，用户在聊天卡片确认后续跑；</li>
+ *     <li>指标与 d_ai_trace 记录。</li>
  * </ul>
- * 这些附加能力全部失败可降级：防护/改写/引用都是纯逻辑，指标上报内部吞异常，不影响原有聊天主链路。
  * </p>
  */
 @Service
@@ -84,6 +112,12 @@ public class ChatServiceImpl implements ChatService {
 
     private static final String CIRCUIT_OPEN_ANSWER =
             "AI 助手暂时不可用（连续调用失败已触发熔断保护），请稍后重试；规则类问题可先查看平台官方规则说明。";
+
+    private static final String PII_FAILED_MESSAGE = "隐私保护处理失败，已取消本次模型调用，请稍后重试。";
+
+    private static final String CONFIRMATION_EXPIRED_MESSAGE = "确认单不存在、已过期或已被处理，请重新发起操作。";
+
+    private static final String CONFIRMATION_PREVIEW_FAILED = "无法发起下单确认：%s。请补充或修正信息后重试。";
 
     private final ChatSessionRepository chatSessionRepository;
 
@@ -115,7 +149,7 @@ public class ChatServiceImpl implements ChatService {
 
     private final QueryRewriter queryRewriter;
 
-    private final ModelCircuitBreaker circuitBreaker;
+    private final ModelCircuitBreakerRegistry modelCircuitBreakers;
 
     private final AiMetrics aiMetrics;
 
@@ -123,25 +157,37 @@ public class ChatServiceImpl implements ChatService {
 
     private final ExecutorService agentChatExecutor;
 
+    private final OrderIdempotencyService orderIdempotencyService;
+
+    private final ToolCallingManager toolCallingManager;
+
+    private final ConfirmationStore confirmationStore;
+
+    private final ObjectMapper objectMapper;
+
     public ChatServiceImpl(ChatSessionRepository chatSessionRepository,
-                                  ChatMessageRepository chatMessageRepository,
-                                  KnowledgeBase knowledgeBase,
-                                  HybridRetriever hybridRetriever,
-                                  AiModelStatus aiModelStatus,
-                                  AiModelRegistry aiModelRegistry,
-                                  AgentAiProperties agentAiProperties,
-                                  AiTraceRecorder aiTraceRecorder,
-                                  ProgramClient programClient,
-                                  OrderClient orderClient,
-                                  UserClient userClient,
-                                  OpsTools opsTools,
-                                  McpToolCatalog mcpToolCatalog,
-                                  GuardrailService guardrailService,
-                                  QueryRewriter queryRewriter,
-                                  ModelCircuitBreaker circuitBreaker,
-                                  AiMetrics aiMetrics,
-                                  ToolAuditRecorder toolAuditRecorder,
-                                  @Qualifier("agentChatExecutor") ExecutorService agentChatExecutor) {
+                           ChatMessageRepository chatMessageRepository,
+                           KnowledgeBase knowledgeBase,
+                           HybridRetriever hybridRetriever,
+                           AiModelStatus aiModelStatus,
+                           AiModelRegistry aiModelRegistry,
+                           AgentAiProperties agentAiProperties,
+                           AiTraceRecorder aiTraceRecorder,
+                           ProgramClient programClient,
+                           OrderClient orderClient,
+                           UserClient userClient,
+                           OpsTools opsTools,
+                           McpToolCatalog mcpToolCatalog,
+                           GuardrailService guardrailService,
+                           QueryRewriter queryRewriter,
+                           ModelCircuitBreakerRegistry modelCircuitBreakers,
+                           AiMetrics aiMetrics,
+                           ToolAuditRecorder toolAuditRecorder,
+                           @Qualifier("agentChatExecutor") ExecutorService agentChatExecutor,
+                           OrderIdempotencyService orderIdempotencyService,
+                           ToolCallingManager toolCallingManager,
+                           ConfirmationStore confirmationStore,
+                           ObjectMapper objectMapper) {
         this.chatSessionRepository = chatSessionRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.knowledgeBase = knowledgeBase;
@@ -157,10 +203,14 @@ public class ChatServiceImpl implements ChatService {
         this.mcpToolCatalog = mcpToolCatalog;
         this.guardrailService = guardrailService;
         this.queryRewriter = queryRewriter;
-        this.circuitBreaker = circuitBreaker;
+        this.modelCircuitBreakers = modelCircuitBreakers;
         this.aiMetrics = aiMetrics;
         this.toolAuditRecorder = toolAuditRecorder;
         this.agentChatExecutor = agentChatExecutor;
+        this.orderIdempotencyService = orderIdempotencyService;
+        this.toolCallingManager = toolCallingManager;
+        this.confirmationStore = confirmationStore;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -175,7 +225,7 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * 非流式聊天，便于接口测试和失败兜底。
+     * 非流式聊天，便于接口测试和失败兜底。同步接口没有 SSE 确认通道，遇到需要确认的写工具只拒绝执行并提示。
      */
     @Override
     public ChatSyncResponse syncChat(ChatRequest request, Long userId, String traceId) {
@@ -191,7 +241,6 @@ public class ChatServiceImpl implements ChatService {
         }
 
         ResolvedModel resolved = resolveModel(request.model());
-
         List<KnowledgeChunk> citationChunks = List.of();
         String ruleContext = null;
         if (type == AssistantType.RULE) {
@@ -216,87 +265,370 @@ public class ChatServiceImpl implements ChatService {
                     cost(start), false, "AI_MODEL_NOT_CONFIGURED");
             throw new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED, aiModelStatus.getNotConfiguredMessage());
         }
-        ChatClient chatClient = resolved.chatClient().orElseThrow();
 
-        if (!circuitBreaker.allowRequest()) {
+        PiiMaskingContext pii = new PiiMaskingContext();
+        String maskedMessage;
+        List<ChatMessage> maskedHistory;
+        try {
+            maskedMessage = pii.mask(request.message());
+            maskedHistory = maskHistory(history, pii);
+        } catch (PiiMaskingException e) {
+            throw failSyncPii(chatId, userId, traceId, type, start, e);
+        }
+
+        RuntimeException lastFailure = null;
+        String lastModelId = null;
+        boolean attempted = false;
+        List<String> candidates = aiModelRegistry.fallbackCandidates(resolved.modelId());
+        for (int index = 0; index < candidates.size(); index++) {
+            String modelId = candidates.get(index);
+            Optional<ChatClient> client = aiModelRegistry.client(modelId);
+            if (client.isEmpty()) {
+                continue;
+            }
+            ModelCircuitBreaker breaker = modelCircuitBreakers.breaker(modelId);
+            if (!breaker.allowRequest()) {
+                continue;
+            }
+            attempted = true;
+            lastModelId = modelId;
+            AiCallContext callContext = new AiCallContext(userId, chatId, traceId, type, modelId,
+                    agentAiProperties.getToolCalling().getMaxRounds());
+            ChatResponse response;
+            try {
+                response = buildRequestSpec(client.get(), type, ruleContext, maskedHistory, maskedMessage,
+                        userId, chatId, callContext, pii).call().chatResponse();
+            } catch (RuntimeException e) {
+                boolean retryable = ModelErrorClassifier.isRetryable(e);
+                boolean canFallback = retryable && callContext.toolRounds() == 0 && index + 1 < candidates.size();
+                if (retryable) {
+                    breaker.recordFailure();
+                } else {
+                    breaker.recordReachable();
+                }
+                lastFailure = e;
+                log.warn("同步调用模型失败 conversationId={} model={} retryable={} canFallback={}",
+                        chatId, modelId, retryable, canFallback, e);
+                if (canFallback) {
+                    aiMetrics.modelFallback(modelId, candidates.get(index + 1), "retry");
+                    continue;
+                }
+                break;
+            }
+            if (response == null) {
+                lastFailure = new IllegalStateException("模型返回为空");
+                breaker.recordFailure();
+                if (callContext.toolRounds() == 0 && index + 1 < candidates.size()) {
+                    aiMetrics.modelFallback(modelId, candidates.get(index + 1), "retry");
+                    continue;
+                }
+                break;
+            }
+            breaker.recordSuccess();
+            try {
+                if (ToolCallDecisions.isAwaitingDecision(response)) {
+                    return handleSyncConfirmationPaused(chatId, userId, traceId, type, modelId, response, start);
+                }
+                return finishSyncAnswer(chatId, userId, traceId, type, modelId, response, citationChunks, pii, start);
+            } catch (PiiMaskingException e) {
+                throw failSyncPii(chatId, userId, traceId, type, start, e);
+            }
+        }
+
+        if (!attempted) {
             return degradeSyncChat(chatId, userId, traceId, type, request.message(), citationChunks, start);
         }
+        aiMetrics.chatResult("fail");
+        aiTraceRecorder.record(traceId, chatId, userId, Objects.toString(lastModelId, aiModelStatus.getModelName()),
+                type, TokenUsage.EMPTY, cost(start), false,
+                lastFailure == null ? "unknown" : lastFailure.getMessage());
+        throw new BusinessException(ResultCode.AI_SERVICE_UNAVAILABLE, "AI 服务调用失败，请稍后重试。");
+    }
 
-        ChatResponse response;
-        try {
-            // 模型调用是第三方远程依赖，异常类型不可枚举；这里必须兜底：
-            // 把失败翻译成业务异常并计入熔断，避免单次模型故障拖垮整个聊天链路
-            response = buildRequestSpec(chatClient, type, ruleContext, history, request.message(), userId, chatId).
-                    call().
-                    chatResponse();
-        } catch (RuntimeException e) {
-            circuitBreaker.recordFailure();
-            aiMetrics.chatResult("fail");
-            log.warn("同步调用模型失败 conversationId={} model={}", chatId, resolved.modelId(), e);
-            aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, TokenUsage.EMPTY,
-                    cost(start), false, e.getMessage());
-            throw new BusinessException(ResultCode.AI_SERVICE_UNAVAILABLE, "AI 服务调用失败，请稍后重试。");
-        }
-        circuitBreaker.recordSuccess();
-        String answer = extractText(response);
+    private ChatSyncResponse finishSyncAnswer(String chatId, Long userId, String traceId, AssistantType type,
+                                              String modelId, ChatResponse response,
+                                              List<KnowledgeChunk> citationChunks, PiiMaskingContext pii,
+                                              long start) {
+        String answer = pii.restore(extractText(response));
         if (answer.isBlank()) {
             answer = EMPTY_ANSWER;
         }
         TokenUsage usage = extractUsage(response);
         String answerWithSources = CitationFormatter.appendSources(answer, citationChunks);
         chatMessageRepository.save(newMessage(chatId, "assistant", answerWithSources, usage.totalTokens()));
-        aiTraceRecorder.record(traceId, chatId, userId, resolved.modelId(), type, usage,
-                cost(start), true, "");
+        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
         aiMetrics.chatResult("success");
         aiMetrics.recordTokens(usage.totalTokens());
         return new ChatSyncResponse(chatId, answerWithSources, CitationFormatter.sources(citationChunks));
     }
 
-    /**
-     * 解析本次请求使用的模型：请求里显式指定的可用模型优先，否则用默认模型。
-     * 没有任何可用模型时 chatClient 为空 Optional，由调用方走「未配置」降级。
-     */
-    private ResolvedModel resolveModel(String requestedModel) {
-        String modelId = aiModelRegistry.resolve(requestedModel).orElse(aiModelStatus.getModelName());
-        return new ResolvedModel(modelId, aiModelRegistry.client(modelId));
+    private ChatSyncResponse handleSyncConfirmationPaused(String chatId, Long userId, String traceId,
+                                                          AssistantType type, String modelId,
+                                                          ChatResponse response, long start) {
+        // 同步接口没有 SSE 确认通道：不执行写工具，只告知用户去流式聊天里确认
+        String message = "该操作需要你的确认后才能执行。请在前端聊天窗口中使用助手，确认订单摘要后再继续；本次不会下单或占用库存。";
+        TokenUsage usage = extractUsage(response);
+        chatMessageRepository.save(newMessage(chatId, "assistant", message, usage.totalTokens()));
+        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
+        aiMetrics.chatResult("success");
+        aiMetrics.recordTokens(usage.totalTokens());
+        return new ChatSyncResponse(chatId, message, List.of());
     }
 
-    private record ResolvedModel(String modelId, Optional<ChatClient> chatClient) {
-    }
-
-    /**
-     * 输入防护命中：不调模型、不把用户原文写进日志，只记录命中的规则名与链路信息。
-     */
-    private ChatSyncResponse blockSyncChat(String chatId, Long userId, String traceId, AssistantType type,
-                                           GuardrailService.Verdict verdict, long start) {
-        log.warn("命中输入防护 conversationId={} traceId={} type={} rule={}",
-                chatId, traceId, type.getCode(), verdict.rule());
-        aiMetrics.chatResult("blocked");
-        chatMessageRepository.save(newMessage(chatId, "assistant", verdict.safeReply(), 0));
-        aiTraceRecorder.record(traceId, chatId, userId, "guardrail", type, TokenUsage.EMPTY, cost(start), false,
-                "GUARDRAIL_BLOCKED:" + verdict.rule());
-        return new ChatSyncResponse(chatId, verdict.safeReply(), List.of());
-    }
-
-    /**
-     * 熔断打开：不再发起模型调用。规则助手仍能返回离线规则原文（附来源），其他助手给统一中文提示。
-     */
-    private ChatSyncResponse degradeSyncChat(String chatId, Long userId, String traceId, AssistantType type,
-                                             String originalMessage, List<KnowledgeChunk> citationChunks, long start) {
-        String answer;
-        if (type == AssistantType.RULE) {
-            answer = CitationFormatter.appendSources(
-                    knowledgeBase.formatOfflineAnswer(originalMessage, citationChunks), citationChunks);
-        } else {
-            answer = CIRCUIT_OPEN_ANSWER;
-        }
-        chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
-        aiTraceRecorder.record(traceId, chatId, userId, "circuit-open", type, TokenUsage.EMPTY, cost(start), false,
-                "CIRCUIT_OPEN");
+    private BusinessException failSyncPii(String chatId, Long userId, String traceId, AssistantType type,
+                                          long start, PiiMaskingException e) {
+        log.warn("PII 脱敏失败，拒绝模型调用 conversationId={}", chatId, e);
         aiMetrics.chatResult("fail");
-        log.warn("模型熔断打开，返回降级回答 conversationId={} type={}", chatId, type.getCode());
-        return new ChatSyncResponse(chatId, answer, CitationFormatter.sources(citationChunks));
+        aiTraceRecorder.record(traceId, chatId, userId, "pii-mask", type, TokenUsage.EMPTY, cost(start), false,
+                "PII_MASKING_FAILED");
+        return new BusinessException(ResultCode.AI_SERVICE_UNAVAILABLE, PII_FAILED_MESSAGE);
     }
+
+    // ---------------------------------------------------------------------
+    // 写操作两步确认：用户点击确认/取消
+    // ---------------------------------------------------------------------
+
+    @Override
+    public SseEmitter approveConfirmation(String confirmationId, Long userId, String traceId) {
+        ConfirmationRecord record = requireOwnedConfirmation(confirmationId, userId);
+        if (aiModelRegistry.client(record.modelId()).isEmpty()) {
+            confirmationStore.take(confirmationId);
+            throw new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED, aiModelStatus.getNotConfiguredMessage());
+        }
+        ConfirmationRecord taken = takeConfirmation(confirmationId);
+        if (!taken.userId().equals(userId)) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权处理该确认单");
+        }
+        SseEmitter emitter = new SseEmitter(SSE_TIMEOUT_MS);
+        String trace = traceId == null || traceId.isBlank() ? taken.traceId() : traceId;
+        agentChatExecutor.execute(() -> resumeConfirmed(emitter, taken, trace));
+        return emitter;
+    }
+
+    @Override
+    public void rejectConfirmation(String confirmationId, Long userId) {
+        requireOwnedConfirmation(confirmationId, userId);
+        ConfirmationRecord taken = takeConfirmation(confirmationId);
+        String tools = taken.items().stream().map(ConfirmationItem::toolName).
+                filter(Objects::nonNull).distinct().collect(Collectors.joining(","));
+        toolAuditRecorder.record("confirm-reject:" + tools, userId, taken.chatId(), 0L, "用户拒绝", null);
+        chatMessageRepository.save(newMessage(taken.chatId(), "user", "已取消", 0));
+        chatMessageRepository.save(newMessage(taken.chatId(), "assistant",
+                "已取消本次操作，不会执行下单或占用库存。", 0));
+    }
+
+    private ConfirmationRecord requireOwnedConfirmation(String confirmationId, Long userId) {
+        ConfirmationRecord record;
+        try {
+            record = confirmationStore.find(confirmationId).
+                    orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, CONFIRMATION_EXPIRED_MESSAGE));
+        } catch (ConfirmationUnavailableException e) {
+            throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, e.getMessage());
+        }
+        if (!record.userId().equals(userId)) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "无权处理该确认单");
+        }
+        if (record.expiresAt() <= System.currentTimeMillis()) {
+            try {
+                confirmationStore.take(confirmationId);
+            } catch (RuntimeException ignored) {
+                // 过期确认单清理失败不影响拒绝本次操作
+            }
+            throw new BusinessException(ResultCode.NOT_FOUND, CONFIRMATION_EXPIRED_MESSAGE);
+        }
+        return record;
+    }
+
+    private ConfirmationRecord takeConfirmation(String confirmationId) {
+        try {
+            return confirmationStore.take(confirmationId).
+                    orElseThrow(() -> new BusinessException(ResultCode.CONFLICT, "确认单已处理，请勿重复操作"));
+        } catch (ConfirmationUnavailableException e) {
+            throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, e.getMessage());
+        }
+    }
+
+    /**
+     * 用户确认后的续跑：重建暂停时的消息与工具调用，用一次性决策执行被确认的工具，再让模型基于工具结果作最终回答。
+     */
+    private void resumeConfirmed(SseEmitter emitter, ConfirmationRecord record, String traceId) {
+        long start = System.currentTimeMillis();
+        AssistantType type = AssistantType.fromCode(record.assistantType());
+        String modelId = record.modelId();
+        try {
+            ChatClient chatClient = aiModelRegistry.client(modelId).
+                    orElseThrow(() -> new BusinessException(ResultCode.AI_MODEL_NOT_CONFIGURED,
+                            aiModelStatus.getNotConfiguredMessage()));
+            PiiMaskingContext pii = new PiiMaskingContext(record.piiMapping());
+            AiCallContext callContext = new AiCallContext(record.userId(), record.chatId(), traceId, type, modelId,
+                    agentAiProperties.getToolCalling().getMaxRounds());
+            callContext.seedModelRound(record.round());
+
+            chatMessageRepository.save(newMessage(record.chatId(), "user", "已确认", 0));
+            List<Message> messages = rebuildMessages(record);
+            AssistantMessage assistantMessage = rebuildAssistantMessage(record);
+            ChatResponse pausedResponse = ChatResponse.builder().
+                    generations(List.of(new Generation(assistantMessage))).build();
+            ToolCallback[] callbacks = toolCallbacksFor(type, record.userId(), record.chatId(), pii);
+            ChatOptions options = DefaultToolCallingChatOptions.builder().
+                    toolCallbacks(callbacks).
+                    toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext)).
+                    build();
+            Prompt toolPrompt = new Prompt(messages, options);
+            ToolCallDecision[] decisions = record.items().stream().
+                    map(item -> ToolCallDecision.allow(item.toolCallKey())).
+                    toArray(ToolCallDecision[]::new);
+            long toolStart = System.currentTimeMillis();
+            ToolExecutionResult result;
+            try {
+                result = toolCallingManager.executeToolCalls(toolPrompt, pausedResponse, ToolCallDecisions.of(decisions));
+            } finally {
+                String tools = record.items().stream().map(ConfirmationItem::toolName).
+                        filter(Objects::nonNull).distinct().collect(Collectors.joining(","));
+                toolAuditRecorder.record("confirm-approve:" + tools, record.userId(), record.chatId(),
+                        System.currentTimeMillis() - toolStart, "用户已确认", null);
+            }
+            streamResumedAnswer(emitter, chatClient, record, type, callContext, result.conversationHistory(),
+                    traceId, start, pii);
+        } catch (BusinessException e) {
+            handleResumeFailure(emitter, record, traceId, type, modelId, start, e.getMessage());
+        } catch (PiiMaskingException e) {
+            log.warn("确认续跑 PII 处理失败 conversationId={}", record.chatId(), e);
+            handleResumeFailure(emitter, record, traceId, type, modelId, start,
+                    "隐私保护处理失败，本次操作已终止，请到「我的订单」核对是否产生订单。");
+        } catch (RuntimeException e) {
+            log.warn("确认续跑执行失败 conversationId={}", record.chatId(), e);
+            handleResumeFailure(emitter, record, traceId, type, modelId, start,
+                    "操作执行失败，请稍后重试或到「我的订单」核对结果。");
+        }
+    }
+
+    private List<Message> rebuildMessages(ConfirmationRecord record) {
+        List<Message> messages = new ArrayList<>();
+        if (StringUtils.hasText(record.systemPrompt())) {
+            messages.add(new SystemMessage(record.systemPrompt()));
+        }
+        if (record.history() != null) {
+            for (ConfirmationMessage message : record.history()) {
+                if ("user".equals(message.role())) {
+                    messages.add(new UserMessage(message.content()));
+                } else if ("assistant".equals(message.role())) {
+                    messages.add(new AssistantMessage(message.content()));
+                }
+            }
+        }
+        messages.add(new UserMessage(record.userMessage()));
+        messages.add(rebuildAssistantMessage(record));
+        return messages;
+    }
+
+    private AssistantMessage rebuildAssistantMessage(ConfirmationRecord record) {
+        List<AssistantMessage.ToolCall> toolCalls = record.assistantToolCalls() == null ? List.of()
+                : record.assistantToolCalls().stream().
+                map(call -> new AssistantMessage.ToolCall(call.id(), call.type(), call.name(), call.arguments())).
+                toList();
+        return AssistantMessage.builder().
+                content(record.assistantContent() == null ? "" : record.assistantContent()).
+                toolCalls(toolCalls).
+                build();
+    }
+
+    private void streamResumedAnswer(SseEmitter emitter, ChatClient chatClient, ConfirmationRecord record,
+                                     AssistantType type, AiCallContext callContext, List<Message> messages,
+                                     String traceId, long start, PiiMaskingContext pii) {
+        StringBuilder answer = new StringBuilder();
+        PiiMaskingContext.StreamingRestorer restorer = pii.streamingRestorer();
+        AtomicReference<ChatResponse> lastResponse = new AtomicReference<>();
+        AtomicReference<PiiMaskingException> restoreFailure = new AtomicReference<>();
+        chatClient.prompt().
+                messages(messages).
+                toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext)).
+                stream().
+                chatResponse().
+                subscribe(chunk -> {
+                    ChatResponse response = chunk;
+                    if (response == null || restoreFailure.get() != null) {
+                        return;
+                    }
+                    if (hasUsage(response)) {
+                        lastResponse.set(response);
+                    }
+                    String text = extractText(response);
+                    if (text.isEmpty()) {
+                        return;
+                    }
+                    try {
+                        String restored = restorer.append(text);
+                        if (!restored.isEmpty()) {
+                            answer.append(restored);
+                            sendMessage(emitter, restored);
+                        }
+                    } catch (PiiMaskingException e) {
+                        restoreFailure.set(e);
+                    }
+                }, error -> handleResumedStreamError(emitter, record, traceId, type, record.modelId(), start, error),
+                () -> {
+                    if (restoreFailure.get() != null) {
+                        log.warn("确认续跑回答 PII 还原失败 conversationId={}", record.chatId(), restoreFailure.get());
+                        handleResumedStreamError(emitter, record, traceId, type, record.modelId(), start,
+                                restoreFailure.get());
+                        return;
+                    }
+                    try {
+                        String tail = restorer.flush();
+                        if (!tail.isEmpty()) {
+                            answer.append(tail);
+                            sendMessage(emitter, tail);
+                        }
+                        String full = answer.toString().isBlank() ? EMPTY_ANSWER : answer.toString();
+                        TokenUsage usage = extractUsage(lastResponse.get());
+                        chatMessageRepository.save(newMessage(record.chatId(), "assistant", full, usage.totalTokens()));
+                        aiTraceRecorder.record(traceId, record.chatId(), record.userId(), record.modelId(), type,
+                                usage, cost(start), true, "");
+                        aiMetrics.chatResult("success");
+                        aiMetrics.recordTokens(usage.totalTokens());
+                    } catch (RuntimeException e) {
+                        // 完成事件必须照常发出，否则前端一直等待 done 而超时
+                        log.warn("确认续跑回答落库失败 conversationId={}", record.chatId(), e);
+                    }
+                    sendDone(emitter, record.chatId());
+                });
+    }
+
+    private void handleResumedStreamError(SseEmitter emitter, ConfirmationRecord record, String traceId,
+                                          AssistantType type, String modelId, long start, Throwable error) {
+        aiMetrics.chatResult("fail");
+        log.warn("确认续跑回答生成失败 conversationId={} model={}", record.chatId(), modelId, error);
+        String message = "操作已提交，但 AI 回复生成失败。请到「我的订单」核对订单结果，不要重复下单。";
+        try {
+            chatMessageRepository.save(newMessage(record.chatId(), "assistant", message, 0));
+        } catch (RuntimeException e) {
+            log.warn("确认续跑失败提示落库失败 conversationId={}", record.chatId(), e);
+        }
+        aiTraceRecorder.record(traceId, record.chatId(), record.userId(), modelId, type, TokenUsage.EMPTY,
+                cost(start), false, error == null ? "unknown" : error.getMessage());
+        sendMessage(emitter, message);
+        sendDone(emitter, record.chatId());
+    }
+
+    private void handleResumeFailure(SseEmitter emitter, ConfirmationRecord record, String traceId,
+                                     AssistantType type, String modelId, long start, String message) {
+        aiMetrics.chatResult("fail");
+        String safeMessage = StringUtils.hasText(message) ? message : "操作执行失败，请稍后重试。";
+        try {
+            chatMessageRepository.save(newMessage(record.chatId(), "assistant", safeMessage, 0));
+        } catch (RuntimeException e) {
+            log.warn("确认续跑失败提示落库失败 conversationId={}", record.chatId(), e);
+        }
+        aiTraceRecorder.record(traceId, record.chatId(), record.userId(), modelId, type, TokenUsage.EMPTY,
+                cost(start), false, "CONFIRM_EXECUTION_FAILED");
+        sendMessage(emitter, safeMessage);
+        sendDone(emitter, record.chatId());
+    }
+
+    // ---------------------------------------------------------------------
+    // 流式聊天
+    // ---------------------------------------------------------------------
 
     private void doStreamChat(SseEmitter emitter, ChatRequest request, AssistantType type, Long userId,
                               String traceId) {
@@ -346,33 +678,22 @@ public class ChatServiceImpl implements ChatService {
                 sendDone(emitter, chatId);
                 return;
             }
-            ChatClient chatClient = resolved.chatClient().orElseThrow();
 
-            if (!circuitBreaker.allowRequest()) {
-                degradeStreamChat(emitter, chatId, userId, traceId, type, request.message(), citationChunks, start);
+            PiiMaskingContext pii = new PiiMaskingContext();
+            String maskedMessage;
+            List<ChatMessage> maskedHistory;
+            try {
+                maskedMessage = pii.mask(request.message());
+                maskedHistory = maskHistory(history, pii);
+            } catch (PiiMaskingException e) {
+                handleStreamPiiSetupFailure(emitter, chatId, userId, traceId, type, start, e);
                 return;
             }
 
-            final StringBuilder answer = new StringBuilder();
-            final AtomicReference<ChatResponse> lastResponse = new AtomicReference<>();
-            buildRequestSpec(chatClient, type, ruleContext, history, request.message(), userId, chatId).
-                    stream().
-                    chatResponse().
-                    subscribe(
-                            chunk -> {
-                                String text = extractText(chunk);
-                                if (!text.isEmpty()) {
-                                    answer.append(text);
-                                    sendMessage(emitter, text);
-                                }
-                                if (hasUsage(chunk)) {
-                                    lastResponse.set(chunk);
-                                }
-                            },
-                            error -> handleStreamError(emitter, chatId, userId, traceId, type, resolved.modelId(),
-                                    start, error),
-                            () -> handleStreamComplete(emitter, chatId, userId, traceId, type, resolved.modelId(),
-                                    start, answer.toString(), lastResponse.get(), citationChunks));
+            StreamData data = new StreamData(type, userId, chatId, traceId, request.message(), ruleContext,
+                    citationChunks, maskedHistory, maskedMessage, pii,
+                    aiModelRegistry.fallbackCandidates(resolved.modelId()), start);
+            streamNext(emitter, data, 0, false, null, null);
         } catch (BusinessException e) {
             // 会话校验等业务失败：把可展示的中文提示原样推给客户端，不计入模型熔断
             aiMetrics.chatResult("fail");
@@ -387,6 +708,374 @@ public class ChatServiceImpl implements ChatService {
             sendMessage(emitter, "AI 助手处理失败，请稍后重试。");
             sendDone(emitter, "");
         }
+    }
+
+    /**
+     * 逐个候选模型尝试流式调用。只有首个模型在“未输出任何内容且未执行任何工具”前失败，
+     * 才允许切换下一个模型；一旦开始输出或工具已产生副作用，只报错不切换，避免重复动作。
+     */
+    private void streamNext(SseEmitter emitter, StreamData data, int fromIndex, boolean attempted,
+                            String lastModelId, Throwable lastError) {
+        for (int index = fromIndex; index < data.candidates().size(); index++) {
+            String modelId = data.candidates().get(index);
+            Optional<ChatClient> client = aiModelRegistry.client(modelId);
+            if (client.isEmpty()) {
+                continue;
+            }
+            ModelCircuitBreaker breaker = modelCircuitBreakers.breaker(modelId);
+            if (!breaker.allowRequest()) {
+                continue;
+            }
+            final int currentIndex = index;
+            final String currentModelId = modelId;
+            AiCallContext callContext = new AiCallContext(data.userId(), data.chatId(), data.traceId(), data.type(),
+                    currentModelId, agentAiProperties.getToolCalling().getMaxRounds());
+            StreamAttempt attempt = new StreamAttempt(currentModelId, callContext, data.pii());
+            ChatClient.ChatClientRequestSpec spec;
+            try {
+                spec = buildRequestSpec(client.get(), data.type(), data.ruleContext(), data.maskedHistory(),
+                        data.maskedMessage(), data.userId(), data.chatId(), callContext, data.pii());
+            } catch (RuntimeException e) {
+                breaker.recordReachable();
+                handleStreamError(emitter, data, currentModelId, e);
+                return;
+            }
+            spec.stream().chatResponse().subscribe(
+                    chunk -> onStreamChunk(emitter, attempt, chunk),
+                    error -> {
+                        boolean retryable = ModelErrorClassifier.isRetryable(error);
+                        if (retryable) {
+                            breaker.recordFailure();
+                        } else {
+                            breaker.recordReachable();
+                        }
+                        boolean canFallback = retryable && !attempt.emittedAny && callContext.toolRounds() == 0
+                                && currentIndex + 1 < data.candidates().size();
+                        log.warn("流式调用模型失败 conversationId={} model={} retryable={} canFallback={}",
+                                data.chatId(), currentModelId, retryable, canFallback, error);
+                        if (canFallback) {
+                            aiMetrics.modelFallback(currentModelId, data.candidates().get(currentIndex + 1), "retry");
+                            streamNext(emitter, data, currentIndex + 1, true, currentModelId, error);
+                            return;
+                        }
+                        handleStreamError(emitter, data, currentModelId, error);
+                    },
+                    () -> {
+                        breaker.recordSuccess();
+                        if (attempt.pausedResponse != null) {
+                            handleStreamConfirmationPaused(emitter, data, attempt, callContext);
+                        } else {
+                            handleStreamComplete(emitter, data, attempt);
+                        }
+                    });
+            return;
+        }
+        if (!attempted) {
+            degradeStreamChat(emitter, data);
+        } else {
+            handleStreamError(emitter, data, lastModelId, lastError);
+        }
+    }
+
+    private void onStreamChunk(SseEmitter emitter, StreamAttempt attempt, ChatResponse response) {
+        if (response == null) {
+            return;
+        }
+        if (ToolCallDecisions.isAwaitingDecision(response)) {
+            attempt.pausedResponse = response;
+        }
+        if (hasUsage(response)) {
+            attempt.lastResponse = response;
+        }
+        if (attempt.piiFailure != null) {
+            return;
+        }
+        String text = extractText(response);
+        if (text.isEmpty()) {
+            return;
+        }
+        try {
+            String restored = attempt.restorer.append(text);
+            if (!restored.isEmpty()) {
+                attempt.emittedAny = true;
+                attempt.answer.append(restored);
+                sendMessage(emitter, restored);
+            }
+        } catch (PiiMaskingException e) {
+            attempt.piiFailure = e;
+        }
+    }
+
+    private void handleStreamComplete(SseEmitter emitter, StreamData data, StreamAttempt attempt) {
+        if (attempt.piiFailure != null) {
+            handlePiiStreamFailure(emitter, data, attempt.piiFailure);
+            return;
+        }
+        try {
+            String tail;
+            try {
+                tail = attempt.restorer.flush();
+            } catch (PiiMaskingException e) {
+                handlePiiStreamFailure(emitter, data, e);
+                return;
+            }
+            if (!tail.isEmpty()) {
+                attempt.answer.append(tail);
+                sendMessage(emitter, tail);
+            }
+            String answer = attempt.answer.toString().isBlank() ? EMPTY_ANSWER : attempt.answer.toString();
+            TokenUsage usage = extractUsage(attempt.lastResponse);
+            String answerWithSources = CitationFormatter.appendSources(answer, data.citationChunks());
+            chatMessageRepository.save(newMessage(data.chatId(), "assistant", answerWithSources, usage.totalTokens()));
+            aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), attempt.modelId, data.type(), usage,
+                    cost(data.startedAt()), true, "");
+            aiMetrics.chatResult("success");
+            aiMetrics.recordTokens(usage.totalTokens());
+            // 流式协议不变：来源作为最后一条普通 message 事件追加，前端无需改动
+            sendCitation(emitter, data.citationChunks());
+        } catch (RuntimeException e) {
+            // 完成事件必须照常发出：落库失败只记日志，否则前端会一直等待 done 而超时
+            log.warn("流式回答落库失败 conversationId={}", data.chatId(), e);
+        }
+        sendDone(emitter, data.chatId());
+    }
+
+    private void handlePiiStreamFailure(SseEmitter emitter, StreamData data, PiiMaskingException error) {
+        log.warn("流式回答 PII 还原失败，按 fail-closed 终止输出 conversationId={}", data.chatId(), error);
+        aiMetrics.chatResult("fail");
+        aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), "pii-mask", data.type(),
+                TokenUsage.EMPTY, cost(data.startedAt()), false, "PII_MASKING_FAILED");
+        try {
+            chatMessageRepository.save(newMessage(data.chatId(), "assistant", PII_FAILED_MESSAGE, 0));
+        } catch (RuntimeException e) {
+            log.warn("PII 失败提示落库失败 conversationId={}", data.chatId(), e);
+        }
+        sendMessage(emitter, PII_FAILED_MESSAGE);
+        sendDone(emitter, data.chatId());
+    }
+
+    private void handleStreamPiiSetupFailure(SseEmitter emitter, String chatId, Long userId, String traceId,
+                                             AssistantType type, long start, PiiMaskingException error) {
+        log.warn("PII 脱敏失败，拒绝模型调用 conversationId={}", chatId, error);
+        aiMetrics.chatResult("fail");
+        aiTraceRecorder.record(traceId, chatId, userId, "pii-mask", type, TokenUsage.EMPTY, cost(start), false,
+                "PII_MASKING_FAILED");
+        try {
+            chatMessageRepository.save(newMessage(chatId, "assistant", PII_FAILED_MESSAGE, 0));
+        } catch (RuntimeException e) {
+            log.warn("PII 失败提示落库失败 conversationId={}", chatId, e);
+        }
+        sendMessage(emitter, PII_FAILED_MESSAGE);
+        sendDone(emitter, chatId);
+    }
+
+    private void handleStreamConfirmationPaused(SseEmitter emitter, StreamData data, StreamAttempt attempt,
+                                                AiCallContext callContext) {
+        ChatResponse paused = attempt.pausedResponse;
+        if (paused == null || paused.getResult() == null || paused.getResult().getOutput() == null) {
+            handleStreamError(emitter, data, attempt.modelId, new IllegalStateException("暂停响应缺少工具调用"));
+            return;
+        }
+        AssistantMessage assistant = paused.getResult().getOutput();
+        List<AssistantMessage.ToolCall> calls = assistant.getToolCalls() == null ? List.of() : assistant.getToolCalls();
+        List<ConfirmationToolCall> toolCalls = calls.stream().
+                map(call -> new ConfirmationToolCall(call.id(), call.type(), call.name(), call.arguments())).
+                toList();
+        List<String> keys = ToolCallDecisions.toolCallKeys(assistant);
+        List<String> awaitingKeys = ToolCallDecisions.awaitingDecision(paused);
+        List<ConfirmationItem> items = new ArrayList<>();
+        try {
+            for (String key : awaitingKeys) {
+                int index = keys.indexOf(key);
+                if (index < 0 || index >= calls.size()) {
+                    continue;
+                }
+                items.add(buildConfirmationItem(key, calls.get(index), data.userId(), data.chatId()));
+            }
+        } catch (RuntimeException e) {
+            log.warn("预校验待确认工具调用失败 conversationId={}", data.chatId(), e);
+            items = List.of(new ConfirmationItem("", "", "unknown", null, null, null, null,
+                    List.of(), null, null, "无法解析待确认的工具调用"));
+        }
+        if (items.isEmpty()) {
+            handleStreamError(emitter, data, attempt.modelId, new IllegalStateException("没有可用的待确认工具调用"));
+            return;
+        }
+        ConfirmationItem failedItem = items.stream().filter(item -> !item.ok()).findFirst().orElse(null);
+        if (failedItem != null) {
+            String message = CONFIRMATION_PREVIEW_FAILED.formatted(
+                    StringUtils.hasText(failedItem.error()) ? failedItem.error() : "订单信息校验失败");
+            try {
+                chatMessageRepository.save(newMessage(data.chatId(), "assistant", message, 0));
+            } catch (RuntimeException e) {
+                log.warn("下单预校验失败提示落库失败 conversationId={}", data.chatId(), e);
+            }
+            aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), attempt.modelId, data.type(),
+                    extractUsage(attempt.lastResponse), cost(data.startedAt()), false, "CONFIRM_PREVIEW_FAILED");
+            aiMetrics.chatResult("fail");
+            sendMessage(emitter, message);
+            sendDone(emitter, data.chatId());
+            return;
+        }
+
+        String confirmationId = "conf_" + UUID.randomUUID().toString().replace("-", "");
+        long now = System.currentTimeMillis();
+        long expiresAt = now + Duration.ofMinutes(Math.max(1L,
+                agentAiProperties.getConfirmation().getTtlMinutes())).toMillis();
+        ConfirmationRecord record = new ConfirmationRecord(
+                confirmationId, data.userId(), data.chatId(), data.traceId(), data.type().getCode(),
+                attempt.modelId, AssistantPrompts.systemPrompt(data.type(), data.ruleContext()),
+                data.maskedHistory().stream().
+                        filter(message -> "user".equals(message.role()) || "assistant".equals(message.role())).
+                        map(message -> new ConfirmationMessage(message.role(), message.content())).
+                        toList(),
+                data.maskedMessage(),
+                assistant.getText() == null ? "" : assistant.getText(),
+                toolCalls, items, data.pii().snapshot(), callContext.currentModelRound(), now, expiresAt);
+        try {
+            confirmationStore.save(record);
+        } catch (ConfirmationUnavailableException e) {
+            log.warn("保存确认单失败 conversationId={}", data.chatId(), e);
+            String message = "写操作确认暂时不可用，请稍后重试；本次不会执行下单。";
+            try {
+                chatMessageRepository.save(newMessage(data.chatId(), "assistant", message, 0));
+            } catch (RuntimeException ignored) {
+                // 提示必须送达用户，落库失败只记日志
+            }
+            aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), attempt.modelId, data.type(),
+                    extractUsage(attempt.lastResponse), cost(data.startedAt()), false, "CONFIRMATION_UNAVAILABLE");
+            aiMetrics.chatResult("fail");
+            sendMessage(emitter, message);
+            sendDone(emitter, data.chatId());
+            return;
+        }
+        String summary = summarizeConfirmation(items, expiresAt);
+        try {
+            chatMessageRepository.save(newMessage(data.chatId(), "assistant", summary, 0));
+        } catch (RuntimeException e) {
+            // 确认卡片必须能展示给用户，落库失败不能阻断推送
+            log.warn("确认摘要落库失败 conversationId={}", data.chatId(), e);
+        }
+        TokenUsage usage = extractUsage(attempt.lastResponse);
+        aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), attempt.modelId, data.type(), usage,
+                cost(data.startedAt()), true, "");
+        aiMetrics.chatResult("success");
+        aiMetrics.recordTokens(usage.totalTokens());
+        sendConfirmationEvent(emitter, confirmationEventPayload(confirmationId, expiresAt, items));
+        sendDone(emitter, data.chatId());
+    }
+
+    private ConfirmationItem buildConfirmationItem(String key, AssistantMessage.ToolCall call,
+                                                   Long userId, String chatId) {
+        if (!"createOrder".equals(call.name())) {
+            return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null, null,
+                    List.of(), null, null, null);
+        }
+        try {
+            JsonNode args = objectMapper.readTree(call.arguments() == null ? "{}" : call.arguments());
+            Long programId = longValue(args, "programId");
+            Long categoryId = longValue(args, "categoryId");
+            Integer quantity = intValue(args, "quantity");
+            String ticketUserName = textValue(args, "ticketUserName");
+            TicketTools.OrderPreview preview = ticketTools(userId, chatId).
+                    previewCreateOrder(programId, categoryId, quantity, ticketUserName);
+            if (!preview.ok()) {
+                return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null,
+                        quantity == null ? 1 : quantity, List.of(), null, null, preview.error());
+            }
+            return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), preview.programTitle(),
+                    preview.categoryName(), preview.quantity(), preview.buyerNames(), preview.unitPrice(),
+                    preview.totalAmount(), null);
+        } catch (JsonProcessingException | RuntimeException e) {
+            return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null, null,
+                    List.of(), null, null, "下单参数格式错误");
+        }
+    }
+
+    private String summarizeConfirmation(List<ConfirmationItem> items, long expiresAt) {
+        long minutes = Math.max(1L, (expiresAt - System.currentTimeMillis()) / 60_000L);
+        StringBuilder summary = new StringBuilder("请确认本次操作（约 ").append(minutes).append(" 分钟内有效）：\n");
+        for (ConfirmationItem item : items) {
+            if ("createOrder".equals(item.toolName())) {
+                summary.append("● 下单：节目《").append(item.programTitle()).
+                        append("》，票档「").append(item.categoryName()).
+                        append("」，数量 ").append(item.quantity()).
+                        append(" 张，购票人：").append(String.join("、", item.buyerNames())).
+                        append("，预估金额 ").append(formatAmount(item.totalAmount())).append(" 元\n");
+            } else {
+                summary.append("● 操作：").append(item.toolName()).append("\n");
+            }
+        }
+        return summary.append("点击下方确认后才会真正执行；价格或库存以下单结果为准。").toString();
+    }
+
+    private Map<String, Object> confirmationEventPayload(String confirmationId, long expiresAt,
+                                                         List<ConfirmationItem> items) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("confirmationId", confirmationId);
+        payload.put("expiresAt", expiresAt);
+        List<Map<String, Object>> displayItems = new ArrayList<>();
+        for (ConfirmationItem item : items) {
+            Map<String, Object> display = new LinkedHashMap<>();
+            display.put("toolName", item.toolName());
+            display.put("programTitle", item.programTitle());
+            display.put("categoryName", item.categoryName());
+            display.put("quantity", item.quantity());
+            display.put("buyerNames", item.buyerNames());
+            display.put("unitPrice", item.unitPrice());
+            display.put("totalAmount", item.totalAmount());
+            display.put("error", item.error());
+            displayItems.add(display);
+        }
+        payload.put("items", displayItems);
+        return payload;
+    }
+
+    private void sendConfirmationEvent(SseEmitter emitter, Map<String, Object> payload) {
+        try {
+            String json = objectMapper.writeValueAsString(payload);
+            emitter.send(SseEmitter.event().name("confirmation").data(json));
+        } catch (IOException | IllegalStateException e) {
+            log.debug("SSE 确认事件发送失败，客户端可能已断开");
+        }
+    }
+
+    private void handleStreamError(SseEmitter emitter, StreamData data, String modelId, Throwable error) {
+        aiMetrics.chatResult("fail");
+        log.warn("流式聊天处理失败 conversationId={} model={}", data.chatId(), modelId, error);
+        String friendly = "AI 服务调用失败，请稍后重试。";
+        try {
+            chatMessageRepository.save(newMessage(data.chatId(), "assistant", friendly, 0));
+        } catch (RuntimeException e) {
+            // 失败提示必须送达用户，落库失败只记日志，不能阻断推送
+            log.warn("失败消息落库失败 conversationId={}", data.chatId(), e);
+        }
+        aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(),
+                modelId == null ? "unknown" : modelId, data.type(), TokenUsage.EMPTY, cost(data.startedAt()), false,
+                error == null ? "unknown" : error.getMessage());
+        sendMessage(emitter, friendly);
+        sendDone(emitter, data.chatId());
+    }
+
+    private void degradeStreamChat(SseEmitter emitter, StreamData data) {
+        boolean rule = data.type() == AssistantType.RULE;
+        String offlineAnswer = rule
+                ? knowledgeBase.formatOfflineAnswer(data.originalMessage(), data.citationChunks())
+                : CIRCUIT_OPEN_ANSWER;
+        String answer = rule ? CitationFormatter.appendSources(offlineAnswer, data.citationChunks()) : offlineAnswer;
+        aiMetrics.chatResult("fail");
+        try {
+            chatMessageRepository.save(newMessage(data.chatId(), "assistant", answer, 0));
+            aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), "circuit-open", data.type(),
+                    TokenUsage.EMPTY, cost(data.startedAt()), false, "CIRCUIT_OPEN");
+        } catch (RuntimeException e) {
+            // 熔断降级回答必须照常推送，落库失败只记日志，不能让客户端一直等待
+            log.warn("熔断降级回答落库失败 conversationId={}", data.chatId(), e);
+        }
+        log.warn("模型均不可用，返回降级回答 conversationId={} type={}", data.chatId(), data.type().getCode());
+        sendMessage(emitter, offlineAnswer);
+        sendCitation(emitter, data.citationChunks());
+        sendDone(emitter, data.chatId());
     }
 
     private void blockStreamChat(SseEmitter emitter, String chatId, Long userId, String traceId,
@@ -406,64 +1095,38 @@ public class ChatServiceImpl implements ChatService {
         sendDone(emitter, chatId);
     }
 
-    private void degradeStreamChat(SseEmitter emitter, String chatId, Long userId, String traceId,
-                                   AssistantType type, String originalMessage,
-                                   List<KnowledgeChunk> citationChunks, long start) {
-        boolean rule = type == AssistantType.RULE;
-        String offlineAnswer = rule ? knowledgeBase.formatOfflineAnswer(originalMessage, citationChunks) : CIRCUIT_OPEN_ANSWER;
-        String answer = rule ? CitationFormatter.appendSources(offlineAnswer, citationChunks) : offlineAnswer;
-        aiMetrics.chatResult("fail");
-        try {
-            chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
-            aiTraceRecorder.record(traceId, chatId, userId, "circuit-open", type, TokenUsage.EMPTY, cost(start), false,
-                    "CIRCUIT_OPEN");
-        } catch (RuntimeException e) {
-            // 熔断降级回答必须照常推送，落库失败只记日志，不能让客户端一直等待
-            log.warn("熔断降级回答落库失败 conversationId={}", chatId, e);
-        }
-        log.warn("模型熔断打开，返回降级回答 conversationId={} type={}", chatId, type.getCode());
-        sendMessage(emitter, offlineAnswer);
-        sendCitation(emitter, citationChunks);
-        sendDone(emitter, chatId);
+    /**
+     * 输入防护命中：不调模型、不把用户原文写进日志，只记录命中的规则名与链路信息。
+     */
+    private ChatSyncResponse blockSyncChat(String chatId, Long userId, String traceId, AssistantType type,
+                                           GuardrailService.Verdict verdict, long start) {
+        log.warn("命中输入防护 conversationId={} traceId={} type={} rule={}",
+                chatId, traceId, type.getCode(), verdict.rule());
+        aiMetrics.chatResult("blocked");
+        chatMessageRepository.save(newMessage(chatId, "assistant", verdict.safeReply(), 0));
+        aiTraceRecorder.record(traceId, chatId, userId, "guardrail", type, TokenUsage.EMPTY, cost(start), false,
+                "GUARDRAIL_BLOCKED:" + verdict.rule());
+        return new ChatSyncResponse(chatId, verdict.safeReply(), List.of());
     }
 
-    private void handleStreamComplete(SseEmitter emitter, String chatId, Long userId, String traceId,
-                                      AssistantType type, String modelId, long start, String answerText,
-                                      ChatResponse lastResponse, List<KnowledgeChunk> citationChunks) {
-        try {
-            circuitBreaker.recordSuccess();
-            TokenUsage usage = extractUsage(lastResponse);
-            String answer = answerText.isBlank() ? EMPTY_ANSWER : answerText;
-            String answerWithSources = CitationFormatter.appendSources(answer, citationChunks);
-            chatMessageRepository.save(newMessage(chatId, "assistant", answerWithSources, usage.totalTokens()));
-            aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
-            aiMetrics.chatResult("success");
-            aiMetrics.recordTokens(usage.totalTokens());
-            // 流式协议不变：来源作为最后一条普通 message 事件追加，前端无需改动
-            sendCitation(emitter, citationChunks);
-        } catch (RuntimeException e) {
-            // 完成事件必须照常发出：落库失败只记日志，否则前端会一直等待 done 而超时
-            log.warn("流式回答落库失败 conversationId={}", chatId, e);
+    /**
+     * 所有候选模型都不可用（熔断打开或没有可用客户端）：不再发起模型调用。规则助手仍能返回离线规则原文。
+     */
+    private ChatSyncResponse degradeSyncChat(String chatId, Long userId, String traceId, AssistantType type,
+                                             String originalMessage, List<KnowledgeChunk> citationChunks, long start) {
+        String answer;
+        if (type == AssistantType.RULE) {
+            answer = CitationFormatter.appendSources(
+                    knowledgeBase.formatOfflineAnswer(originalMessage, citationChunks), citationChunks);
+        } else {
+            answer = CIRCUIT_OPEN_ANSWER;
         }
-        sendDone(emitter, chatId);
-    }
-
-    private void handleStreamError(SseEmitter emitter, String chatId, Long userId, String traceId,
-                                   AssistantType type, String modelId, long start, Throwable error) {
-        circuitBreaker.recordFailure();
+        chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
+        aiTraceRecorder.record(traceId, chatId, userId, "circuit-open", type, TokenUsage.EMPTY, cost(start), false,
+                "CIRCUIT_OPEN");
         aiMetrics.chatResult("fail");
-        log.warn("流式调用模型失败 conversationId={} model={}", chatId, modelId, error);
-        String friendly = "AI 服务调用失败，请稍后重试。";
-        try {
-            chatMessageRepository.save(newMessage(chatId, "assistant", friendly, 0));
-        } catch (RuntimeException e) {
-            // 失败提示必须送达用户，落库失败只记日志，不能阻断推送
-            log.warn("失败消息落库失败 conversationId={}", chatId, e);
-        }
-        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, TokenUsage.EMPTY,
-                cost(start), false, error == null ? "unknown" : error.getMessage());
-        sendMessage(emitter, friendly);
-        sendDone(emitter, chatId);
+        log.warn("模型熔断打开或没有可用模型，返回降级回答 conversationId={} type={}", chatId, type.getCode());
+        return new ChatSyncResponse(chatId, answer, CitationFormatter.sources(citationChunks));
     }
 
     /**
@@ -480,29 +1143,49 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
-     * 三类助手共用的请求构建：system 提示词不同，assistant 挂业务工具、ops 挂运维工具、rule 不挂工具。
-     * 调用方已保证 chatClient 非空（未配置模型时提前降级），这里不再重复判空。
+     * 模型请求构建：system 提示词按助手类型不同；工具对象按请求创建，并把 userId/chatId/脱敏上下文固化进去。
+     * 调用方已保证模型客户端非空；工具回调统一包一层 PII 脱敏适配器。
      */
     private ChatClient.ChatClientRequestSpec buildRequestSpec(ChatClient chatClient, AssistantType type,
-                                                              String ruleContext, List<ChatMessage> history,
-                                                              String message, Long userId, String chatId) {
+                                                              String ruleContext, List<ChatMessage> maskedHistory,
+                                                              String maskedMessage, Long userId, String chatId,
+                                                              AiCallContext callContext, PiiMaskingContext pii) {
         ChatClient.ChatClientRequestSpec spec = chatClient.prompt().
                 system(AssistantPrompts.systemPrompt(type, ruleContext)).
-                messages(toSpringAiMessages(history)).
-                user(message);
-        if (type == AssistantType.ASSISTANT) {
-            // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
-            spec = spec.tools(new TicketTools(programClient, orderClient, userClient, userId, chatId,
-                    toolAuditRecorder));
-        } else if (type == AssistantType.OPS) {
-            // 运维助手同时挂本地工具与 MCP 工具：MCP Server 不可用时目录返回空数组，自动降级为本地工具
-            spec = spec.tools(opsTools);
-            ToolCallback[] mcpTools = mcpToolCatalog.toolCallbacks();
-            if (mcpTools.length > 0) {
-                spec = spec.tools((Object[]) mcpTools);
-            }
+                messages(toSpringAiMessages(maskedHistory)).
+                user(maskedMessage).
+                toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext));
+        ToolCallback[] callbacks = toolCallbacksFor(type, userId, chatId, pii);
+        if (callbacks.length > 0) {
+            spec = spec.toolCallbacks(callbacks);
         }
         return spec;
+    }
+
+    private ToolCallback[] toolCallbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii) {
+        List<ToolCallback> callbacks = new ArrayList<>();
+        if (type == AssistantType.ASSISTANT) {
+            // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
+            callbacks.addAll(List.of(ToolCallbacks.from(ticketTools(userId, chatId))));
+        } else if (type == AssistantType.OPS) {
+            callbacks.addAll(List.of(ToolCallbacks.from(opsTools)));
+            callbacks.addAll(List.of(mcpToolCatalog.toolCallbacks()));
+        }
+        return callbacks.stream().
+                map(callback -> (ToolCallback) new PiiMaskingToolCallback(callback, pii)).
+                toArray(ToolCallback[]::new);
+    }
+
+    private TicketTools ticketTools(Long userId, String chatId) {
+        return new TicketTools(programClient, orderClient, userClient, userId, chatId, toolAuditRecorder,
+                orderIdempotencyService);
+    }
+
+    private List<ChatMessage> maskHistory(List<ChatMessage> history, PiiMaskingContext pii) {
+        return history.stream().
+                map(message -> new ChatMessage(message.id(), message.chatId(), message.role(),
+                        pii.mask(message.content()), message.tokenCount(), message.createTime())).
+                toList();
     }
 
     private List<Message> toSpringAiMessages(List<ChatMessage> history) {
@@ -545,6 +1228,45 @@ public class ChatServiceImpl implements ChatService {
         return Math.max(0, Math.min(agentAiProperties.getMaxHistoryMessages(), MAX_HISTORY_LIMIT));
     }
 
+    private ResolvedModel resolveModel(String requestedModel) {
+        String modelId = aiModelRegistry.resolve(requestedModel).orElse(aiModelStatus.getModelName());
+        return new ResolvedModel(modelId, aiModelRegistry.client(modelId));
+    }
+
+    private record ResolvedModel(String modelId, Optional<ChatClient> chatClient) {
+    }
+
+    private record StreamData(AssistantType type, Long userId, String chatId, String traceId,
+                              String originalMessage, String ruleContext, List<KnowledgeChunk> citationChunks,
+                              List<ChatMessage> maskedHistory, String maskedMessage, PiiMaskingContext pii,
+                              List<String> candidates, long startedAt) {
+    }
+
+    private static final class StreamAttempt {
+
+        private final String modelId;
+
+        private final AiCallContext callContext;
+
+        private final PiiMaskingContext.StreamingRestorer restorer;
+
+        private final StringBuilder answer = new StringBuilder();
+
+        private volatile boolean emittedAny;
+
+        private volatile ChatResponse pausedResponse;
+
+        private volatile ChatResponse lastResponse;
+
+        private volatile PiiMaskingException piiFailure;
+
+        private StreamAttempt(String modelId, AiCallContext callContext, PiiMaskingContext pii) {
+            this.modelId = modelId;
+            this.callContext = callContext;
+            this.restorer = pii.streamingRestorer();
+        }
+    }
+
     private String extractText(ChatResponse response) {
         return Optional.ofNullable(response).
                 map(ChatResponse::getResult).
@@ -573,6 +1295,34 @@ public class ChatServiceImpl implements ChatService {
 
     private long cost(long start) {
         return System.currentTimeMillis() - start;
+    }
+
+    private Long longValue(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        if (value == null || value.isNull()) {
+            return null;
+        }
+        if (value.isIntegralNumber()) {
+            return value.asLong();
+        }
+        if (value.isTextual() && StringUtils.hasText(value.asText())) {
+            return Long.parseLong(value.asText().trim());
+        }
+        return null;
+    }
+
+    private Integer intValue(JsonNode node, String field) {
+        Long value = longValue(node, field);
+        return value == null ? null : Math.toIntExact(value);
+    }
+
+    private String textValue(JsonNode node, String field) {
+        JsonNode value = node.get(field);
+        return value == null || value.isNull() ? null : value.asText();
+    }
+
+    private String formatAmount(BigDecimal amount) {
+        return Objects.requireNonNullElse(amount, BigDecimal.ZERO).stripTrailingZeros().toPlainString();
     }
 
     /** 引用来源作为独立 message 事件追加，保持原 SSE 事件名与顺序协议不变 */

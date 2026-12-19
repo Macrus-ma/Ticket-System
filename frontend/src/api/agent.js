@@ -102,6 +102,12 @@ function dispatchSseBlock(block, handlers) {
     return
   }
 
+  if (eventName === 'confirmation') {
+    const payload = parseJsonSafe(rawData)
+    handlers.onConfirmation?.(payload && typeof payload === 'object' ? payload : null)
+    return
+  }
+
   if (eventName === 'error') {
     throw new ApiRequestError(extractSseText(rawData) || 'AI 助手处理失败，请稍后重试。')
   }
@@ -217,6 +223,7 @@ export async function streamAgentChat({
   chatId = '',
   model = '',
   onMessage,
+  onConfirmation,
   onDone,
   signal
 } = {}) {
@@ -224,7 +231,7 @@ export async function streamAgentChat({
     throw new ApiRequestError('请输入要发送的内容。')
   }
 
-  const handlers = { onMessage, onDone }
+  const handlers = { onMessage, onConfirmation, onDone }
 
   let response
   try {
@@ -263,6 +270,53 @@ export async function streamAgentChat({
   await consumeEventStream(response, handlers)
 }
 
+/**
+ * 用户点击写操作确认卡片后，POST 确认接口直接返回 SSE 续跑流（执行工具 + 最终回答）。
+ * 过期/越权等错误会以普通 JSON 返回，复用 handleJsonInsteadOfStream 转换为 ApiRequestError。
+ */
+export async function streamAgentConfirmation({
+  confirmationId,
+  onMessage,
+  onDone,
+  signal
+} = {}) {
+  if (!confirmationId) {
+    throw new ApiRequestError('确认单编号缺失，请重新发起操作。')
+  }
+
+  let response
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/agent/chat/confirmations/${encodeURIComponent(confirmationId)}/approve`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          Accept: 'text/event-stream'
+        },
+        signal
+      }
+    )
+  } catch (error) {
+    if (error?.name === 'AbortError') {
+      throw error
+    }
+    throw new ApiRequestError('无法连接 AI 助手，请确认网关已启动后重试。', { cause: error })
+  }
+
+  if (!response.ok) {
+    await toApiErrorFromResponse(response, '确认操作失败')
+  }
+
+  const handlers = { onMessage, onDone }
+  const contentType = response.headers.get('content-type') || ''
+  if (!contentType.includes('text/event-stream')) {
+    await handleJsonInsteadOfStream(response, handlers)
+    return
+  }
+  await consumeEventStream(response, handlers)
+}
+
 export const agentApi = {
   listModels() {
     return http.get('/agent/models')
@@ -274,5 +328,15 @@ export const agentApi = {
 
   streamChat(options) {
     return streamAgentChat(options)
+  },
+
+  approveConfirmation(confirmationId, options = {}) {
+    return streamAgentConfirmation({ confirmationId, ...options })
+  },
+
+  rejectConfirmation(confirmationId) {
+    return http.post(
+      `/agent/chat/confirmations/${encodeURIComponent(confirmationId)}/reject`
+    )
   }
 }

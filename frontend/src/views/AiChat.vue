@@ -4,6 +4,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } 
 import { agentApi } from '../api/agent'
 import { describeRequestError } from '../api/http'
 import { useAuth } from '../composables/useAuth'
+import { formatDateTime, formatMoney } from '../utils/format'
 
 const { isLoggedIn } = useAuth()
 
@@ -178,7 +179,8 @@ async function sendMessage() {
     id: messageId('assistant'),
     role: 'assistant',
     content: '',
-    streaming: true
+    streaming: true,
+    confirmation: null
   })
   session.messages.push(reply)
   draft.value = ''
@@ -199,6 +201,17 @@ async function sendMessage() {
         reply.content += chunk
         scrollIfActive(type)
       },
+      onConfirmation(payload) {
+        if (!payload?.confirmationId) {
+          return
+        }
+        reply.confirmation = {
+          ...payload,
+          status: 'pending',
+          submitting: false
+        }
+        scrollIfActive(type)
+      },
       onDone(payload) {
         if (payload?.chatId) {
           session.chatId = payload.chatId
@@ -211,7 +224,7 @@ async function sendMessage() {
       }
     })
 
-    if (!reply.content) {
+    if (!reply.content && !reply.confirmation) {
       reply.content = '（服务端没有返回文字内容，请换个问法或稍后再试。）'
     }
     reply.streaming = false
@@ -244,6 +257,135 @@ async function sendMessage() {
 
 function stopStream() {
   abortController.value?.abort()
+}
+
+function confirmationStatusLabel(confirmation) {
+  switch (confirmation.status) {
+    case 'pending':
+      return '待确认'
+    case 'submitting':
+      return '处理中…'
+    case 'approved':
+      return '已确认'
+    case 'rejected':
+      return '已取消'
+    case 'failed':
+      return '处理失败'
+    default:
+      return ''
+  }
+}
+
+function confirmationExpiry(confirmation) {
+  if (!confirmation?.expiresAt) {
+    return '—'
+  }
+  return formatDateTime(new Date(confirmation.expiresAt))
+}
+
+async function confirmAction(message, session, type) {
+  const confirmation = message.confirmation
+  if (!confirmation || confirmation.status !== 'pending' || streamingType.value !== null) {
+    return
+  }
+  confirmation.status = 'submitting'
+  confirmation.submitting = true
+  errors[type] = ''
+  session.messages.push({
+    id: messageId('user'),
+    role: 'user',
+    content: '已确认'
+  })
+  const reply = reactive({
+    id: messageId('assistant'),
+    role: 'assistant',
+    content: '',
+    streaming: true,
+    confirmation: null
+  })
+  session.messages.push(reply)
+  streamingType.value = type
+  scrollIfActive(type)
+
+  const controller = new AbortController()
+  abortController.value = controller
+  try {
+    await agentApi.approveConfirmation(confirmation.confirmationId, {
+      signal: controller.signal,
+      onMessage(chunk) {
+        reply.content += chunk
+        scrollIfActive(type)
+      },
+      onDone(payload) {
+        if (payload?.chatId) {
+          session.chatId = payload.chatId
+        }
+        if (!reply.content && payload?.answer) {
+          reply.content = payload.answer
+        }
+        reply.streaming = false
+        scrollIfActive(type)
+      }
+    })
+    confirmation.status = 'approved'
+    confirmation.submitting = false
+    if (!reply.content) {
+      reply.content = '已提交操作，请稍后到「我的订单」查看最终结果。'
+    }
+    reply.streaming = false
+  } catch (error) {
+    confirmation.submitting = false
+    if (error?.name === 'AbortError') {
+      confirmation.status = 'failed'
+      if (reply.streaming) {
+        reply.content = reply.content ? `${reply.content}\n\n[已停止生成]` : '已停止生成。'
+      }
+    } else {
+      confirmation.status = 'failed'
+      errors[type] = describeRequestError(error, '确认操作失败，请稍后重试。')
+      if (!reply.content) {
+        reply.content = '确认操作失败或确认单已失效，请重新发起操作。'
+      }
+    }
+    reply.streaming = false
+  } finally {
+    if (streamingType.value === type) {
+      streamingType.value = null
+      abortController.value = null
+    }
+    scrollIfActive(type)
+    nextTick(() => inputRef.value?.focus())
+  }
+}
+
+async function cancelAction(message, session, type) {
+  const confirmation = message.confirmation
+  if (!confirmation || confirmation.status !== 'pending' || streamingType.value !== null) {
+    return
+  }
+  confirmation.status = 'submitting'
+  confirmation.submitting = true
+  errors[type] = ''
+  try {
+    await agentApi.rejectConfirmation(confirmation.confirmationId)
+    confirmation.status = 'rejected'
+    session.messages.push({
+      id: messageId('user'),
+      role: 'user',
+      content: '已取消'
+    })
+    session.messages.push({
+      id: messageId('assistant'),
+      role: 'assistant',
+      content: '已取消本次操作，不会执行下单或占用库存。'
+    })
+  } catch (error) {
+    confirmation.status = 'pending'
+    errors[type] = describeRequestError(error, '取消操作失败，请稍后重试。')
+  } finally {
+    confirmation.submitting = false
+    scrollIfActive(type)
+  }
 }
 
 function sendSuggestion(text) {
@@ -375,10 +517,58 @@ function modelOptionLabel(model) {
                 <span>{{ message.role === 'user' ? '你' : currentAssistant.name }}</span>
                 <span v-if="message.streaming" class="message-streaming">生成中…</span>
               </div>
-              <div class="message-content">{{ message.content }}<span v-if="message.streaming" class="typing-caret" aria-hidden="true"></span></div>
-              <div v-if="message.streaming && !message.content" class="typing-dots" aria-label="正在生成回答">
-                <span></span><span></span><span></span>
+              <div
+                v-if="message.confirmation"
+                class="confirmation-card"
+                role="group"
+                aria-label="写操作确认"
+              >
+                <div class="confirmation-head">
+                  <strong>需要你确认</strong>
+                  <span class="confirmation-status">{{ confirmationStatusLabel(message.confirmation) }}</span>
+                </div>
+                <ul class="confirmation-items">
+                  <li v-for="(item, index) in message.confirmation.items || []" :key="index">
+                    <template v-if="item.toolName === 'createOrder'">
+                      <strong>{{ item.programTitle || '下单' }}</strong>
+                      <span>{{ item.categoryName || '票档待定' }} × {{ item.quantity || 0 }} 张</span>
+                      <span>购票人：{{ (item.buyerNames || []).join('、') || '—' }}</span>
+                      <span>预估金额：{{ formatMoney(item.totalAmount) }}</span>
+                    </template>
+                    <template v-else>
+                      <strong>{{ item.toolName }}</strong>
+                      <span>确认后才执行，执行结果会写入会话。</span>
+                    </template>
+                  </li>
+                </ul>
+                <small class="confirmation-expiry">
+                  有效期至 {{ confirmationExpiry(message.confirmation) }}；确认单只能使用一次，价格或库存以下单结果为准。
+                </small>
+                <div v-if="message.confirmation.status === 'pending'" class="confirmation-actions">
+                  <button
+                    type="button"
+                    class="btn btn-primary btn-sm"
+                    :disabled="isBusy"
+                    @click="confirmAction(message, currentSession, activeType)"
+                  >
+                    确认执行
+                  </button>
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    :disabled="isBusy"
+                    @click="cancelAction(message, currentSession, activeType)"
+                  >
+                    取消
+                  </button>
+                </div>
               </div>
+              <template v-else>
+                <div class="message-content">{{ message.content }}<span v-if="message.streaming" class="typing-caret" aria-hidden="true"></span></div>
+                <div v-if="message.streaming && !message.content" class="typing-dots" aria-label="正在生成回答">
+                  <span></span><span></span><span></span>
+                </div>
+              </template>
             </div>
           </div>
         </div>
@@ -506,3 +696,56 @@ function modelOptionLabel(model) {
     </div>
   </section>
 </template>
+
+<style scoped>
+.confirmation-card {
+  display: grid;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--ink);
+}
+
+.confirmation-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.confirmation-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.confirmation-items {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 18px;
+}
+
+.confirmation-items li {
+  display: grid;
+  gap: 2px;
+}
+
+.confirmation-items span {
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.confirmation-expiry {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.confirmation-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+</style>

@@ -2,9 +2,12 @@ package com.ticket.agent.infrastructure.ai;
 
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import lombok.RequiredArgsConstructor;
+import io.micrometer.observation.ObservationRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.ToolCallingAdvisor;
+import org.springframework.ai.model.tool.ToolCallingManager;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.stereotype.Component;
@@ -34,6 +37,10 @@ public class AiModelRegistry {
     private static final String PLACEHOLDER_KEY = "dummy";
 
     private final AgentAiProperties properties;
+
+    private final ToolCallingManager toolCallingManager;
+
+    private final AiToolRoundAdvisor aiToolRoundAdvisor;
 
     private final Map<String, ChatClient> clients = new ConcurrentHashMap<>();
 
@@ -118,6 +125,19 @@ public class AiModelRegistry {
         return resolve(null).flatMap(this::client);
     }
 
+    /**
+     * 故障切换候选顺序：本次请求解析出的模型优先，其余可用模型按配置顺序跟随。
+     * 只返回已配置（有 key/baseUrl/model）的模型；熔断状态由调用方逐个判断。
+     */
+    public List<String> fallbackCandidates(String preferredModelId) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        if (StringUtils.hasText(preferredModelId)) {
+            ids.add(preferredModelId.trim());
+        }
+        ids.addAll(configuredModels().keySet());
+        return List.copyOf(ids);
+    }
+
     private ChatClient build(AgentAiProperties.ModelSpec spec) {
         // Spring AI 2.x：端点与 Key 放在 ChatOptions 上，模型 Builder 会据此创建独立的客户端
         OpenAiChatOptions.Builder options = OpenAiChatOptions.builder().
@@ -136,7 +156,12 @@ public class AiModelRegistry {
         OpenAiChatModel chatModel = OpenAiChatModel.builder().
                 options(options.build()).
                 build();
-        return ChatClient.builder(chatModel).build();
+        // 显式注入自定义 ToolCallingManager（含确认元数据策略与轨迹装饰），再叠加轮次顾问。
+        // 轮次顾问的 order 略大于 ToolCallingAdvisor，保证它位于工具循环内层、每次模型调用都能被计数与裁剪工具。
+        return ChatClient.builder(chatModel, ObservationRegistry.NOOP, null, null,
+                        ToolCallingAdvisor.builder().toolCallingManager(toolCallingManager)).
+                defaultAdvisors(aiToolRoundAdvisor).
+                build();
     }
 
     private Map<String, AgentAiProperties.ModelSpec> configuredModels() {

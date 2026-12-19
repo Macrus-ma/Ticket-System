@@ -1,7 +1,10 @@
 package com.ticket.agent.application.eval;
 
 import com.ticket.agent.infrastructure.tool.TicketTools;
+import com.ticket.agent.application.OrderIdempotencyService;
 import com.ticket.agent.application.tool.ToolAuditRecorder;
+import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import com.ticket.agent.support.InMemoryAgentKvStore;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.program.client.ProgramClient;
@@ -45,8 +48,8 @@ class TicketToolEvalTest {
     }
 
     @Test
-    @DisplayName("同一轮相同购票参数复用幂等键，新轮次或参数变化使用新键")
-    void retriesSameBookingWithOneTokenWithinTheTurn() {
+    @DisplayName("同一会话相同购票参数跨轮复用幂等键，newOrder 或参数变化才换新键")
+    void reusesTokenAcrossTurnsAndRotatesOnExplicitNewOrder() {
         ProgramClient program = client(Result.ok(List.of(
                 new TicketCategoryDTO(102L, 7L, "普通票", BigDecimal.TEN, 20, 3, 1, 302L))));
         UserClient users = (UserClient) Proxy.newProxyInstance(UserClient.class.getClassLoader(),
@@ -60,17 +63,32 @@ class TicketToolEvalTest {
                     return Result.fail(ResultCode.SERVICE_UNAVAILABLE);
                 });
 
-        TicketTools turn = tools(program, orders, users);
-        turn.createOrder(7L, 102L, 2, "李四，张三");
-        turn.createOrder(7L, 102L, 2, "李四, 张三");
-        turn.createOrder(7L, 102L, 1, "李四");
-        tools(program, orders, users).createOrder(7L, 102L, 2, "李四，张三");
+        InMemoryAgentKvStore store = new InMemoryAgentKvStore();
+        OrderIdempotencyService idempotency = idempotency(store);
+        ToolAuditRecorder audit = new ToolAuditRecorder(null) {
+            @Override
+            public void record(String toolName, Long userId, String chatId, long costMs, String result, Throwable error) {
+            }
+        };
+        TicketTools first = tools(program, orders, users, audit, idempotency);
+        first.createOrder(7L, 102L, 2, "李四，张三");
+        first.createOrder(7L, 102L, 2, "李四, 张三");
+        // 新请求会新建工具实例，但同一会话/参数仍复用同一幂等键
+        TicketTools second = tools(program, orders, users, audit, idempotency);
+        second.createOrder(7L, 102L, 2, "李四, 张三");
+        second.createOrder(7L, 102L, 1, "李四");
+        second.createOrder(7L, 102L, 2, "李四, 张三", true);
+        second.createOrder(7L, 102L, 2, "李四, 张三");
 
+        assertThat(commands).hasSize(6);
         assertThat(commands.getFirst().ticketUserIds()).containsExactly(2L, 1L);
         assertThat(commands.getFirst().showTimeId()).isEqualTo(302L);
         assertThat(commands.get(1)).isEqualTo(commands.getFirst());
-        assertThat(commands.get(1).clientToken()).isNotEqualTo(commands.get(2).clientToken());
-        assertThat(commands.get(1).clientToken()).isNotEqualTo(commands.get(3).clientToken());
+        assertThat(commands.get(2).clientToken()).isEqualTo(commands.getFirst().clientToken());
+        assertThat(commands.get(3).clientToken()).isNotEqualTo(commands.getFirst().clientToken());
+        assertThat(commands.get(4).clientToken()).isNotEqualTo(commands.getFirst().clientToken())
+                .isNotEqualTo(commands.get(3).clientToken());
+        assertThat(commands.get(5).clientToken()).isEqualTo(commands.get(4).clientToken());
     }
 
     private TicketTools tools(ProgramClient program) {
@@ -83,7 +101,20 @@ class TicketToolEvalTest {
             public void record(String toolName, Long userId, String chatId, long costMs, String result, Throwable error) {
             }
         };
-        return new TicketTools(program, orders, users, 9L, "holdout", audit);
+        return tools(program, orders, users, audit, idempotency());
+    }
+
+    private TicketTools tools(ProgramClient program, OrderClient orders, UserClient users,
+                              ToolAuditRecorder audit, OrderIdempotencyService idempotency) {
+        return new TicketTools(program, orders, users, 9L, "holdout", audit, idempotency);
+    }
+
+    private OrderIdempotencyService idempotency() {
+        return idempotency(new InMemoryAgentKvStore());
+    }
+
+    private OrderIdempotencyService idempotency(InMemoryAgentKvStore store) {
+        return new OrderIdempotencyService(store, new AgentAiProperties());
     }
 
     private ProgramClient client(Result<List<TicketCategoryDTO>> categories) {

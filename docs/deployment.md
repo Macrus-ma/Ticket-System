@@ -32,8 +32,9 @@
 > 再执行 `docker compose -f docker/docker-compose.yml up -d`。容器之间始终用服务名 + 容器端口互通，不受影响。
 >
 > 支付服务默认以 `local` profile 启动（Compose 的 `PAY_PROFILES` 默认 `local`，本地脚本自动带 `local`），
-> 只有该 profile 注册 Mock 渠道与 Mock 回调。`ALIPAY` 目前是占位实现（默认关闭，创建/退款会明确提示未接入），
-> 因此当前可运行的支付链路只有 Mock；详见 §7 与 §10。
+> 只有该 profile 注册 Mock 渠道与 Mock 回调。支付宝渠道默认关闭；设置 `PAY_ALIPAY_ENABLED=true` 并配置
+> `ALIPAY_*` 环境变量后会注册电脑网站支付渠道（沙箱网关默认）。本地演示默认仍走 Mock，真实沙箱步骤见
+> [支付宝接入](alipay-integration.md)。
 
 ## 3. Docker 一键部署（推荐）
 
@@ -116,6 +117,8 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 `sql/01_ticket_user.sql`、`sql/03_ticket_trade.sql`、`sql/06_ticket_admin.sql` 中缺失的建表语句并核对分片表。
 `sql/migrations/` 下 2026-12-19 之前的脚本是旧版本增量升级记录，不覆盖 2026-12-19 的库合并和通知库新增，不能替代上面的迁移；
 通知中心新增的用户偏好表和管理审计表可分别使用 `20261219-notification-preference.sql`、`20261219-notification-audit.sql` 在已有通知库上幂等补齐。
+升级支付库（已有数据）时还需执行 `sql/migrations/20261219-pay-alipay-query-sharded.sql`（分片）或
+`20261219-pay-alipay-query-single-db.sql`（单库），为支付宝查单补偿补充 `next_query_time`、`query_count` 列和 `idx_alipay_query` 索引。
 
 ### 2. 打包并替换应用容器
 
@@ -341,9 +344,10 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | BROWSER_ORIGINS | 浏览器部署 | 逗号分隔的完整来源，用于 CORS、浏览器登录和 Cookie 写请求的 Origin 校验；本地脚本默认 `http://localhost:5173,http://127.0.0.1:5173`，生产填前端 HTTPS 来源 |
 | SESSION_COOKIE_SECURE | 否 | 默认 `true`；本地脚本默认 `false`。本机 HTTP 调试时需为 false |
 | TRUSTED_IP_PROXIES | 否 | 默认为空，直接使用连接对端 IP。反向代理部署时填直接代理 IP，代理必须覆盖 `X-Forwarded-For` 并只写入单个客户端地址 |
-| PAY_PROFILES | Compose 专有 | 默认 `local`，仅 `local`/`test` 注册 Mock 渠道与 Mock 回调；当前支付宝为占位实现，切到其他 profile 前需先接入真实渠道 |
+| PAY_PROFILES | Compose 专有 | 默认 `local`，仅 `local`/`test` 注册 Mock 渠道与 Mock 回调；支付宝渠道由独立开关控制，不受 profile 影响 |
 | PAY_DEFAULT_CHANNEL | 否 | 默认 `MOCK`；支付请求未显式指定 channel 时使用 |
-| PAY_ALIPAY_ENABLED | 否 | 默认 false；开启后加载的 `AlipayPaymentChannel` 仍为占位（创建、回调验签、退款均未接入） |
+| PAY_ALIPAY_ENABLED | 否 | 默认 false；开启后注册 `AlipayPaymentChannel`（page.pay/查单/退款/退款查询/回调验签），缺少密钥或回调地址会在启动期明确失败 |
+| ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY / ALIPAY_PUBLIC_KEY / ALIPAY_NOTIFY_URL / ALIPAY_RETURN_URL / ALIPAY_GATEWAY_URL | 开启支付宝时必填 | 支付宝沙箱/生产应用凭据与回调地址，只走环境变量；私钥为 PKCS8 Base64，公钥为 X509 Base64；默认沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`；详见 [支付宝接入](alipay-integration.md) |
 | GATEWAY_RATE_LIMIT_* / GATEWAY_SIGNATURE_ENABLED | 否 | 网关限流开关、fail-open、默认及分规则额度、验签开关；详见 `ticket-gateway/src/main/resources/application.yml` 与 Nacos `ticket-gateway.yml`。渠道验签当前仅为预留能力，仓库无 `/api/open/**` 控制器/路由 |
 | ADMIN_ALERT_WEBHOOK | 否 | 监控中心告警 webhook（钉钉/企业微信）；留空时只打日志 |
 | TRACING_EXPORT_ENABLED / TRACING_OTLP_ENDPOINT / TRACING_SAMPLE_RATE | 否 | Compose 的 OTLP 导出开关、HTTP 地址、采样比例 |
@@ -430,7 +434,7 @@ Invoke-RestMethod -Method Post -Uri 'http://localhost:8080/api/pay/callback/mock
 Invoke-RestMethod -Uri "http://localhost:8080/api/order/orders/$orderNumber" -Headers $headers
 ```
 
-支付宝渠道当前为占位实现：通过支付服务创建支付单（`POST /api/pay/payments`，请求体带 `channel=alipay`）或设置 `PAY_ALIPAY_ENABLED=true`，都会得到“尚未接入”的错误；当前无法完成真实支付。
+支付宝渠道默认关闭。开启方式、沙箱凭据配置、回调地址、查单补偿与真实沙箱冒烟步骤见 [支付宝接入](alipay-integration.md)；开启前 `channel=alipay` 的请求会返回“不支持的支付渠道”，这是默认安全行为。
 
 ### 6.5 取消订单 / 超时关单
 
@@ -525,7 +529,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 | 浏览器登录 / 携带 Cookie 的写请求 403 | `Origin` 不在 `BROWSER_ORIGINS` 中，或未带 `Origin` | 将前端完整来源写入 `BROWSER_ORIGINS`（本地脚本已默认放行 5173），保持前端与网关同源部署；跨域时让代理保持 Origin |
 | 库存对不上 / 怀疑座位状态错误 | 库存权威在 MySQL，Redis 只是派生视图；可能是历史手工改库或任务积压 | 查 `d_stock_log`、`d_ticket_category.remain_stock`、`d_seat.sell_status` 与 `d_stock_cache_task`；用 `tools/chaos/assert-consistency.ps1` 核对，参考 `docs/chaos.md`，不要用重启服务“刷新”库存 |
 | AI 返回未配置 | 未设置 `AI_API_KEY`；或 `AI_ENABLED=false`、无可用模型 | 在 `docker/.env` 填写 `AI_API_KEY` 后重启 agent-service；规则助手在无 Key 时仍可离线混合检索并返回命中原文，见 §6.6 |
-| 支付报“不支持的支付渠道”/ 未接入 | 支付服务没带 `local`/`test` profile，或选了 `ALIPAY` | Mock 渠道只在 `local`/`test` 注册（`docker/start-local.ps1` 与 Compose 默认已带）；支付宝渠道当前仅为占位实现，真实支付未接入 |
+| 支付报“不支持的支付渠道” | 支付服务没带 `local`/`test` profile，或选了 `ALIPAY` 但未开启 | Mock 渠道只在 `local`/`test` 注册（`docker/start-local.ps1` 与 Compose 默认已带）；支付宝渠道需设置 `PAY_ALIPAY_ENABLED=true` 并配置完整 `ALIPAY_*` 环境变量，见 [支付宝接入](alipay-integration.md) |
 | 服务端口上的 Swagger / 接口 403 | 业务服务要求网关注入的 `X-Ticket-Gateway-Token`，`/internal/**` 还要求 `X-Service-Token` | 统一经网关 8080 访问；内部接口通过 Feign/集成测试或带服务身份令牌的脚本验证，见 §4 与 `docs/api-docs.md` |
 | `/internal/mcp/tools` 403 | 该路径是内部接口，需要服务身份令牌（服务身份公钥已由本地脚本/Compose 挂载） | 由 agent 的 MCP 客户端使用 `/mcp`，看 `/api/agent/observability/mcp` 或通过集成测试验证；不是浏览器调试接口 |
 | 搜索没有结果 / 返回 MySQL 结果 | ES 未启动或客户端不可用 | 查看 program-service 日志 `Elasticsearch 查询失败，降级 MySQL`；确认 ES 9200 健康、`ELASTICSEARCH_URIS` 正确 |
@@ -557,7 +561,7 @@ Invoke-RestMethod 'http://localhost:9200/ticket_program/_count'
 1. **版本矩阵**：已对齐 Spring Boot 4.2.0 + Spring Cloud 2026.0.0 + Spring AI 2.1.0，`spring.cloud.compatibility-verifier` 保持默认开启。Boot 4.2 会带来 Framework 7.1 / Security 7.2 等传递升级；升级版本后请执行 `tools/ci/verify-matrix.ps1` 以及 §6/§8 的冒烟与验证。
 2. **Docker 镜像来源**：验证环境曾无法直连 Docker Hub，构建失败时可提前拉取并 tag `eclipse-temurin:21-jre`；ES 镜像使用 Elastic 官方仓库的 `docker.elastic.co/elasticsearch/elasticsearch:9.4.9`。网络可达时直接 compose build 即可。
 3. **自动化测试**：单元测试与 `ticket-integration` 集成测试（Testcontainers）都在仓库中；最新用例数量与通过状态以 CI（`.github/workflows/ci.yml`）为准，本文不固化数字。端到端冒烟脚本仍依赖完整基础设施与种子数据。
-4. **支付**：只内置 Mock 渠道（仅 `local`/`test` profile 注册）；`AlipayPaymentChannel` 是占位实现，默认关闭，创建支付、回调和退款均明确提示未接入。接入真实支付需要补渠道 SDK、验签、回调与退款对账。
+4. **支付**：Mock 渠道只在内置 `local`/`test` profile 注册；支付宝电脑网站支付渠道默认关闭（`PAY_ALIPAY_ENABLED=true` 开启），已实现公钥模式 RSA2 下单/查单/退款/退款查询/回调验签与查单补偿，离线测试使用自签密钥与本地桩网关；真实沙箱仍需配置应用凭据与公网回调地址，限制见 [支付渠道 ADR](adr/0006-alipay-channel.md)。
 5. **渠道验签/开放 API**：网关已有 `/api/open/**` 的验签过滤器、配置与单测，但仓库中没有对应控制器或网关路由；该能力当前是预留实现，不会让任何开放 API 可调用。
 6. **库存与座位**：库存、余票和座位状态的权威在 MySQL（`StockDbService` 事务内条件更新 + `d_stock_log`）；Redis 就库存而言只承担派生视图（如 `d_stock_cache_task` 驱动的 `SeatViewCache`，缓存不可用时座位图回源数据库）。机制以 `StockDbService` / `SeatServiceImpl` 与 `docs/architecture/03-seat-selection.md` 为准。
 7. **ES 一致性**：节目写操作在业务事务内同步更新 ES，事务回滚或索引失败可能留下短时不一致；索引失败仅记录日志，需通过管理端保存或 `/api/program/admin/es/reindex` 修复（见 `docs/architecture/04-elasticsearch-search.md`）。

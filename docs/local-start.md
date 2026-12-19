@@ -350,7 +350,7 @@ Stop-Process -Id $ticketGatewayPid
 | 服务报 `ticket.jwt.secret 未配置或长度不足 32 位` | 变量没进到启动 mvn 的那个进程：设在了别的窗口，或在 IDEA 里点 Run（另一个进程）。在同一个窗口 `. .\tools\local-env.ps1` 后用 `$env:JWT_SECRET` 回显确认，长度至少 32（§2.1 示例生成 48 位） |
 | user-service 报 `DATA_KEY` 缺失/格式错误 | 变量没注入、沿用模板占位符，或不是 32 字节的 Base64。`AesGcmCipher` 会拒绝启动（不会改用临时密钥）；用 `. .\tools\local-env.ps1` 预检并按 §2.1 填写，已加密数据必须沿用原密钥 |
 | 网关报 `未配置服务签名私钥` | 手动启动时没有设置 `TICKET_SERVICE_IDENTITY_PRIVATE_KEY`（或 `.service-identities/private/ticket-gateway.key` 不存在）。先生成密钥并注入，或直接用 `.\docker\start-local.ps1` |
-| 支付报“不支持的支付渠道” | 支付服务没有带 `local`/`test` profile（Mock 渠道未注册）；手动启动加 `-Dspring-boot.run.profiles=local`。`ALIPAY` 当前是占位实现，未接入 |
+| 支付报“不支持的支付渠道” | 支付服务没有带 `local`/`test` profile（Mock 渠道未注册，手动启动加 `-Dspring-boot.run.profiles=local`）；或选了 `ALIPAY` 但未设置 `PAY_ALIPAY_ENABLED=true` 与完整 `ALIPAY_*` 配置，见 `docs/alipay-integration.md` |
 | 加载脚本报 `因为在此系统上禁止运行脚本` / `AuthorizationManager check failed` | 执行策略限制，先 `Set-ExecutionPolicy -Scope Process Bypass` 再执行；或开子进程：`powershell -ExecutionPolicy Bypass -NoExit -Command ". .\tools\local-env.ps1"`（`start-local.ps1` 也受同一限制） |
 | `WARN: Nacos 不可用` | 正常现象，服务用本地 yml 启动；想用配置中心再起 Nacos 并 `-SeedConfig`。若服务启动后 Nacos 才恢复，需重启服务才会接上配置监听 |
 | 端口被占用（`Port 8080 was already in use`） | 上次的服务没退干净：`netstat -ano \| findstr ":8080"` 查 PID 后 `taskkill /PID <PID> /F`，再重跑脚本 |

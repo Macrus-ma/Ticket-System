@@ -96,6 +96,18 @@ public class ModelCircuitBreaker {
         probeInFlight = false;
     }
 
+    /**
+     * 非重试类错误（请求参数/鉴权/内容策略）说明模型服务本身可达：不累计失败计数，
+     * 但必须释放半开探测标记，否则该模型会永久卡在“探测中”而无法再被尝试。
+     */
+    public synchronized void recordReachable() {
+        probeInFlight = false;
+        if (state != State.CLOSED) {
+            state = State.CLOSED;
+            consecutiveFailures = 0;
+        }
+    }
+
     /** 调用失败：未达阈值只计数；半开探测失败或已达阈值则打开并重新计时 */
     public synchronized void recordFailure() {
         probeInFlight = false;

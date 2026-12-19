@@ -39,7 +39,8 @@ public class PayInternalController {
             @Valid
             @RequestBody PayCreateCommand command) {
         PayBill payBill = paymentService.createPayment(command);
-        return Result.ok(PayAssembler.toPayBillDTO(payBill));
+        // 订单服务/前端需要真实的渠道收银台地址：支付宝 page.pay 每次现取签名 URL，Mock 仍返回 mock://
+        return Result.ok(PayAssembler.toPayBillDTO(payBill, paymentService.payUrl(payBill)));
     }
 
     @Operation(summary = "按订单号查支付单（内部）", description = "不做归属校验，调用方为订单服务")

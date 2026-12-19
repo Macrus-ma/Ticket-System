@@ -76,6 +76,21 @@ public class AgentChatController {
                 TraceUtils.currentTraceIdOrEmpty()));
     }
 
+    @Operation(summary = "批准写操作确认单", description = "返回 SSE 续跑流：执行已确认的写工具并流式返回最终回答")
+    @PostMapping(value = "/chat/confirmations/{confirmationId}/approve",
+            produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter approveConfirmation(@PathVariable("confirmationId") String confirmationId) {
+        return chatService.approveConfirmation(confirmationId, UserContext.requireUserId(),
+                TraceUtils.currentTraceIdOrEmpty());
+    }
+
+    @Operation(summary = "取消写操作确认单", description = "不执行写工具，记录取消结果")
+    @PostMapping("/chat/confirmations/{confirmationId}/reject")
+    public Result<Void> rejectConfirmation(@PathVariable("confirmationId") String confirmationId) {
+        chatService.rejectConfirmation(confirmationId, UserContext.requireUserId());
+        return Result.ok();
+    }
+
     @Operation(summary = "我的会话列表", description = "按最近活跃时间倒序")
     @GetMapping("/chat/sessions")
     public Result<List<SessionResponse>> listSessions() {

@@ -388,13 +388,17 @@ public interface PaymentChannel {
 }
 ```
 - `MockPaymentChannel`：`@Profile({"local","test"})`；`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额与支付单一致；退款记录写入 `d_mock_refund`。
-- `AlipayPaymentChannel`：仅 `ticket.pay.alipay.enabled=true` 时注册；当前是占位实现，创建、验签、退款、退款查询均拒绝，且没有支付宝异步回调 Controller。当前可用渠道只有 `MOCK`。
+- `AlipayPaymentChannel`：仅 `ticket.pay.alipay.enabled=true` 时注册；公钥模式 RSA2、默认沙箱网关、自实现最小协议客户端（无官方 SDK）。支持 `page.pay`（返回收银台 URL）、`trade.query`、`trade.refund`、`refund.query` 与异步通知验签；`PaymentChannel` 新增默认 `query(PayBill)` 用于回调丢失补偿。密钥只走环境变量，默认关闭，详见 [支付宝接入](../alipay-integration.md)。
 
 ### 回调流程
 
-1. 回调入口只有 `POST /pay/callback/mock`（`MockPaymentCallbackController` → `PaymentCallbackServiceImpl`）；按 `outOrderNo` 查询支付单，核对渠道和金额。Mock 仅在 local 和 test 环境启用。
+1. 回调入口：`POST /pay/callback/mock`（仅 local/test）与 `POST /pay/callback/alipay`（显式开启支付宝时注册，网关公开 POST 白名单）。两者都按 `outOrderNo` 查询支付单，核对渠道和金额；支付宝额外要求参数 RSA2 验签、`app_id` 匹配与 `trade_no` 一致，失败返回纯文本 `failure`，成功返回 `success`。
 2. `RefundPersistenceService.confirmPayment` 将待支付单 CAS 1→3，并在同一本地事务写入 `d_pay_order_notification` 的 `PAID` 通知（`PayOrderNotificationService`）。
 3. 立即投递和定时重试通过同一条条件更新认领通知；订单服务 `markPaid` 确认成功后删除通知。如果订单已取消或支付超时（返回 40902），先调用 `RefundService.refund` 持久化整单退款申请，再确认通知。其他失败保留通知并重试。
+4. 支付宝查单补偿：`AlipayQueryCompensationJob` 每 60 秒扫描创建 2 分钟~24 小时的 `NO_PAY` 支付宝单（批量 100，可配），
+   用 `next_query_time` 30 秒租约 CAS 认领；`trade.query` 返回 `TRADE_SUCCESS/TRADE_FINISHED` 且 `total_amount` 与本地一致时
+   调用 `confirmPayment` 并立即投递 PAID 通知；失败按 1/2/4…分钟退避（上限 30 分钟）；`TRADE_CLOSED` 或金额不一致停止后续查询。
+   新增列/索引通过 `sql/migrations/20261219-pay-alipay-query-*.sql` 升级。
 
 ### 退款流程
 
@@ -411,8 +415,10 @@ public interface PaymentChannel {
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| POST | `/agent/chat` | `{type:assistant\|rule\|ops, chatId?, message, model?}`，SSE 流式返回（`SseEmitter`，事件名 `message`，结束事件 `done`，data 含 `{chatId}`） |
+| POST | `/agent/chat` | `{type:assistant\|rule\|ops, chatId?, message, model?}`，SSE 流式返回（`SseEmitter`，事件名 `message`，结束事件 `done`，data 含 `{chatId}`；写操作确认会额外推送 `confirmation` 事件） |
 | POST | `/agent/chat/sync` | 同上，非流式返回 `{chatId,answer,sources}`，便于测试 |
+| POST | `/agent/chat/confirmations/{confirmationId}/approve` | 批准写操作确认单，返回 SSE 续跑流（执行被确认的工具并输出最终回答） |
+| POST | `/agent/chat/confirmations/{confirmationId}/reject` | 取消写操作确认单，不执行写工具，取消结果写入会话 |
 | GET | `/agent/models` | 可切换模型清单（含 `available`） |
 | GET | `/agent/rag/search?q=` | RAG 检索调试（模式、命中与分数） |
 | GET | `/agent/chat/sessions` | 当前用户会话列表 |
@@ -432,10 +438,14 @@ public interface PaymentChannel {
 - 聊天模型来源是 `ticket.ai.models[]`（每项为独立 OpenAI 兼容端点：`id` / `base-url` / `api-key` / `model` / `temperature`），`ticket.ai.default-model` 指定默认；`AiModelRegistry` 首次使用时构建并缓存 `ChatClient`，没有 Key 的模型标记为不可用。`spring.ai.openai.*` 仅作兼容保留，不是聊天模型来源。
 - 请求字段为 `type`（`assistant`/`rule`/`ops`，缺省 assistant）、`chatId`、`message`、`model`；系统提示由 `AssistantPrompts` 在每次请求时按助手类型注入。
 - 模型回退：请求模型不可用 → 默认模型 → 首个可用模型。
+- 运行期容灾：每个模型独立熔断（连续失败 3 次/冷却 30 秒/半开单探测）；请求模型优先，失败按 `ticket.ai.models` 配置顺序切换到其他可用模型，仅首包前且未执行任何工具、错误属于超时/连接/429/5xx 等可重试类型时切换；4xx/内容策略拒绝不切换也不计熔断；指标 `ticket.ai.circuit{model}`、`ticket.ai.model.fallback{from,to,result}`。
 - 无可用模型时：规则助手仍返回离线检索原文 + 引用（不视为失败）；其他助手同步接口抛 `AI_MODEL_NOT_CONFIGURED`，流式推送提示后以 `done` 结束；文案为「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」。
 - 会话：`d_chat_session` + `d_chat_history`；每轮取最近 `max-history-messages` 条拼成历史。
-- 可观测：每次调用写 `d_ai_trace`（成功/失败都写）；`model` 记录实际模型，规则离线/输入防护/熔断降级时记录 `rag-hybrid`、`rag-keyword`、`guardrail`、`circuit-open` 等标记。
-- 输入防护与熔断：`GuardrailService` 在调模型前拦截提示注入并脱敏日志；`ModelCircuitBreaker`（默认连续失败 3 次、冷却 30 秒）打开后规则助手仍可离线返回，其他助手返回降级提示。
+- 可观测：每次调用写 `d_ai_trace`（成功/失败都写）；`model` 记录实际模型，规则离线/输入防护/熔断降级时记录 `rag-hybrid`、`rag-keyword`、`guardrail`、`circuit-open` 等标记；每轮模型/工具耗时与 token 写入 `d_operation_log`（logger=`AiRound`）。
+- 输入防护与 PII：`GuardrailService` 在调模型前拦截提示注入并脱敏日志；`PiiMaskingContext` 把手机号/身份证号/邮箱/银行卡号替换为稳定占位符，发往模型的消息与历史、工具结果回传模型前均脱敏，流式/同步回答与工具参数还原；脱敏链路异常 fail-closed 拒绝本次模型调用。
+- 跨轮下单幂等：`OrderIdempotencyService` 用 Redis 存会话级 token（键=userId+chatId+购票参数指纹，TTL 30 分钟）；同参数跨轮复用，`newOrder=true` 轮换；结果未知保留 token 并自动查询一次最新订单；Redis 故障普通下单退化为确定性哈希，`newOrder` fail-closed。
+- 写操作确认：`createOrder` 使用 Spring AI `requiresConfirmation` 元数据；模型请求只暂停不执行，服务端只读预校验节目/票档/数量/购票人/预估金额后写 Redis 确认单（5 分钟、一次性、绑定用户/会话/工具/参数指纹）；前端聊天流内卡片确认，`POST /agent/chat/confirmations/{id}/approve` 返回 SSE 续跑并执行工具，最终回答由模型基于工具结果生成；同步接口遇写工具直接拒绝并提示去流式聊天确认；确认前后消息均写入会话历史。
+- 工具轮次：`AiToolRoundAdvisor` 位于 ToolCallingAdvisor 内层，达到 `ticket.ai.tool-calling.max-rounds`（默认 5）后剥离工具定义，强制模型基于已有结果收尾；`TracingToolCallingManager` 记录每轮工具执行耗时/token。工具轮次轨迹复用已有 `d_operation_log`，不迁移 `d_ai_trace`。
 
 ### 工具（assistant 类型）
 
@@ -446,7 +456,7 @@ public interface PaymentChannel {
 | `searchPrograms` | cityName?, keyword?, categoryName? | 调 `ProgramClient.searchPrograms`，返回精简列表文本 |
 | `getProgramDetail` | programId | `ProgramClient.getProgram` |
 | `listTicketCategories` | programId | `ProgramClient.listCategories` |
-| `createOrder` | programId, categoryId, quantity, ticketUserName? | 每张票对应一位实名购票人，多人姓名用逗号分隔。仅有一位购票人且购买一张时可省略姓名。同一轮工具调用按节目、票档及有序购票人 ID 列表复用 `clientToken`。 |
+| `createOrder` | programId, categoryId, quantity, ticketUserName?, newOrder? | 每张票对应一位实名购票人，多人姓名用逗号分隔。仅有一位购票人且购买一张时可省略姓名。同一用户/会话/购票参数跨轮复用 `clientToken`（Redis，30 分钟）；只有用户明确要求再买一单时传 `newOrder=true` 轮换。结果未知时不要重复调用，先查最新订单。标记 `requiresConfirmation=true`，执行前必须经过两步确认。 |
 | `getLatestOrder` | 无 | `OrderClient.getLatestOrder(userId)` |
 
 > 工具内不能抛异常给模型：捕获后返回中文错误说明字符串。

@@ -3,6 +3,7 @@ package com.ticket.pay.domain.repository;
 import com.ticket.pay.domain.model.PayBill;
 
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 /**
@@ -25,4 +26,17 @@ public interface PayBillRepository {
 
     /** CAS 已支付 → 已退款 */
     boolean markRefunded(String outOrderNo);
+
+    /**
+     * 支付宝查单补偿候选：NO_PAY 且渠道 ALIPAY、创建时间在窗口内、next_query_time 到期或为空。
+     * 按创建时间升序保证积压时先处理更早的支付单。
+     */
+    List<PayBill> findAlipayQueryCandidates(LocalDateTime now, LocalDateTime createdAfter,
+                                            LocalDateTime createdBefore, int limit);
+
+    /** CAS 认领一条待查询支付单：只允许 next_query_time 到期/为空时更新租约，避免多实例重复查单。 */
+    boolean claimQuery(String outOrderNo, LocalDateTime now, LocalDateTime leaseUntil);
+
+    /** 查询完成后写入下一次查询时间（退避或停止）。 */
+    void scheduleNextQuery(String outOrderNo, LocalDateTime nextQueryTime);
 }
