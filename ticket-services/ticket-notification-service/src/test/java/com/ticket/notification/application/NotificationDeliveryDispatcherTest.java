@@ -185,7 +185,8 @@ class NotificationDeliveryDispatcherTest {
                 repository,
                 new NotificationChannelRegistry(List.of(channel)),
                 new NotificationMetrics(new SimpleMeterRegistry()),
-                new NotificationPreferenceService(preferences),
+                new NotificationPreferenceService(preferences,
+                        new NotificationAuditService(new InMemoryNotificationAuditRepository())),
                 new NotificationDeliverySettings(100, 30, maxAttempts, 2000, 30000, concurrency),
                 sender);
         closeables.add(dispatcher);

@@ -192,6 +192,34 @@
 
         .pill.pending { background: var(--warn-bg); color: var(--warn-text); }
         .pill.replayed { background: var(--ok-bg); color: var(--ok-text); }
+        .pill.success { background: var(--ok-bg); color: var(--ok-text); }
+        .pill.rejected { background: var(--warn-bg); color: var(--warn-text); }
+        .pill.failed { background: #fef2f2; color: #991b1b; }
+
+        .filter {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .filter label { color: var(--muted); }
+
+        select {
+            font: inherit;
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            padding: 8px 10px;
+            background: var(--panel);
+            color: var(--text);
+        }
+
+        .note {
+            color: #374151;
+            line-height: 1.55;
+            max-width: 360px;
+            word-break: break-word;
+        }
 
         .empty {
             padding: 48px 20px;
@@ -305,13 +333,69 @@
             <button id="deliveryNext" type="button">下一页</button>
         </div>
     </section>
+
+    <section class="panel">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 class="panel-title">管理操作审计</h2>
+                <span id="auditSummary" class="summary">加载中…</span>
+            </div>
+            <div class="filter">
+                <label for="auditAction">操作</label>
+                <select id="auditAction">
+                    <option value="">全部</option>
+                    <option value="DEAD_LETTER_REPLAY">死信重放</option>
+                    <option value="FAILED_DELIVERY_RETRY">失败投递重试</option>
+                    <option value="PREFERENCE_UPDATE">偏好变更</option>
+                </select>
+                <label for="auditResult">结果</label>
+                <select id="auditResult">
+                    <option value="">全部</option>
+                    <option value="SUCCESS">成功</option>
+                    <option value="REJECTED">拒绝</option>
+                    <option value="FAILED">失败</option>
+                </select>
+                <button id="refreshAudits" type="button">刷新</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>时间</th>
+                    <th>操作人</th>
+                    <th>操作</th>
+                    <th>对象</th>
+                    <th>结果</th>
+                    <th>操作前</th>
+                    <th>操作后</th>
+                    <th>说明</th>
+                </tr>
+                </thead>
+                <tbody id="auditRows"></tbody>
+            </table>
+        </div>
+        <div class="pager">
+            <span id="auditPageInfo"></span>
+            <button id="auditPrev" type="button">上一页</button>
+            <button id="auditNext" type="button">下一页</button>
+        </div>
+    </section>
 </main>
 
 <script>
     const API = '/api/notification/admin/dead-letters';
     const DELIVERY_API = '/api/notification/admin/deliveries';
+    const AUDIT_API = '/api/notification/admin/audits';
     const state = { page: 1, size: 20, total: 0, loading: false };
     const deliveryState = { page: 1, size: 20, total: 0, loading: false };
+    const auditState = { page: 1, size: 20, total: 0, loading: false };
+    const ACTION_LABELS = {
+        DEAD_LETTER_REPLAY: '死信重放',
+        FAILED_DELIVERY_RETRY: '失败投递重试',
+        PREFERENCE_UPDATE: '偏好变更'
+    };
+    const RESULT_LABELS = { SUCCESS: '成功', REJECTED: '拒绝', FAILED: '失败' };
     const $ = (id) => document.getElementById(id);
 
     async function api(path, options) {
@@ -448,6 +532,42 @@
         });
     }
 
+    function auditResultPill(result) {
+        const span = document.createElement('span');
+        span.className = 'pill ' + String(result || '').toLowerCase();
+        span.textContent = RESULT_LABELS[result] || text(result);
+        return span;
+    }
+
+    function renderAudits(records) {
+        const tbody = $('auditRows');
+        tbody.replaceChildren();
+        if (!records || records.length === 0) {
+            const tr = document.createElement('tr');
+            const td = document.createElement('td');
+            td.colSpan = 8;
+            td.className = 'empty';
+            td.textContent = '暂无管理操作审计';
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+        records.forEach((record) => {
+            const tr = document.createElement('tr');
+            tr.appendChild(cell(formatTime(record.createTime)));
+            tr.appendChild(cell(record.operatorId));
+            tr.appendChild(cell(ACTION_LABELS[record.action] || record.action));
+            tr.appendChild(cell((record.targetType || '—') + ':' + text(record.targetId), 'mono'));
+            const resultCell = document.createElement('td');
+            resultCell.appendChild(auditResultPill(record.result));
+            tr.appendChild(resultCell);
+            tr.appendChild(cell(record.beforeState));
+            tr.appendChild(cell(record.afterState));
+            tr.appendChild(cell(record.detail, 'note'));
+            tbody.appendChild(tr);
+        });
+    }
+
     async function load() {
         if (state.loading) return;
         state.loading = true;
@@ -525,8 +645,37 @@
         }
     }
 
+    async function loadAudits() {
+        if (auditState.loading) return;
+        auditState.loading = true;
+        $('refreshAudits').disabled = true;
+        $('auditSummary').textContent = '加载中…';
+        try {
+            const params = new URLSearchParams({ page: auditState.page, size: auditState.size });
+            const action = $('auditAction').value;
+            const result = $('auditResult').value;
+            if (action) params.set('action', action);
+            if (result) params.set('result', result);
+            const page = await api(AUDIT_API + '?' + params.toString());
+            auditState.total = page.total;
+            renderAudits(page.records);
+            const pages = Math.max(1, Math.ceil(page.total / auditState.size));
+            $('auditSummary').textContent = '共 ' + page.total + ' 条审计记录；成功、拒绝和失败都会保留。';
+            $('auditPageInfo').textContent = '第 ' + auditState.page + ' / ' + pages + ' 页';
+            $('auditPrev').disabled = auditState.page <= 1;
+            $('auditNext').disabled = auditState.page >= pages;
+        } catch (error) {
+            showNotice(error.message);
+            $('auditSummary').textContent = '加载失败';
+            $('auditRows').replaceChildren();
+        } finally {
+            auditState.loading = false;
+            $('refreshAudits').disabled = false;
+        }
+    }
+
     async function loadAll() {
-        await Promise.all([load(), loadDeliveries()]);
+        await Promise.all([load(), loadDeliveries(), loadAudits()]);
     }
 
     function showNotice(message) {
@@ -541,6 +690,15 @@
 
     $('refresh').addEventListener('click', loadAll);
     $('refreshDeliveries').addEventListener('click', loadDeliveries);
+    $('refreshAudits').addEventListener('click', loadAudits);
+    $('auditAction').addEventListener('change', () => {
+        auditState.page = 1;
+        loadAudits();
+    });
+    $('auditResult').addEventListener('change', () => {
+        auditState.page = 1;
+        loadAudits();
+    });
     $('deliveryPrev').addEventListener('click', () => {
         if (deliveryState.page > 1) {
             deliveryState.page -= 1;
@@ -550,6 +708,16 @@
     $('deliveryNext').addEventListener('click', () => {
         deliveryState.page += 1;
         loadDeliveries();
+    });
+    $('auditPrev').addEventListener('click', () => {
+        if (auditState.page > 1) {
+            auditState.page -= 1;
+            loadAudits();
+        }
+    });
+    $('auditNext').addEventListener('click', () => {
+        auditState.page += 1;
+        loadAudits();
     });
     $('prev').addEventListener('click', () => {
         if (state.page > 1) {

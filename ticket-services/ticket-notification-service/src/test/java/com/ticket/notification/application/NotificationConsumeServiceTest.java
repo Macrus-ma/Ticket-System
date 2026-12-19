@@ -43,7 +43,8 @@ class NotificationConsumeServiceTest {
             deliveryRepository,
             new NotificationChannelRouter(new NotificationChannelProperties()),
             new NotificationRecipientResolver(),
-            new NotificationPreferenceService(new EmptyPreferenceRepository()));
+            new NotificationPreferenceService(new EmptyPreferenceRepository(),
+                    new NotificationAuditService(new InMemoryNotificationAuditRepository())));
     private final List<Object> publishedEvents = new ArrayList<>();
     private final NotificationConsumeService service = new NotificationConsumeService(
             repository, new NotificationMessageRenderer(), deliveryService, objectMapper, publishedEvents::add,

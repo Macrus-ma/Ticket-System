@@ -7,6 +7,9 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.notification.application.port.NotificationReplayPublisher;
 import com.ticket.notification.domain.model.NotificationDeadLetter;
 import com.ticket.notification.domain.model.NotificationDeadLetterStatus;
+import com.ticket.notification.domain.model.NotificationAuditAction;
+import com.ticket.notification.domain.model.NotificationAuditResult;
+import com.ticket.notification.domain.model.NotificationAuditTargetType;
 import com.ticket.notification.domain.repository.NotificationDeadLetterRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -33,6 +36,7 @@ public class NotificationDeadLetterService {
 
     private final NotificationDeadLetterRepository deadLetters;
     private final NotificationReplayPublisher replayPublisher;
+    private final NotificationAuditService auditService;
 
     @Transactional(rollbackFor = Exception.class)
     public void record(NotificationEvent event, String messageJson, String errorMessage, int attempts) {
@@ -75,18 +79,47 @@ public class NotificationDeadLetterService {
         return deadLetters.page(safePage, safeSize);
     }
 
-    public void replay(Long id) {
-        NotificationDeadLetter deadLetter = deadLetters.findById(id).
-                orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "死信记录不存在"));
-        if (deadLetter.status() != NotificationDeadLetterStatus.PENDING) {
-            throw new BusinessException(ResultCode.CONFLICT, "该死信已重放，无需重复操作");
+    @Transactional(rollbackFor = Exception.class)
+    public void replay(Long id, Long operatorId) {
+        String targetId = String.valueOf(id);
+        String beforeState = null;
+        try {
+            NotificationDeadLetter deadLetter = deadLetters.findById(id).
+                    orElseThrow(() -> new BusinessException(ResultCode.NOT_FOUND, "死信记录不存在"));
+            beforeState = deadLetter.status().name();
+            if (deadLetter.status() != NotificationDeadLetterStatus.PENDING) {
+                throw new BusinessException(ResultCode.CONFLICT, "该死信已重放，无需重复操作");
+            }
+            String messageId = deadLetter.eventId() == null || deadLetter.eventId().isBlank()
+                    ? "replay-" + id : deadLetter.eventId();
+            replayPublisher.publish(messageId, deadLetter.messageJson());
+            boolean marked = deadLetters.markReplayed(id, deadLetter.attempts(), LocalDateTime.now()) > 0;
+            String afterState = marked ? NotificationDeadLetterStatus.REPLAYED.name()
+                    : deadLetters.findById(id).map(record -> record.status().name()).orElse(beforeState);
+            if (!marked) {
+                // 消息已发出、消费端可能正好再次失败并重置了记录；保留消费端的失败状态，不覆盖
+                log.warn("死信重放已发布，但记录状态已被消费端更新 id={} eventId={}", id, deadLetter.eventId());
+            }
+            auditService.recordSuccess(NotificationAuditAction.DEAD_LETTER_REPLAY,
+                    NotificationAuditTargetType.DEAD_LETTER, targetId, operatorId,
+                    beforeState, afterState, "messageId=" + messageId + "，消息已重新入队");
+        } catch (BusinessException e) {
+            recordAuditFailure(targetId, operatorId, beforeState, e.getMessage(), NotificationAuditResult.REJECTED);
+            throw e;
+        } catch (RuntimeException e) {
+            recordAuditFailure(targetId, operatorId, beforeState, e.getMessage(), NotificationAuditResult.FAILED);
+            throw e;
         }
-        String messageId = deadLetter.eventId() == null || deadLetter.eventId().isBlank()
-                ? "replay-" + id : deadLetter.eventId();
-        replayPublisher.publish(messageId, deadLetter.messageJson());
-        if (deadLetters.markReplayed(id, deadLetter.attempts(), LocalDateTime.now()) == 0) {
-            // 消息已发出、消费端可能正好再次失败并重置了记录；保留消费端的失败状态，不覆盖
-            log.warn("死信重放已发布，但记录状态已被消费端更新 id={} eventId={}", id, deadLetter.eventId());
+    }
+
+    private void recordAuditFailure(String targetId, Long operatorId, String beforeState, String detail,
+                                    NotificationAuditResult result) {
+        try {
+            auditService.recordFailure(NotificationAuditAction.DEAD_LETTER_REPLAY,
+                    NotificationAuditTargetType.DEAD_LETTER, targetId, operatorId,
+                    beforeState, beforeState, result, detail);
+        } catch (RuntimeException auditError) {
+            log.error("记录死信重放审计失败 targetId={} operatorId={}", targetId, operatorId, auditError);
         }
     }
 

@@ -28,7 +28,8 @@ class NotificationDeliveryServiceTest {
             deliveries,
             new NotificationChannelRouter(new NotificationChannelProperties()),
             new NotificationRecipientResolver(),
-            new NotificationPreferenceService(preferences));
+            new NotificationPreferenceService(preferences,
+                    new NotificationAuditService(new InMemoryNotificationAuditRepository())));
 
     @Test
     @DisplayName("未保存偏好时默认同时创建邮件和短信任务")

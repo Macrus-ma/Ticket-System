@@ -44,7 +44,7 @@ public class NotificationAdminController {
     @PostMapping("/{id}/replay")
     public Result<Void> replay(@PathVariable("id") Long id) {
         UserContext.requireAdmin();
-        deadLetterService.replay(id);
+        deadLetterService.replay(id, UserContext.requireUserId());
         return Result.ok();
     }
 }

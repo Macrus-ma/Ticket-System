@@ -7,6 +7,8 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.notification.application.port.NotificationReplayPublisher;
 import com.ticket.notification.domain.model.NotificationDeadLetter;
 import com.ticket.notification.domain.model.NotificationDeadLetterStatus;
+import com.ticket.notification.domain.model.NotificationAuditAction;
+import com.ticket.notification.domain.model.NotificationAuditResult;
 import com.ticket.notification.domain.repository.NotificationDeadLetterRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -23,7 +25,9 @@ class NotificationDeadLetterServiceTest {
 
     private final FakeDeadLetterRepository repository = new FakeDeadLetterRepository();
     private final FakeReplayPublisher publisher = new FakeReplayPublisher();
-    private final NotificationDeadLetterService service = new NotificationDeadLetterService(repository, publisher);
+    private final InMemoryNotificationAuditRepository auditRepository = new InMemoryNotificationAuditRepository();
+    private final NotificationDeadLetterService service = new NotificationDeadLetterService(
+            repository, publisher, new NotificationAuditService(auditRepository));
 
     @Test
     @DisplayName("消费重试耗尽后按事件信息保存死信并截断错误")
@@ -58,24 +62,32 @@ class NotificationDeadLetterServiceTest {
         repository.records.add(deadLetter(1L, "TICKET_ISSUED:ORD-1", NotificationDeadLetterStatus.PENDING));
         repository.markResult = 1;
 
-        service.replay(1L);
+        service.replay(1L, 99L);
 
         assertThat(publisher.published).containsExactly("TICKET_ISSUED:ORD-1");
         assertThat(publisher.lastMessageJson).contains("原始消息");
         assertThat(repository.markedExpectedAttempts).isEqualTo(0);
+        assertThat(auditRepository.audits).hasSize(1);
+        assertThat(auditRepository.audits.getFirst().action()).isEqualTo(NotificationAuditAction.DEAD_LETTER_REPLAY);
+        assertThat(auditRepository.audits.getFirst().operatorId()).isEqualTo(99L);
+        assertThat(auditRepository.audits.getFirst().result()).isEqualTo(NotificationAuditResult.SUCCESS);
+        assertThat(auditRepository.audits.getFirst().beforeState()).isEqualTo("PENDING");
+        assertThat(auditRepository.audits.getFirst().afterState()).isEqualTo("REPLAYED");
     }
 
     @Test
     @DisplayName("已重放或 PUBLISH 失败时不会误标状态")
     void replayFailures() {
         repository.records.add(deadLetter(1L, "TICKET_ISSUED:ORD-1", NotificationDeadLetterStatus.REPLAYED));
-        assertThatThrownBy(() -> service.replay(1L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.replay(1L, 99L)).isInstanceOf(BusinessException.class);
 
         repository.records.clear();
         repository.records.add(deadLetter(2L, "TICKET_ISSUED:ORD-2", NotificationDeadLetterStatus.PENDING));
         publisher.fail = true;
-        assertThatThrownBy(() -> service.replay(2L)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> service.replay(2L, 99L)).isInstanceOf(IllegalStateException.class);
         assertThat(repository.markReplayedCount).isZero();
+        assertThat(auditRepository.audits).extracting(record -> record.result())
+                .containsExactly(NotificationAuditResult.REJECTED, NotificationAuditResult.FAILED);
     }
 
     @Test

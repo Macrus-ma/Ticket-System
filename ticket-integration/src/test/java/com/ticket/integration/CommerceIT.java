@@ -135,12 +135,21 @@ class CommerceIT {
                     + " WHERE event_id='TICKET_REFUNDED:" + refundNo + "'")).isEqualTo("EMAIL");
             assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", buyer.token()).status())
                     .isEqualTo(403);
+            assertThat(stack.get("gateway", "/api/notification/admin/audits", buyer.token()).status())
+                    .isEqualTo(403);
             var adminPage = stack.sendRaw(stack.request("gateway", "/api/notification/admin/index.html", admin).GET());
             assertThat(adminPage.statusCode()).isEqualTo(200);
             assertThat(adminPage.body()).contains("通知死信管理");
             assertThat(adminPage.body()).contains("失败投递");
+            assertThat(adminPage.body()).contains("管理操作审计");
             long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token())
                     .data().path("id").asLong();
+            long adminUserId = stack.get("gateway", "/api/user/me", admin)
+                    .data().path("id").asLong();
+            assertThat(scalar(stack, "SELECT CONCAT(before_state, '|', after_state, '|', result)"
+                    + " FROM ticket_notification.d_notification_audit WHERE action='PREFERENCE_UPDATE'"
+                    + " AND operator_id=" + buyerUserId + " AND target_id='" + buyerUserId + "'"))
+                    .isEqualTo("emailEnabled=true,smsEnabled=true|emailEnabled=true,smsEnabled=false|SUCCESS");
             try (NotificationSseProbe sse = NotificationSseProbe.open(stack.url("gateway"), buyer.token())) {
                 assertThat(sse.nextUnread(10)).isEqualTo("1");
                 long refundNotificationId = stack.get("gateway", "/api/notification/notifications", buyer.token())
@@ -176,6 +185,10 @@ class CommerceIT {
                         + deadLetterId);
                 awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification"
                         + " WHERE event_id='" + replayEventId + "'");
+                assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit"
+                        + " WHERE action='DEAD_LETTER_REPLAY' AND result='SUCCESS' AND operator_id="
+                        + adminUserId + " AND target_id='" + deadLetterId + "' AND before_state='PENDING'"
+                        + " AND after_state='REPLAYED'")).isEqualTo("2");
                 TicketStack.await("通知重复消费指标", Duration.ofSeconds(30), () -> {
                     try {
                         var metric = stack.get("notification",
@@ -187,6 +200,19 @@ class CommerceIT {
                         return false;
                     }
                 });
+                JsonNode replayAudits = stack.get("gateway",
+                        "/api/notification/admin/audits?action=DEAD_LETTER_REPLAY&result=SUCCESS", admin).data();
+                assertThat(replayAudits.path("total").asLong()).isGreaterThanOrEqualTo(2);
+                boolean replayAuditFound = false;
+                for (JsonNode audit : replayAudits.path("records")) {
+                    if (audit.path("targetId").asText().equals(String.valueOf(deadLetterId))) {
+                        replayAuditFound = true;
+                        assertThat(audit.path("operatorId").asLong()).isEqualTo(adminUserId);
+                        assertThat(audit.path("beforeState").asText()).isEqualTo("PENDING");
+                        assertThat(audit.path("afterState").asText()).isEqualTo("REPLAYED");
+                    }
+                }
+                assertThat(replayAuditFound).isTrue();
             }
             assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", admin)
                     .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
@@ -208,6 +234,9 @@ class CommerceIT {
                     + " WHERE id=" + failedDeadLetterId)).contains("缺少必要字段");
             assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification WHERE event_id='"
                     + failedEventId + "'")).isEqualTo("0");
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit"
+                    + " WHERE action='DEAD_LETTER_REPLAY' AND result='SUCCESS' AND operator_id="
+                    + adminUserId + " AND target_id='" + failedDeadLetterId + "'")).isEqualTo("1");
 
             assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.consume", null).status())
                     .isEqualTo(200);
@@ -248,6 +277,16 @@ class CommerceIT {
                     + " FROM ticket_notification.d_notification_delivery WHERE id=" + failedDeliveryId);
             assertThat(stack.post("gateway", "/api/notification/admin/deliveries/" + failedDeliveryId + "/retry",
                     admin, Map.of()).json().path("code").asInt()).isEqualTo(40900);
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit"
+                    + " WHERE action='FAILED_DELIVERY_RETRY' AND result='SUCCESS' AND operator_id="
+                    + adminUserId + " AND target_id='" + failedDeliveryId + "' AND before_state='FAILED'"
+                    + " AND after_state='PENDING'")).isEqualTo("1");
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit"
+                    + " WHERE action='FAILED_DELIVERY_RETRY' AND result='REJECTED' AND operator_id="
+                    + adminUserId + " AND target_id='" + failedDeliveryId + "'")).isEqualTo("1");
+            assertThat(stack.get("gateway",
+                    "/api/notification/admin/audits?action=FAILED_DELIVERY_RETRY&result=REJECTED", admin)
+                    .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
 
             long cancelledDeliveryId = 987654321012345683L;
             String cancelledDeliveryEventId = "TICKET_REFUNDED:IT-PREFERENCE-CANCEL-" + UUID.randomUUID();

@@ -5,6 +5,8 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.model.NotificationDeliveryStatus;
+import com.ticket.notification.domain.model.NotificationAuditAction;
+import com.ticket.notification.domain.model.NotificationAuditResult;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -19,7 +21,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class NotificationDeliveryAdminServiceTest {
 
     private final FakeDeliveryRepository repository = new FakeDeliveryRepository();
-    private final NotificationDeliveryAdminService service = new NotificationDeliveryAdminService(repository);
+    private final InMemoryNotificationAuditRepository auditRepository = new InMemoryNotificationAuditRepository();
+    private final NotificationDeliveryAdminService service = new NotificationDeliveryAdminService(
+            repository, new NotificationAuditService(auditRepository));
 
     @Test
     @DisplayName("失败投递分页参数越界时收敛到合法范围")
@@ -36,22 +40,30 @@ class NotificationDeliveryAdminServiceTest {
         repository.record = delivery(NotificationDeliveryStatus.FAILED);
         repository.retryResult = true;
 
-        service.retry(10L);
+        service.retry(10L, 99L);
 
         assertThat(repository.retriedId).isEqualTo(10L);
         assertThat(repository.retriedAt).isNotNull();
+        assertThat(auditRepository.audits).hasSize(1);
+        assertThat(auditRepository.audits.getFirst().action())
+                .isEqualTo(NotificationAuditAction.FAILED_DELIVERY_RETRY);
+        assertThat(auditRepository.audits.getFirst().operatorId()).isEqualTo(99L);
+        assertThat(auditRepository.audits.getFirst().beforeState()).isEqualTo("FAILED");
+        assertThat(auditRepository.audits.getFirst().afterState()).isEqualTo("PENDING");
     }
 
     @Test
     @DisplayName("非最终失败记录和并发状态变化都拒绝重试")
     void rejectsNonFailedOrRace() {
         repository.record = delivery(NotificationDeliveryStatus.SENT);
-        assertThatThrownBy(() -> service.retry(10L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.retry(10L, 99L)).isInstanceOf(BusinessException.class);
         assertThat(repository.retriedId).isNull();
 
         repository.record = delivery(NotificationDeliveryStatus.FAILED);
         repository.retryResult = false;
-        assertThatThrownBy(() -> service.retry(10L)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.retry(10L, 99L)).isInstanceOf(BusinessException.class);
+        assertThat(auditRepository.audits).extracting(record -> record.result())
+                .containsExactly(NotificationAuditResult.REJECTED, NotificationAuditResult.REJECTED);
     }
 
     private NotificationDelivery delivery(NotificationDeliveryStatus status) {

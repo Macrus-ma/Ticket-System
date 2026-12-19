@@ -1,0 +1,35 @@
+package com.ticket.notification.application;
+
+import com.ticket.common.core.api.PageResult;
+import com.ticket.notification.domain.model.NotificationAudit;
+import com.ticket.notification.domain.model.NotificationAuditAction;
+import com.ticket.notification.domain.model.NotificationAuditResult;
+import com.ticket.notification.domain.repository.NotificationAuditRepository;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * 审计服务单测共用的内存仓储，只保留写入顺序与分页参数。
+ */
+final class InMemoryNotificationAuditRepository implements NotificationAuditRepository {
+
+    final List<NotificationAudit> audits = new ArrayList<>();
+
+    int page;
+
+    int size;
+
+    @Override
+    public void insert(NotificationAudit audit) {
+        audits.add(audit);
+    }
+
+    @Override
+    public PageResult<NotificationAudit> page(int page, int size, NotificationAuditAction action,
+                                              NotificationAuditResult result, Long operatorId) {
+        this.page = page;
+        this.size = size;
+        return PageResult.of(List.copyOf(audits), audits.size(), page, size);
+    }
+}

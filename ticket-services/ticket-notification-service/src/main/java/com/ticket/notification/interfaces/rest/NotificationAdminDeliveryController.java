@@ -44,7 +44,7 @@ public class NotificationAdminDeliveryController {
     @PostMapping("/{id}/retry")
     public Result<Void> retry(@PathVariable("id") Long id) {
         UserContext.requireAdmin();
-        deliveryService.retry(id);
+        deliveryService.retry(id, UserContext.requireUserId());
         return Result.ok();
     }
 }

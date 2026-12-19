@@ -2,6 +2,7 @@ package com.ticket.notification.application;
 
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.NotificationPreference;
+import com.ticket.notification.domain.model.NotificationAuditAction;
 import com.ticket.notification.domain.repository.NotificationPreferenceRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,7 +15,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class NotificationPreferenceServiceTest {
 
     private final FakePreferenceRepository repository = new FakePreferenceRepository();
-    private final NotificationPreferenceService service = new NotificationPreferenceService(repository);
+    private final InMemoryNotificationAuditRepository auditRepository = new InMemoryNotificationAuditRepository();
+    private final NotificationPreferenceService service = new NotificationPreferenceService(
+            repository, new NotificationAuditService(auditRepository));
 
     @Test
     @DisplayName("没有保存记录时默认邮件和短信都开启")
@@ -42,6 +45,11 @@ class NotificationPreferenceServiceTest {
         assertThat(updated.emailEnabled()).isFalse();
         assertThat(updated.smsEnabled()).isTrue();
         assertThat(updated.createTime()).isEqualTo(createdAt);
+        assertThat(auditRepository.audits).hasSize(2);
+        assertThat(auditRepository.audits).allMatch(record ->
+                record.action() == NotificationAuditAction.PREFERENCE_UPDATE && record.operatorId().equals(7L));
+        assertThat(auditRepository.audits.getFirst().beforeState()).isEqualTo("emailEnabled=true,smsEnabled=true");
+        assertThat(auditRepository.audits.getFirst().afterState()).isEqualTo("emailEnabled=true,smsEnabled=false");
     }
 
     private static final class FakePreferenceRepository implements NotificationPreferenceRepository {
