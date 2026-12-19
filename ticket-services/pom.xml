@@ -18,6 +18,7 @@
         <module>ticket-user-service</module>
         <module>ticket-program-service</module>
         <module>ticket-trade-service</module>
+        <module>ticket-notification-service</module>
         <module>ticket-pay-service</module>
         <module>ticket-agent-service</module>
         <module>ticket-admin-service</module>

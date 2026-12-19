@@ -6,6 +6,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.ticket.common.core.util.ServiceIdentityKeys;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.MountableFile;
@@ -55,6 +56,12 @@ final class TicketStack implements AutoCloseable {
             withDatabaseName(MYSQL_DATABASE).withUsername("ticket").withPassword(mysqlPassword).
             withEnv("MYSQL_ROOT_HOST", "%");
     final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
+    private final String rabbitmqPassword = UUID.randomUUID().toString();
+    final GenericContainer<?> rabbitmq = new GenericContainer<>("rabbitmq:4-management").
+            withExposedPorts(5672).
+            withEnv("RABBITMQ_DEFAULT_USER", "ticket").
+            withEnv("RABBITMQ_DEFAULT_PASS", rabbitmqPassword).
+            waitingFor(Wait.forLogMessage(".*Server startup complete.*", 1));
     private final GenericContainer<?> tracing = new GenericContainer<>("jaegertracing/all-in-one:1.66.0").
             withEnv("COLLECTOR_OTLP_ENABLED", "true").withExposedPorts(4318, 16686);
 
@@ -75,17 +82,29 @@ final class TicketStack implements AutoCloseable {
     }
 
     void start(boolean benchmark) throws Exception {
-        start(benchmark, !benchmark, Map.of());
+        start(benchmark, !benchmark, Map.of(), false);
     }
 
     void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments) throws Exception {
-        Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis)
-                : Stream.of(mysql, redis, tracing);
+        start(benchmark, rateLimit, serviceArguments, false);
+    }
+
+    void startWithNotification() throws Exception {
+        start(false, true, Map.of(), true);
+    }
+
+    private void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments,
+                       boolean notification) throws Exception {
+        Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, rabbitmq)
+                : Stream.of(mysql, redis, rabbitmq, tracing);
         Startables.deepStart(containers).join();
         List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "02_ticket_program", "03_ticket_trade",
                 "04_ticket_pay", "05_ticket_agent"));
         if (!benchmark) {
             schemas.add("06_ticket_admin");
+            if (notification) {
+                schemas.add("08_ticket_notification");
+            }
             startAlertFixture();
         }
         for (String schema : schemas) {
@@ -102,6 +121,9 @@ final class TicketStack implements AutoCloseable {
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
         if (!benchmark) {
             applicationsToStart.addAll(List.of("admin", "admin-peer", "agent"));
+            if (notification) {
+                applicationsToStart.add("notification");
+            }
         }
         applicationsToStart.add("gateway");
         List<ServerSocket> reservations = new ArrayList<>();
@@ -204,6 +226,11 @@ final class TicketStack implements AutoCloseable {
         env.put("SESSION_COOKIE_SECURE", "false");
         env.put("BROWSER_ORIGINS", "http://localhost:5173");
         env.put("REDIS_PASSWORD", "");
+        env.put("RABBITMQ_HOST", rabbitmq.getHost());
+        env.put("RABBITMQ_PORT", String.valueOf(rabbitmq.getMappedPort(5672)));
+        env.put("RABBITMQ_USER", "ticket");
+        env.put("RABBITMQ_PASSWORD", rabbitmqPassword);
+        env.put("RABBITMQ_VHOST", "/");
         env.put("PROGRAM_ES_ENABLED", "false");
         env.put("PROGRAM_BLOOM_ENABLED", "false");
         env.put("TICKET_WORKER_ID", String.valueOf(1 + new ArrayList<>(ports.keySet()).indexOf(app)));
@@ -335,7 +362,7 @@ final class TicketStack implements AutoCloseable {
         }
         applications.values().forEach(Process::destroyForcibly);
         applications.values().forEach(process -> process.onExit().join());
-        Stream.of(tracing, redis, mysql).forEach(GenericContainer::close);
+        Stream.of(tracing, rabbitmq, redis, mysql).forEach(GenericContainer::close);
     }
 
     record HttpResult(int status, JsonNode json, String traceId) {

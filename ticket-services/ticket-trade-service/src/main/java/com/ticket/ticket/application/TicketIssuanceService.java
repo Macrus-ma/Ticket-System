@@ -9,6 +9,7 @@ import com.ticket.ticket.domain.repository.QuotaRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
 import com.ticket.ticket.domain.service.IdNumberHasher;
 import com.ticket.ticket.domain.service.TicketCodeGenerator;
+import com.ticket.trade.notification.application.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -34,6 +35,7 @@ public class TicketIssuanceService {
 
     private final TicketRepository tickets;
     private final QuotaRepository quotaRepository;
+    private final NotificationOutboxService notificationOutbox;
 
     @Transactional(rollbackFor = Exception.class)
     public void issue(OrderPaidEvent event) {
@@ -80,6 +82,7 @@ public class TicketIssuanceService {
                     null);
             tickets.insert(ticket);
         }
+        notificationOutbox.appendTicketIssued(event);
         log.info("支付成功出票完成 orderNumber={} count={}", orderNumber, event.tickets().size());
     }
 

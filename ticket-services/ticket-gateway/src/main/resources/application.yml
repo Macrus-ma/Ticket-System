@@ -67,6 +67,12 @@ spring:
                 - Path=/api/ticket/**
               filters:
                 - StripPrefix=1
+            - id: ticket-notification-service
+              uri: lb://ticket-notification-service
+              predicates:
+                - Path=/api/notification/**
+              filters:
+                - StripPrefix=1
             - id: ticket-agent-service
               uri: lb://ticket-agent-service
               predicates:
@@ -142,6 +148,13 @@ spring:
               uri: lb://ticket-agent-service
               predicates:
                 - Path=/api-docs/agent/v3/api-docs
+                - Method=GET
+              filters:
+                - StripPrefix=2
+            - id: api-docs-notification
+              uri: lb://ticket-notification-service
+              predicates:
+                - Path=/api-docs/notification/v3/api-docs
                 - Method=GET
               filters:
                 - StripPrefix=2

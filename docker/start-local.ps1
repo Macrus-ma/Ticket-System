@@ -1,4 +1,4 @@
-﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL 与 Redis）
+﻿# Ticket-System 本地一键启动（不使用 Docker，需本机已有 MySQL、Redis 与 RabbitMQ）
 # 用法：.\docker\start-local.ps1             # 先做一次增量 mvn install，再启动全部服务
 #       .\docker\start-local.ps1 -SkipBuild  # 确认框架/API 模块没改动时跳过安装，启动更快
 # 注意：该脚本会为每个服务打开一个隐藏窗口，日志写到项目根目录 logs\ 下
@@ -14,6 +14,10 @@ param(
     [string]$RedisHost,
     [string]$RedisPort,
     [string]$RedisPassword,
+    [string]$RabbitMqHost,
+    [string]$RabbitMqPort,
+    [string]$RabbitMqUser,
+    [string]$RabbitMqPassword,
     [string]$JwtSecret,
     [string]$DataKey,
     [string]$AiBaseUrl,
@@ -72,6 +76,10 @@ $MySqlPassword = Resolve-Config $MySqlPassword 'MYSQL_PASSWORD' ''
 $RedisHost = Resolve-Config $RedisHost 'REDIS_HOST' '127.0.0.1'
 $RedisPort = Resolve-Config $RedisPort 'REDIS_PORT' '6379'
 $RedisPassword = Resolve-Config $RedisPassword 'REDIS_PASSWORD' ''
+$RabbitMqHost = Resolve-Config $RabbitMqHost 'RABBITMQ_HOST' '127.0.0.1'
+$RabbitMqPort = Resolve-Config $RabbitMqPort 'RABBITMQ_PORT' '5672'
+$RabbitMqUser = Resolve-Config $RabbitMqUser 'RABBITMQ_USER' 'ticket'
+$RabbitMqPassword = Resolve-Config $RabbitMqPassword 'RABBITMQ_PASSWORD' ''
 $JwtSecret = Resolve-Config $JwtSecret 'JWT_SECRET' ''
 $DataKey = Resolve-Config $DataKey 'DATA_KEY' ''
 $AiBaseUrl = Resolve-Config $AiBaseUrl 'AI_BASE_URL' 'https://api.deepseek.com'
@@ -88,6 +96,7 @@ if (-not $JwtSecret) { $missing += 'JWT_SECRET' }
 if (-not $DataKey) { $missing += 'DATA_KEY' }
 if (-not $TicketIdHmacKey) { $missing += 'TICKET_ID_HMAC_KEY' }
 if (-not $TicketQrSigningKey) { $missing += 'TICKET_QR_SIGNING_KEY' }
+if (-not $RabbitMqPassword) { $missing += 'RABBITMQ_PASSWORD' }
 if ($missing.Count -gt 0) {
     Write-Host ("缺少必填配置：{0}" -f ($missing -join ', ')) -ForegroundColor Red
     Write-Host '处理方法：复制 docker\.env.example 为 docker\.env 并填写真实值（该文件已被 .gitignore 忽略）。' -ForegroundColor Yellow
@@ -117,6 +126,11 @@ $env:MYSQL_PASSWORD = $MySqlPassword
 $env:REDIS_HOST = $RedisHost
 $env:REDIS_PORT = $RedisPort
 $env:REDIS_PASSWORD = $RedisPassword
+$env:RABBITMQ_HOST = $RabbitMqHost
+$env:RABBITMQ_PORT = $RabbitMqPort
+$env:RABBITMQ_USER = $RabbitMqUser
+$env:RABBITMQ_PASSWORD = $RabbitMqPassword
+$env:RABBITMQ_VHOST = Resolve-Config '' 'RABBITMQ_VHOST' '/'
 $env:EUREKA_URL = 'http://localhost:8761/eureka/'
 $env:JWT_SECRET = $JwtSecret
 $env:DATA_KEY = $DataKey
@@ -149,6 +163,10 @@ if (-not (Test-TcpReachable $MySqlHost ([int]$MySqlPort))) {
 }
 if (-not (Test-TcpReachable $RedisHost ([int]$RedisPort))) {
     Write-Host ("Redis 连不上：{0}:{1}，请先启动 Redis 7.4。" -f $RedisHost, $RedisPort) -ForegroundColor Red
+    exit 1
+}
+if (-not (Test-TcpReachable $RabbitMqHost ([int]$RabbitMqPort))) {
+    Write-Host ("RabbitMQ 连不上：{0}:{1}，请先启动 RabbitMQ 4（可从 docker-compose 的 rabbitmq 服务或本机安装启动），账号密码与 docker/.env 的 RABBITMQ_USER/RABBITMQ_PASSWORD 保持一致。" -f $RabbitMqHost, $RabbitMqPort) -ForegroundColor Red
     exit 1
 }
 
@@ -229,6 +247,7 @@ $modules = @(
     @{ m = 'ticket-user-service'; n = 'user-service' },
     @{ m = 'ticket-program-service'; n = 'program-service' },
     @{ m = 'ticket-trade-service'; n = 'trade-service' },
+    @{ m = 'ticket-notification-service'; n = 'notification-service' },
     @{ m = 'ticket-pay-service'; n = 'pay-service' },
     @{ m = 'ticket-agent-service'; n = 'agent-service' },
     @{ m = 'ticket-admin-service'; n = 'admin-service' }
@@ -246,6 +265,7 @@ $services = @(
     @{ p = 8091; n = 'user-service' },
     @{ p = 8083; n = 'program-service' },
     @{ p = 8084; n = 'trade-service' },
+    @{ p = 8089; n = 'notification-service' },
     @{ p = 8085; n = 'pay-service' },
     @{ p = 8086; n = 'agent-service' },
     @{ p = 10082; n = 'admin-service' }

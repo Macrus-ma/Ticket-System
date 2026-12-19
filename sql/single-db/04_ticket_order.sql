@@ -396,3 +396,24 @@ INSERT IGNORE INTO `d_risk_rule`
  '{"windowHours":24,"maxAccounts":5}', 'REJECT', 120, 1, '同一设备 24 小时内关联 5 个及以上账号下单时拒绝'),
 (900004, 'ID_ACCOUNT_COUNT', '证件关联账号过多', 'ID_ACCOUNT_COUNT',
  '{"windowHours":24,"maxAccounts":3}', 'REJECT', 130, 1, '同一证件 24 小时内关联 3 个及以上账号下单时拒绝');
+
+-- ---------- 通知事件发件箱（single-db 模式）----------
+CREATE TABLE IF NOT EXISTS `d_trade_notification_outbox` (
+  `id`             BIGINT       NOT NULL COMMENT '雪花ID',
+  `event_id`       VARCHAR(128) NOT NULL COMMENT '事件幂等键（业务号生成）',
+  `event_type`     VARCHAR(64)  NOT NULL COMMENT '事件类型',
+  `user_id`        BIGINT       NOT NULL COMMENT '接收用户',
+  `order_number`   VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '关联订单号',
+  `message_json`   MEDIUMTEXT   NOT NULL COMMENT '完整通知消息 JSON',
+  `status`         TINYINT      NOT NULL DEFAULT 0 COMMENT '0待投递 1已投递',
+  `attempts`       INT          NOT NULL DEFAULT 0 COMMENT '已投递尝试次数',
+  `next_retry_at`  DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '下次可投递时间',
+  `claim_token`    VARCHAR(64)  NULL DEFAULT NULL COMMENT '多实例抢占令牌',
+  `last_error`     VARCHAR(512) NULL DEFAULT NULL COMMENT '最近一次投递失败原因',
+  `create_time`    DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `sent_at`        DATETIME(3)  NULL DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_event_id` (`event_id`),
+  KEY `idx_status_next` (`status`, `next_retry_at`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '通知事件发件箱';

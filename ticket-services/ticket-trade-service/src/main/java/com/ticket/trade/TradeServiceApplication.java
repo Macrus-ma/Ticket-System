@@ -18,7 +18,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableFeignClients(basePackages = "com.ticket.api")
 @MapperScan({
         "com.ticket.order.infrastructure.persistence.mapper",
-        "com.ticket.ticket.infrastructure.persistence.mapper"
+        "com.ticket.ticket.infrastructure.persistence.mapper",
+        "com.ticket.trade.notification.infrastructure.persistence.mapper"
 })
 public class TradeServiceApplication {
 

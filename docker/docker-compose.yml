@@ -9,6 +9,11 @@ x-common-env: &common-env
   REDIS_HOST: redis
   REDIS_PORT: 6379
   REDIS_PASSWORD: ${REDIS_PASSWORD}
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: 5672
+  RABBITMQ_USER: ${RABBITMQ_USER}
+  RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+  RABBITMQ_VHOST: /
   EUREKA_URL: http://eureka:8761/eureka/
   # Nacos 配置中心（容器内按服务名访问；NACOS_SERVER_ADDR 在 application.yml 里做占位符默认值）
   NACOS_SERVER_ADDR: nacos:8848
@@ -86,6 +91,26 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: ticket-rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:${TICKET_RABBITMQ_HOST_PORT:-5672}:5672"
+      - "127.0.0.1:${TICKET_RABBITMQ_MANAGEMENT_HOST_PORT:-15672}:15672"
+    volumes:
+      - ticket-rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: [ "CMD", "rabbitmq-diagnostics", "-q", "ping" ]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
 
   elasticsearch:
     # 服务端镜像固定 9.4.9；Java 客户端由 Boot 4.2.0 BOM 管理（9.5.6），ES 9.x 客户端兼容 9.x 服务端
@@ -244,6 +269,28 @@ services:
       TICKET_QR_SIGNING_KEY: ${TICKET_QR_SIGNING_KEY:-}
     depends_on:
       <<: *service-deps
+      rabbitmq:
+        condition: service_healthy
+
+  notification-service:
+    build:
+      context: ../ticket-services/ticket-notification-service
+      dockerfile: ../../docker/Dockerfile
+    image: ticket/notification-service:1.0.0
+    container_name: ticket-notification-service
+    restart: unless-stopped
+    volumes:
+      - "${SERVICE_IDENTITY_DIR:-../.service-identities}/public:/run/ticket-identity/public:ro"
+    environment:
+      <<: *common-env
+      TICKET_SERVICE_IDENTITY_PUBLIC_KEYS: /run/ticket-identity/public
+      TICKET_WORKER_ID: 8
+    ports:
+      - "8089:8089"
+    depends_on:
+      <<: *service-deps
+      rabbitmq:
+        condition: service_healthy
 
   pay-service:
     build:
@@ -307,5 +354,6 @@ services:
 volumes:
   ticket-mysql-data:
   ticket-redis-data:
+  ticket-rabbitmq-data:
   ticket-es-data:
   ticket-nacos-data:

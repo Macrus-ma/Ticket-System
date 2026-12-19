@@ -39,11 +39,29 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:}
       timeout: 3000ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ticket}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: "${RABBITMQ_VHOST:/}"
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
 
 ticket:
   order:
     timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
     delay-scan-batch: ${ORDER_DELAY_SCAN_BATCH:100}
+  notification:
+    outbox:
+      relay-interval-ms: ${NOTIFICATION_OUTBOX_RELAY_INTERVAL_MS:1000}
+      batch-size: ${NOTIFICATION_OUTBOX_BATCH_SIZE:100}
+      claim-seconds: ${NOTIFICATION_OUTBOX_CLAIM_SECONDS:30}
+      base-backoff-ms: ${NOTIFICATION_OUTBOX_BASE_BACKOFF_MS:2000}
+      max-backoff-ms: ${NOTIFICATION_OUTBOX_MAX_BACKOFF_MS:30000}
+      confirm-timeout-ms: ${NOTIFICATION_OUTBOX_CONFIRM_TIMEOUT_MS:5000}
   ticket:
     # 证书哈希与二维码签名密钥只能来自环境变量，禁止写入受 git 跟踪的配置
     id-hmac-key: ${TICKET_ID_HMAC_KEY:}
@@ -126,6 +144,8 @@ ticket:
       - ds_0.d_ticket_verifier_assignment
       - ds_0.d_ticket_refund
       - ds_0.d_ticket_change
+      # 通知事件发件箱：与订单事务同库提交，单表放在 ds_0
+      - ds_0.d_trade_notification_outbox
     props:
       sql-show: ${SHARDING_SQL_SHOW:false}
 

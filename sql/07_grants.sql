@@ -15,4 +15,5 @@ GRANT ALL PRIVILEGES ON `ticket_pay_0`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_pay_1`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_agent`.* TO 'ticket'@'%';
 GRANT ALL PRIVILEGES ON `ticket_admin`.* TO 'ticket'@'%';
+GRANT ALL PRIVILEGES ON `ticket_notification`.* TO 'ticket'@'%';
 FLUSH PRIVILEGES;

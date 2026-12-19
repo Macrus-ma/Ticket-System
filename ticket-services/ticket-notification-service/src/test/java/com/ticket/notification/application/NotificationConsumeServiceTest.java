@@ -1,0 +1,124 @@
+package com.ticket.notification.application;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.api.notification.event.NotificationEvent;
+import com.ticket.api.notification.event.NotificationEventType;
+import com.ticket.api.notification.event.TicketIssuedPayload;
+import com.ticket.common.core.api.PageResult;
+import com.ticket.notification.domain.model.Notification;
+import com.ticket.notification.domain.repository.NotificationRepository;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DuplicateKeyException;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class NotificationConsumeServiceTest {
+
+    private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
+    private final FakeNotificationRepository repository = new FakeNotificationRepository();
+    private final NotificationConsumeService service = new NotificationConsumeService(
+            repository, new NotificationMessageRenderer(), objectMapper);
+
+    @Test
+    @DisplayName("消费出票成功事件生成一条站内信")
+    void createsNotification() throws JsonProcessingException {
+        service.consume(ticketIssuedEvent("TICKET_ISSUED:ORD-1"));
+
+        assertThat(repository.inserted).hasSize(1);
+        Notification notification = repository.inserted.getFirst();
+        assertThat(notification.eventId()).isEqualTo("TICKET_ISSUED:ORD-1");
+        assertThat(notification.type()).isEqualTo(NotificationEventType.TICKET_ISSUED);
+        assertThat(notification.title()).isEqualTo("出票成功");
+        assertThat(notification.content()).contains("ORD-1", "周末音乐会");
+        assertThat(notification.readAt()).isNull();
+    }
+
+    @Test
+    @DisplayName("同一个 eventId 重复投递只生成一条站内信")
+    void duplicateEventIsIdempotent() throws JsonProcessingException {
+        NotificationEvent event = ticketIssuedEvent("TICKET_ISSUED:ORD-1");
+        service.consume(event);
+        service.consume(event);
+
+        assertThat(repository.inserted).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("并发重复投递撞唯一索引时按幂等成功处理")
+    void duplicateKeyIsIdempotent() throws JsonProcessingException {
+        repository.failOnInsert = true;
+
+        service.consume(ticketIssuedEvent("TICKET_ISSUED:ORD-1"));
+
+        assertThat(repository.inserted).isEmpty();
+    }
+
+    private NotificationEvent ticketIssuedEvent(String eventId) throws JsonProcessingException {
+        TicketIssuedPayload payload = new TicketIssuedPayload(
+                1001L,
+                "周末音乐会",
+                "大剧院",
+                LocalDateTime.of(2026, 12, 20, 19, 30),
+                "VIP",
+                1,
+                new BigDecimal("100.00"),
+                LocalDateTime.of(2026, 12, 19, 18, 0));
+        JsonNode node = objectMapper.valueToTree(payload);
+        return new NotificationEvent(eventId, NotificationEventType.TICKET_ISSUED, 7L,
+                "ORD-1", LocalDateTime.of(2026, 12, 19, 18, 0), node);
+    }
+
+    private static final class FakeNotificationRepository implements NotificationRepository {
+
+        private final List<Notification> inserted = new ArrayList<>();
+
+        private boolean failOnInsert;
+
+        @Override
+        public void insert(Notification notification) {
+            if (failOnInsert) {
+                throw new DuplicateKeyException("duplicate eventId");
+            }
+            inserted.add(notification);
+        }
+
+        @Override
+        public boolean existsByEventId(String eventId) {
+            return inserted.stream().anyMatch(notification -> notification.eventId().equals(eventId));
+        }
+
+        @Override
+        public PageResult<Notification> pageByUser(Long userId, int page, int size) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public long countUnread(Long userId) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public Optional<Notification> findById(Long id) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int markRead(Long id, Long userId, LocalDateTime readAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public int markAllRead(Long userId, LocalDateTime readAt) {
+            throw new UnsupportedOperationException();
+        }
+    }
+}

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+    <parent>
+        <groupId>com.ticket</groupId>
+        <artifactId>ticket-api</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>ticket-notification-api</artifactId>
+
+    <dependencies>
+        <!-- 事件 payload 是可扩展 JSON，由生产方和通知消费者共用同一套契约 -->
+        <dependency>
+            <groupId>com.fasterxml.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+        </dependency>
+    </dependencies>
+</project>

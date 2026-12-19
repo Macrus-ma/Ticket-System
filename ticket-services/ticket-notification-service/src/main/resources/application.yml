@@ -1,0 +1,89 @@
+server:
+  port: 8089
+
+spring:
+  task:
+    scheduling:
+      pool:
+        size: 2
+  application:
+    name: ticket-notification-service
+  # ---------- Nacos 配置中心 ----------
+  # 本地 yml 只保留默认值，环境相关的可调参数放 Nacos（dataId=服务名.yml，group=ticket-system）。
+  # optional: 前缀保证 Nacos 不可用时服务仍能用本地配置启动。
+  config:
+    import:
+      - optional:nacos:ticket-common.yml?group=ticket-system
+      - optional:nacos:${spring.application.name}.yml?group=ticket-system
+  cloud:
+    nacos:
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:127.0.0.1:8848}
+        namespace: ${NACOS_NAMESPACE:}
+        group: ticket-system
+        file-extension: yml
+        username: ${NACOS_USERNAME:}
+        password: ${NACOS_PASSWORD:}
+        timeout: ${NACOS_CONFIG_TIMEOUT_MS:3000}
+        refresh-enabled: ${NACOS_CONFIG_REFRESH_ENABLED:true}
+        preference: ${NACOS_CONFIG_PREFERENCE:remote}
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/ticket_notification?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true
+    username: ${MYSQL_USER:ticket}
+    password: ${MYSQL_PASSWORD:}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 3000ms
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USER:ticket}
+    password: ${RABBITMQ_PASSWORD:}
+    virtual-host: "${RABBITMQ_VHOST:/}"
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 10
+        default-requeue-rejected: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: ${EUREKA_URL:http://localhost:8761/eureka/}
+    registry-fetch-interval-seconds: 5
+  instance:
+    prefer-ip-address: true
+    lease-renewal-interval-in-seconds: 5
+    lease-expiration-duration-in-seconds: 15
+
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      logic-delete-field: deleted
+      logic-delete-value: 1
+      logic-not-delete-value: 0
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+
+logging:
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%thread] %logger{40} - %msg%n"

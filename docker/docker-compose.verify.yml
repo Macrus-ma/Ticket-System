@@ -8,6 +8,10 @@ services:
   redis:
     ports: !override
       - "127.0.0.1:26379:6379"
+  rabbitmq:
+    ports: !override
+      - "127.0.0.1:25672:5672"
+      - "127.0.0.1:25673:15672"
   elasticsearch:
     ports: !override
       - "127.0.0.1:19200:9200"
@@ -26,6 +30,9 @@ services:
   trade-service:
     ports: !override
       - "127.0.0.1:18084:8084"
+  notification-service:
+    ports: !override
+      - "127.0.0.1:18089:8089"
   pay-service:
     ports: !override
       - "127.0.0.1:18085:8085"

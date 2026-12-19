@@ -18,5 +18,6 @@
         <module>ticket-order-api</module>
         <module>ticket-pay-api</module>
         <module>ticket-ticket-api</module>
+        <module>ticket-notification-api</module>
     </modules>
 </project>

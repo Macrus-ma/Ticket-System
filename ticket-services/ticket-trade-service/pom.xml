@@ -52,6 +52,14 @@
             <groupId>com.ticket</groupId>
             <artifactId>ticket-ticket-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-notification-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-rabbitmq</artifactId>
+        </dependency>
         <!-- 电子票二维码：服务端生成 PNG，客户端只展示不解析 -->
         <dependency>
             <groupId>com.google.zxing</groupId>

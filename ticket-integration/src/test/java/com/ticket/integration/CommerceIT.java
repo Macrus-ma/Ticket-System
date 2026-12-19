@@ -41,7 +41,7 @@ class CommerceIT {
     @DisplayName("通过网关完成下单、支付回调与退款并校验库存流水")
     void buysPaysAndRefundsThroughGateway() throws Exception {
         try (TicketStack stack = new TicketStack(work)) {
-            stack.start(false);
+            stack.startWithNotification();
             verifyServiceIdentity(stack);
             String admin = verifySessions(stack);
             update(stack, """
@@ -74,6 +74,24 @@ class CommerceIT {
             callback.data();
             awaitStatus(stack, buyer, order, 3);
             awaitRow(stack, "2", "SELECT sell_status FROM ticket_program.d_seat WHERE id=11001");
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification");
+            TicketStack.await("出票成功站内信", Duration.ofSeconds(30), () -> {
+                try {
+                    JsonNode page = stack.get("gateway", "/api/notification/notifications", buyer.token()).data();
+                    return page.path("total").asLong() >= 1
+                            && "出票成功".equals(page.path("records").path(0).path("title").asText());
+                } catch (IOException | InterruptedException e) {
+                    return false;
+                }
+            });
+            var unread = stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token()).data();
+            assertThat(unread.path("count").asLong()).isEqualTo(1);
+            long notificationId = stack.get("gateway", "/api/notification/notifications", buyer.token())
+                    .data().path("records").path(0).path("id").asLong();
+            assertThat(stack.post("gateway", "/api/notification/notifications/" + notificationId + "/read",
+                    buyer.token(), Map.of()).status()).isEqualTo(200);
+            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
+                    .data().path("count").asLong()).isZero();
 
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
