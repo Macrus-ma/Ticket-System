@@ -4,8 +4,13 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationEventType;
+import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
+import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.api.ticket.event.OrderPaidEvent;
+import com.ticket.ticket.domain.model.Ticket;
+import com.ticket.ticket.domain.model.TicketChange;
+import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.trade.notification.domain.model.NotificationOutboxEvent;
 import com.ticket.trade.notification.domain.model.NotificationOutboxStatus;
 import com.ticket.trade.notification.domain.repository.NotificationOutboxRepository;
@@ -30,9 +35,6 @@ public class NotificationOutboxService {
     @Transactional(propagation = Propagation.MANDATORY)
     public void appendTicketIssued(OrderPaidEvent event) {
         String eventId = NotificationEventType.TICKET_ISSUED.name() + ":" + event.orderNumber();
-        if (outbox.existsByEventId(eventId)) {
-            return;
-        }
         LocalDateTime occurredAt = event.payTime() == null ? LocalDateTime.now() : event.payTime();
         TicketIssuedPayload payload = new TicketIssuedPayload(
                 event.programId(),
@@ -50,7 +52,63 @@ public class NotificationOutboxService {
                 event.orderNumber(),
                 occurredAt,
                 objectMapper.valueToTree(payload));
-        append(notification);
+        appendIfAbsent(notification);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void appendTicketRefunded(TicketRefund refund, Ticket ticket, LocalDateTime occurredAt) {
+        String eventId = NotificationEventType.TICKET_REFUNDED.name() + ":" + refund.refundNo();
+        TicketRefundedPayload payload = new TicketRefundedPayload(
+                refund.refundNo(),
+                refund.ticketCode(),
+                ticket.programTitle(),
+                ticket.showTime(),
+                ticket.categoryName(),
+                refund.paidAmount(),
+                refund.feeAmount(),
+                refund.refundAmount(),
+                refund.reason(),
+                occurredAt);
+        NotificationEvent notification = new NotificationEvent(
+                eventId,
+                NotificationEventType.TICKET_REFUNDED,
+                refund.userId(),
+                refund.orderNumber(),
+                occurredAt,
+                objectMapper.valueToTree(payload));
+        appendIfAbsent(notification);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void appendTicketChanged(TicketChange change, Ticket changedTicket, LocalDateTime occurredAt) {
+        String eventId = NotificationEventType.TICKET_CHANGED.name() + ":" + change.changeNo();
+        TicketChangedPayload payload = new TicketChangedPayload(
+                change.changeNo(),
+                change.ticketCode(),
+                changedTicket.programTitle(),
+                changedTicket.venueName(),
+                change.fromShowTime(),
+                change.toShowTime(),
+                change.fromCategoryName(),
+                change.toCategoryName(),
+                change.fromSeatInfo(),
+                change.toSeatInfo(),
+                occurredAt);
+        NotificationEvent notification = new NotificationEvent(
+                eventId,
+                NotificationEventType.TICKET_CHANGED,
+                change.userId(),
+                change.orderNumber(),
+                occurredAt,
+                objectMapper.valueToTree(payload));
+        appendIfAbsent(notification);
+    }
+
+    private void appendIfAbsent(NotificationEvent event) {
+        if (outbox.existsByEventId(event.eventId())) {
+            return;
+        }
+        append(event);
     }
 
     private void append(NotificationEvent event) {

@@ -6,5 +6,11 @@ package com.ticket.api.notification.event;
 public enum NotificationEventType {
 
     /** 支付成功且电子票已生成；一个订单只发一条。 */
-    TICKET_ISSUED
+    TICKET_ISSUED,
+
+    /** 按票退票成功；一张电子票只生成一个退款单，因此按退款单幂等。 */
+    TICKET_REFUNDED,
+
+    /** 电子票同价改签成功；按改签单幂等。 */
+    TICKET_CHANGED
 }

@@ -122,6 +122,8 @@ class TicketIT {
         assertThat(changed.data().path("status").asInt()).as("同价改签应成功").isEqualTo(2);
         assertThat(scalar(stack, "SELECT CONCAT(show_time_id,':',change_count) FROM ticket_order_0.d_ticket WHERE ticket_code='"
                 + code + "'")).isEqualTo("3002:1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox"
+                + " WHERE event_type='TICKET_CHANGED' AND order_number='" + order + "'")).isEqualTo("1");
         var secondChange = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
                 buyer.token(), Map.of("toShowTimeId", "3002"));
         assertThat(secondChange.json().path("code").asInt()).as("每张票仅可改签一次").isEqualTo(40910);

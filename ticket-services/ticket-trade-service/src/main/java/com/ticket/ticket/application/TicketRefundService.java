@@ -9,7 +9,6 @@ import com.ticket.api.program.dto.TicketStockReleaseRequest;
 import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
-import com.ticket.order.application.OrderRefundService;
 import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.model.TicketRefund;
 import com.ticket.ticket.domain.repository.TicketRefundRepository;
@@ -41,7 +40,6 @@ public class TicketRefundService {
     private final TicketRefundPersistenceService persistence;
     private final PayClient payClient;
     private final ProgramClient programClient;
-    private final OrderRefundService orderRefundService;
     private final QuotaReservationService quotaReservationService;
 
     /** 用户发起按票退票；同一张票退款处理中重复发起返回当前退款单 */
@@ -133,13 +131,9 @@ public class TicketRefundService {
                     ticket.programId(), ticket.categoryId(), ticket.showTimeId(), 1, ticket.orderNumber(),
                     "TREF-" + refund.refundNo(), seatList(ticket))));
             quotaReservationService.releaseConfirmed(ticket.orderNumber(), ticket.ticketUserId());
-            orderRefundService.applyTicketRefund(new OrderRefundLedgerCommand(
+            persistence.complete(refund, ticket, new OrderRefundLedgerCommand(
                     ticket.orderNumber(), refund.refundNo(), ticket.id(), ticket.ticketCode(),
-                    refund.refundAmount(), refund.feeAmount(), now));
-            if (!tickets.markRefunded(ticket.id(), now)) {
-                throw new IllegalStateException("电子票标记已退款失败");
-            }
-            refunds.markSuccess(refund.id(), now);
+                    refund.refundAmount(), refund.feeAmount(), now), now);
             log.info("按票退款成功 refundNo={} ticketCode={}", refund.refundNo(), ticket.ticketCode());
         } catch (RuntimeException e) {
             int retries = (refund.retryCount() == null ? 0 : refund.retryCount()) + 1;

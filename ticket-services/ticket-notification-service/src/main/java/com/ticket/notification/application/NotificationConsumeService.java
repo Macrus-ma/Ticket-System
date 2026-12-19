@@ -5,6 +5,8 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.TicketIssuedPayload;
+import com.ticket.api.notification.event.TicketChangedPayload;
+import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.model.NotificationContent;
 import com.ticket.notification.domain.repository.NotificationRepository;
@@ -67,6 +69,10 @@ public class NotificationConsumeService {
         return switch (event.type()) {
             case TICKET_ISSUED -> renderer.ticketIssued(event.orderNumber(),
                     payload(event.payload(), TicketIssuedPayload.class));
+            case TICKET_REFUNDED -> renderer.ticketRefunded(event.orderNumber(),
+                    payload(event.payload(), TicketRefundedPayload.class));
+            case TICKET_CHANGED -> renderer.ticketChanged(event.orderNumber(),
+                    payload(event.payload(), TicketChangedPayload.class));
         };
     }
 

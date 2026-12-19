@@ -6,6 +6,7 @@ import com.ticket.ticket.domain.model.Ticket;
 import com.ticket.ticket.domain.model.TicketChange;
 import com.ticket.ticket.domain.repository.TicketChangeRepository;
 import com.ticket.ticket.domain.repository.TicketRepository;
+import com.ticket.trade.notification.application.NotificationOutboxService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,7 @@ public class TicketChangePersistenceService {
 
     private final TicketRepository tickets;
     private final TicketChangeRepository changes;
+    private final NotificationOutboxService notificationOutbox;
 
     @Transactional(rollbackFor = Exception.class)
     public void create(Ticket ticket, TicketChange change) {
@@ -39,6 +41,7 @@ public class TicketChangePersistenceService {
         if (changes.markSuccess(change.id(), now) == 0) {
             throw new IllegalStateException("改签单状态更新失败 changeNo=" + change.changeNo());
         }
+        notificationOutbox.appendTicketChanged(change, changedTicket, now);
     }
 
     @Transactional(rollbackFor = Exception.class)

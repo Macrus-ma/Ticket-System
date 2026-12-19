@@ -105,6 +105,18 @@ class CommerceIT {
             awaitRow(stack, "1:1000:0", stockQuery(order, 2));
             awaitRow(stack, "2:0", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
                     + " WHERE order_number='" + order + "'");
+            awaitRow(stack, "2", "SELECT COUNT(*) FROM ticket_notification.d_notification");
+            TicketStack.await("退票成功站内信", Duration.ofSeconds(30), () -> {
+                try {
+                    JsonNode page = stack.get("gateway", "/api/notification/notifications", buyer.token()).data();
+                    return page.path("total").asLong() >= 2
+                            && "退款成功".equals(page.path("records").path(0).path("title").asText());
+                } catch (IOException | InterruptedException e) {
+                    return false;
+                }
+            });
+            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
+                    .data().path("count").asLong()).isEqualTo(1);
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
             var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));

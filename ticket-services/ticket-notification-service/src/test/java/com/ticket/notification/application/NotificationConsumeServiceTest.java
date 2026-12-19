@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationEventType;
+import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
+import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.repository.NotificationRepository;
@@ -60,6 +62,47 @@ class NotificationConsumeServiceTest {
         service.consume(ticketIssuedEvent("TICKET_ISSUED:ORD-1"));
 
         assertThat(repository.inserted).isEmpty();
+    }
+
+    @Test
+    @DisplayName("消费退票成功事件生成退款通知")
+    void createsRefundNotification() throws JsonProcessingException {
+        TicketRefundedPayload payload = new TicketRefundedPayload(
+                "TR-1", "TICKETCODE000001", "周末音乐会",
+                LocalDateTime.of(2026, 12, 20, 19, 30), "VIP",
+                new BigDecimal("200.00"), new BigDecimal("20.00"), new BigDecimal("180.00"),
+                "用户申请退票", LocalDateTime.of(2026, 12, 19, 19, 0));
+        NotificationEvent event = new NotificationEvent("TICKET_REFUNDED:TR-1",
+                NotificationEventType.TICKET_REFUNDED, 7L, "ORD-2",
+                LocalDateTime.of(2026, 12, 19, 19, 0), objectMapper.valueToTree(payload));
+
+        service.consume(event);
+
+        Notification notification = repository.inserted.getFirst();
+        assertThat(notification.type()).isEqualTo(NotificationEventType.TICKET_REFUNDED);
+        assertThat(notification.title()).isEqualTo("退款成功");
+        assertThat(notification.bizNo()).isEqualTo("TR-1");
+        assertThat(notification.content()).contains("ORD-2", "180");
+    }
+
+    @Test
+    @DisplayName("消费改签成功事件生成改签通知")
+    void createsChangeNotification() throws JsonProcessingException {
+        TicketChangedPayload payload = new TicketChangedPayload(
+                "CHG-1", "TICKETCODE000002", "周末音乐会", "大剧院",
+                LocalDateTime.of(2026, 12, 20, 19, 30), LocalDateTime.of(2026, 12, 21, 19, 30),
+                "VIP", "VIP", "A-01", "B-02", LocalDateTime.of(2026, 12, 19, 19, 30));
+        NotificationEvent event = new NotificationEvent("TICKET_CHANGED:CHG-1",
+                NotificationEventType.TICKET_CHANGED, 7L, "ORD-3",
+                LocalDateTime.of(2026, 12, 19, 19, 30), objectMapper.valueToTree(payload));
+
+        service.consume(event);
+
+        Notification notification = repository.inserted.getFirst();
+        assertThat(notification.type()).isEqualTo(NotificationEventType.TICKET_CHANGED);
+        assertThat(notification.title()).isEqualTo("改签成功");
+        assertThat(notification.bizNo()).isEqualTo("CHG-1");
+        assertThat(notification.content()).contains("A-01", "B-02");
     }
 
     private NotificationEvent ticketIssuedEvent(String eventId) throws JsonProcessingException {

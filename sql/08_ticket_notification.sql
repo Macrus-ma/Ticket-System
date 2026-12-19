@@ -12,7 +12,7 @@ CREATE TABLE IF NOT EXISTS `d_notification` (
   `user_id`       BIGINT       NOT NULL COMMENT '接收用户',
   `type`          VARCHAR(64)  NOT NULL COMMENT '事件类型',
   `title`         VARCHAR(100) NOT NULL COMMENT '站内信标题',
-  `content`       VARCHAR(600) NOT NULL COMMENT '站内信正文',
+  `content`       VARCHAR(1000) NOT NULL COMMENT '站内信正文',
   `order_number`  VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '关联订单号',
   `biz_no`        VARCHAR(64)  NOT NULL DEFAULT '' COMMENT '关联业务号（退款单/改签单等）',
   `occurred_at`   DATETIME     NOT NULL COMMENT '业务发生时间',
