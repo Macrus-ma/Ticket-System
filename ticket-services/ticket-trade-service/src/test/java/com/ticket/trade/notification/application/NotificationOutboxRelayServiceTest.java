@@ -142,6 +142,16 @@ class NotificationOutboxRelayServiceTest {
             return null;
         }
 
+        @Override
+        public long countSentBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteSentBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
         private void replace(Long id, NotificationOutboxStatus status, int attemptIncrement,
                              LocalDateTime nextRetryAt, String lastError, LocalDateTime sentAt) {
             for (int i = 0; i < events.size(); i++) {

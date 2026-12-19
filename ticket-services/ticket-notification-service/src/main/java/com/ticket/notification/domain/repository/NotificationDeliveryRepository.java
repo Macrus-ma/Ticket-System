@@ -41,4 +41,11 @@ public interface NotificationDeliveryRepository {
     boolean retryFailed(Long id, LocalDateTime now);
 
     long countByStatus(NotificationDeliveryStatus status);
+
+    /**
+     * 仅支持 SENT/CANCELLED；其他状态返回 0，避免误删待投递或最终失败任务。
+     */
+    long countExpired(NotificationDeliveryStatus status, LocalDateTime cutoff);
+
+    long deleteExpired(NotificationDeliveryStatus status, LocalDateTime cutoff);
 }

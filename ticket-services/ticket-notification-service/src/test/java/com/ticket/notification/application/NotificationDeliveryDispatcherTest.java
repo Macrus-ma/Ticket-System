@@ -347,6 +347,16 @@ class NotificationDeliveryDispatcherTest {
             return 0;
         }
 
+        @Override
+        public long countExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+            return 0;
+        }
+
         private void replace(Long id, NotificationDeliveryStatus status, int attempts,
                              LocalDateTime nextRetryAt, String lastError, LocalDateTime sentAt) {
             for (int i = 0; i < events.size(); i++) {

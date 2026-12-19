@@ -144,6 +144,16 @@ class NotificationDeadLetterServiceTest {
         public long countPending() {
             return 0;
         }
+
+        @Override
+        public long countReplayedBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteReplayedBefore(LocalDateTime cutoff) {
+            return 0;
+        }
     }
 
     private static final class FakeReplayPublisher implements NotificationReplayPublisher {

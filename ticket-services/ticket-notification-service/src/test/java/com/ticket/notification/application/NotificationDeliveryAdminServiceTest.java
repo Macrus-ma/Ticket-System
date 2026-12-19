@@ -139,5 +139,15 @@ class NotificationDeliveryAdminServiceTest {
         public long countByStatus(NotificationDeliveryStatus status) {
             return 0;
         }
+
+        @Override
+        public long countExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+            return 0;
+        }
     }
 }

@@ -6,6 +6,7 @@ import com.ticket.notification.domain.model.NotificationAuditAction;
 import com.ticket.notification.domain.model.NotificationAuditResult;
 import com.ticket.notification.domain.repository.NotificationAuditRepository;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -31,5 +32,15 @@ final class InMemoryNotificationAuditRepository implements NotificationAuditRepo
         this.page = page;
         this.size = size;
         return PageResult.of(List.copyOf(audits), audits.size(), page, size);
+    }
+
+    @Override
+    public long countBefore(LocalDateTime cutoff) {
+        return 0;
+    }
+
+    @Override
+    public long deleteBefore(LocalDateTime cutoff) {
+        return 0;
     }
 }

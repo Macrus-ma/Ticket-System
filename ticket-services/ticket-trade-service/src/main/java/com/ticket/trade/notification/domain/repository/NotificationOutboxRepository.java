@@ -22,4 +22,8 @@ public interface NotificationOutboxRepository {
     long countPending();
 
     LocalDateTime findOldestPendingCreateTime();
+
+    long countSentBefore(LocalDateTime cutoff);
+
+    long deleteSentBefore(LocalDateTime cutoff);
 }

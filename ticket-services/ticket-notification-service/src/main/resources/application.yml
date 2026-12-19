@@ -117,6 +117,12 @@ ticket:
       retry-backoff-ms: ${NOTIFICATION_CONSUMER_RETRY_BACKOFF_MS:300}
     replay:
       confirm-timeout-ms: ${NOTIFICATION_REPLAY_CONFIRM_TIMEOUT_MS:5000}
+    retention:
+      cleanup-cron: "${NOTIFICATION_RETENTION_CLEANUP_CRON:0 30 3 * * ?}"
+      read-notification-days: ${NOTIFICATION_RETENTION_READ_NOTIFICATION_DAYS:90}
+      delivery-days: ${NOTIFICATION_RETENTION_DELIVERY_DAYS:30}
+      replayed-dead-letter-days: ${NOTIFICATION_RETENTION_REPLAYED_DEAD_LETTER_DAYS:30}
+      audit-days: ${NOTIFICATION_RETENTION_AUDIT_DAYS:180}
     sse:
       timeout-ms: ${NOTIFICATION_SSE_TIMEOUT_MS:1800000}
       heartbeat-interval-ms: ${NOTIFICATION_SSE_HEARTBEAT_INTERVAL_MS:20000}

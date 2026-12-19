@@ -85,6 +85,20 @@ public class NotificationRepositoryImpl implements NotificationRepository {
                 set(NotificationPO::getReadAt, readAt));
     }
 
+    @Override
+    public long countReadBefore(LocalDateTime cutoff) {
+        return notifications.selectCount(Wrappers.<NotificationPO>lambdaQuery().
+                isNotNull(NotificationPO::getReadAt).
+                lt(NotificationPO::getReadAt, cutoff));
+    }
+
+    @Override
+    public long deleteReadBefore(LocalDateTime cutoff) {
+        return notifications.delete(Wrappers.<NotificationPO>lambdaQuery().
+                isNotNull(NotificationPO::getReadAt).
+                lt(NotificationPO::getReadAt, cutoff));
+    }
+
     private Notification toDomain(NotificationPO po) {
         return new Notification(
                 po.getId(),

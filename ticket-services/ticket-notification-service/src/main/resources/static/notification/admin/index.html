@@ -381,15 +381,43 @@
             <button id="auditNext" type="button">下一页</button>
         </div>
     </section>
+
+    <section class="panel">
+        <div class="toolbar">
+            <div class="toolbar-main">
+                <h2 class="panel-title">数据保留清理</h2>
+                <span id="retentionSummary" class="summary">加载中…</span>
+            </div>
+            <div class="filter">
+                <button id="refreshRetention" type="button">刷新</button>
+                <button id="cleanupRetention" class="danger" type="button">执行清理</button>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>数据类别</th>
+                    <th>保留期</th>
+                    <th>当前待清理</th>
+                </tr>
+                </thead>
+                <tbody id="retentionRows"></tbody>
+            </table>
+        </div>
+    </section>
 </main>
 
 <script>
     const API = '/api/notification/admin/dead-letters';
     const DELIVERY_API = '/api/notification/admin/deliveries';
     const AUDIT_API = '/api/notification/admin/audits';
+    const RETENTION_API = '/api/notification/admin/retention';
+    const OUTBOX_RETENTION_API = '/api/ticket/admin/notification-outbox/retention';
     const state = { page: 1, size: 20, total: 0, loading: false };
     const deliveryState = { page: 1, size: 20, total: 0, loading: false };
     const auditState = { page: 1, size: 20, total: 0, loading: false };
+    let retentionLoading = false;
     const ACTION_LABELS = {
         DEAD_LETTER_REPLAY: '死信重放',
         FAILED_DELIVERY_RETRY: '失败投递重试',
@@ -568,6 +596,26 @@
         });
     }
 
+    function renderRetention(notification, outbox) {
+        const tbody = $('retentionRows');
+        tbody.replaceChildren();
+        const rows = [
+            ['Outbox SENT', outbox.sentDays + ' 天', outbox.sentEvents],
+            ['投递 SENT', notification.deliveryDays + ' 天', notification.sentDeliveries],
+            ['投递 CANCELLED', notification.deliveryDays + ' 天', notification.cancelledDeliveries],
+            ['已读站内信', notification.readNotificationDays + ' 天', notification.readNotifications],
+            ['已重放死信', notification.replayedDeadLetterDays + ' 天', notification.replayedDeadLetters],
+            ['管理操作审计', notification.auditDays + ' 天', notification.audits]
+        ];
+        rows.forEach(([category, days, count]) => {
+            const tr = document.createElement('tr');
+            tr.appendChild(cell(category));
+            tr.appendChild(cell(days));
+            tr.appendChild(cell(count));
+            tbody.appendChild(tr);
+        });
+    }
+
     async function load() {
         if (state.loading) return;
         state.loading = true;
@@ -674,8 +722,58 @@
         }
     }
 
+    async function loadRetention() {
+        if (retentionLoading) return;
+        retentionLoading = true;
+        $('refreshRetention').disabled = true;
+        $('retentionSummary').textContent = '加载中…';
+        try {
+            const [notification, outbox] = await Promise.all([
+                api(RETENTION_API + '/preview'),
+                api(OUTBOX_RETENTION_API + '/preview')
+            ]);
+            renderRetention(notification, outbox);
+            $('retentionSummary').textContent =
+                '只清理到期历史数据；待处理、未读、最终失败与待中继事件不会自动删除。';
+        } catch (error) {
+            showNotice(error.message);
+            $('retentionSummary').textContent = '加载失败';
+            $('retentionRows').replaceChildren();
+        } finally {
+            retentionLoading = false;
+            $('refreshRetention').disabled = false;
+        }
+    }
+
+    async function cleanupRetention() {
+        if (!window.confirm('确认清理所有超过保留期的已读、已发送/已取消、已重放和管理审计数据？该操作不可恢复。')) {
+            return;
+        }
+        $('cleanupRetention').disabled = true;
+        $('refreshRetention').disabled = true;
+        $('retentionSummary').textContent = '清理中…';
+        try {
+            const [notification, outbox] = await Promise.all([
+                api(RETENTION_API + '/cleanup', { method: 'POST' }),
+                api(OUTBOX_RETENTION_API + '/cleanup', { method: 'POST' })
+            ]);
+            await loadRetention();
+            window.alert('清理完成：通知数据删除 '
+                + (notification.deletedReadNotifications + notification.deletedSentDeliveries
+                    + notification.deletedCancelledDeliveries + notification.deletedReplayedDeadLetters
+                    + notification.deletedAudits)
+                + ' 条，Outbox 删除 ' + outbox.deletedSentEvents + ' 条。');
+        } catch (error) {
+            showNotice(error.message);
+            $('retentionSummary').textContent = '清理失败';
+        } finally {
+            $('cleanupRetention').disabled = false;
+            $('refreshRetention').disabled = false;
+        }
+    }
+
     async function loadAll() {
-        await Promise.all([load(), loadDeliveries(), loadAudits()]);
+        await Promise.all([load(), loadDeliveries(), loadAudits(), loadRetention()]);
     }
 
     function showNotice(message) {
@@ -691,6 +789,8 @@
     $('refresh').addEventListener('click', loadAll);
     $('refreshDeliveries').addEventListener('click', loadDeliveries);
     $('refreshAudits').addEventListener('click', loadAudits);
+    $('refreshRetention').addEventListener('click', loadRetention);
+    $('cleanupRetention').addEventListener('click', cleanupRetention);
     $('auditAction').addEventListener('change', () => {
         auditState.page = 1;
         loadAudits();

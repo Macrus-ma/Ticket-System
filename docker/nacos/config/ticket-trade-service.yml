@@ -18,6 +18,9 @@ ticket:
       base-backoff-ms: ${NOTIFICATION_OUTBOX_BASE_BACKOFF_MS:2000}
       max-backoff-ms: ${NOTIFICATION_OUTBOX_MAX_BACKOFF_MS:30000}
       confirm-timeout-ms: ${NOTIFICATION_OUTBOX_CONFIRM_TIMEOUT_MS:5000}
+      retention:
+        cleanup-cron: "${NOTIFICATION_OUTBOX_RETENTION_CLEANUP_CRON:0 15 3 * * ?}"
+        sent-days: ${NOTIFICATION_OUTBOX_SENT_RETENTION_DAYS:30}
   ticket:
     quota:
       max-per-account: ${TICKET_MAX_PER_ACCOUNT:6}

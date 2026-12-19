@@ -100,5 +100,15 @@ class NotificationUnreadBroadcasterTest {
         public int markAllRead(Long userId, LocalDateTime readAt) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public long countReadBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteReadBefore(LocalDateTime cutoff) {
+            return 0;
+        }
     }
 }

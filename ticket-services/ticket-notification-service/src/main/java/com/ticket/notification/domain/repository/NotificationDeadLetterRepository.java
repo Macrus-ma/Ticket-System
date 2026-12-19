@@ -19,4 +19,8 @@ public interface NotificationDeadLetterRepository {
     int markReplayed(Long id, int expectedAttempts, LocalDateTime replayedAt);
 
     long countPending();
+
+    long countReplayedBefore(LocalDateTime cutoff);
+
+    long deleteReplayedBefore(LocalDateTime cutoff);
 }

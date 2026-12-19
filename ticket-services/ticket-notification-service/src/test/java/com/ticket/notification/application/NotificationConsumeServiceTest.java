@@ -238,6 +238,16 @@ class NotificationConsumeServiceTest {
         public int markAllRead(Long userId, LocalDateTime readAt) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public long countReadBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteReadBefore(LocalDateTime cutoff) {
+            return 0;
+        }
     }
 
     private static final class FakeNotificationDeliveryRepository implements NotificationDeliveryRepository {
@@ -296,6 +306,16 @@ class NotificationConsumeServiceTest {
 
         @Override
         public long countByStatus(NotificationDeliveryStatus status) {
+            return 0;
+        }
+
+        @Override
+        public long countExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
             return 0;
         }
     }

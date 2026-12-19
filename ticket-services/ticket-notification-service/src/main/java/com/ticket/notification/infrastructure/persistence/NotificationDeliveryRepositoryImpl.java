@@ -101,6 +101,24 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
                 eq(NotificationDeliveryPO::getStatus, status.code()));
     }
 
+    @Override
+    public long countExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+        return switch (status) {
+            case SENT -> deliveries.countSentBefore(cutoff);
+            case CANCELLED -> deliveries.countCancelledBefore(cutoff);
+            default -> 0L;
+        };
+    }
+
+    @Override
+    public long deleteExpired(NotificationDeliveryStatus status, LocalDateTime cutoff) {
+        return switch (status) {
+            case SENT -> deliveries.deleteSentBefore(cutoff);
+            case CANCELLED -> deliveries.deleteCancelledBefore(cutoff);
+            default -> 0L;
+        };
+    }
+
     private NotificationDelivery toDomain(NotificationDeliveryPO po) {
         return new NotificationDelivery(
                 po.getId(),

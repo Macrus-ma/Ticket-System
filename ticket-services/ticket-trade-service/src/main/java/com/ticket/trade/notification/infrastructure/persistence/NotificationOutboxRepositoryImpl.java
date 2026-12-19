@@ -80,6 +80,20 @@ public class NotificationOutboxRepositoryImpl implements NotificationOutboxRepos
         return oldest == null ? null : oldest.getCreateTime();
     }
 
+    @Override
+    public long countSentBefore(LocalDateTime cutoff) {
+        return outbox.selectCount(Wrappers.<NotificationOutboxPO>lambdaQuery().
+                eq(NotificationOutboxPO::getStatus, NotificationOutboxStatus.SENT.code()).
+                lt(NotificationOutboxPO::getSentAt, cutoff));
+    }
+
+    @Override
+    public long deleteSentBefore(LocalDateTime cutoff) {
+        return outbox.delete(Wrappers.<NotificationOutboxPO>lambdaQuery().
+                eq(NotificationOutboxPO::getStatus, NotificationOutboxStatus.SENT.code()).
+                lt(NotificationOutboxPO::getSentAt, cutoff));
+    }
+
     private NotificationOutboxEvent toDomain(NotificationOutboxPO po) {
         return new NotificationOutboxEvent(
                 po.getId(),

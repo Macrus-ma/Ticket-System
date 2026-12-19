@@ -67,6 +67,20 @@ public class NotificationDeadLetterRepositoryImpl implements NotificationDeadLet
                 eq(NotificationDeadLetterPO::getStatus, NotificationDeadLetterStatus.PENDING.code()));
     }
 
+    @Override
+    public long countReplayedBefore(LocalDateTime cutoff) {
+        return deadLetters.selectCount(Wrappers.<NotificationDeadLetterPO>lambdaQuery().
+                eq(NotificationDeadLetterPO::getStatus, NotificationDeadLetterStatus.REPLAYED.code()).
+                lt(NotificationDeadLetterPO::getLastReplayedAt, cutoff));
+    }
+
+    @Override
+    public long deleteReplayedBefore(LocalDateTime cutoff) {
+        return deadLetters.delete(Wrappers.<NotificationDeadLetterPO>lambdaQuery().
+                eq(NotificationDeadLetterPO::getStatus, NotificationDeadLetterStatus.REPLAYED.code()).
+                lt(NotificationDeadLetterPO::getLastReplayedAt, cutoff));
+    }
+
     private NotificationDeadLetter toDomain(NotificationDeadLetterPO po) {
         return new NotificationDeadLetter(
                 po.getId(),

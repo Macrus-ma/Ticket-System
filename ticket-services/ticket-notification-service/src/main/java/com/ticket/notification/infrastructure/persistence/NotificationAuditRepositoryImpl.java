@@ -53,6 +53,18 @@ public class NotificationAuditRepositoryImpl implements NotificationAuditReposit
                 pageResult.getTotal(), page, size);
     }
 
+    @Override
+    public long countBefore(LocalDateTime cutoff) {
+        return audits.selectCount(Wrappers.<NotificationAuditPO>lambdaQuery().
+                lt(NotificationAuditPO::getCreateTime, cutoff));
+    }
+
+    @Override
+    public long deleteBefore(LocalDateTime cutoff) {
+        return audits.delete(Wrappers.<NotificationAuditPO>lambdaQuery().
+                lt(NotificationAuditPO::getCreateTime, cutoff));
+    }
+
     private NotificationAudit toDomain(NotificationAuditPO po) {
         return new NotificationAudit(
                 po.getId(),

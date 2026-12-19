@@ -236,6 +236,16 @@ class TicketIssueFailureRefundServiceTest {
         public LocalDateTime findOldestPendingCreateTime() {
             return null;
         }
+
+        @Override
+        public long countSentBefore(LocalDateTime cutoff) {
+            return 0;
+        }
+
+        @Override
+        public long deleteSentBefore(LocalDateTime cutoff) {
+            return 0;
+        }
     }
 
     private static final class FakeQuotaRepository implements QuotaRepository {

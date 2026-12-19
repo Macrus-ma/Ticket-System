@@ -142,6 +142,7 @@ class CommerceIT {
             assertThat(adminPage.body()).contains("通知死信管理");
             assertThat(adminPage.body()).contains("失败投递");
             assertThat(adminPage.body()).contains("管理操作审计");
+            assertThat(adminPage.body()).contains("数据保留清理");
             long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token())
                     .data().path("id").asLong();
             long adminUserId = stack.get("gateway", "/api/user/me", admin)
@@ -310,6 +311,7 @@ class CommerceIT {
                     + " FROM ticket_notification.d_notification_delivery WHERE id=" + cancelledDeliveryId);
             assertThat(scalar(stack, "SELECT last_error FROM ticket_notification.d_notification_delivery"
                     + " WHERE id=" + cancelledDeliveryId)).contains("用户已关闭渠道");
+            verifyNotificationRetention(stack, admin, buyer);
 
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
@@ -329,6 +331,184 @@ class CommerceIT {
                     "ticket-pay-service", "ticket-program-service"));
             verifyIpLimit(stack);
         }
+    }
+
+    private void verifyNotificationRetention(TicketStack stack, String admin, Buyer buyer) throws Exception {
+        long oldReadId = 987654321012345700L;
+        long currentReadId = 987654321012345701L;
+        long unreadId = 987654321012345702L;
+        long oldSentDeliveryId = 987654321012345703L;
+        long oldCancelledDeliveryId = 987654321012345704L;
+        long currentSentDeliveryId = 987654321012345705L;
+        long oldFailedDeliveryId = 987654321012345706L;
+        long oldPendingDeliveryId = 987654321012345707L;
+        long oldDeadLetterId = 987654321012345708L;
+        long currentDeadLetterId = 987654321012345709L;
+        long oldPendingDeadLetterId = 987654321012345710L;
+        long oldAuditId = 987654321012345711L;
+        long currentAuditId = 987654321012345712L;
+        long oldOutboxId = 987654321012345713L;
+        long currentOutboxId = 987654321012345714L;
+        long oldPendingOutboxId = 987654321012345715L;
+
+        update(stack, "INSERT INTO ticket_notification.d_notification "
+                + "(id, event_id, user_id, type, title, content, order_number, biz_no, occurred_at,"
+                + " read_at, create_time, update_time) VALUES (" + oldReadId
+                + ", 'RETENTION-OLD-READ', 999999, 'TICKET_ISSUED', '保留测试旧已读', '正文', '', '',"
+                + " DATE_SUB(NOW(), INTERVAL 100 DAY), DATE_SUB(NOW(), INTERVAL 100 DAY),"
+                + " DATE_SUB(NOW(), INTERVAL 100 DAY), DATE_SUB(NOW(), INTERVAL 100 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification "
+                + "(id, event_id, user_id, type, title, content, order_number, biz_no, occurred_at,"
+                + " read_at, create_time, update_time) VALUES (" + currentReadId
+                + ", 'RETENTION-CURRENT-READ', 999999, 'TICKET_ISSUED', '保留测试当前已读', '正文', '', '',"
+                + " NOW(), NOW(), NOW(), NOW())");
+        update(stack, "INSERT INTO ticket_notification.d_notification "
+                + "(id, event_id, user_id, type, title, content, order_number, biz_no, occurred_at,"
+                + " read_at, create_time, update_time) VALUES (" + unreadId
+                + ", 'RETENTION-OLD-UNREAD', 999999, 'TICKET_ISSUED', '保留测试未读', '正文', '', '',"
+                + " DATE_SUB(NOW(), INTERVAL 100 DAY), NULL,"
+                + " DATE_SUB(NOW(), INTERVAL 100 DAY), DATE_SUB(NOW(), INTERVAL 100 DAY))");
+
+        update(stack, "INSERT INTO ticket_notification.d_notification_delivery "
+                + "(id, notification_id, event_id, user_id, channel, recipient, title, content, status,"
+                + " attempts, next_retry_at, last_error, sent_at, create_time, update_time) VALUES ("
+                + oldSentDeliveryId + ", " + oldReadId + ", 'RETENTION-OLD-SENT', 999999, 'EMAIL',"
+                + " 'retention@test', '保留测试旧已发送', '正文', 1, 1, NOW(3), NULL,"
+                + " DATE_SUB(NOW(3), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY),"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification_delivery "
+                + "(id, notification_id, event_id, user_id, channel, recipient, title, content, status,"
+                + " attempts, next_retry_at, last_error, sent_at, create_time, update_time) VALUES ("
+                + oldCancelledDeliveryId + ", " + oldReadId + ", 'RETENTION-OLD-CANCELLED', 999999, 'EMAIL',"
+                + " 'retention@test', '保留测试旧已取消', '正文', 3, 0, NOW(3), '用户已关闭渠道', NULL,"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification_delivery "
+                + "(id, notification_id, event_id, user_id, channel, recipient, title, content, status,"
+                + " attempts, next_retry_at, last_error, sent_at, create_time, update_time) VALUES ("
+                + currentSentDeliveryId + ", " + currentReadId + ", 'RETENTION-CURRENT-SENT', 999999, 'EMAIL',"
+                + " 'retention@test', '保留测试当前已发送', '正文', 1, 1, NOW(3), NULL, NOW(3), NOW(), NOW())");
+        update(stack, "INSERT INTO ticket_notification.d_notification_delivery "
+                + "(id, notification_id, event_id, user_id, channel, recipient, title, content, status,"
+                + " attempts, next_retry_at, last_error, sent_at, create_time, update_time) VALUES ("
+                + oldFailedDeliveryId + ", " + oldReadId + ", 'RETENTION-OLD-FAILED', 999999, 'EMAIL',"
+                + " 'retention@test', '保留测试旧失败', '正文', 2, 5, NOW(3), 'IT 失败', NULL,"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification_delivery "
+                + "(id, notification_id, event_id, user_id, channel, recipient, title, content, status,"
+                + " attempts, next_retry_at, last_error, sent_at, create_time, update_time) VALUES ("
+                + oldPendingDeliveryId + ", " + oldReadId + ", 'RETENTION-OLD-PENDING', 999999, 'EMAIL',"
+                + " 'retention@test', '保留测试旧待投递', '正文', 0, 0, '2099-01-01 00:00:00', NULL, NULL,"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY))");
+
+        update(stack, "INSERT INTO ticket_notification.d_notification_dead_letter "
+                + "(id, event_id, event_type, order_number, user_id, message_json, error_message, attempts,"
+                + " status, replay_count, last_replayed_at, create_time, update_time) VALUES ("
+                + oldDeadLetterId + ", 'RETENTION-OLD-DEAD-REPLAYED', 'TICKET_ISSUED', 'RETENTION-ORD-OLD',"
+                + " 999999, '{}', '保留测试旧已重放', 3, 1, 1, DATE_SUB(NOW(3), INTERVAL 31 DAY),"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification_dead_letter "
+                + "(id, event_id, event_type, order_number, user_id, message_json, error_message, attempts,"
+                + " status, replay_count, last_replayed_at, create_time, update_time) VALUES ("
+                + currentDeadLetterId + ", 'RETENTION-CURRENT-DEAD-REPLAYED', 'TICKET_ISSUED',"
+                + " 'RETENTION-ORD-CURRENT', 999999, '{}', '保留测试当前已重放', 3, 1, 1, NOW(3), NOW(), NOW())");
+        update(stack, "INSERT INTO ticket_notification.d_notification_dead_letter "
+                + "(id, event_id, event_type, order_number, user_id, message_json, error_message, attempts,"
+                + " status, replay_count, last_replayed_at, create_time, update_time) VALUES ("
+                + oldPendingDeadLetterId + ", 'RETENTION-OLD-DEAD-PENDING', 'TICKET_ISSUED',"
+                + " 'RETENTION-ORD-PENDING', 999999, '{}', '保留测试旧待处理', 3, 0, 0, NULL,"
+                + " DATE_SUB(NOW(), INTERVAL 31 DAY), DATE_SUB(NOW(), INTERVAL 31 DAY))");
+
+        update(stack, "INSERT INTO ticket_notification.d_notification_audit "
+                + "(id, operator_id, action, target_type, target_id, result, before_state, after_state,"
+                + " detail, create_time) VALUES (" + oldAuditId + ", 1, 'DEAD_LETTER_REPLAY', 'DEAD_LETTER',"
+                + " 'RETENTION-OLD-AUDIT', 'SUCCESS', 'PENDING', 'REPLAYED', '保留测试旧审计',"
+                + " DATE_SUB(NOW(), INTERVAL 181 DAY))");
+        update(stack, "INSERT INTO ticket_notification.d_notification_audit "
+                + "(id, operator_id, action, target_type, target_id, result, before_state, after_state,"
+                + " detail, create_time) VALUES (" + currentAuditId + ", 1, 'DEAD_LETTER_REPLAY', 'DEAD_LETTER',"
+                + " 'RETENTION-CURRENT-AUDIT', 'SUCCESS', 'PENDING', 'REPLAYED', '保留测试当前审计', NOW())");
+
+        update(stack, "INSERT INTO ticket_order_0.d_trade_notification_outbox "
+                + "(id, event_id, event_type, user_id, order_number, message_json, status, attempts,"
+                + " next_retry_at, create_time, sent_at) VALUES (" + oldOutboxId
+                + ", 'RETENTION-OLD-OUTBOX-SENT', 'TICKET_ISSUED', 999999, 'RETENTION-OLD-OUTBOX-SENT', '{}',"
+                + " 1, 1, NOW(3), DATE_SUB(NOW(3), INTERVAL 31 DAY), DATE_SUB(NOW(3), INTERVAL 31 DAY))");
+        update(stack, "INSERT INTO ticket_order_0.d_trade_notification_outbox "
+                + "(id, event_id, event_type, user_id, order_number, message_json, status, attempts,"
+                + " next_retry_at, create_time, sent_at) VALUES (" + currentOutboxId
+                + ", 'RETENTION-CURRENT-OUTBOX-SENT', 'TICKET_ISSUED', 999999,"
+                + " 'RETENTION-CURRENT-OUTBOX-SENT', '{}', 1, 1, NOW(3), NOW(3), NOW(3))");
+        update(stack, "INSERT INTO ticket_order_0.d_trade_notification_outbox "
+                + "(id, event_id, event_type, user_id, order_number, message_json, status, attempts,"
+                + " next_retry_at, create_time, sent_at) VALUES (" + oldPendingOutboxId
+                + ", 'RETENTION-OLD-OUTBOX-PENDING', 'TICKET_ISSUED', 999999,"
+                + " 'RETENTION-OLD-OUTBOX-PENDING', '{}', 0, 0, '2099-01-01 00:00:00',"
+                + " DATE_SUB(NOW(3), INTERVAL 31 DAY), NULL)");
+
+        assertThat(stack.get("gateway", "/api/notification/admin/retention/preview", buyer.token()).status())
+                .isEqualTo(403);
+        assertThat(stack.get("gateway", "/api/ticket/admin/notification-outbox/retention/preview",
+                buyer.token()).status()).isEqualTo(403);
+
+        JsonNode notificationPreview = stack.get("gateway",
+                "/api/notification/admin/retention/preview", admin).data();
+        assertThat(notificationPreview.path("readNotificationDays").asInt()).isEqualTo(90);
+        assertThat(notificationPreview.path("deliveryDays").asInt()).isEqualTo(30);
+        assertThat(notificationPreview.path("replayedDeadLetterDays").asInt()).isEqualTo(30);
+        assertThat(notificationPreview.path("auditDays").asInt()).isEqualTo(180);
+        assertThat(notificationPreview.path("readNotifications").asLong()).isEqualTo(1);
+        assertThat(notificationPreview.path("sentDeliveries").asLong()).isEqualTo(1);
+        assertThat(notificationPreview.path("cancelledDeliveries").asLong()).isEqualTo(1);
+        assertThat(notificationPreview.path("replayedDeadLetters").asLong()).isEqualTo(1);
+        assertThat(notificationPreview.path("audits").asLong()).isEqualTo(1);
+        JsonNode outboxPreview = stack.get("gateway",
+                "/api/ticket/admin/notification-outbox/retention/preview", admin).data();
+        assertThat(outboxPreview.path("sentDays").asInt()).isEqualTo(30);
+        assertThat(outboxPreview.path("sentEvents").asLong()).isEqualTo(1);
+
+        JsonNode notificationCleanup = stack.post("gateway",
+                "/api/notification/admin/retention/cleanup", admin, Map.of()).data();
+        assertThat(notificationCleanup.path("deletedReadNotifications").asLong()).isEqualTo(1);
+        assertThat(notificationCleanup.path("deletedSentDeliveries").asLong()).isEqualTo(1);
+        assertThat(notificationCleanup.path("deletedCancelledDeliveries").asLong()).isEqualTo(1);
+        assertThat(notificationCleanup.path("deletedReplayedDeadLetters").asLong()).isEqualTo(1);
+        assertThat(notificationCleanup.path("deletedAudits").asLong()).isEqualTo(1);
+        JsonNode outboxCleanup = stack.post("gateway",
+                "/api/ticket/admin/notification-outbox/retention/cleanup", admin, Map.of()).data();
+        assertThat(outboxCleanup.path("deletedSentEvents").asLong()).isEqualTo(1);
+
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification WHERE id IN ("
+                + oldReadId + ")")).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification WHERE id IN ("
+                + currentReadId + "," + unreadId + ")")).isEqualTo("2");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_delivery"
+                + " WHERE id IN (" + oldSentDeliveryId + "," + oldCancelledDeliveryId + ")")).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_delivery"
+                + " WHERE id IN (" + currentSentDeliveryId + "," + oldFailedDeliveryId + ","
+                + oldPendingDeliveryId + ")")).isEqualTo("3");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_dead_letter"
+                + " WHERE id=" + oldDeadLetterId)).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_dead_letter"
+                + " WHERE id IN (" + currentDeadLetterId + "," + oldPendingDeadLetterId + ")"))
+                .isEqualTo("2");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit WHERE id="
+                + oldAuditId)).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit WHERE id="
+                + currentAuditId)).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox WHERE id="
+                + oldOutboxId)).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox WHERE id IN ("
+                + currentOutboxId + "," + oldPendingOutboxId + ")")).isEqualTo("2");
+
+        JsonNode notificationAfter = stack.get("gateway",
+                "/api/notification/admin/retention/preview", admin).data();
+        assertThat(notificationAfter.path("readNotifications").asLong()).isZero();
+        assertThat(notificationAfter.path("sentDeliveries").asLong()).isZero();
+        assertThat(notificationAfter.path("cancelledDeliveries").asLong()).isZero();
+        assertThat(notificationAfter.path("replayedDeadLetters").asLong()).isZero();
+        assertThat(notificationAfter.path("audits").asLong()).isZero();
+        assertThat(stack.get("gateway", "/api/ticket/admin/notification-outbox/retention/preview", admin)
+                .data().path("sentEvents").asLong()).isZero();
     }
 
     private void verifyPaidNotificationValidation(TicketStack stack, String order) throws Exception {

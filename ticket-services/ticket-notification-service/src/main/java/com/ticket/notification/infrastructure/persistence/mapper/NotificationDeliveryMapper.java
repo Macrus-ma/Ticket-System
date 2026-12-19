@@ -2,6 +2,7 @@ package com.ticket.notification.infrastructure.persistence.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.ticket.notification.infrastructure.persistence.po.NotificationDeliveryPO;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -79,4 +80,16 @@ public interface NotificationDeliveryMapper extends BaseMapper<NotificationDeliv
             WHERE id = #{id} AND status = 2
             """)
     int retryFailed(@Param("id") Long id, @Param("now") LocalDateTime now);
+
+    @Select("SELECT COUNT(*) FROM d_notification_delivery WHERE status = 1 AND sent_at < #{cutoff}")
+    long countSentBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Select("SELECT COUNT(*) FROM d_notification_delivery WHERE status = 3 AND update_time < #{cutoff}")
+    long countCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Delete("DELETE FROM d_notification_delivery WHERE status = 1 AND sent_at < #{cutoff}")
+    long deleteSentBefore(@Param("cutoff") LocalDateTime cutoff);
+
+    @Delete("DELETE FROM d_notification_delivery WHERE status = 3 AND update_time < #{cutoff}")
+    long deleteCancelledBefore(@Param("cutoff") LocalDateTime cutoff);
 }

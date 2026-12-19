@@ -24,4 +24,8 @@ public interface NotificationRepository {
     int markRead(Long id, Long userId, LocalDateTime readAt);
 
     int markAllRead(Long userId, LocalDateTime readAt);
+
+    long countReadBefore(LocalDateTime cutoff);
+
+    long deleteReadBefore(LocalDateTime cutoff);
 }
