@@ -31,11 +31,11 @@ public class HybridRetriever {
 
     private final KnowledgeBase knowledgeBase;
 
-    private final KnowledgeVectorIndex vectorIndex;
+    private final KnowledgeVectorSearcher vectorIndex;
 
     private final AgentAiProperties properties;
 
-    public HybridRetriever(KnowledgeBase knowledgeBase, KnowledgeVectorIndex vectorIndex,
+    public HybridRetriever(KnowledgeBase knowledgeBase, KnowledgeVectorSearcher vectorIndex,
                            AgentAiProperties properties) {
         this.knowledgeBase = knowledgeBase;
         this.vectorIndex = vectorIndex;
@@ -60,16 +60,17 @@ public class HybridRetriever {
 
         List<KnowledgeChunk> keywordChunks = knowledgeBase.retrieve(query, candidates);
         if (rag.getVersion() < 2 || !vectorIndex.isReady()) {
-            return new RagResult(RagResult.RagMode.KEYWORD, keywordOnly(keywordChunks, topK));
+            return new RagResult(RagResult.RagMode.KEYWORD, keywordOnly(query, keywordChunks, topK));
         }
 
-        List<KnowledgeVectorIndex.VectorHit> vectorHits = vectorIndex.search(query, candidates);
+        List<KnowledgeVectorSearcher.VectorHit> vectorHits = vectorIndex.search(query, candidates);
         if (vectorHits.isEmpty() && keywordChunks.isEmpty()) {
             return new RagResult(RagResult.RagMode.HYBRID, List.of());
         }
         if (vectorHits.isEmpty()) {
-            // 向量路无结果（查询词与知识库差异大）时仍然返回关键词结果，但标注真实模式
-            return new RagResult(RagResult.RagMode.HYBRID, keywordOnly(keywordChunks, topK));
+            // 向量路无命中或向量索引故障时只返回关键词结果，模式如实标注 KEYWORD，
+            // 让拒答门槛按关键词/降级口径评估，而不是拿向量门槛误拒所有查询
+            return new RagResult(RagResult.RagMode.KEYWORD, keywordOnly(query, keywordChunks, topK));
         }
 
         Map<String, Candidate> fused = fuse(rag, keywordChunks, vectorHits);
@@ -93,20 +94,26 @@ public class HybridRetriever {
         return new RagResult(RagResult.RagMode.HYBRID, result);
     }
 
-    private List<RagResult.RetrievedChunk> keywordOnly(List<KnowledgeChunk> chunks, int topK) {
+    private List<RagResult.RetrievedChunk> keywordOnly(String query, List<KnowledgeChunk> chunks, int topK) {
+        AgentAiProperties.RagSpec rag = properties.getRag();
+        Set<String> queryTerms = QueryTerms.of(query);
         List<RagResult.RetrievedChunk> result = new ArrayList<>(Math.min(topK, chunks.size()));
         for (KnowledgeChunk chunk : chunks) {
             if (result.size() >= topK) {
                 break;
             }
-            result.add(new RagResult.RetrievedChunk(chunk, 0D, 0D, 0D, 0D));
+            double coverage = coverage(queryTerms, chunk);
+            double titleHit = titleHit(queryTerms, chunk) ? 1D : 0D;
+            // 关键词降级也计算覆盖率与排序分，拒答门槛才能在同一口径下判断证据是否充分
+            double score = rag.getCoverageWeight() * coverage + rag.getTitleWeight() * titleHit;
+            result.add(new RagResult.RetrievedChunk(chunk, score, coverage, 0D, 0D));
         }
         return result;
     }
 
     /** RRF 融合：同一片段在两路中的名次越靠前，融合分越高 */
     private Map<String, Candidate> fuse(AgentAiProperties.RagSpec rag, List<KnowledgeChunk> keywordChunks,
-                                        List<KnowledgeVectorIndex.VectorHit> vectorHits) {
+                                        List<KnowledgeVectorSearcher.VectorHit> vectorHits) {
         int k = Math.max(1, rag.getRrfK());
         Map<String, Candidate> fused = new LinkedHashMap<>();
         for (int i = 0; i < keywordChunks.size(); i++) {
@@ -115,7 +122,7 @@ public class HybridRetriever {
             candidate.rrfScore += 1D / (k + i + 1L);
         }
         for (int i = 0; i < vectorHits.size(); i++) {
-            KnowledgeVectorIndex.VectorHit hit = vectorHits.get(i);
+            KnowledgeVectorSearcher.VectorHit hit = vectorHits.get(i);
             Candidate candidate = fused.computeIfAbsent(keyOf(hit.chunk()), key -> new Candidate(hit.chunk()));
             candidate.rrfScore += 1D / (k + i + 1L);
             candidate.vectorSimilarity = Math.max(candidate.vectorSimilarity, hit.similarity());

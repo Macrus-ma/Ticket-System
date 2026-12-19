@@ -61,6 +61,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, title: '票务管理' }
   },
   {
+    path: '/admin/knowledge',
+    name: 'agent-knowledge',
+    component: () => import('../views/AgentKnowledge.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '知识库管理' }
+  },
+  {
     path: '/checker',
     name: 'checker',
     component: () => import('../views/Checker.vue'),

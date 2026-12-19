@@ -93,6 +93,7 @@ async function handleLogout() {
           <RouterLink to="/ai-chat" class="nav-link"><Sparkles :size="17" />AI 助手</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin" class="nav-link">管理后台</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin/tickets" class="nav-link">票务管理</RouterLink>
+          <RouterLink v-if="isAdmin" to="/admin/knowledge" class="nav-link">知识库管理</RouterLink>
           <RouterLink v-if="isAdmin || isChecker" to="/checker" class="nav-link">核销台</RouterLink>
           <RouterLink v-if="isAdmin" to="/monitor" class="nav-link">监控中心</RouterLink>
           <RouterLink v-if="isAdmin" to="/admin/pay-reconcile" class="nav-link">支付对账</RouterLink>

@@ -15,3 +15,10 @@
 `20261219-pay-alipay-query-sharded.sql` 与 `20261219-pay-alipay-query-single-db.sql` 是当前架构下支付宝查单补偿的
 支付库增量脚本，分别用于分库分表和单库部署，为 `d_pay_bill` 增加 `next_query_time`、`query_count` 与 `idx_alipay_query`；
 全新安装已由 `sql/04_ticket_pay.sql` / `sql/single-db/05_ticket_pay.sql` 直接包含，不需要再执行。
+
+`20261220-pay-channel-reconcile-sharded.sql` 与 `20261220-pay-channel-reconcile-single-db.sql` 为支付库新增渠道对账批次/差异单表
+（`d_pay_channel_reconcile_batch`、`d_pay_channel_reconcile_finding`），全新安装已包含；
+分片部署需同步配置支付服务的 `single-tables` 两项映射。
+
+`20261220-agent-knowledge.sql` 为 Agent 库新增知识库不可变版本/文档/片段表
+（`d_knowledge_version`、`d_knowledge_document`、`d_knowledge_chunk`），全新安装已由 `sql/05_ticket_agent.sql` 包含。

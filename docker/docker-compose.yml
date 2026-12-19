@@ -113,20 +113,80 @@ services:
       start_period: 20s
 
   elasticsearch:
-    # 服务端镜像固定 9.4.9；Java 客户端由 Boot 4.2.0 BOM 管理（9.5.6），ES 9.x 客户端兼容 9.x 服务端
+    # 3 节点 ES 集群（单机演示）：服务端镜像固定 9.4.9；Java 客户端由 Boot 4.2.0 BOM 管理（9.5.6）
+    # 节点 1 保持服务名 elasticsearch（program-service 仍按 http://elasticsearch:9200 访问）
     image: docker.elastic.co/elasticsearch/elasticsearch:9.4.9
-    container_name: ticket-elasticsearch
+    container_name: ticket-es01
     restart: unless-stopped
     environment:
-      discovery.type: single-node
+      cluster.name: ticket-es
+      node.name: es01
+      discovery.seed_hosts: elasticsearch,elasticsearch-2,elasticsearch-3
+      cluster.initial_master_nodes: es01,es02,es03
       xpack.security.enabled: "false"
       xpack.security.enrollment.enabled: "false"
-      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+      ES_JAVA_OPTS: "-Xms384m -Xmx384m"
       TZ: Asia/Shanghai
     ports:
       - "127.0.0.1:9200:9200"
     volumes:
       - ticket-es-data:/usr/share/elasticsearch/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  elasticsearch-2:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.9
+    container_name: ticket-es02
+    restart: unless-stopped
+    environment:
+      cluster.name: ticket-es
+      node.name: es02
+      discovery.seed_hosts: elasticsearch,elasticsearch-2,elasticsearch-3
+      cluster.initial_master_nodes: es01,es02,es03
+      xpack.security.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      ES_JAVA_OPTS: "-Xms384m -Xmx384m"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:9201:9200"
+    volumes:
+      - ticket-es-data-2:/usr/share/elasticsearch/data
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 40s
+
+  elasticsearch-3:
+    image: docker.elastic.co/elasticsearch/elasticsearch:9.4.9
+    container_name: ticket-es03
+    restart: unless-stopped
+    environment:
+      cluster.name: ticket-es
+      node.name: es03
+      discovery.seed_hosts: elasticsearch,elasticsearch-2,elasticsearch-3
+      cluster.initial_master_nodes: es01,es02,es03
+      xpack.security.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      ES_JAVA_OPTS: "-Xms384m -Xmx384m"
+      TZ: Asia/Shanghai
+    ports:
+      - "127.0.0.1:9202:9200"
+    volumes:
+      - ticket-es-data-3:/usr/share/elasticsearch/data
     ulimits:
       memlock:
         soft: -1
@@ -355,6 +415,29 @@ services:
       AI_TOOL_MAX_ROUNDS: ${AI_TOOL_MAX_ROUNDS:-5}
       AI_ORDER_IDEMPOTENCY_TTL_MINUTES: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:-30}
       AI_CONFIRMATION_TTL_MINUTES: ${AI_CONFIRMATION_TTL_MINUTES:-5}
+      # RAG：向量主索引走 3 节点 ES（客户端多节点轮询），Redis 保存当前版本快照
+      ELASTICSEARCH_URIS: ${ELASTICSEARCH_URIS:-http://elasticsearch:9200,http://elasticsearch-2:9200,http://elasticsearch-3:9200}
+      ELASTICSEARCH_TIMEOUT_MS: ${ELASTICSEARCH_TIMEOUT_MS:-3000}
+      # 默认接宿主机 Ollama（OpenAI 兼容 /v1/embeddings）；容器内不能写 localhost
+      EMBEDDING_PROVIDER: ${EMBEDDING_PROVIDER:-openai}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://host.docker.internal:11434/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3-embedding:0.6b}
+      EMBEDDING_DIMENSIONS: ${EMBEDDING_DIMENSIONS:-1024}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      RAG_ES_INDEX_PREFIX: ${RAG_ES_INDEX_PREFIX:-ticket-knowledge}
+      RAG_KNOWLEDGE_VERSION_POLL_MS: ${RAG_KNOWLEDGE_VERSION_POLL_MS:-2000}
+      RAG_SNAPSHOT_TTL_DAYS: ${RAG_SNAPSHOT_TTL_DAYS:-30}
+      RAG_GUARD_ENABLED: ${RAG_GUARD_ENABLED:-true}
+      RAG_GUARD_MIN_EVIDENCE_COUNT: ${RAG_GUARD_MIN_EVIDENCE_COUNT:-1}
+      RAG_GUARD_MIN_SCORE: ${RAG_GUARD_MIN_SCORE:-0.25}
+      RAG_GUARD_MIN_COVERAGE: ${RAG_GUARD_MIN_COVERAGE:-0.03}
+      RAG_GUARD_MIN_VECTOR_SIMILARITY: ${RAG_GUARD_MIN_VECTOR_SIMILARITY:-0.49}
+      RAG_GUARD_KEYWORD_MIN_SCORE: ${RAG_GUARD_KEYWORD_MIN_SCORE:-0.3}
+      RAG_GUARD_KEYWORD_MIN_COVERAGE: ${RAG_GUARD_KEYWORD_MIN_COVERAGE:-0.2}
+      RAG_GUARD_LOCAL_HASH_MIN_VECTOR_SIMILARITY: ${RAG_GUARD_LOCAL_HASH_MIN_VECTOR_SIMILARITY:-0.15}
+      ANSWER_JUDGE_ENABLED: ${ANSWER_JUDGE_ENABLED:-true}
+      ANSWER_JUDGE_MODEL: ${ANSWER_JUDGE_MODEL:-}
+      ANSWER_JUDGE_TIMEOUT_MS: ${ANSWER_JUDGE_TIMEOUT_MS:-15000}
     depends_on:
       <<: *service-deps
 
@@ -380,4 +463,6 @@ volumes:
   ticket-redis-data:
   ticket-rabbitmq-data:
   ticket-es-data:
+  ticket-es-data-2:
+  ticket-es-data-3:
   ticket-nacos-data:

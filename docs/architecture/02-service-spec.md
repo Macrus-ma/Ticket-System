@@ -433,6 +433,12 @@ public interface PaymentChannel {
 | GET | `/agent/observability/mcp` | MCP 客户端连接状态 |
 | POST | `/agent/admin/rag/eval` | ADMIN：RAG 离线评测 |
 | POST | `/agent/admin/rag/answer-quality` | ADMIN：回答质量（拒答/幻觉）评测 |
+| GET | `/agent/admin/knowledge/status` | ADMIN：知识库 active 版本、Embedding/检索后端状态 |
+| GET | `/agent/admin/knowledge/versions` | ADMIN：知识库版本列表 |
+| POST | `/agent/admin/knowledge/versions` | ADMIN：创建草稿（classpath 导入或上传 Markdown 文档） |
+| POST | `/agent/admin/knowledge/versions/{id}/publish` | ADMIN：发布版本并同步 ES/Redis |
+| POST | `/agent/admin/knowledge/versions/{id}/rollback` | ADMIN：回滚版本 |
+| POST | `/agent/admin/knowledge/versions/{id}/reindex?reembed=` | ADMIN：重建版本索引 |
 
 ### AI 接入
 
@@ -462,23 +468,25 @@ public interface PaymentChannel {
 
 > 工具内不能抛异常给模型：捕获后返回中文错误说明字符串。
 
-### RAG（rule 类型，v2：向量 + 关键词混合检索 + 重排）
+### RAG（rule 类型，v2：向量 + 关键词混合检索 + 重排 + 证据门槛/裁判）
 
-1. 启动时读取 `src/main/resources/knowledge/*.md`（至少放两份：订票规则、退票规则，内容基于平台规则整理），
-   按标题/分隔线切块，内存保存 `List<KnowledgeChunk>{title, content, keywords}`。
-2. **向量化**：`EmbeddingModel` 可插拔——默认 `LocalHashEmbeddingModel`（中文 2-gram/英文词哈希到默认 512 维 + L2 归一化，
-   维度由 `ticket.ai.embedding.dimensions` 配置；零网络依赖、结果确定）；`ticket.ai.embedding.provider=openai` 时改用任意 OpenAI 兼容 `/embeddings`
-   （如百炼 `text-embedding-v3`）。
-3. **向量库**：启动时把全部片段写入 Spring AI `SimpleVectorStore`（进程内内存，重启重建）；
-   索引构建失败时自动降级，不影响服务启动。
-4. **混合召回**：向量路（余弦相似度，阈值 `similarity-threshold`）+ 关键词路（BM25）各取
-   `topK × candidate-multiplier` 个候选。
-5. **RRF 融合**：`score = Σ 1/(rrf-k + rank)`，只依赖名次，不用手工调两路权重。
-6. **重排**：`coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度`，
-   压制「只命中一个泛词」的片段；`rerank=false` 时直接用 RRF 分。
+1. 知识库事实源：MySQL 不可变版本/文档/片段表（`d_knowledge_version`、`d_knowledge_document`、`d_knowledge_chunk`）；
+   未发布版本时退回 `src/main/resources/knowledge/*.md`。正式知识库当前 103 个片段；支持多实例短轮询 active 版本无重启生效。
+2. **向量化**：`EmbeddingModel` 可插拔——默认 `openai`（Ollama `qwen3-embedding:0.6b`，1024 维，OpenAI 兼容 `/v1/embeddings`）；
+   远程不可用或 `provider=local` 时使用 `LocalHashEmbeddingModel`（中文 2-gram/英文词哈希 + L2 归一化）。
+3. **向量库与降级**：主检索走 ES 3 节点 dense_vector kNN（多节点客户端轮询/故障摘除，每版本独立索引）；
+   ES 不可用时从 Redis 快照加载内存 `SimpleVectorStore` 做语义降级；Redis 也不可用时退回关键词。发布/回滚同步 ES/Redis。
+4. **混合召回**：向量路 + 关键词路（BM25）各取 `topK × candidate-multiplier` 个候选；
+   RRF 融合，再按 `coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度` 重排。
+5. **证据门槛**：`EvidenceGate` 校验证据数量、覆盖度、重排分、向量相似度（真实 embedding 与关键词/本地哈希阈值分开）；
+   不足时固定拒答，不调用生成模型；阈值用 41 主 + 留出 + 无答案集校准（见 `docs/ai-eval.md`）。
+6. **生成后裁判**：本轮有检索片段或工具/MCP 结果时，回答生成后经 `AnswerJudgeService` 校验；
+   `supported/partial/unsupported` 三态，仅 `unsupported` 拒答，`partial` 保留提示；裁判默认复用回答模型、可独立配置，
+   超时/异常 fail-closed；流式回答先缓冲完整答案再输出。
 7. 拼 Prompt：规则助手只能依据提供的官方规则片段；未覆盖的内容必须明确说明「规则库未收录」，禁止编造。
 8. 无模型时返回命中片段原文并附引用（离线可用；`sources` 同步返回）；检索模式与分数可通过 `GET /agent/rag/search?q=` 查看。
-9. `ticket.ai.rag.version=1` 可回退到纯关键词检索；仅 version<2、向量索引不可用或向量检索异常时走纯关键词。检索模式会以 `rag-hybrid` / `rag-keyword` 记入 `d_ai_trace.model`。
+9. `ticket.ai.rag.version=1` 可回退到纯关键词检索；指标 `ticket.ai.answer.guard{type,stage,result}`、`ticket.ai.chat{result=refused}`、
+   `d_ai_trace` 记录门槛/裁判拒答原因。详见 [RAG 知识库与向量存储](../rag-vector-store.md) 与 [ADR-0007](../adr/0007-rag-knowledge-index.md)。
 
 ### 多模型切换
 

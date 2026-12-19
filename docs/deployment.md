@@ -7,7 +7,7 @@
 | JDK | 21+ | 编译目标 21；本机用 25 编译也可以（`--release 21`） |
 | Maven | 3.9+ | 多模块构建 |
 | Docker Desktop | 24+ | 含 Docker Compose v2 |
-| 内存 | ≥ 8GB | 默认 14 个容器：9 个 Java 应用（eureka/gateway/user/program/trade/notification/pay/agent/admin）+ 5 个中间件（mysql/redis/rabbitmq/elasticsearch/nacos）；Jaeger 可选 |
+| 内存 | ≥ 16GB（3 节点 ES 建议） | 默认 16 个容器：9 个 Java 应用（eureka/gateway/user/program/trade/notification/pay/agent/admin）+ 7 个中间件（mysql/redis/rabbitmq/3 节点 elasticsearch/nacos）；Jaeger 可选 |
 
 ## 2. 目录与端口
 
@@ -122,6 +122,9 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 渠道对账新增单表 `d_pay_channel_reconcile_batch`、`d_pay_channel_reconcile_finding`（`ds_0`），已有库执行
 `sql/migrations/20261220-pay-channel-reconcile-sharded.sql`（分片）或
 `20261220-pay-channel-reconcile-single-db.sql`（单库）；分片环境需保留支付服务配置中的 `single-tables` 两项单表映射。
+AI 知识库版本化新增 `d_knowledge_version`、`d_knowledge_document`、`d_knowledge_chunk`（`ticket_agent`），
+已有库执行 `sql/migrations/20261220-agent-knowledge.sql`；全新安装已由 `sql/05_ticket_agent.sql` 直接包含。
+从旧单节点 ES 数据卷切换为 3 节点集群时，先备份/迁移数据或重建演示数据卷，再通过知识库管理端重新发布/重建索引。
 
 ### 2. 打包并替换应用容器
 
@@ -334,7 +337,7 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | NOTIFICATION_* | 否 | 通知消费重试、投递并发/超时/熔断、Mock 延迟、SSE 超时/心跳/Redis 频道、重放确认超时、数据保留期/清理 cron 等可调参数；默认值见 `ticket-notification-service/src/main/resources/application.yml` 与 `docker/nacos/config/ticket-notification-service.yml` |
 | SHARDING_SQL_SHOW | 否 | 默认 false；设为 true 打印 ShardingSphere 实际路由 SQL |
 | ORDER_TIMEOUT_MINUTES / ORDER_DELAY_SCAN_BATCH | 否 | 未支付订单自动关单时长/每轮到期扫描条数，默认 10 分钟 / 100 |
-| ELASTICSEARCH_URIS | 否 | ES 地址，默认 `http://localhost:9200`；Docker 内为 `http://elasticsearch:9200` |
+| ELASTICSEARCH_URIS | 否 | ES 地址；program-service 默认 `http://localhost:9200`（Docker 内 `http://elasticsearch:9200`）；agent-service 配置逗号分隔多节点（Compose 默认 `http://elasticsearch:9200,http://elasticsearch-2:9200,http://elasticsearch-3:9200`） |
 | PROGRAM_ES_ENABLED | 否 | 默认 true；设为 false 时节目搜索全部走 MySQL |
 | PROGRAM_ES_INDEX / PROGRAM_ES_REINDEX_ON_STARTUP | 否 | 索引名（默认 ticket_program）/ 启动是否全量重建（默认 true） |
 | JWT_SECRET | 是 | ≥32 位随机串 |
@@ -364,8 +367,10 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | QWEN_BASE_URL / QWEN_API_KEY / QWEN_MODEL | 否 | 第二个可切换模型（千问），不配 Key 时该模型标记为不可用 |
 | RAG_VERSION | 否 | `2`（默认）向量+关键词混合检索；`1` 纯关键词 |
 | RAG_TOP_K / RAG_RRF_K / RAG_RERANK | 否 | 送模型的片段数 / RRF 常数 / 是否重排，默认 3 / 60 / true |
-| EMBEDDING_PROVIDER | 否 | `local`（默认，本地哈希向量，离线可用）/ `openai`（远程 embedding 接口） |
-| EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL | 否 | 远程 embedding 配置，默认百炼 `text-embedding-v3` |
+| EMBEDDING_PROVIDER | 否 | `openai`（默认，OpenAI 兼容 `/v1/embeddings`，支持本机 Ollama）/ `local`（本地哈希向量，离线降级） |
+| EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL / EMBEDDING_DIMENSIONS | 否 | 默认 `http://localhost:11434/v1`、空（Ollama 不校验）、`qwen3-embedding:0.6b`、`1024`；远程不可用时回退本地哈希与关键词 |
+| RAG_KNOWLEDGE_VERSION_POLL_MS / RAG_ES_INDEX_PREFIX / RAG_SNAPSHOT_TTL_DAYS | 否 | 多实例 active 版本轮询（默认 2000ms）、ES 索引前缀 `ticket-knowledge`、Redis 快照保留天数 30 |
+| RAG_GUARD_* / ANSWER_JUDGE_* | 否 | 检索门槛阈值与生成后裁判开关/独立模型/超时（默认复用当前回答模型，裁判超时/异常 fail-closed） |
 | MCP_SERVER_URL | 否 | agent 连接的 MCP Server 地址，默认 `http://localhost:8086`（MCP 服务端已内置在 agent 同进程） |
 | EUREKA_URL | 否 | 默认 http://localhost:8761/eureka/ |
 | NACOS_SERVER_ADDR | 否 | 配置中心地址，默认 `127.0.0.1:8848`（容器内 `nacos:8848`）；不可用时服务降级用本地配置启动 |

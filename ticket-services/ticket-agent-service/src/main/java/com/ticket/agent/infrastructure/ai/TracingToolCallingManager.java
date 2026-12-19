@@ -3,6 +3,8 @@ package com.ticket.agent.infrastructure.ai;
 import com.ticket.agent.application.AiRoundRecorder;
 import com.ticket.agent.application.TokenUsage;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.ToolResponseMessage;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -56,6 +58,7 @@ public class TracingToolCallingManager implements ToolCallingManager {
                     : delegate.executeToolCalls(prompt, chatResponse, decisions);
             if (context != null) {
                 context.observeToolsExecuted(tools);
+                context.observeToolEvidence(toolResponses(result));
                 recorder.recordToolRound(context, round, System.currentTimeMillis() - start,
                         tokens(chatResponse), tools, "成功");
             }
@@ -88,6 +91,28 @@ public class TracingToolCallingManager implements ToolCallingManager {
         AssistantMessage output = response.getResult().getOutput();
         return output.getToolCalls() == null ? List.of()
                 : output.getToolCalls().stream().map(AssistantMessage.ToolCall::name).distinct().toList();
+    }
+
+    /**
+     * 收集本轮工具返回文本作为裁判证据。conversationHistory 会包含历史轮次工具结果，
+     * AiCallContext 内按文本去重，避免重复证据干扰裁判。
+     */
+    private List<String> toolResponses(ToolExecutionResult result) {
+        if (result == null || result.conversationHistory() == null) {
+            return List.of();
+        }
+        List<String> evidence = new java.util.ArrayList<>();
+        for (Message message : result.conversationHistory()) {
+            if (!(message instanceof ToolResponseMessage responseMessage)) {
+                continue;
+            }
+            for (ToolResponseMessage.ToolResponse response : responseMessage.getResponses()) {
+                String name = response.name() == null ? "tool" : response.name();
+                String data = response.responseData() == null ? "" : response.responseData();
+                evidence.add("工具 " + name + " 返回：\n" + data);
+            }
+        }
+        return evidence;
     }
 
     private int tokens(ChatResponse response) {

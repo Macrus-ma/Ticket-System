@@ -62,6 +62,11 @@
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-retry</artifactId>
         </dependency>
+        <!-- RAG 向量主索引：3 节点 ES 集群 dense_vector kNN，客户端多节点轮询连接 -->
+        <dependency>
+            <groupId>co.elastic.clients</groupId>
+            <artifactId>elasticsearch-java</artifactId>
+        </dependency>
         <!-- MCP 客户端：运维助手通过 Streamable HTTP 调用本服务内置的 MCP 工具 -->
         <dependency>
             <groupId>org.springframework.ai</groupId>

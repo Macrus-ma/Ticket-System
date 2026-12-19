@@ -25,6 +25,11 @@ import java.util.regex.Pattern;
  * 规则知识库：启动时把 resources/knowledge/*.md 按标题/水平线切块放入内存，
  * 检索用「关键词表 + 中文 2-gram」的词项配合简化 BM25 打分，完全不依赖向量模型，
  * 因此未配置 AI Key 时规则助手仍能返回命中的规则原文。
+ * <p>
+ * 版本化后本类仍是关键词检索与离线降级的唯一入口：知识库管理员发布/回滚 active 版本时，
+ * 由 {@link KnowledgeVersionManager} 调用 {@link #replaceChunks(List)} 原子替换内存片段，
+ * 未发布任何版本时保持 classpath 默认知识库。
+ * </p>
  */
 @Component
 public class KnowledgeBase {
@@ -62,11 +67,27 @@ public class KnowledgeBase {
             "退单", "退款单", "演出", "票档", "纸质票", "电子票", "转赠"
     );
 
-    private final List<Document> documents = new ArrayList<>();
+    /** volatile + 整体替换，让检索线程看到完整快照，避免版本切换时读到半更新列表 */
+    private volatile List<Document> documents = List.of();
 
     @PostConstruct
     public void load() {
+        replaceChunks(loadClasspathChunks());
+    }
+
+    /** 从 classpath 读取全部默认知识，供启动加载与管理员创建初版草稿复用 */
+    public List<KnowledgeChunk> loadClasspathChunks() {
+        List<KnowledgeChunk> chunks = new ArrayList<>();
+        for (ClasspathDocument document : classpathDocuments()) {
+            chunks.addAll(parseMarkdown(document.source(), document.content()));
+        }
+        return List.copyOf(chunks);
+    }
+
+    /** 读取 classpath 原始 Markdown 文档（保留文件名作为 source），供创建版本草稿落库 */
+    public List<ClasspathDocument> classpathDocuments() {
         ResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
+        List<ClasspathDocument> result = new ArrayList<>();
         try {
             Resource[] resources = resolver.getResources("classpath*:knowledge/*.md");
             Arrays.sort(resources, Comparator.comparing(resource -> {
@@ -74,30 +95,82 @@ public class KnowledgeBase {
                 return filename == null ? "" : filename;
             }));
             for (Resource resource : resources) {
-                loadResource(resource);
+                String source = resource.getFilename() == null ? "knowledge" : resource.getFilename();
+                result.add(new ClasspathDocument(source, resource.getContentAsString(StandardCharsets.UTF_8)));
             }
         } catch (IOException e) {
             log.warn("规则知识库加载失败，规则助手将只能返回兜底提示", e);
         }
-        log.info("规则知识库加载完成，共 {} 个片段", documents.size());
+        return List.copyOf(result);
+    }
+
+    /**
+     * 把一篇 Markdown 按水平线与标题切分为片段。上传文档创建草稿时复用同一套切分口径，
+     * 保证 classpath 初版与后台上传的知识片段结构一致。
+     */
+    public List<KnowledgeChunk> parseMarkdown(String source, String text) {
+        List<KnowledgeChunk> chunks = new ArrayList<>();
+        if (text == null) {
+            return chunks;
+        }
+        String[] sections = text.replace("\r\n", "\n").split("(?m)^\\s*---\\s*$");
+        for (String section : sections) {
+            String normalized = section.trim();
+            if (normalized.length() < 20) {
+                continue;
+            }
+            for (String piece : splitByHeading(normalized)) {
+                String content = piece.trim();
+                if (content.length() < 20) {
+                    continue;
+                }
+                String title = extractTitle(content);
+                String keywords = buildKeywords(title + "\n" + content);
+                chunks.add(new KnowledgeChunk(title, content, keywords, source));
+            }
+        }
+        return chunks;
+    }
+
+    /**
+     * 用新的知识片段整体替换当前关键词索引。版本切换/回滚时调用，不重启服务即可生效。
+     */
+    public synchronized void replaceChunks(List<KnowledgeChunk> chunks) {
+        List<Document> next = new ArrayList<>();
+        if (chunks != null) {
+            for (KnowledgeChunk chunk : chunks) {
+                if (chunk == null || chunk.content() == null || chunk.content().isBlank()) {
+                    continue;
+                }
+                String title = chunk.title() == null || chunk.title().isBlank() ? "规则片段" : chunk.title();
+                String keywords = chunk.keywords() == null || chunk.keywords().isBlank()
+                        ? buildKeywords(title + "\n" + chunk.content()) : chunk.keywords();
+                String source = chunk.source() == null || chunk.source().isBlank() ? "knowledge" : chunk.source();
+                next.add(new Document(title, chunk.content(), keywords, source,
+                        tokenize(chunk.content()), chunk.content().length()));
+            }
+        }
+        documents = List.copyOf(next);
+        log.info("规则知识库加载完成，共 {} 个片段", next.size());
     }
 
     /**
      * 按查询检索 TopK 规则片段；没有命中时返回空列表，由调用方给兜底提示。
      */
     public List<KnowledgeChunk> retrieve(String query, int topK) {
-        if (query == null || query.isBlank() || documents.isEmpty()) {
+        List<Document> current = documents;
+        if (query == null || query.isBlank() || current.isEmpty()) {
             return List.of();
         }
         List<String> terms = expandTerms(query);
         if (terms.isEmpty()) {
             return List.of();
         }
-        int documentCount = documents.size();
-        double averageLength = documents.stream().mapToInt(document -> document.length).average().orElse(1D);
-        Map<String, Integer> documentFrequency = buildDocumentFrequency(terms);
+        int documentCount = current.size();
+        double averageLength = current.stream().mapToInt(document -> document.length).average().orElse(1D);
+        Map<String, Integer> documentFrequency = buildDocumentFrequency(current, terms);
         List<ScoredDocument> scored = new ArrayList<>();
-        for (Document document : documents) {
+        for (Document document : current) {
             double score = 0D;
             for (String term : terms) {
                 int frequency = document.frequency.getOrDefault(term, 0);
@@ -161,29 +234,6 @@ public class KnowledgeBase {
                     append(chunk.content()).append("\n\n");
         }
         return builder.toString().trim();
-    }
-
-    private void loadResource(Resource resource) throws IOException {
-        String text = resource.getContentAsString(StandardCharsets.UTF_8);
-        String source = resource.getFilename() == null ? "knowledge" : resource.getFilename();
-        // 水平线是作者显式分块标记，优先按它切；再兜底按标题重新切分长片段
-        String[] sections = text.split("(?m)^\\s*---\\s*$");
-        for (String section : sections) {
-            String normalized = section.replace("\r\n", "\n").trim();
-            if (normalized.length() < 20) {
-                continue;
-            }
-            List<String> chunks = splitByHeading(normalized);
-            for (String chunk : chunks) {
-                String content = chunk.trim();
-                if (content.length() < 20) {
-                    continue;
-                }
-                String title = extractTitle(content);
-                String keywords = buildKeywords(title + "\n" + content);
-                documents.add(new Document(title, content, keywords, source, tokenize(content), content.length()));
-            }
-        }
     }
 
     /**
@@ -258,11 +308,11 @@ public class KnowledgeBase {
         return terms.stream().filter(term -> term.length() >= 2).distinct().toList();
     }
 
-    private Map<String, Integer> buildDocumentFrequency(List<String> terms) {
+    private Map<String, Integer> buildDocumentFrequency(List<Document> current, List<String> terms) {
         Map<String, Integer> documentFrequency = new HashMap<>();
         for (String term : terms) {
             int count = 0;
-            for (Document document : documents) {
+            for (Document document : current) {
                 if (document.frequency.containsKey(term)) {
                     count++;
                 }
@@ -279,6 +329,10 @@ public class KnowledgeBase {
             frequency.merge(term, 1, Integer::sum);
         }
         return frequency;
+    }
+
+    /** classpath 原始文档，供后台创建知识库初版草稿 */
+    public record ClasspathDocument(String source, String content) {
     }
 
     private record Document(String title, String content, String keywords, String source,

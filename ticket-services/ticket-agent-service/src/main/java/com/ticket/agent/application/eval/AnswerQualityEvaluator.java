@@ -1,11 +1,17 @@
 package com.ticket.agent.application.eval;
 
+import com.ticket.agent.application.guard.AnswerJudgeService;
+import com.ticket.agent.application.guard.EvidenceGate;
+import com.ticket.agent.application.guard.JudgeOutcome;
+import com.ticket.agent.application.guard.JudgeVerdict;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.domain.model.KnowledgeChunk;
-import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
+import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AssistantPrompts;
+import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
+import com.ticket.agent.infrastructure.rag.RagResult;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,11 +26,12 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * 拒答率 / 幻觉率评测器：对「可答题 + 无答案题」各生成一次规则助手回答，再用 {@link AnswerQualityClassifier}
+ * 拒答率 / 幻觉率 / 误拒率评测器：对「41 道可答题 + 3 道无答案题」走与线上一致的规则助手链路
+ * （检索证据门槛 → 模型生成（无模型时降级原文）→ 生成后模型裁判），再用 {@link AnswerQualityClassifier}
  * 做确定性三分类。
  * <p>
- * 无模型时回答走 {@link KnowledgeBase#formatOfflineAnswer} 的降级原文，得到的是<b>检索层的拒答/幻觉贡献</b>
- * （无答案题是否仍召回无关片段）；配置模型后走真实规则助手，才是端到端的拒答/幻觉率。
+ * 无模型时回答走 {@link KnowledgeBase#formatOfflineAnswer} 的降级原文，得到的是<b>检索门槛层的拒答/误拒贡献</b>；
+ * 配置模型后同时启用裁判，才是端到端的拒答/幻觉/误拒指标。
  * </p>
  */
 @Service
@@ -43,20 +50,27 @@ public class AnswerQualityEvaluator {
 
     private final KnowledgeBase knowledgeBase;
 
-    private final AiChatClientProvider chatClientProvider;
+    private final AiModelRegistry modelRegistry;
+
+    private final EvidenceGate evidenceGate;
+
+    private final AnswerJudgeService answerJudgeService;
+
+    private final AgentAiProperties properties;
 
     public AnswerQualityReport evaluate() {
         List<RagEvalCase> answerable = new RagEvalDataset().cases();
         List<String> noAnswer = loadNoAnswer();
-        // 无模型时回答走检索层降级原文，报告标注 offline；有模型时走真实规则助手
-        Optional<ChatClient> client = chatClientProvider.client();
+        Optional<ChatClient> client = modelRegistry.defaultClient();
+        Optional<String> modelId = modelRegistry.resolve(null);
 
         List<AnswerQualityReport.VerdictDetail> details = new ArrayList<>(answerable.size() + noAnswer.size());
         int hallucinated = 0;
         int refusedNoAnswer = 0;
         int misRefused = 0;
         for (RagEvalCase evalCase : answerable) {
-            AnswerQualityReport.VerdictDetail detail = verdict(evalCase.question(), evalCase.expectedKeywords(), false, client);
+            AnswerQualityReport.VerdictDetail detail = verdict(evalCase.question(), evalCase.expectedKeywords(),
+                    false, client, modelId);
             details.add(detail);
             if (detail.quality() == AnswerQuality.HALLUCINATED) {
                 hallucinated++;
@@ -65,21 +79,38 @@ public class AnswerQualityEvaluator {
             }
         }
         for (String question : noAnswer) {
-            AnswerQualityReport.VerdictDetail detail = verdict(question, List.of(), true, client);
+            AnswerQualityReport.VerdictDetail detail = verdict(question, List.of(), true, client, modelId);
             details.add(detail);
             if (detail.quality() == AnswerQuality.REFUSED) {
                 refusedNoAnswer++;
             }
         }
-        return new AnswerQualityReport(client.isEmpty() ? "offline" : "model", answerable.size(), noAnswer.size(),
-                hallucinated, refusedNoAnswer, misRefused, details);
+        return new AnswerQualityReport(client.isEmpty() ? "offline" : modelId.orElse("model"),
+                answerable.size(), noAnswer.size(), hallucinated, refusedNoAnswer, misRefused, details);
     }
 
     private AnswerQualityReport.VerdictDetail verdict(String question, List<String> expectedKeywords,
-                                                       boolean noAnswer, Optional<ChatClient> client) {
-        List<KnowledgeChunk> chunks = retriever.retrieve(question, TOP_K).knowledgeChunks();
-        String answer = client.map(chatClient -> generate(chatClient, question, chunks)).
-                orElseGet(() -> knowledgeBase.formatOfflineAnswer(question, chunks));
+                                                       boolean noAnswer, Optional<ChatClient> client,
+                                                       Optional<String> modelId) {
+        RagResult result = retriever.retrieve(question, TOP_K);
+        List<KnowledgeChunk> chunks = result.knowledgeChunks();
+        EvidenceGate.GateResult gate = evidenceGate.evaluate(result);
+        String answer;
+        if (!gate.allowed()) {
+            answer = properties.getGuard().getRefusalReply();
+        } else {
+            answer = client.map(chatClient -> generate(chatClient, question, chunks)).
+                    orElseGet(() -> knowledgeBase.formatOfflineAnswer(question, chunks));
+            if (client.isPresent() && !chunks.isEmpty() && properties.getGuard().isEnabled()) {
+                JudgeOutcome outcome = answerJudgeService.judge(question, answer, evidence(chunks),
+                        modelId.orElse(""));
+                if (outcome.judged() && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
+                    answer = properties.getGuard().getRefusalReply();
+                } else if (outcome.judged() && outcome.verdict() == JudgeVerdict.PARTIAL) {
+                    answer = answer + properties.getGuard().getPartialNotice();
+                }
+            }
+        }
         AnswerQuality quality = AnswerQualityClassifier.classify(answer, expectedKeywords);
         return new AnswerQualityReport.VerdictDetail(question, noAnswer, quality, preview(answer));
     }
@@ -90,6 +121,10 @@ public class AnswerQualityEvaluator {
                 user(question).
                 call().
                 content();
+    }
+
+    private List<String> evidence(List<KnowledgeChunk> chunks) {
+        return chunks.stream().map(chunk -> "【" + chunk.title() + "】\n" + chunk.content()).toList();
     }
 
     private List<String> loadNoAnswer() {

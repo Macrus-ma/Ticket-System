@@ -1,0 +1,149 @@
+package com.ticket.agent.application.guard;
+
+import com.ticket.agent.infrastructure.ai.AiModelRegistry;
+import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
+
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+/**
+ * 生成后模型裁判：校验回答是否被本轮证据支持，三态 supported/partial/unsupported。
+ * <p>
+ * 默认复用当前回答模型（在 AiModelRegistry 中按模型 id 取客户端），配置 {@code ticket.ai.guard.judge-model}
+ * 后可换成独立裁判模型。裁判超时、异常、返回无法解析都按 fail-closed 视为 unsupported，
+ * 宁可拒答也不把未经校验的回答输出给用户。
+ * </p>
+ */
+@Service
+public class AnswerJudgeService {
+
+    private static final Logger log = LoggerFactory.getLogger(AnswerJudgeService.class);
+
+    private static final String JUDGE_SYSTEM = """
+            You are a strict answer verifier for a ticketing platform.
+            Verify whether the ANSWER is fully supported by the EVIDENCE provided by the system.
+            Rules:
+            - supported: every factual claim in the answer is directly supported by the evidence.
+            - partial: the answer is mostly supported but contains minor unsupported or uncertain claims.
+            - unsupported: the answer contains key claims not supported by the evidence, contradicts the evidence,
+              or the evidence clearly does not cover the question.
+            Output exactly one lowercase token and nothing else: supported, partial, or unsupported.
+            """;
+
+    private static final int MAX_EVIDENCE_ITEM_LENGTH = 2000;
+
+    private final AiModelRegistry modelRegistry;
+
+    private final AgentAiProperties properties;
+
+    private final ExecutorService judgeExecutor;
+
+    public AnswerJudgeService(AiModelRegistry modelRegistry, AgentAiProperties properties,
+                              @Qualifier("answerJudgeExecutor") ExecutorService judgeExecutor) {
+        this.modelRegistry = modelRegistry;
+        this.properties = properties;
+        this.judgeExecutor = judgeExecutor;
+    }
+
+    /**
+     * 校验回答。没有证据或裁判关闭时直接跳过；有证据时调用裁判模型，失败一律返回 UNSUPPORTED。
+     *
+     * @param question        用户问题（已脱敏）
+     * @param answer          模型生成的完整回答（已脱敏）
+     * @param evidence        本轮证据：规则助手为检索片段，其他助手为工具/MCP 返回结果
+     * @param answeringModelId 当前回答模型 id；未配置独立裁判模型时复用它
+     */
+    public JudgeOutcome judge(String question, String answer, List<String> evidence, String answeringModelId) {
+        AgentAiProperties.GuardSpec guard = properties.getGuard();
+        if (!guard.isEnabled() || !guard.isJudgeEnabled()) {
+            return JudgeOutcome.skipped("JUDGE_DISABLED");
+        }
+        List<String> usableEvidence = evidence == null ? List.of() : evidence.stream().
+                filter(item -> StringUtils.hasText(item)).toList();
+        if (usableEvidence.isEmpty()) {
+            return JudgeOutcome.skipped("NO_EVIDENCE");
+        }
+        String judgeModelId = StringUtils.hasText(guard.getJudgeModel())
+                ? guard.getJudgeModel().trim() : answeringModelId;
+        Optional<ChatClient> client = modelRegistry.client(judgeModelId);
+        if (client.isEmpty()) {
+            return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true,
+                    StringUtils.hasText(judgeModelId) ? judgeModelId : "", "JUDGE_MODEL_UNAVAILABLE");
+        }
+        String prompt = userPrompt(question, answer, usableEvidence);
+        Future<String> future = judgeExecutor.submit(() -> client.get().prompt().
+                system(JUDGE_SYSTEM).
+                user(prompt).
+                call().
+                content());
+        try {
+            String raw = future.get(Math.max(100L, guard.getJudgeTimeoutMs()), TimeUnit.MILLISECONDS);
+            Optional<JudgeVerdict> verdict = parseVerdict(raw);
+            if (verdict.isEmpty()) {
+                log.warn("回答裁判返回无法解析的结果 model={}", judgeModelId);
+                return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_UNPARSEABLE");
+            }
+            return new JudgeOutcome(verdict.get(), true, judgeModelId, "JUDGE_" + verdict.get().name());
+        } catch (TimeoutException e) {
+            future.cancel(true);
+            log.warn("回答裁判超时 model={} timeoutMs={}", judgeModelId, guard.getJudgeTimeoutMs());
+            return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_TIMEOUT");
+        } catch (InterruptedException e) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            log.warn("回答裁判被中断 model={}", judgeModelId);
+            return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_INTERRUPTED");
+        } catch (ExecutionException e) {
+            log.warn("回答裁判调用失败 model={}", judgeModelId, e.getCause());
+            return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_FAILED");
+        } catch (RuntimeException e) {
+            log.warn("回答裁判处理失败 model={}", judgeModelId, e);
+            return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_FAILED");
+        }
+    }
+
+    /**
+     * 解析三态。先判 unsupported 再判 partial/supported，避免 "unsupported" 被误判成 "supported"。
+     */
+    public static Optional<JudgeVerdict> parseVerdict(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return Optional.empty();
+        }
+        String normalized = raw.toLowerCase(Locale.ROOT);
+        if (normalized.contains("unsupported") || normalized.contains("not supported")) {
+            return Optional.of(JudgeVerdict.UNSUPPORTED);
+        }
+        if (normalized.contains("partial")) {
+            return Optional.of(JudgeVerdict.PARTIAL);
+        }
+        if (normalized.contains("supported")) {
+            return Optional.of(JudgeVerdict.SUPPORTED);
+        }
+        return Optional.empty();
+    }
+
+    private String userPrompt(String question, String answer, List<String> evidence) {
+        StringBuilder builder = new StringBuilder("Question:\n").append(question == null ? "" : question).
+                append("\n\nEvidence:\n");
+        for (int i = 0; i < evidence.size(); i++) {
+            String item = evidence.get(i);
+            if (item.length() > MAX_EVIDENCE_ITEM_LENGTH) {
+                item = item.substring(0, MAX_EVIDENCE_ITEM_LENGTH) + "…";
+            }
+            builder.append('[').append(i + 1).append("] ").append(item).append("\n");
+        }
+        return builder.append("\nAnswer:\n").append(answer == null ? "" : answer).toString();
+    }
+}

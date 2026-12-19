@@ -35,6 +35,17 @@ public record AnswerQualityReport(
         return answerableQuestions == 0 ? 0D : (double) hallucinated / answerableQuestions;
     }
 
+    /** 误拒率：可答题中被门槛或裁判误拒的比例，越低越好 */
+    public double misRefusalRate() {
+        return answerableQuestions == 0 ? 0D : (double) misRefused / answerableQuestions;
+    }
+
+    /** 全体题拒答率：衡量门槛是否过于保守（无答案拒答 + 可答误拒） */
+    public double overallRefusalRate() {
+        int total = answerableQuestions + noAnswerQuestions;
+        return total == 0 ? 0D : (double) (refusedNoAnswer + misRefused) / total;
+    }
+
     /**
      * @param noAnswer      是否为无答案题（决定该题计入拒答率还是幻觉率）
      * @param answerPreview 回答截断预览，便于离线核对分类是否合理

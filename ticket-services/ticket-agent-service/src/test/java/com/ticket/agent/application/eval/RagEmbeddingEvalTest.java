@@ -10,6 +10,7 @@ import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
@@ -32,7 +33,8 @@ class RagEmbeddingEvalTest {
         assumeTrue(apiKey != null && !apiKey.isBlank(), "未设置 TICKET_AI_EMBEDDING_API_KEY，跳过真实 embedding 评测");
 
         AgentAiProperties properties = new AgentAiProperties();
-        RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(realEmbedding(apiKey), properties);
+        EmbeddingModel embedding = realEmbedding(apiKey);
+        RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(embedding, properties);
         RagEvaluator evaluator = new RagEvaluator(new RagEvalDataset(), assembly.retriever());
 
         List<EvalReport> reports = List.of(
@@ -44,9 +46,13 @@ class RagEmbeddingEvalTest {
         System.out.println(formatRow("MRR", reports, EvalReport::mrr));
         System.out.println(formatRow("HitRate@k", reports, EvalReport::hitRate));
 
+        String model = envOrDefault("TICKET_AI_EMBEDDING_MODEL", "text-embedding-v3");
+        String provider = envOrDefault("TICKET_AI_EMBEDDING_PROVIDER", "openai");
+        int dimensions = embedding.embed("维度探测").length;
+        int chunkCount = assembly.knowledgeBase().allChunks().size();
         Path output = Path.of("target", "rag-eval-openai.json");
         Files.createDirectories(output.getParent());
-        Files.writeString(output, renderJson(reports), StandardCharsets.UTF_8);
+        Files.writeString(output, renderJson(reports, provider, model, dimensions, chunkCount), StandardCharsets.UTF_8);
         System.out.println("[RAG-EVAL] 结果已写入 " + output.toAbsolutePath());
     }
 
@@ -72,9 +78,16 @@ class RagEmbeddingEvalTest {
         return row.append('\n').toString();
     }
 
-    private String renderJson(List<EvalReport> reports) {
+    private String renderJson(List<EvalReport> reports, String provider, String model, int dimensions,
+                              int chunkCount) {
         StringBuilder sb = new StringBuilder("{\n  \"generatedBy\": \"RagEmbeddingEvalTest\",\n");
-        sb.append("  \"embedding\": \"openai\",\n");
+        sb.append("  \"date\": \"").append(LocalDate.now()).append("\",\n");
+        sb.append("  \"provider\": \"").append(provider).append("\",\n");
+        sb.append("  \"model\": \"").append(model).append("\",\n");
+        sb.append("  \"dimensions\": ").append(dimensions).append(",\n");
+        sb.append("  \"chunkCount\": ").append(chunkCount).append(",\n");
+        sb.append("  \"dataset\": \"src/main/resources/eval/rag-qa.jsonl\",\n");
+        sb.append("  \"totalQuestions\": ").append(reports.get(0).totalQuestions()).append(",\n");
         sb.append("  \"metrics\": [\n");
         for (int i = 0; i < reports.size(); i++) {
             EvalReport r = reports.get(i);

@@ -9,6 +9,10 @@ import com.ticket.agent.application.confirmation.ConfirmationRecord;
 import com.ticket.agent.application.confirmation.ConfirmationStore;
 import com.ticket.agent.application.confirmation.ConfirmationToolCall;
 import com.ticket.agent.application.confirmation.ConfirmationUnavailableException;
+import com.ticket.agent.application.guard.AnswerJudgeService;
+import com.ticket.agent.application.guard.EvidenceGate;
+import com.ticket.agent.application.guard.JudgeOutcome;
+import com.ticket.agent.application.guard.JudgeVerdict;
 import com.ticket.agent.application.pii.PiiMaskingContext;
 import com.ticket.agent.application.pii.PiiMaskingException;
 import com.ticket.agent.application.tool.ToolAuditRecorder;
@@ -165,6 +169,10 @@ public class ChatServiceImpl implements ChatService {
 
     private final ObjectMapper objectMapper;
 
+    private final EvidenceGate evidenceGate;
+
+    private final AnswerJudgeService answerJudgeService;
+
     public ChatServiceImpl(ChatSessionRepository chatSessionRepository,
                            ChatMessageRepository chatMessageRepository,
                            KnowledgeBase knowledgeBase,
@@ -187,7 +195,9 @@ public class ChatServiceImpl implements ChatService {
                            OrderIdempotencyService orderIdempotencyService,
                            ToolCallingManager toolCallingManager,
                            ConfirmationStore confirmationStore,
-                           ObjectMapper objectMapper) {
+                           ObjectMapper objectMapper,
+                           EvidenceGate evidenceGate,
+                           AnswerJudgeService answerJudgeService) {
         this.chatSessionRepository = chatSessionRepository;
         this.chatMessageRepository = chatMessageRepository;
         this.knowledgeBase = knowledgeBase;
@@ -211,6 +221,8 @@ public class ChatServiceImpl implements ChatService {
         this.toolCallingManager = toolCallingManager;
         this.confirmationStore = confirmationStore;
         this.objectMapper = objectMapper;
+        this.evidenceGate = evidenceGate;
+        this.answerJudgeService = answerJudgeService;
     }
 
     /**
@@ -246,6 +258,13 @@ public class ChatServiceImpl implements ChatService {
         if (type == AssistantType.RULE) {
             RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
             citationChunks = ragResult.knowledgeChunks();
+            EvidenceGate.GateResult gate = evidenceGate.evaluate(ragResult);
+            if (!gate.allowed()) {
+                aiMetrics.answerGuard(type, "retrieval", "refused");
+                return refuseSync(chatId, userId, traceId, type, "rag-guard", TokenUsage.EMPTY, start,
+                        "RAG_EVIDENCE_" + gate.reason());
+            }
+            aiMetrics.answerGuard(type, "retrieval", "pass");
             if (resolved.chatClient().isEmpty()) {
                 // 规则助手未配置模型时仍可离线回答：直接返回检索原文，不视为失败
                 String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), citationChunks);
@@ -329,7 +348,8 @@ public class ChatServiceImpl implements ChatService {
                 if (ToolCallDecisions.isAwaitingDecision(response)) {
                     return handleSyncConfirmationPaused(chatId, userId, traceId, type, modelId, response, start);
                 }
-                return finishSyncAnswer(chatId, userId, traceId, type, modelId, response, citationChunks, pii, start);
+                return finishSyncAnswer(chatId, userId, traceId, type, modelId, response, citationChunks, pii,
+                        start, maskedMessage, callContext);
             } catch (PiiMaskingException e) {
                 throw failSyncPii(chatId, userId, traceId, type, start, e);
             }
@@ -348,18 +368,36 @@ public class ChatServiceImpl implements ChatService {
     private ChatSyncResponse finishSyncAnswer(String chatId, Long userId, String traceId, AssistantType type,
                                               String modelId, ChatResponse response,
                                               List<KnowledgeChunk> citationChunks, PiiMaskingContext pii,
-                                              long start) {
-        String answer = pii.restore(extractText(response));
+                                              long start, String maskedMessage, AiCallContext callContext) {
+        String rawAnswer = extractText(response);
+        String answer = pii.restore(rawAnswer);
         if (answer.isBlank()) {
             answer = EMPTY_ANSWER;
         }
         TokenUsage usage = extractUsage(response);
-        String answerWithSources = CitationFormatter.appendSources(answer, citationChunks);
+        List<KnowledgeChunk> sources = citationChunks;
+        boolean refused = false;
+        String traceError = "";
+        List<String> evidence = evidenceFor(type, citationChunks, callContext);
+        if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
+            JudgeOutcome outcome = answerJudgeService.judge(maskedMessage,
+                    rawAnswer.isBlank() ? answer : rawAnswer, evidence, modelId);
+            aiMetrics.answerGuard(type, "judge", judgeMetricResult(outcome));
+            if (outcome.judged() && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
+                answer = agentAiProperties.getGuard().getRefusalReply();
+                sources = List.of();
+                refused = true;
+                traceError = outcome.reason();
+            } else if (outcome.judged() && outcome.verdict() == JudgeVerdict.PARTIAL) {
+                answer = answer + agentAiProperties.getGuard().getPartialNotice();
+            }
+        }
+        String answerWithSources = CitationFormatter.appendSources(answer, sources);
         chatMessageRepository.save(newMessage(chatId, "assistant", answerWithSources, usage.totalTokens()));
-        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
-        aiMetrics.chatResult("success");
+        aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), !refused, traceError);
+        aiMetrics.chatResult(refused ? "refused" : "success");
         aiMetrics.recordTokens(usage.totalTokens());
-        return new ChatSyncResponse(chatId, answerWithSources, CitationFormatter.sources(citationChunks));
+        return new ChatSyncResponse(chatId, answerWithSources, CitationFormatter.sources(sources));
     }
 
     private ChatSyncResponse handleSyncConfirmationPaused(String chatId, Long userId, String traceId,
@@ -537,6 +575,7 @@ public class ChatServiceImpl implements ChatService {
                                      AssistantType type, AiCallContext callContext, List<Message> messages,
                                      String traceId, long start, PiiMaskingContext pii) {
         StringBuilder answer = new StringBuilder();
+        StringBuilder rawAnswer = new StringBuilder();
         PiiMaskingContext.StreamingRestorer restorer = pii.streamingRestorer();
         AtomicReference<ChatResponse> lastResponse = new AtomicReference<>();
         AtomicReference<PiiMaskingException> restoreFailure = new AtomicReference<>();
@@ -558,10 +597,10 @@ public class ChatServiceImpl implements ChatService {
                         return;
                     }
                     try {
+                        rawAnswer.append(text);
                         String restored = restorer.append(text);
                         if (!restored.isEmpty()) {
                             answer.append(restored);
-                            sendMessage(emitter, restored);
                         }
                     } catch (PiiMaskingException e) {
                         restoreFailure.set(e);
@@ -578,14 +617,30 @@ public class ChatServiceImpl implements ChatService {
                         String tail = restorer.flush();
                         if (!tail.isEmpty()) {
                             answer.append(tail);
-                            sendMessage(emitter, tail);
                         }
                         String full = answer.toString().isBlank() ? EMPTY_ANSWER : answer.toString();
                         TokenUsage usage = extractUsage(lastResponse.get());
+                        boolean refused = false;
+                        String traceError = "";
+                        List<String> evidence = callContext.toolEvidence();
+                        if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
+                            JudgeOutcome outcome = answerJudgeService.judge(record.userMessage(),
+                                    rawAnswer.toString().isBlank() ? full : rawAnswer.toString(),
+                                    evidence, record.modelId());
+                            aiMetrics.answerGuard(type, "judge", judgeMetricResult(outcome));
+                            if (outcome.judged() && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
+                                full = agentAiProperties.getGuard().getRefusalReply();
+                                refused = true;
+                                traceError = outcome.reason();
+                            } else if (outcome.judged() && outcome.verdict() == JudgeVerdict.PARTIAL) {
+                                full = full + agentAiProperties.getGuard().getPartialNotice();
+                            }
+                        }
+                        sendMessage(emitter, full);
                         chatMessageRepository.save(newMessage(record.chatId(), "assistant", full, usage.totalTokens()));
                         aiTraceRecorder.record(traceId, record.chatId(), record.userId(), record.modelId(), type,
-                                usage, cost(start), true, "");
-                        aiMetrics.chatResult("success");
+                                usage, cost(start), !refused, traceError);
+                        aiMetrics.chatResult(refused ? "refused" : "success");
                         aiMetrics.recordTokens(usage.totalTokens());
                     } catch (RuntimeException e) {
                         // 完成事件必须照常发出，否则前端一直等待 done 而超时
@@ -651,6 +706,14 @@ public class ChatServiceImpl implements ChatService {
             if (type == AssistantType.RULE) {
                 RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
                 chunks = ragResult.knowledgeChunks();
+                EvidenceGate.GateResult gate = evidenceGate.evaluate(ragResult);
+                if (!gate.allowed()) {
+                    aiMetrics.answerGuard(type, "retrieval", "refused");
+                    refuseStreamChat(emitter, chatId, userId, traceId, type, "rag-guard",
+                            "RAG_EVIDENCE_" + gate.reason(), start);
+                    return;
+                }
+                aiMetrics.answerGuard(type, "retrieval", "pass");
                 if (resolved.chatClient().isEmpty()) {
                     // 规则助手未配置模型时仍可离线回答：直接返回检索原文，不视为失败
                     String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
@@ -795,11 +858,12 @@ public class ChatServiceImpl implements ChatService {
             return;
         }
         try {
+            // 流式回答先完整缓冲，等生成结束做证据裁判后再一次性输出，避免未经校验的内容先发给用户
+            attempt.rawAnswer.append(text);
             String restored = attempt.restorer.append(text);
             if (!restored.isEmpty()) {
                 attempt.emittedAny = true;
                 attempt.answer.append(restored);
-                sendMessage(emitter, restored);
             }
         } catch (PiiMaskingException e) {
             attempt.piiFailure = e;
@@ -811,28 +875,46 @@ public class ChatServiceImpl implements ChatService {
             handlePiiStreamFailure(emitter, data, attempt.piiFailure);
             return;
         }
+        String answer;
         try {
-            String tail;
-            try {
-                tail = attempt.restorer.flush();
-            } catch (PiiMaskingException e) {
-                handlePiiStreamFailure(emitter, data, e);
-                return;
-            }
+            String tail = attempt.restorer.flush();
             if (!tail.isEmpty()) {
                 attempt.answer.append(tail);
-                sendMessage(emitter, tail);
             }
-            String answer = attempt.answer.toString().isBlank() ? EMPTY_ANSWER : attempt.answer.toString();
-            TokenUsage usage = extractUsage(attempt.lastResponse);
-            String answerWithSources = CitationFormatter.appendSources(answer, data.citationChunks());
+            answer = attempt.answer.toString().isBlank() ? EMPTY_ANSWER : attempt.answer.toString();
+        } catch (PiiMaskingException e) {
+            handlePiiStreamFailure(emitter, data, e);
+            return;
+        }
+        TokenUsage usage = extractUsage(attempt.lastResponse);
+        List<KnowledgeChunk> sources = data.citationChunks();
+        boolean refused = false;
+        String traceError = "";
+        List<String> evidence = evidenceFor(data.type(), data.citationChunks(), attempt.callContext);
+        if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
+            JudgeOutcome outcome = answerJudgeService.judge(data.maskedMessage(),
+                    attempt.rawAnswer.toString().isBlank() ? answer : attempt.rawAnswer.toString(),
+                    evidence, attempt.modelId);
+            aiMetrics.answerGuard(data.type(), "judge", judgeMetricResult(outcome));
+            if (outcome.judged() && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
+                answer = agentAiProperties.getGuard().getRefusalReply();
+                sources = List.of();
+                refused = true;
+                traceError = outcome.reason();
+            } else if (outcome.judged() && outcome.verdict() == JudgeVerdict.PARTIAL) {
+                answer = answer + agentAiProperties.getGuard().getPartialNotice();
+            }
+        }
+        try {
+            sendMessage(emitter, answer);
+            String answerWithSources = CitationFormatter.appendSources(answer, sources);
             chatMessageRepository.save(newMessage(data.chatId(), "assistant", answerWithSources, usage.totalTokens()));
             aiTraceRecorder.record(data.traceId(), data.chatId(), data.userId(), attempt.modelId, data.type(), usage,
-                    cost(data.startedAt()), true, "");
-            aiMetrics.chatResult("success");
+                    cost(data.startedAt()), !refused, traceError);
+            aiMetrics.chatResult(refused ? "refused" : "success");
             aiMetrics.recordTokens(usage.totalTokens());
             // 流式协议不变：来源作为最后一条普通 message 事件追加，前端无需改动
-            sendCitation(emitter, data.citationChunks());
+            sendCitation(emitter, sources);
         } catch (RuntimeException e) {
             // 完成事件必须照常发出：落库失败只记日志，否则前端会一直等待 done 而超时
             log.warn("流式回答落库失败 conversationId={}", data.chatId(), e);
@@ -1130,6 +1212,58 @@ public class ChatServiceImpl implements ChatService {
     }
 
     /**
+     * 检索门槛不足或裁判判定不支持时的同步拒答：不调生成模型、不返回来源。
+     */
+    private ChatSyncResponse refuseSync(String chatId, Long userId, String traceId, AssistantType type,
+                                        String model, TokenUsage usage, long start, String errorCode) {
+        String answer = agentAiProperties.getGuard().getRefusalReply();
+        chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
+        aiTraceRecorder.record(traceId, chatId, userId, model, type, usage, cost(start), false, errorCode);
+        aiMetrics.chatResult("refused");
+        aiMetrics.recordTokens(usage.totalTokens());
+        return new ChatSyncResponse(chatId, answer, List.of());
+    }
+
+    /** 流式拒答：检索门槛不足时直接推送固定拒答文案，不调用模型 */
+    private void refuseStreamChat(SseEmitter emitter, String chatId, Long userId, String traceId, AssistantType type,
+                                  String model, String errorCode, long start) {
+        String answer = agentAiProperties.getGuard().getRefusalReply();
+        aiMetrics.chatResult("refused");
+        try {
+            chatMessageRepository.save(newMessage(chatId, "assistant", answer, 0));
+            aiTraceRecorder.record(traceId, chatId, userId, model, type, TokenUsage.EMPTY, cost(start), false,
+                    errorCode);
+        } catch (RuntimeException e) {
+            // 拒答提示必须送达用户，落库失败只记日志
+            log.warn("拒答消息落库失败 conversationId={}", chatId, e);
+        }
+        sendMessage(emitter, answer);
+        sendDone(emitter, chatId);
+    }
+
+    /**
+     * 本轮裁判证据：规则助手取检索片段；对话/运维助手取本轮工具/MCP 返回。
+     * 没有证据的寒暄或纯提示不触发裁判。
+     */
+    private List<String> evidenceFor(AssistantType type, List<KnowledgeChunk> chunks, AiCallContext context) {
+        if (type == AssistantType.RULE) {
+            return chunks.stream().map(chunk -> "【" + chunk.title() + "】\n" + chunk.content()).toList();
+        }
+        return context == null ? List.of() : context.toolEvidence();
+    }
+
+    private String judgeMetricResult(JudgeOutcome outcome) {
+        if (!outcome.judged()) {
+            return "skipped";
+        }
+        return switch (outcome.verdict()) {
+            case SUPPORTED -> "supported";
+            case PARTIAL -> "partial";
+            case UNSUPPORTED -> "JUDGE_UNSUPPORTED".equals(outcome.reason()) ? "refused" : "failed";
+        };
+    }
+
+    /**
      * 规则助手检索前做多轮改写。原问题与改写结果只写日志（含 PII 脱敏），
      * 不改 d_ai_trace 表结构，避免为一条调试信息引入数据库迁移。
      */
@@ -1251,6 +1385,9 @@ public class ChatServiceImpl implements ChatService {
         private final PiiMaskingContext.StreamingRestorer restorer;
 
         private final StringBuilder answer = new StringBuilder();
+
+        /** 模型原始（已脱敏）回答，用占位符形式送给裁判，避免把还原后的 PII 再发给模型 */
+        private final StringBuilder rawAnswer = new StringBuilder();
 
         private volatile boolean emittedAny;
 

@@ -9,7 +9,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.VectorStore;
-import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -17,16 +16,15 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 规则知识库的向量索引。
+ * 进程内 SimpleVectorStore 向量索引：离线单测与真实 embedding 评测使用，也保留为最简单直连向量检索实现。
  * <p>
- * 启动时把 {@link KnowledgeBase} 里的全部片段写成 Spring AI {@link Document} 灌入 {@link VectorStore}
- * （SimpleVectorStore，进程内内存），检索时按余弦相似度召回。
- * 索引为空或 embedding 抛异常时返回空列表，由混合检索自然退化为纯关键词。
+ * Spring 运行时由 {@link RuntimeKnowledgeVectorIndex} 负责 ES/Redis 版本化索引；
+ * 本类不标注组件，避免两个向量检索 Bean 冲突。索引为空或 embedding 抛异常时返回空列表，
+ * 由混合检索自然退化为纯关键词。
  * </p>
  */
-@Component
 @RequiredArgsConstructor
-public class KnowledgeVectorIndex {
+public class KnowledgeVectorIndex implements KnowledgeVectorSearcher {
 
     private static final Logger log = LoggerFactory.getLogger(KnowledgeVectorIndex.class);
 
@@ -70,6 +68,7 @@ public class KnowledgeVectorIndex {
         }
     }
 
+    @Override
     public boolean isReady() {
         return ready;
     }
@@ -79,6 +78,7 @@ public class KnowledgeVectorIndex {
      *
      * @return 命中的片段与相似度（1 - 距离），按相似度降序
      */
+    @Override
     public List<VectorHit> search(String query, int topK) {
         if (!ready || query == null || query.isBlank()) {
             return List.of();
@@ -116,9 +116,5 @@ public class KnowledgeVectorIndex {
             return Math.max(0D, 1D - number.doubleValue());
         }
         return 0D;
-    }
-
-    /** 向量召回结果 */
-    public record VectorHit(KnowledgeChunk chunk, double similarity) {
     }
 }

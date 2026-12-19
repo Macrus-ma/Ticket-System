@@ -1,0 +1,15 @@
+{
+  "generatedBy": "RagEmbeddingEvalTest",
+  "date": "2026-12-20",
+  "provider": "ollama",
+  "model": "qwen3-embedding:0.6b",
+  "dimensions": 1024,
+  "chunkCount": 103,
+  "dataset": "src/main/resources/eval/rag-qa.jsonl",
+  "totalQuestions": 41,
+  "metrics": [
+    {"k": 1, "topK": 3, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000},
+    {"k": 3, "topK": 3, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000},
+    {"k": 5, "topK": 5, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000}
+  ]
+}

@@ -1,6 +1,6 @@
 # Ticket-System
 
-**演出票务后端 + AI Agent。提供可复现的压测/故障演练工具与 41 题 RAG 离线评测基线。**
+**演出票务后端 + AI Agent。提供可复现的压测/故障演练工具与 41 题 RAG 检索 + 44 题答案质量真实评测基线。**
 
 [快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
 
@@ -55,7 +55,7 @@ Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信
 | 服务发现 | Eureka（Spring Cloud Netflix） |
 | 注册与配置 | Nacos 2.5.2 配置中心（`spring.config.import=nacos:` + 热更新，见 [ADR-0002](docs/adr/0002-nacos-config-center.md)）；服务发现仍用 Eureka（与 Nacos 的分工见 [ADR-0003](docs/adr/0003-service-consolidation.md)） |
 | 分库分表 | ShardingSphere-JDBC 5.5.3（订单 2 库 × 4 表、支付 2 库 × 2 表；票务单表与订单分片表共用 `ticket_order_0/1` 数据源） |
-| 向量检索 | Spring AI `SimpleVectorStore` + 可插拔 Embedding（本地哈希 / OpenAI 兼容 `text-embedding-v3`） |
+| 向量检索 | ES 3 节点 dense_vector kNN（多节点客户端）+ Redis 快照降级 + 内存 `SimpleVectorStore`；Embedding 支持 Ollama `qwen3-embedding:0.6b`（1024 维）与本地哈希离线降级 |
 | 网关 | Spring Cloud Gateway (WebFlux) |
 | 文档 | springdoc-openapi 3.2.1 |
 | 消息队列 | RabbitMQ 4（management）+ Spring AMQP | 仅通知中心使用；Boot 4.2 接入 `spring-boot-starter-rabbitmq`（经典 RabbitMQ，区别于通用 AMQP 1.0 的 `spring-boot-starter-amqp`）；原 Kafka 已移除（ADR-0003/0004） |
@@ -76,7 +76,7 @@ ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠�
    ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
     ├── ticket-pay-service         :8085  支付单、退款、Mock/支付宝沙箱渠道、支付宝查单补偿、T+1 渠道对账
     ├── ticket-notification-service:8089  通知中心：事件消费、站内信、SMTP/Mock 邮件与 Mock 短信、SSE、死信/投递/审计与保留清理
-   ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
+    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG 知识库版本管理 / 内置 MCP 工具服务 :8086/mcp）
    └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
 ticket-eureka-server :8761   服务发现
 Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（管理端口 :15672）    Elasticsearch :9200    Jaeger（可选链路追踪）
@@ -136,7 +136,9 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 ### AI Agent（Spring AI 2.1）
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
-- **规则助手**：RAG v2 —— 向量（SimpleVectorStore + embedding）+ 关键词双路召回、RRF 融合、覆盖率重排；未配置 AI Key 时仍用本地哈希 embedding 做混合检索并返回命中原文与引用来源，只有 `RAG_VERSION<2`、向量索引未就绪或向量检索异常时才退回纯关键词
+- **规则助手**：RAG v2 —— 向量 + 关键词双路召回、RRF 融合、覆盖率重排；主检索走 ES 3 节点 kNN（dense_vector，多节点客户端轮询/故障摘除），ES 不可用时加载 Redis 快照做内存语义降级，Redis 也不可用时退回关键词；Embedding 默认本机 Ollama `qwen3-embedding:0.6b`（1024 维），远程不可用时回退本地哈希；未发布知识版本时退回 classpath 知识库
+- **知识库版本管理**：MySQL 不可变版本/文档/片段表；ADMIN 接口列出、从 classpath 或上传 Markdown 创建草稿、发布、回滚、重建索引；发布原子切换 active 版本并同步 ES/Redis，回滚复用已持久化向量/索引，多实例短轮询自动生效；前端 `/admin/knowledge` 管理页
+- **拒答门槛与二次校验**：检索证据门槛不足直接拒答不调生成模型；有检索片段/工具结果的回答生成后经模型裁判二次校验（`supported/partial/unsupported`，仅 `unsupported` 拒答，`partial` 保留提示；裁判超时/异常 fail-closed）；流式回答缓冲完整答案后校验再输出；指标 `ticket.ai.answer.guard`、`ticket.ai.chat{result=refused}` 与 `d_ai_trace` 记录
 - **运维助手**：通过内置 MCP 工具服务（`/mcp` Streamable HTTP，随 agent 进程暴露）提供工具：服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询；MCP 客户端不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
 - **多模型切换**：`/api/agent/models` 列出可用模型，请求体 `model` 字段切换（DeepSeek / 千问等 OpenAI 兼容端点），不可用模型自动回退默认
 - **模型容灾**：按模型独立熔断（连续失败 3 次/冷却 30 秒/半开探测）；请求模型优先、按配置顺序 fallback，仅首包前且仅对超时/连接/429/5xx 切换，4xx/内容策略不切换也不计熔断
@@ -145,14 +147,14 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **工具轮次预算与轨迹**：最多 5 轮工具调用（可配），超限后下一轮强制不带工具收尾；每轮模型/工具/耗时/token 写 `d_operation_log`（`AiRound`），不迁移 `d_ai_trace`
 - **模型链路 PII 脱敏**：手机号/身份证/邮箱/银行卡在发给模型前替换为稳定占位符，回答流式/同步还原，工具参数还原、工具结果回传模型前再脱敏；脱敏链路异常 fail-closed 拒绝本次模型调用
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
-- 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（本地哈希 embedding）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
+- 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（embedding 不可用时回退本地哈希）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
 
 ### 治理与监控
 
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、知识库管理页、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
 
 ### 深度验证（可测量、可故障、可演进）
 
@@ -162,7 +164,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
 - **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款/自动退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、失败投递人工重试、发送前偏好取消、管理审计、保留清理、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护、模型输入/输出/工具全链路 PII 脱敏、工具调用审计（`d_operation_log`）、模型级熔断与 fallback、跨轮下单幂等、写操作两步确认、工具轮次上限与每轮轨迹（离线单测覆盖 `PiiMaskingContextTest`、`OrderIdempotencyServiceTest`、`ToolRoundAdvisorTest`、`ModelErrorClassifierTest`、`ConfirmationStoreTest`）
+- **AI 深度**：2026-12-20 实跑基线（103 个正式知识片段）：Ollama `qwen3-embedding:0.6b` 真实 embedding 41 题 Recall@1/3/5=1.0000、MRR=1.0000；门槛校准 41 主 + 5 留出 + 3 无答案全部通过、误拒 0/46；DeepSeek `deepseek-chat` 44 题端到端拒答率 3/3、幻觉率 0/41、误拒率 0/41；离线哈希 41 题 Recall@1=0.9837 / Recall@3=1.0000 / MRR=1.0000；留出集真实 embedding Recall@3=0.6000 已如实记录。覆盖检索评测（`RagBaselineEvalTest`、`RagEmbeddingEvalTest`）、答案质量评测（`AnswerQualityEvalTest`、`AnswerQualityModelEvalTest`）、门槛/裁判校准（`GuardCalibrationTest`）、1500 条合成片段容量与 ES/Redis 降级测试、知识库版本管理测试；复现命令、口径与限制见 [AI 评测基线](docs/ai-eval.md) 与 [RAG 知识库与向量存储](docs/rag-vector-store.md)，并补充多轮查询改写、引用来源、prompt 注入防护、全链路 PII 脱敏、工具审计、模型熔断与 fallback、跨轮下单幂等、写操作两步确认、工具轮次上限与每轮轨迹（`PiiMaskingContextTest`、`OrderIdempotencyServiceTest`、`ToolRoundAdvisorTest`、`ModelErrorClassifierTest`、`ConfirmationStoreTest`）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit{model}`、`ticket.ai.model.fallback{from,to,result}`；通知中心计数器含 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，Gauge 含 `ticket.trade.notification.outbox.backlog`、`ticket.trade.notification.outbox.oldest_pending_age_seconds`、`ticket.notification.delivery.backlog{status}`、`ticket.notification.dead_letter.backlog{status}`
 
 ## 安全说明
@@ -252,4 +254,6 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ �
 - [独立通知中心与 RabbitMQ 异步边界（ADR-0004）](docs/adr/0004-notification-center.md)
 - [AI 助手工具调用安全与可靠性（ADR-0005）](docs/adr/0005-ai-agent-tool-safety.md)
 - [支付渠道支付宝沙箱接入与查单补偿（ADR-0006）](docs/adr/0006-alipay-channel.md)
+- [RAG 知识库与向量存储](docs/rag-vector-store.md)
+- [知识库版本、ES 集群与回答校验（ADR-0007）](docs/adr/0007-rag-knowledge-index.md)
 - [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）

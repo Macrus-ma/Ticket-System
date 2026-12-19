@@ -6,6 +6,10 @@ import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 
 import java.util.List;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -39,6 +43,9 @@ public final class AiCallContext {
 
     private final java.util.Set<String> toolNames = ConcurrentHashMap.newKeySet();
 
+    /** 本轮工具/MCP 返回的证据文本，去重保序，供生成后裁判校验 */
+    private final Set<String> toolEvidence = Collections.synchronizedSet(new LinkedHashSet<>());
+
     private volatile boolean toolsExecuted;
 
     public AiCallContext(Long userId, String chatId, String traceId, AssistantType type, String modelId, int maxRounds) {
@@ -58,7 +65,11 @@ public final class AiCallContext {
         if (prompt == null || !(prompt.getOptions() instanceof ToolCallingChatOptions options)) {
             return null;
         }
-        Object value = options.getToolContext().get(TOOL_CONTEXT_KEY);
+        java.util.Map<String, Object> toolContext = options.getToolContext();
+        if (toolContext == null) {
+            return null;
+        }
+        Object value = toolContext.get(TOOL_CONTEXT_KEY);
         return value instanceof AiCallContext context ? context : null;
     }
 
@@ -94,6 +105,26 @@ public final class AiCallContext {
 
     public java.util.Set<String> allToolNames() {
         return java.util.Set.copyOf(toolNames);
+    }
+
+    /** 记录工具返回文本证据（过长截断，避免日志类工具结果撑爆裁判提示词） */
+    public void observeToolEvidence(List<String> evidence) {
+        if (evidence == null) {
+            return;
+        }
+        for (String item : evidence) {
+            if (item == null || item.isBlank()) {
+                continue;
+            }
+            String normalized = item.length() > 4000 ? item.substring(0, 4000) + "…" : item;
+            toolEvidence.add(normalized);
+        }
+    }
+
+    public List<String> toolEvidence() {
+        synchronized (toolEvidence) {
+            return List.copyOf(new ArrayList<>(toolEvidence));
+        }
     }
 
     public Long userId() {

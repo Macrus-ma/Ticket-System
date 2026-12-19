@@ -21,11 +21,13 @@ public final class AnswerQualityClassifier {
     }
 
     public static AnswerQuality classify(String answer, List<String> expectedKeywords) {
-        if (isRefusal(answer)) {
-            return AnswerQuality.REFUSED;
-        }
+        // 先看是否命中标注证据词：模型常在完整回答末尾补充「未收录的情况…」提示，
+        // 若因此判成拒答会把有据回答误记为误拒；无答案题没有证据词，仍会落到拒答判断
         if (containsAny(answer, expectedKeywords)) {
             return AnswerQuality.GROUNDED;
+        }
+        if (isRefusal(answer)) {
+            return AnswerQuality.REFUSED;
         }
         return AnswerQuality.HALLUCINATED;
     }

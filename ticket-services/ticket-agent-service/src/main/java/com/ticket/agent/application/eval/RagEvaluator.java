@@ -15,10 +15,9 @@ import java.util.Locale;
 /**
  * RAG 离线评测器：跑真实混合检索，用人工标注的关键词/来源算 Recall@k、MRR 与命中率。
  * <p>
- * <b>当前 embedding 是本地哈希向量（{@code LocalHashEmbeddingModel}），只把「用词重合」变成余弦相似度，
- * 没有语义泛化能力</b>（同义改写、跨领域近义表达都召不回）。所以这份报告的意义不是“RAG 效果好不好”，
- * 而是<b>替换成真实 embedding 之前的基线</b>：改动知识库、切分策略、RRF 参数或 embedding 之后重跑同一套题，
- * 指标的变化才有可比性。等 {@code ticket.ai.embedding.provider=openai} 落地后，用同一命令对比即可判断收益。
+ * 当前运行时默认接本机 Ollama {@code qwen3-embedding:0.6b}（1024 维）；离线/无模型降级时使用本地哈希向量
+ * （{@code LocalHashEmbeddingModel}），只把「用词重合」变成余弦相似度，没有语义泛化能力。
+ * 评测测试可用不同 embedding 跑同一套题，指标变化才有可比性。
  * </p>
  * <p>
  * 为什么放在 application 层：它不引入新的存储与协议，只是「读评测集 + 调检索 + 算指标」的用例编排，
@@ -31,7 +30,7 @@ public class RagEvaluator {
 
     private static final Logger log = LoggerFactory.getLogger(RagEvaluator.class);
 
-    /** 名次超过这个值没有业务意义（知识库总共 13 个片段），同时防止有人传 k=100000 拖慢接口 */
+    /** 名次超过这个值没有业务意义（知识库片段规模有限），同时防止有人传 k=100000 拖慢接口 */
     private static final int MAX_K = 20;
 
     private final RagEvalDataset dataset;

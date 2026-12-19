@@ -40,6 +40,10 @@ public class AgentAiProperties {
 
     private ConfirmationSpec confirmation = new ConfirmationSpec();
 
+    private KnowledgeSpec knowledge = new KnowledgeSpec();
+
+    private GuardSpec guard = new GuardSpec();
+
     @Data
     public static class ModelSpec {
 
@@ -94,7 +98,7 @@ public class AgentAiProperties {
     @Data
     public static class EmbeddingSpec {
 
-        /** local：本地哈希向量（离线可用）；openai：任意 OpenAI 兼容 /embeddings 接口 */
+        /** openai/ollama：任意 OpenAI 兼容 /embeddings 接口；local：本地哈希向量（离线降级） */
         private String provider = "local";
 
         private int dimensions = 512;
@@ -146,5 +150,83 @@ public class AgentAiProperties {
     public static class ConfirmationSpec {
 
         private long ttlMinutes = 5;
+    }
+
+    /**
+     * 知识库版本与向量索引配置。
+     * <p>
+     * 版本切换采用「短轮询 active 版本」而不是广播：多实例只需各自每秒读一次 DB 中的 active 指针，
+     * 发布/回滚提交后最多延迟一个轮询周期生效，避免引入额外的消息中间件依赖。
+     * </p>
+     */
+    @Data
+    public static class KnowledgeSpec {
+
+        /** 当前生效版本的轮询间隔；每次检索最多回源一次 DB */
+        private long versionPollIntervalMs = 2000L;
+
+        /** 每个版本一个 ES 索引：{prefix}-v{versionNo} */
+        private String indexPrefix = "ticket-knowledge";
+
+        /** ES 多节点地址，逗号分隔；为空时跳过 ES，仅使用 Redis 快照或关键词 */
+        private List<String> elasticsearchUris = new ArrayList<>();
+
+        private String elasticsearchUsername;
+
+        private String elasticsearchPassword;
+
+        /** ES 单次请求超时，避免集群故障时拖慢聊天 */
+        private long elasticsearchTimeoutMs = 3000L;
+
+        /** Redis 当前版本向量快照保留天数；过期后降级关键词，重建索引/回滚会重新写入 */
+        private long snapshotTtlDays = 30L;
+
+        private String snapshotKeyPrefix = "ticket:agent:knowledge:snapshot";
+    }
+
+    /**
+     * 拒答门槛与生成后模型裁判配置。阈值来自 41+3 题与留出集的校准结果，可按线上误拒率调整。
+     */
+    @Data
+    public static class GuardSpec {
+
+        private boolean enabled = true;
+
+        /** 命中片段数下限 */
+        private int minEvidenceCount = 1;
+
+        /** 重排分下限（关键词降级模式使用覆盖率折算分） */
+        private double minScore = 0.25d;
+
+        /** 查询词覆盖率下限 */
+        private double minCoverage = 0.03d;
+
+        /** 向量相似度下限，仅混合检索模式下生效，避免关键词降级被误拒 */
+        private double minVectorSimilarity = 0.49d;
+
+        /** 关键词降级/本地哈希向量的覆盖率下限：与真实语义 embedding 分布不同，单独校准 */
+        private double keywordMinCoverage = 0.2d;
+
+        /** 关键词降级/本地哈希向量的重排分下限 */
+        private double keywordMinScore = 0.3d;
+
+        /** 本地哈希向量的相似度下限（无语义泛化能力，阈值远低于真实 embedding） */
+        private double localHashMinVectorSimilarity = 0.15d;
+
+        /** 生成后裁判开关；关闭后只保留检索门槛 */
+        private boolean judgeEnabled = true;
+
+        /** 独立裁判模型 id；留空表示复用当前回答模型 */
+        private String judgeModel = "";
+
+        /** 裁判超时毫秒；超时按 fail-closed 拒答 */
+        private long judgeTimeoutMs = 15000L;
+
+        /** 门槛不足或裁判判定不支持的固定拒答文案 */
+        private String refusalReply =
+                "抱歉，当前未找到足以支持该回答的依据，无法回答该问题。请补充信息或查看平台官方说明。";
+
+        /** 裁判判定 partial 时追加的降级提示 */
+        private String partialNotice = "\n\n提示：以上回答的部分内容缺少检索证据的完全支持，请以官方规则原文为准。";
     }
 }

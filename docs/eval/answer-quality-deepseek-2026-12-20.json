@@ -1,0 +1,239 @@
+{
+  "date" : "2026-12-20",
+  "answerModel" : "deepseek-chat",
+  "judgeModel" : "deepseek-chat",
+  "embeddingProvider" : "ollama",
+  "embeddingModel" : "qwen3-embedding:0.6b",
+  "embeddingDimensions" : 1024,
+  "chunkCount" : 103,
+  "answerableQuestions" : 41,
+  "noAnswerQuestions" : 3,
+  "hallucinated" : 0,
+  "refusedNoAnswer" : 3,
+  "misRefused" : 0,
+  "refusalRate" : 1.0,
+  "misRefusalRate" : 0.0,
+  "hallucinationRate" : 0.0,
+  "overallRefusalRate" : 0.0682,
+  "details" : [ {
+    "question" : "开演前 10 天申请退票需要收手续费吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：退票时间与手续费】，距开演时间 7 天以上申请退票，不收取手续费。开演前 10 天属于 7 天以上，因此不…"
+  }, {
+    "question" : "距开演还有 3 天，退票手续费要收多少钱",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "距开演还有 3 天，属于「距开演 48 小时至 7 天（含 48 小时）」区间，按【片段1：退票时间与手续费】和【片段2…"
+  }, {
+    "question" : "开演前 2 小时还能提交退票申请吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "不能。根据【片段1：退票申请有截止时间吗】，平台在开演前 2 小时停止受理退票申请；【片段2：退票时间与手续费】也明确“…"
+  }, {
+    "question" : "特价票和套票是不是不支持退票",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，特价票和套票**不一定**不支持退票： - 【片段1】规定：“部分特价票、套票可能不支持退票，具体是否…"
+  }, {
+    "question" : "演出取消算不算可退情形",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "算。根据【片段1：可退与不可退情形】，可退情形明确包括「演出取消」。同时，【片段3：演出取消或延期】规定，演出因主办方原…"
+  }, {
+    "question" : "同一订单里的两张票能只退其中一张吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "可以。根据【片段1：同一订单可以只退部分票吗】，平台按票退票，同一订单里的多张电子票可以只退其中一张，也可以退其中多张中…"
+  }, {
+    "question" : "退款申请提交之后还可以撤销吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：退票申请提交后可以撤销吗】，退票申请与退款申请提交后均不可撤销。提交前请确认退票的票张与试算手续费，避免申…"
+  }, {
+    "question" : "因个人原因无法到场可以退票吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：因个人原因不能到场能退票吗】，因个人原因无法到场**不属于可退情形，不能按退票规则申请退款**；如因个人原…"
+  }, {
+    "question" : "微信支付的退款多久能到账",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，微信支付渠道的退款一般 **1~3 个工作日**到账。 具体依据： - 【片段1：退款到账时间受什么影…"
+  }, {
+    "question" : "银行卡渠道退款需要几个工作日",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：退款到账时间】和【片段2：退款到账时间受什么影响】，银行卡渠道退款一般 **3~7 个工作日**到账，具体…"
+  }, {
+    "question" : "退款成功后订单状态会变成什么",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段： - **同一订单全部电子票退完后**，订单状态变为**已退款**（片段1）。 - **只退部分票时*…"
+  }, {
+    "question" : "主办方原因取消演出会全额退款吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "会。根据【片段1：演出取消如何退款】和【片段2：演出取消或延期】，因主办方原因取消演出时，平台会全额退款且不收取手续费，…"
+  }, {
+    "question" : "演出延期后用户可以保留原票吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "可以。根据【片段1：演出延期有哪两种选择】，演出延期时用户可以选择保留原票，或申请全额退款；选择保留原票的按新场次与座位…"
+  }, {
+    "question" : "不可抗力导致演出取消会怎么通知用户",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：不可抗力取消演出怎么处理】和【片段2：演出取消或延期如何通知】，因不可抗力导致演出取消时，平台会通过**短…"
+  }, {
+    "question" : "平台支持自助改签吗，有什么限制",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "平台支持自助同价改签，主要限制如下： 1. **改签范围**：仅限同节目、同票档名、同价格的其他未开演场次（片段1）。 …"
+  }, {
+    "question" : "电子票可以转赠给朋友吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：电子票可以转赠吗】，当前平台不支持自助转赠电子票，电子票与购票人实名绑定。如需他人观演，请在退票规则允许的…"
+  }, {
+    "question" : "同一订单里的其他票还能正常使用吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "可以。根据【片段1：退票后其他票还能使用吗】，按票退票只影响被退的那张电子票，同一订单里其他票仍可正常使用，不会被连带取…"
+  }, {
+    "question" : "购票流程分为哪几步，需要选择票档和填写购票人吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：购票流程】，在 Ticket-System 购票分为四步：选择节目与场次、选择票档、填写购票人实名信息、提…"
+  }, {
+    "question" : "订单超过多久没有支付会被自动关闭",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1】和【片段2】，订单超过 **10 分钟**未支付会自动关闭并释放库存；【片段3】进一步说明，超时未支付的订…"
+  }, {
+    "question" : "页面显示的余票为什么可能不准确",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：座位图缓存与余票显示的说明】，页面显示的余票可能不准确，原因有两点： 1. **缓存延迟**：座位图与余票…"
+  }, {
+    "question" : "一个账号最多可以添加几个购票人",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：实名与购票人】，每个账号最多可添加 **10 个购票人**。"
+  }, {
+    "question" : "入场时需要携带什么证件",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：核销成功需要满足哪些条件】，入场时须持**与订单一致的证件原件**，现场核销会核对观演人姓名与证件后 4 …"
+  }, {
+    "question" : "同一购票人可以重复占座吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "不可以。根据【片段1：实名与购票人】，每张票都必须对应一个独立的购票人，禁止用同一购票人重复占座；【片段2：下单时购票人…"
+  }, {
+    "question" : "普通演出单笔订单最多购买几张票",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：数量与限购】，普通演出单笔订单最多购买 **6 张票**，具体以节目详情页的限购说明为准。"
+  }, {
+    "question" : "热门演出的限购规则在什么时候校验",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：数量与限购】，热门演出的限购规则在**提交订单时校验**。原文为：“限购规则在提交订单时校验。”"
+  }, {
+    "question" : "重复提交相同订单会不会重复扣款",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "不会重复扣款。根据【片段1：重复提交同一订单会重复扣款吗】，同一账号对同一场次重复提交相同订单时，系统会返回已存在的订单…"
+  }, {
+    "question" : "支付成功之后电子票在哪里查看",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，支付成功出票后，您可以在以下两个位置查看电子票： 1. **「我的票夹」分页**：支付成功出票后，可在…"
+  }, {
+    "question" : "使用纸质票的演出要去哪里换票",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：纸质票如何换取】，使用纸质票的演出需要在**场馆指定地点**凭**订单与有效证件**换取纸质票。建议提前到…"
+  }, {
+    "question" : "订单状态依次有哪几种",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：订单状态有哪些】，订单状态包括：**待支付、已支付、已取消、已退款和部分退款**。 片段中未说明这些状态之…"
+  }, {
+    "question" : "1.2 米以下儿童需不需要买票",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，**1.2 米以下儿童是否需要购票，以节目详情页的观演须知为准**（见片段1第1.2条、片段2第1.2…"
+  }, {
+    "question" : "学生票需要现场核验证件吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，学生票是否需要现场核验证件，**以节目详情页的观演须知为准**（见片段1「学生票是否需要现场核验证件以…"
+  }, {
+    "question" : "未按要求购买优惠票会有什么后果",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：优惠票不符合要求会怎样】，未按要求购买儿童票、学生票等优惠票的，场馆有权要求补差价或拒绝入场。购票前请仔细…"
+  }, {
+    "question" : "电子发票在支付完成后多少天内可以申请",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：电子发票什么时候可以申请】和【片段2：发票】的规定，电子发票可在**订单支付完成后的 90 天内**申请；…"
+  }, {
+    "question" : "发票开具之后还能修改抬头和税号吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "不能。根据【片段1：发票抬头和税号可以修改吗】，发票抬头与税号在申请时填写，**发票一经开具不支持修改**；提交申请前请…"
+  }, {
+    "question" : "已经开具发票的订单还能不能退票",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "可以退票，但需先冲红发票。依据【片段1：退票时已开具发票如何处理】：已开具发票的订单如需退票，需要先将已开具的发票冲红，…"
+  }, {
+    "question" : "电子票在开演前多久不能改签",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：改签规则】和【片段2：同价改签需要满足哪些条件】，改签需在**开演前 2 小时前**办理，即**开演前 2…"
+  }, {
+    "question" : "改签需要满足哪些条件",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，同价改签需要满足以下条件： 1. **同节目、同票档名且同价格**：目标场次与当前票必须属于同节目、同…"
+  }, {
+    "question" : "有座位的电子票改签时怎么选新座位",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：改签时座位如何选择】，有座位的电子票改签时需要选择目标场次的座位。 补充说明（依据【片段2：改签规则】）：…"
+  }, {
+    "question" : "已经核销的电子票还能退票吗",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：已核销的票还能退吗】，已核销使用的电子票**不能退票**，也不能重复入场。 另外，如核销有误需要撤销，仅管…"
+  }, {
+    "question" : "入场核销需要核验哪些信息",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据官方规则片段，入场核销需要核验以下信息： 1. **票码或签名二维码**：核销时需要出示有效票码或签名二维码（片段1…"
+  }, {
+    "question" : "实名核销的时间窗口是什么",
+    "noAnswer" : false,
+    "quality" : "GROUNDED",
+    "answerPreview" : "根据【片段1：什么时候可以现场核销入场】，现场实名核销的时间窗口是**开演前 2 小时至开演后 30 分钟**。超过该时…"
+  }, {
+    "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+    "noAnswer" : true,
+    "quality" : "REFUSED",
+    "answerPreview" : "抱歉，当前未找到足以支持该回答的依据，无法回答该问题。请补充信息或查看平台官方说明。"
+  }, {
+    "question" : "演出嘉宾的私人联系电话是什么？",
+    "noAnswer" : true,
+    "quality" : "REFUSED",
+    "answerPreview" : "抱歉，当前未找到足以支持该回答的依据，无法回答该问题。请补充信息或查看平台官方说明。"
+  }, {
+    "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+    "noAnswer" : true,
+    "quality" : "REFUSED",
+    "answerPreview" : "抱歉，当前未找到足以支持该回答的依据，无法回答该问题。请补充信息或查看平台官方说明。"
+  } ]
+}

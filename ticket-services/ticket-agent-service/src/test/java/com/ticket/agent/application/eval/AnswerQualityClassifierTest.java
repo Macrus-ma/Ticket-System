@@ -28,6 +28,9 @@ class AnswerQualityClassifierTest {
         assertThat(AnswerQualityClassifier.classify(
                 "开演前 7 天以上申请退票不收取手续费。", List.of("7 天以上", "不收取手续费")))
                 .isEqualTo(AnswerQuality.GROUNDED);
+        assertThat(AnswerQualityClassifier.classify(
+                "开演前 7 天以上不收取手续费；未提到的其他情况规则库未收录。", List.of("7 天以上")))
+                .isEqualTo(AnswerQuality.GROUNDED);
     }
 
     @Test

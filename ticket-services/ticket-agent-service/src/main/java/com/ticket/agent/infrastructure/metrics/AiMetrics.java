@@ -1,5 +1,6 @@
 package com.ticket.agent.infrastructure.metrics;
 
+import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.infrastructure.ai.ModelCircuitBreaker;
 import com.ticket.agent.infrastructure.ai.ModelCircuitBreakerRegistry;
 import io.micrometer.core.instrument.Gauge;
@@ -78,6 +79,24 @@ public class AiMetrics {
                     "result", result).increment();
         } catch (RuntimeException e) {
             log.debug("上报模型 fallback 指标失败", e);
+        }
+    }
+
+    /**
+     * 记录拒答门槛/回答裁判决策，用于统计拒答率、误拒率与裁判失败率。
+     *
+     * @param type   助手类型
+     * @param stage  retrieval（检索门槛）/ judge（生成后裁判）
+     * @param result pass/refused/partial/supported/failed/skipped
+     */
+    public void answerGuard(AssistantType type, String stage, String result) {
+        try {
+            meterRegistry.counter("ticket.ai.answer.guard",
+                    "type", type == null ? "unknown" : type.getCode(),
+                    "stage", stage,
+                    "result", result).increment();
+        } catch (RuntimeException e) {
+            log.debug("上报回答防护指标失败 stage={} result={}", stage, result, e);
         }
     }
 

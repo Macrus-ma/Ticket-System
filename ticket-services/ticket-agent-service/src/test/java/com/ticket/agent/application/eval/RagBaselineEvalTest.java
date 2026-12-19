@@ -112,7 +112,9 @@ class RagBaselineEvalTest {
     private String renderJson(List<EvalReport> reports, int chunkCount) {
         List<MetricJson> metrics = reports.stream().
                 map(report -> new MetricJson(report.k(), report.topK(), report.recallAtK(), report.mrr(),
-                        report.hitRate(), report.failures().size())).
+                        report.hitRate(), report.failures().size(), report.failures().stream().
+                        map(failure -> new FailureJson(failure.question(), failure.expectedKeywords(),
+                                failure.sourceHint(), failure.retrieved())).toList())).
                 toList();
         return OBJECT_MAPPER.writerWithDefaultPrettyPrinter().
                 writeValueAsString(new BaselineJson("RagBaselineEvalTest", "src/main/resources/eval/rag-qa.jsonl",
@@ -123,6 +125,11 @@ class RagBaselineEvalTest {
                                 int totalQuestions, List<MetricJson> metrics) {
     }
 
-    private record MetricJson(int k, int topK, double recallAtK, double mrr, double hitRate, int failureCount) {
+    private record MetricJson(int k, int topK, double recallAtK, double mrr, double hitRate, int failureCount,
+                              List<FailureJson> failures) {
+    }
+
+    private record FailureJson(String question, List<String> expectedKeywords, String sourceHint,
+                               List<String> retrieved) {
     }
 }

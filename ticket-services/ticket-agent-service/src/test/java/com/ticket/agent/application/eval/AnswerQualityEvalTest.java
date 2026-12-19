@@ -1,6 +1,7 @@
 package com.ticket.agent.application.eval;
 
-import com.ticket.agent.infrastructure.ai.AiChatClientProvider;
+import com.ticket.agent.application.guard.AnswerJudgeService;
+import com.ticket.agent.application.guard.EvidenceGate;
 import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.ai.AiToolRoundAdvisor;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Locale;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -36,11 +38,14 @@ class AnswerQualityEvalTest {
         RagEvalFixtures.Assembly assembly = RagEvalFixtures.assemble(
                 new LocalHashEmbeddingModel(properties.getEmbedding().getDimensions()), properties);
         // 空配置的模型注册表 → 无可用模型，评测走离线降级原文（与传 null 的旧写法等价）
-        AiChatClientProvider provider = new AiChatClientProvider(new AiModelRegistry(new AgentAiProperties(),
+        AiModelRegistry registry = new AiModelRegistry(new AgentAiProperties(),
                 DefaultToolCallingManager.builder().build(),
-                new AiToolRoundAdvisor(new com.ticket.agent.application.AiRoundRecorder(null))));
+                new AiToolRoundAdvisor(new com.ticket.agent.application.AiRoundRecorder(null)));
+        AnswerJudgeService judgeService = new AnswerJudgeService(registry, properties,
+                Executors.newVirtualThreadPerTaskExecutor());
         AnswerQualityEvaluator evaluator = new AnswerQualityEvaluator(
-                assembly.retriever(), assembly.knowledgeBase(), provider);
+                assembly.retriever(), assembly.knowledgeBase(), registry,
+                new EvidenceGate(properties), judgeService, properties);
         AnswerQualityReport report = evaluator.evaluate();
 
         assertThat(report.answerableQuestions()).as("可答题数").isEqualTo(41);
@@ -62,6 +67,8 @@ class AnswerQualityEvalTest {
         sb.append(String.format(Locale.ROOT,
                 "- 无答案题 %d：正确拒答 %d（%.4f）%n",
                 report.noAnswerQuestions(), report.refusedNoAnswer(), report.refusalRate()));
+        sb.append(String.format(Locale.ROOT,
+                "- 误拒率 %.4f、全体拒答率 %.4f%n", report.misRefusalRate(), report.overallRefusalRate()));
         sb.append("\n### 明细（无答案题 + 被误分类的可答题）\n\n");
         for (AnswerQualityReport.VerdictDetail detail : report.details()) {
             if (detail.noAnswer() || detail.quality() != AnswerQuality.GROUNDED) {
@@ -78,11 +85,13 @@ class AnswerQualityEvalTest {
                 writeValueAsString(new AnswerQualityJson("AnswerQualityEvalTest", report.model(),
                         report.answerableQuestions(), report.noAnswerQuestions(), report.hallucinated(),
                         report.refusedNoAnswer(), report.misRefused(),
-                        report.hallucinationRate(), report.refusalRate()));
+                        report.hallucinationRate(), report.refusalRate(),
+                        report.misRefusalRate(), report.overallRefusalRate()));
     }
 
     private record AnswerQualityJson(String generatedBy, String model, int answerableQuestions,
                                      int noAnswerQuestions, int hallucinated, int refusedNoAnswer,
-                                     int misRefused, double hallucinationRate, double refusalRate) {
+                                     int misRefused, double hallucinationRate, double refusalRate,
+                                     double misRefusalRate, double overallRefusalRate) {
     }
 }

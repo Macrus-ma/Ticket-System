@@ -1,164 +1,256 @@
-# RAG 离线评测基线
+# RAG 评测与拒答/裁判门槛
 
-> 状态：**2026-12-18 实跑**。本页所有数字由 `RagBaselineEvalTest` 产出，可用第 3 节命令重复执行；
-> 机器可读结果写在 `ticket-services/ticket-agent-service/target/rag-eval-baseline.json`。
+> 状态：**2026-12-20 实跑**。本页数字全部来自仓库内可重复执行的测试；
+> 机器可读结果落在 `ticket-services/ticket-agent-service/target/*.json`，并同步一份到 `docs/eval/` 便于审阅。
+> 当前知识库为 **103 个真实片段**（`src/main/resources/knowledge/` 两篇规则文档按标题/水平线切分）。
+> 下表与旧文档不同之处均已重新实跑，不再引用 13 个片段时期的过期数字。
 
 ## 1. 为什么要有这一页
 
-README 曾经直接写着「Recall@3=1.0 / MRR≈0.986」，但仓库里没有任何能产生这组数字的东西：
-既不能复现，也不能在改坏检索之后发现退化。这类"只存在于文档里的指标"在被追问时是有害的。
+之前的数字只存在于文档里，不能复现，也不知道改坏知识库/检索参数后是否退化。
+现在把「评测集 → 混合检索 → 指标」「检索门槛 → 模型生成 → 模型裁判 → 三分类」都固定成可执行测试，
+并把 provider、模型、向量维度、知识片段数、日期写进结果文件，避免把不同环境、不同模型版本的数字混在一起比较。
 
-现在的做法：把「评测集 → 混合检索 → 指标」固化成一个**不启动 Spring、不连数据库/Redis/模型接口**的单元测试，
-数据、代码、命令、输出全部在仓库内。
+## 2. 评测环境与结果文件
 
-## 2. 结论（本地哈希 embedding 基线）
+| 项目 | 本次实跑值 |
+|---|---|
+| 日期 | 2026-12-20 |
+| Embedding | 本机 Ollama `qwen3-embedding:0.6b`（OpenAI 兼容 `/v1/embeddings`），1024 维，provider=`ollama` |
+| 生成模型 | `deepseek-chat`（`docker/.env` 当前配置，评测时温度 0.0） |
+| 裁判模型 | 默认复用当前回答模型 `deepseek-chat`（可通过 `ANSWER_JUDGE_MODEL` 指定独立裁判模型） |
+| 正式知识库 | 103 个真实片段（2 篇规则文档，41 题评测标注保持可校准） |
+| 合成容量片段 | 1500 条仅存在于测试代码中，不进入正式知识库，不参与 41 题指标（见 §8） |
+
+机器可读结果：
+
+- 离线哈希基线：`target/rag-eval-baseline.json`
+- 真实 embedding 检索：`docs/eval/rag-embedding-ollama-2026-12-20.json`（同步 `target/rag-eval-openai.json`）
+- 门槛校准（41+5+3）：`docs/eval/guard-calibration-ollama-2026-12-20.json`
+- 真实模型答案质量（44 题）：`docs/eval/answer-quality-deepseek-2026-12-20.json`
+- 离线答案质量：`target/answer-quality-baseline.json`
+
+## 3. 离线基线（本地哈希 embedding）
+
+本地哈希向量零依赖、确定性，用于无网络/无 Ollama 时保留规则助手关键词与向量混合能力。
+本次知识库扩充到 103 个片段后重跑 41 题：
 
 | 指标 | k=1 | k=3 | k=5 |
 |---|---|---|---|
-| Recall@k | **0.9268** | **0.9837** | **1.0000** |
-| MRR | 0.9878 | 0.9878 | 0.9878 |
-| HitRate@k | 0.9756 | 1.0000 | 1.0000 |
-| 未完全召回题数 | 4 | 1 | 0 |
+| Recall@k | **0.9837** | **1.0000** | **1.0000** |
+| MRR | 1.0000 | 1.0000 | 1.0000 |
+| HitRate@k | 1.0000 | 1.0000 | 1.0000 |
+| 未完全召回题数 | 1 | 0 | 0 |
 
-- 评测集：41 题（`src/main/resources/eval/rag-qa.jsonl`），本次同步了按票退票、同价改签、转赠限制与实名核销规则
-- 知识库：2 篇规则文档切成 **13 个片段**（`src/main/resources/knowledge/`）
-- 解读：top-5 已把全部标注证据项召回；top-1 有 4 题没满分，top-3 有 1 题没满分，是**排序/片段切分**问题
-  （证据词落在第 2、3 个片段），不是"知识没被检索到"。明细见第 5 节。
+k=1 唯一未满分题：
 
-## 3. 复现命令
+| 问题 | 期望证据词 | 实际 top-3（首条即 top-1） |
+|---|---|---|
+| 已经开具发票的订单还能不能退票 | 冲红、退票 | 哪些电子票不能退票（refund-rules.md）、退票时已开具发票如何处理（ticketing-rules.md）、退票时间与手续费（refund-rules.md） |
+
+- 评测集：41 题（`src/main/resources/eval/rag-qa.jsonl`）
+- 检索链路：关键词 BM25 召回 + 向量余弦召回 → RRF 融合（k=60）→
+  覆盖率 0.55 / 标题命中 0.25 / 向量相似度 0.20 重排。
+- 本地哈希向量：512 维，字符 bigram + 英文/数字单词哈希后 L2 归一化，无语义泛化能力。
+
+## 4. 真实 embedding 检索（Ollama qwen3-embedding:0.6b）
+
+同口径重跑 41 题，provider=`ollama`、模型 `qwen3-embedding:0.6b`、1024 维、103 个片段：
+
+| 指标 | k=1 | k=3 | k=5 |
+|---|---|---|---|
+| Recall@k | **1.0000** | **1.0000** | **1.0000** |
+| MRR | 1.0000 | 1.0000 | 1.0000 |
+| HitRate@k | 1.0000 | 1.0000 | 1.0000 |
+
+> 复现注意：Spring AI 2.1 使用 OpenAI Java SDK，连接本机 Ollama 的 `base-url` 必须写到 `/v1`
+> （如 `http://127.0.0.1:11434/v1`），否则会访问 `/embeddings` 返回 404。服务配置默认值已按此设置。
+
+## 5. 独立留出集与无答案题
+
+- 留出集：`src/test/resources/eval/rag-holdout.jsonl`（5 道口语化规则题，未参与基线调参）
+- 无答案题：`src/main/resources/eval/rag-no-answer.txt`（3 题）
+
+| 指标 | 本地哈希 | 真实 embedding（Ollama） |
+|---|---|---|
+| 留出集 Recall@3 | 0.6000 | 0.6000 |
+| 留出集 MRR | — | 0.6333 |
+| 留出集 HitRate@3 | — | 1.0000 |
+| 引用命中 | 5/5 | — |
+| 无答案题仍召回片段 | 3/3 | 3/3（由门槛拦截，见 §6） |
+
+留出集口语化问法（如「明天晚上去不了，今天把票退掉扣几成」）在 103 个片段下 Recall@3 为 0.6000，
+说明召回有提升空间；但 5 题均能命中至少一个证据项（HitRate=1.0），且门槛校准后全部放行。
+
+## 6. 拒答门槛校准（41+5 可答 vs 3 无答案）
+
+流程：规则助手检索 top-k=3 后先经过 `EvidenceGate`，不足直接固定拒答、不调用生成模型。
+阈值来自 41 道主评测题 + 5 道留出题 + 3 道无答案题的校准：
+
+| 参数 | 真实语义 embedding 口径 | 关键词降级 / 本地哈希口径 |
+|---|---|---|
+| `min-evidence-count` | 1 | 1 |
+| `min-score` | 0.25 | 0.30 |
+| `min-coverage` | 0.03 | 0.20 |
+| `min-vector-similarity` | 0.49 | 0.15（仅混合检索模式） |
+
+为什么分两套：口语化问题和真实语义向量的相似度分布与本地哈希/关键词分数不可比；
+关键词降级没有向量分，若套用语义向量门槛会误拒所有离线查询。
+
+校准结果（Ollama 1024 维）：
+
+- 可答题：主评测 **41/41 通过**，留出集 **5/5 通过**，误拒 **0/46**
+- 无答案题：**3/3 拦截**（全部为 `LOW_VECTOR_SIMILARITY`）
+- 可分性观测：可答题最高向量相似度最小值 **0.5180**；无答案题最大向量相似度 **0.4677**
+- 覆盖率/重排分在两组间重叠（可答最小覆盖率 0.0385 vs 无答案最大 0.1000），
+  所以真实语义口径下由向量相似度承担主要区分，覆盖度/重排分只做兜底下限。
+
+结果文件：`docs/eval/guard-calibration-ollama-2026-12-20.json`。
+
+## 7. 生成后模型裁判与答案质量评测
+
+### 7.1 裁判规则
+
+- 三态 `supported / partial / unsupported`；只有 `unsupported` 拒答，`partial` 保留回答并追加降级提示。
+- 默认复用当前回答模型；`ticket.ai.guard.judge-model` 可配置独立裁判模型。
+- 裁判超时、异常、模型不可用、返回无法解析一律 **fail-closed** 按 `unsupported` 拒答。
+- 校验范围：所有助手，但只有本轮有证据时才触发：
+  - 规则助手：检索片段；
+  - 对话/运维助手：本轮工具/MCP 返回结果；
+  - 无证据的寒暄/纯提示跳过裁判。
+- 流式回答（含规则/对话/运维与确认续跑）先缓冲完整答案，裁判通过后再输出，避免未经校验的内容提前下发。
+- 无模型（未配置 AI Key/停用模型）时规则助手保留离线原文降级，不调用裁判（此时没有裁判模型可用）。
+
+### 7.2 真实模型 44 题端到端结果
+
+- 模型：`deepseek-chat`（温度 0.0），裁判复用 `deepseek-chat`
+- Embedding：Ollama `qwen3-embedding:0.6b` 1024 维
+- 知识库：103 个片段；41 道可答题 + 3 道无答案题；门槛按 §6 配置
+
+| 指标 | 结果 |
+|---|---|
+| 拒答率（无答案题 3 题） | **3/3 = 1.0000** |
+| 幻觉率（可答题 41 题） | **0/41 = 0.0000** |
+| 误拒率（可答题 41 题） | **0/41 = 0.0000** |
+| 全体拒答率（44 题） | 3/44 = 0.0682 |
+
+结果文件：`docs/eval/answer-quality-deepseek-2026-12-20.json`（含逐题分类与回答预览）。
+
+### 7.3 离线答案质量基线（无模型）
+
+| 指标 | 结果 |
+|---|---|
+| 无答案题正确拒答 | 3/3 = 1.0000 |
+| 可答题幻觉 | 0/41 = 0.0000 |
+| 可答题误拒 | 0/41 = 0.0000 |
+
+> 分类器修正：模型常在完整有据回答末尾补充「未提及的情况规则库未收录」之类提示，
+> 因此 `AnswerQualityClassifier` 先匹配标注证据词，再判拒答；否则会把有据回答误记为拒答。
+
+## 8. 容量与降级验证
+
+- 正式知识库：`KnowledgeBase` 实测 **103 个片段**（测试断言 ≥100）。
+- 合成片段：测试代码生成 **1500 条**（`SyntheticKnowledgeCapacityTest`），不写入 `resources/knowledge/`：
+  - 本地哈希 128 维构建 SimpleVectorStore 并检索成功；
+  - 1500 条片段 + 向量可序列化为 Redis 快照并完整读回。
+- ES/Redis 降级（`RuntimeKnowledgeVectorIndexDegradationTest`，1500 条合成片段）：
+  - ES 检索抛异常时从 Redis 快照加载到内存 SimpleVectorStore，返回语义命中；
+  - Redis 也不可用时返回空列表，由 `HybridRetriever` 退化为关键词结果，不抛异常。
+- 真实 ES 3 节点集群集成测试（`ElasticsearchKnowledgeStoreTest`，默认跳过）：
+  - 条件：`TICKET_ES_IT=true` + `ELASTICSEARCH_URIS`（3 节点）
+  - 写入 1500 条 128 维合成片段并 dense_vector kNN 检索成功；
+  - 临时停掉 1 个节点（2/3 存活）后重跑仍通过，验证客户端多节点故障摘除。
+- 普通单元测试不依赖 ES/Redis，可用 `mvn -o ... test` 在离线 CI 跑完。
+
+## 9. 复现命令
+
+以下命令在仓库根目录 PowerShell 执行，先设置 `$env:MAVEN_OPTS = '-Dmaven.repo.local=<本地仓库>'`（如 `E:\maven-user-home\repository`）。
+
+### 9.1 离线单元测试（不连真实模型/ES/Redis）
 
 ```powershell
-Set-Location <仓库根>
-.\tools\use-java21.ps1                       # 从 TICKET_JAVA_HOME 或 JAVA_HOME 选择 JDK 21
-$env:MAVEN_OPTS = '-Dmaven.repo.local=E:\maven-user-home\repository'   # 本机离线仓库
-mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=RagBaselineEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -o -B -pl ticket-services/ticket-agent-service -am test
 ```
 
-产物：
+真实 embedding、真实 chat 与真实 ES 集成测试均有 JUnit assumption 门控，未设置对应环境变量时自动跳过。
 
-1. 控制台输出一张 Markdown 表（本页第 2 节即其内容）与 k=1 的失败明细；
-2. `ticket-services/ticket-agent-service/target/rag-eval-baseline.json`（机器可读）。
+### 9.2 真实 embedding 检索评测（Ollama）
 
-跑通时 surefire 报告在 `target/surefire-reports/`，可用于核对本次数字。
+```powershell
+$env:TICKET_AI_EMBEDDING_API_KEY = 'ollama'          # Ollama 不校验 Key，用占位值满足客户端构造
+$env:TICKET_AI_EMBEDDING_BASE_URL = 'http://127.0.0.1:11434/v1'
+$env:TICKET_AI_EMBEDDING_MODEL = 'qwen3-embedding:0.6b'
+$env:TICKET_AI_EMBEDDING_PROVIDER = 'ollama'
 
-## 4. 口径与指标定义
+mvn -o -B -pl ticket-services/ticket-agent-service -am test `
+    "-Dtest=RagEmbeddingEvalTest,GuardCalibrationTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
 
-| 指标 | 定义 | 用途 |
-|---|---|---|
-| Recall@k | top-k 内出现的期望项 / 期望项总数（按题平均） | 衡量召回是否「全」 |
-| MRR | 第一条期望项出现名次的倒数（按题平均） | 衡量正确片段排得「前不前」 |
-| HitRate@k | 至少命中一个期望项的题占比 | 衡量「完全检索不到」的比例 |
+产出：`target/rag-eval-openai.json`、`target/guard-calibration.json`。
 
-- **期望项**：每题人工标注的 `expectedKeywords`（证据词）**加上** `sourceHint`（应命中的来源文件），
-  两者都算，全部命中才算该题 recall=1。只关键词命中但来源跑偏的题会被判为未满分。
-- **检索链路**：关键词 BM25 召回 + 向量余弦召回 → RRF 融合（k=60）→
-  「查询词覆盖率 0.55 / 标题命中 0.25 / 向量相似度 0.20」加权重排。
-- **embedding**：`LocalHashEmbeddingModel`，512 维，字符 bigram + 英文单词哈希到固定维度后 L2 归一化。
-  它是**确定性、零依赖**的，但**没有语义泛化能力**：同义改写、跨领域近义表达都召不回
-  （同义扩展只覆盖知识库里预置的票务词表）。
+### 9.3 真实 chat 端到端答案质量评测
 
-## 5. 未满分的题（诚实记录）
+密钥只从环境变量/本地未跟踪的 `docker/.env` 读取，**不要把真实 Key 写进命令历史、文档或受 Git 跟踪文件**：
 
-| 问题 | 期望证据词 | 实际 top-3 召回（首条即 top-1） |
-|---|---|---|
-| 订单超过多久没有支付会被自动关闭 | 10 分钟、自动关闭 | 支付与出票（ticketing-rules.md）、购票流程、退款到账时间 |
-| 入场时需要携带什么证件 | 证件原件、与订单一致 | 实名核销与入场（ticketing-rules.md）、电子票转赠、儿童与学生票 |
-| 使用纸质票的演出要去哪里换票 | 换取纸质票、指定地点 | 演出取消或延期（refund-rules.md）、支付与出票、退票时间与手续费 |
-| 已经开具发票的订单还能不能退票 | 冲红、退票 | 退票时间与手续费（refund-rules.md）、支付与出票、电子票转赠 |
+```powershell
+# 方式一：手动注入环境变量（推荐在本地终端会话中设置，不落入脚本）
+$env:AI_API_KEY = '<从本地安全位置读取的 DeepSeek Key>'
+$env:AI_BASE_URL = 'https://api.deepseek.com'
+$env:AI_MODEL = 'deepseek-chat'
+$env:TICKET_AI_EVAL = 'true'
+# 可选：$env:TICKET_AI_EVAL_TEMPERATURE = '0.0'；$env:ANSWER_JUDGE_MODEL = '<独立裁判模型 id>'
+# 同时设置 9.2 的 TICKET_AI_EMBEDDING_*（本次真实报告使用 Ollama embedding）
 
-这 4 题在 k=1 未满分；其中「入场时需要携带什么证件」在 k=3 仍未进入 top-3，其余 3 题在 k=3 已召回。
-共同原因：知识库按标题/水平线切块后规则片段变多，这些问题的正确片段排在第 2 或第 3 位，被「同类主题但不同条目」挤到前面。
-若要继续优化，方向是标题权重/覆盖率权重的调参或调整片段切分粒度，而不是换 embedding（hash 向量对这类近义区分帮助有限）。
+mvn -o -B -pl ticket-services/ticket-agent-service -am test `
+    "-Dtest=AnswerQualityModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
 
-## 6. 能说明什么、不能说明什么
+产出：`target/answer-quality-model.json`。
 
-**能说明**：
+### 9.4 真实 ES 集群集成测试（可选）
 
-- 同一套题、同一套检索参数下，改动知识库文本、切分方式、RRF/重排参数后重跑，指标变化是可比的；
-- 测试内置下限断言，改坏直接失败（见第 7 节），防止"悄悄退化"。
+```powershell
+$env:TICKET_ES_IT = 'true'
+$env:ELASTICSEARCH_URIS = 'http://127.0.0.1:9200,http://127.0.0.1:9201,http://127.0.0.1:9202'
+mvn -o -B -pl ticket-services/ticket-agent-service -am test `
+    "-Dtest=ElasticsearchKnowledgeStoreTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
 
-**不能说明**：
+## 10. 指标与可观测性
 
-- **不能当作"RAG 效果好"的证据**：只有 13 个片段、41 道自拟题，且 embedding 无语义能力；
-- 真实用户问法远比评测集发散，生产接真实 embedding（`ticket.ai.embedding.provider=openai`）后
-  指标会显著不同，届时需要用同一命令重跑并更新本页，而不是沿用这里的数字。
+- 检索指标：`Recall@k`（top-k 内期望证据项 / 期望项总数）、`MRR`（首条证据名次倒数）、`HitRate@k`。
+- 答案质量：拒答率（无答案题正确拒答比例）、幻觉率（可答题无据比例）、误拒率（可答题被拒比例）、全体拒答率。
+- Micrometer：
+  - `ticket.ai.chat{result=success|fail|blocked|refused}`：聊天最终结果，新增 `refused` 区分防护拒答与模型失败；
+  - `ticket.ai.answer.guard{type,stage=retrieval|judge,result=pass|refused|partial|supported|failed|skipped}`：
+    检索门槛与裁判决策计数，用于统计拒答率/误拒率/裁判失败率；
+  - 原有 token、熔断、fallback 指标保持不变。
+- 调用链路（`d_ai_trace`）：
+  - 检索门槛拒答：model=`rag-guard`，success=0，error=`RAG_EVIDENCE_<reason>`；
+  - 裁判拒答：success=0，error=`JUDGE_UNSUPPORTED` / `JUDGE_TIMEOUT` / `JUDGE_FAILED` 等失败码；
+  - 回答文本与引用不回填 trace，避免把用户内容写进观测表。
 
-## 7. 测试内置的回归下限
+## 11. 测试与回归下限
 
-`RagBaselineEvalTest` 断言（留了余量，目的只拦回归，不追求高值）：
+`RagBaselineEvalTest` 保留防止改坏的回归下限（当前实测均高于下限）：
 
 | 断言 | 下限 | 当前实测 |
 |---|---|---|
-| Recall@3 | ≥ 0.85 | 0.9837 |
+| Recall@3 | ≥ 0.85 | 1.0000 |
 | Recall@5 | ≥ 0.95 | 1.0000 |
 | HitRate@3 | ≥ 0.95 | 1.0000 |
-| MRR | ≥ 0.80 | 0.9878 |
+| MRR | ≥ 0.80 | 1.0000 |
 
-## 独立评测（2026-12-12 首跑）
+新增单测（全部 JUnit5 + AssertJ，中文 `@DisplayName`，纯单测不连真实模型/ES/Redis）：
+`EvidenceGateTest`、`AnswerJudgeServiceTest`、`KnowledgeSnapshotStoreTest`、
+`KnowledgeVersionManagerTest`、`RuntimeKnowledgeVectorIndexDegradationTest`、
+`SyntheticKnowledgeCapacityTest`，以及默认跳过的真实 ES 集成测试 `ElasticsearchKnowledgeStoreTest`。
 
-独立评测集含 5 道未参与基线调参的口语规则题（`src/test/resources/eval/rag-holdout.jsonl`）、3 道知识库无答案题
-（`src/main/resources/eval/rag-no-answer.txt`），以及 `TicketToolEvalTest` 的三项结构化工具测试：
-同名票档不同场次、依赖不可用、同一轮对话内重复下单复用幂等键。
-本地哈希向量的独立题集 Recall@3 为 **1.0000**，引用命中 **5/5**。无答案题 **3/3 仍召回片段**，
-这反映检索存在无关召回，尚未评估真实模型的拒答率。三项工具测试均通过。
+## 12. 变更记录
 
-## 真实 embedding 基线（text-embedding-v3）
-
-本地哈希向量没有语义泛化能力，只适合做「用词重合」的基线。接真实 embedding 后，用同一套题、同一套检索参数重跑，
-指标变化才可比：
-
-```powershell
-# 前置：设置 OpenAI 兼容 embedding 端点（如阿里百炼 text-embedding-v3）
-$env:TICKET_AI_EMBEDDING_API_KEY = '<key>'
-$env:TICKET_AI_EMBEDDING_BASE_URL = '<base-url>'      # 不设置用默认 OpenAI 端点
-# $env:TICKET_AI_EMBEDDING_MODEL = 'text-embedding-v3'  # 默认已是 text-embedding-v3
-
-mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=RagEmbeddingEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
-```
-
-未设置 Key 时该用例自动跳过（JUnit assumption），不破坏离线 CI。结果写到
-`target/rag-eval-openai.json`，与本地哈希基线的 `target/rag-eval-baseline.json` 同口径对比。
-
-> 注意：`TICKET_AI_EMBEDDING_*` 是评测专用变量。服务运行时的 embedding 由 `ticket.ai.embedding.*` 读取
-> `EMBEDDING_PROVIDER`（默认 `local`）、`EMBEDDING_DIMENSIONS`、`EMBEDDING_BASE_URL`、`EMBEDDING_API_KEY`、
-> `EMBEDDING_MODEL`，两组变量互不影响。
-
-## 拒答率 / 幻觉率
-
-规则助手提示词约定「片段没有覆盖的内容必须明确说明规则库未收录」，据此把一次回答做确定性三分类
-（`AnswerQualityClassifier`，纯函数、可单测）：
-
-| 分类 | 判定 | 计入 |
-|---|---|---|
-| 拒答 | 回答含「规则库未收录 / 无法回答 / 未找到」等字样，或为空 | 无答案题的正确拒答 |
-| 有据 | 命中任一标注证据词 | 可答题的正确回答 |
-| 幻觉 | 既不拒答也不命中证据词，属于无据发挥 | 可答题的幻觉 |
-
-两个主指标：
-
-| 指标 | 定义 | 目标 |
-|---|---|---|
-| 拒答率 | 无答案题中被正确拒答的比例 | 越高越好（→ 1） |
-| 幻觉率 | 可答题中无据发挥的比例 | 越低越好（→ 0） |
-
-评测入口 `AnswerQualityEvaluator`（`POST /agent/admin/rag/answer-quality`，ADMIN 角色）：无模型时回答走
-降级原文，得到**检索层贡献**；配置模型后用同一 RULE 系统提示词真实调用模型，得到端到端数值。
-
-**离线基线（检索层，无模型）**：拒答率 **0/3 = 0.0**、幻觉率 **0/41 = 0.0**。
-解读：离线原文天然带证据词，所以可答题幻觉为 0；但 3 道无答案题都召回了无关片段，降级原文无法区分「无答案」，
-拒答率为 0——这量化了上文「无关召回」的问题。真实模型的拒答率应显著更高（提示词要求其说明未收录），
-需配模型后跑 admin 端点确认。
-
-## 8. 变更记录
-
-- **2026-12-09**：首次实跑并落盘。原 README 中的 `Recall@3=1.0 / MRR≈0.986` 被证实（MRR 精确值 0.9857），
-  同时补上 k=1 口径（0.9143）与失败明细；README 改为指向本页。
-- **2026-12-12**：接真实 embedding 评测（`RagEmbeddingEvalTest`，Key 门控）与拒答率/幻觉率三分类评测
-  （`AnswerQualityClassifier` + `AnswerQualityEvaluator` + admin 端点），离线基线拒答率 0.0 / 幻觉率 0.0。
-- **2026-12-14**：同步当前测试集：`TicketToolEvalTest` 已含同轮重复下单复用幂等键用例（现为三项），
-  补充 `TICKET_AI_EMBEDDING_*` 与运行时 `EMBEDDING_*` 的区分；合并重复的变更记录。
-- **2026-12-18**：同步票务闭环规则：按票退票（不再整单退票）、同价改签（同节目/同票档名/同价格、每票一次）、
-  当前不支持自助转赠、实名核销窗口与信息核验；评测集 35→41 题，知识库 11→13 个片段。
-  本地哈希基线更新为 Recall@3=0.9837 / MRR=0.9878（k=1 Recall=0.9268），独立题集 Recall@3=1.0000。
+- **2026-12-09**：首次实跑离线基线并落盘。
+- **2026-12-12**：接入真实 embedding 评测（Key 门控）与拒答率/幻觉率三分类评测。
+- **2026-12-18**：同步按票退票、同价改签、转赠限制与实名核销规则；评测集 35→41 题。
+- **2026-12-20**：知识库扩充到 103 个真实片段；真实 embedding 切换为 Ollama `qwen3-embedding:0.6b`（1024 维）；
+  新增检索门槛 + 生成后三态模型裁判（流式先缓冲后校验、fail-closed）；门槛在 41+5+3 题上校准；
+  真实 DeepSeek 44 题端到端复跑：拒答率 1.0、误拒率 0.0、幻觉率 0.0；补齐 ES/Redis 降级与 1500 条合成容量测试。

@@ -65,6 +65,21 @@ Swagger 下拉框选择 `pay`（`/api-docs/pay/v3/api-docs`）；经网关时前
 
 只读运维页：前端 `/admin/pay-reconcile`（管理员可见）。账单优先 `alipay.data.dataservice.bill.downloadurl.query`，不可用时降级逐笔查询并标记 `BILL_FALLBACK`；差异只报告不自动修复。详见 [支付宝接入](alipay-integration.md)。
 
+## AI 知识库管理接口
+
+Swagger 下拉框选择 `agent`（`/api-docs/agent/v3/api-docs`）；经网关前缀为 `/api`，以下接口均要求 ADMIN：
+
+| 分组 | 方法与路径 | 说明 |
+|---|---|---|
+| 知识库 | `GET /agent/admin/knowledge/status` | 当前 active 版本、Embedding/检索后端与配置状态 |
+| 知识库 | `GET /agent/admin/knowledge/versions` | 版本列表（DRAFT/ACTIVE/RETIRED、片段数、创建/发布时间） |
+| 知识库 | `POST /agent/admin/knowledge/versions` | 创建草稿；请求体 `documents` 为空时从 classpath 知识库导入，否则上传 Markdown 文档 |
+| 知识库 | `POST /agent/admin/knowledge/versions/{versionId}/publish` | 向量化并原子发布 active 版本，同步 ES/Redis |
+| 知识库 | `POST /agent/admin/knowledge/versions/{versionId}/rollback` | 回滚到指定版本，复用已持久化向量/ES 索引并原子切换 |
+| 知识库 | `POST /agent/admin/knowledge/versions/{versionId}/reindex?reembed=false` | 重建索引（默认复用已存向量；`reembed=true` 重新调用 embedding） |
+
+知识库管理页：前端 `/admin/knowledge`（管理员可见）。向量主检索为 ES 3 节点 kNN，Redis 快照作为语义降级，Redis 也不可用时退回关键词；发布/回滚后各实例短轮询 active 版本自动生效。实现与评测口径见 [RAG 知识库与向量存储](rag-vector-store.md) 与 [AI 评测基线](ai-eval.md)。
+
 ## 这是怎么做的
 
 ```

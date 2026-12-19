@@ -72,4 +72,13 @@ public class AgentAiConfig {
         };
         return Executors.newFixedThreadPool(4, threadFactory);
     }
+
+    /**
+     * 回答裁判专用线程池。流式聊天本身运行在 agentChatExecutor 中，裁判若复用同一固定线程池
+     * 会在并发请求下互相等待；虚拟线程只承载一次短 HTTP 校验，按请求数弹性伸缩。
+     */
+    @Bean(destroyMethod = "shutdown")
+    public ExecutorService answerJudgeExecutor() {
+        return Executors.newVirtualThreadPerTaskExecutor();
+    }
 }
