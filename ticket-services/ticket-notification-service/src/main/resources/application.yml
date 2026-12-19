@@ -94,6 +94,8 @@ ticket:
         - EMAIL
         - SMS
       event-channels: {}
+      # 仅 Mock 渠道使用：模拟供应商耗时，默认 0；容量基准通过启动参数设置
+      mock-latency-ms: ${NOTIFICATION_CHANNELS_MOCK_LATENCY_MS:0}
     delivery:
       dispatch-interval-ms: ${NOTIFICATION_DELIVERY_DISPATCH_INTERVAL_MS:1000}
       batch-size: ${NOTIFICATION_DELIVERY_BATCH_SIZE:100}
@@ -101,6 +103,14 @@ ticket:
       max-attempts: ${NOTIFICATION_DELIVERY_MAX_ATTEMPTS:5}
       base-backoff-ms: ${NOTIFICATION_DELIVERY_BASE_BACKOFF_MS:2000}
       max-backoff-ms: ${NOTIFICATION_DELIVERY_MAX_BACKOFF_MS:30000}
+      concurrency: ${NOTIFICATION_DELIVERY_CONCURRENCY:8}
+      resilience:
+        send-timeout-ms: ${NOTIFICATION_DELIVERY_RESILIENCE_SEND_TIMEOUT_MS:5000}
+        failure-rate-threshold: ${NOTIFICATION_DELIVERY_RESILIENCE_FAILURE_RATE_THRESHOLD:50}
+        sliding-window-size: ${NOTIFICATION_DELIVERY_RESILIENCE_SLIDING_WINDOW_SIZE:20}
+        minimum-number-of-calls: ${NOTIFICATION_DELIVERY_RESILIENCE_MINIMUM_NUMBER_OF_CALLS:10}
+        wait-duration-in-open-state-ms: ${NOTIFICATION_DELIVERY_RESILIENCE_WAIT_OPEN_MS:10000}
+        permitted-number-of-calls-in-half-open-state: ${NOTIFICATION_DELIVERY_RESILIENCE_HALF_OPEN_CALLS:2}
     consumer:
       # 消费端事务失败后的有限重试；耗尽后写死信表并确认原消息
       max-attempts: ${NOTIFICATION_CONSUMER_MAX_ATTEMPTS:3}
