@@ -61,6 +61,12 @@ public class NotificationDeadLetterRepositoryImpl implements NotificationDeadLet
         return deadLetters.markReplayed(id, expectedAttempts, replayedAt);
     }
 
+    @Override
+    public long countPending() {
+        return deadLetters.selectCount(Wrappers.<NotificationDeadLetterPO>lambdaQuery().
+                eq(NotificationDeadLetterPO::getStatus, NotificationDeadLetterStatus.PENDING.code()));
+    }
+
     private NotificationDeadLetter toDomain(NotificationDeadLetterPO po) {
         return new NotificationDeadLetter(
                 po.getId(),

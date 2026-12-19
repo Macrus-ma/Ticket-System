@@ -95,6 +95,12 @@ public class NotificationDeliveryRepositoryImpl implements NotificationDeliveryR
         return deliveries.retryFailed(id, now) > 0;
     }
 
+    @Override
+    public long countByStatus(NotificationDeliveryStatus status) {
+        return deliveries.selectCount(Wrappers.<NotificationDeliveryPO>lambdaQuery().
+                eq(NotificationDeliveryPO::getStatus, status.code()));
+    }
+
     private NotificationDelivery toDomain(NotificationDeliveryPO po) {
         return new NotificationDelivery(
                 po.getId(),

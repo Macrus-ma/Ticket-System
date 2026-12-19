@@ -293,6 +293,11 @@ class NotificationConsumeServiceTest {
         public boolean retryFailed(Long id, LocalDateTime now) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public long countByStatus(NotificationDeliveryStatus status) {
+            return 0;
+        }
     }
 
     private static final class EmptyPreferenceRepository implements NotificationPreferenceRepository {

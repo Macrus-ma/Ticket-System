@@ -18,4 +18,8 @@ public interface NotificationOutboxRepository {
     void markSent(Long id, String token, LocalDateTime sentAt);
 
     void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError);
+
+    long countPending();
+
+    LocalDateTime findOldestPendingCreateTime();
 }

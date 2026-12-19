@@ -6,6 +6,7 @@ import com.ticket.common.core.api.PageResult;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.NotificationContent;
 import com.ticket.notification.domain.model.NotificationDelivery;
+import com.ticket.notification.domain.model.NotificationDeliveryStatus;
 import com.ticket.notification.domain.model.NotificationPreference;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import com.ticket.notification.domain.repository.NotificationPreferenceRepository;
@@ -140,6 +141,11 @@ class NotificationDeliveryServiceTest {
         @Override
         public boolean retryFailed(Long id, LocalDateTime now) {
             throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public long countByStatus(NotificationDeliveryStatus status) {
+            return 0;
         }
     }
 }

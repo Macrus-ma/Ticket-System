@@ -2,6 +2,7 @@ package com.ticket.notification.domain.repository;
 
 import com.ticket.common.core.api.PageResult;
 import com.ticket.notification.domain.model.NotificationDelivery;
+import com.ticket.notification.domain.model.NotificationDeliveryStatus;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -38,4 +39,6 @@ public interface NotificationDeliveryRepository {
      * 仅允许把最终失败记录重置为待投递；条件更新保证已被重试或已成功的记录不会被重复重置。
      */
     boolean retryFailed(Long id, LocalDateTime now);
+
+    long countByStatus(NotificationDeliveryStatus status);
 }

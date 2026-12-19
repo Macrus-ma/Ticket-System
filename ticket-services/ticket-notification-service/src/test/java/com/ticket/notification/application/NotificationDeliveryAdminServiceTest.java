@@ -134,5 +134,10 @@ class NotificationDeliveryAdminServiceTest {
             retriedAt = now;
             return retryResult;
         }
+
+        @Override
+        public long countByStatus(NotificationDeliveryStatus status) {
+            return 0;
+        }
     }
 }

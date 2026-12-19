@@ -64,6 +64,22 @@ public class NotificationOutboxRepositoryImpl implements NotificationOutboxRepos
         outbox.markRetry(id, token, nextRetryAt, lastError);
     }
 
+    @Override
+    public long countPending() {
+        return outbox.selectCount(Wrappers.<NotificationOutboxPO>lambdaQuery().
+                eq(NotificationOutboxPO::getStatus, NotificationOutboxStatus.PENDING.code()));
+    }
+
+    @Override
+    public LocalDateTime findOldestPendingCreateTime() {
+        NotificationOutboxPO oldest = outbox.selectOne(Wrappers.<NotificationOutboxPO>lambdaQuery().
+                select(NotificationOutboxPO::getCreateTime).
+                eq(NotificationOutboxPO::getStatus, NotificationOutboxStatus.PENDING.code()).
+                orderByAsc(NotificationOutboxPO::getCreateTime).
+                last("LIMIT 1"));
+        return oldest == null ? null : oldest.getCreateTime();
+    }
+
     private NotificationOutboxEvent toDomain(NotificationOutboxPO po) {
         return new NotificationOutboxEvent(
                 po.getId(),

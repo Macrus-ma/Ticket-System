@@ -226,6 +226,16 @@ class TicketIssueFailureRefundServiceTest {
         public void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
             throw new UnsupportedOperationException();
         }
+
+        @Override
+        public long countPending() {
+            return 0;
+        }
+
+        @Override
+        public LocalDateTime findOldestPendingCreateTime() {
+            return null;
+        }
     }
 
     private static final class FakeQuotaRepository implements QuotaRepository {

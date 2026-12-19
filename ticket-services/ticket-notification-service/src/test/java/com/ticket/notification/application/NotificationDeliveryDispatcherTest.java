@@ -342,6 +342,11 @@ class NotificationDeliveryDispatcherTest {
             throw new UnsupportedOperationException();
         }
 
+        @Override
+        public long countByStatus(NotificationDeliveryStatus status) {
+            return 0;
+        }
+
         private void replace(Long id, NotificationDeliveryStatus status, int attempts,
                              LocalDateTime nextRetryAt, String lastError, LocalDateTime sentAt) {
             for (int i = 0; i < events.size(); i++) {

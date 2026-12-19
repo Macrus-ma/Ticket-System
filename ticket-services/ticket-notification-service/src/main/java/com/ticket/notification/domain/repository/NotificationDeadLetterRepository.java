@@ -17,4 +17,6 @@ public interface NotificationDeadLetterRepository {
 
     /** 只有状态、尝试次数仍与读取时一致才标记已重放，避免覆盖消费端刚刚写入的新失败 */
     int markReplayed(Long id, int expectedAttempts, LocalDateTime replayedAt);
+
+    long countPending();
 }

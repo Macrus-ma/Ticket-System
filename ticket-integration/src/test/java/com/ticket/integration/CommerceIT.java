@@ -246,6 +246,20 @@ class CommerceIT {
                     .isEqualTo(200);
             assertThat(stack.get("trade", "/actuator/metrics/ticket.trade.notification.outbox.publish", null).status())
                     .isEqualTo(200);
+            assertThat(stack.get("trade",
+                    "/actuator/metrics/ticket.trade.notification.outbox.backlog", null).status()).isEqualTo(200);
+            assertThat(stack.get("trade",
+                    "/actuator/metrics/ticket.trade.notification.outbox.oldest_pending_age_seconds", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("notification",
+                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:PENDING", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("notification",
+                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:FAILED", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("notification",
+                    "/actuator/metrics/ticket.notification.dead_letter.backlog?tag=status:PENDING", null).status())
+                    .isEqualTo(200);
 
             assertThat(stack.get("gateway", "/api/notification/admin/deliveries", buyer.token()).status())
                     .isEqualTo(403);

@@ -132,6 +132,16 @@ class NotificationOutboxRelayServiceTest {
             replace(id, NotificationOutboxStatus.PENDING, 1, nextRetryAt, lastError, null);
         }
 
+        @Override
+        public long countPending() {
+            return 0;
+        }
+
+        @Override
+        public LocalDateTime findOldestPendingCreateTime() {
+            return null;
+        }
+
         private void replace(Long id, NotificationOutboxStatus status, int attemptIncrement,
                              LocalDateTime nextRetryAt, String lastError, LocalDateTime sentAt) {
             for (int i = 0; i < events.size(); i++) {

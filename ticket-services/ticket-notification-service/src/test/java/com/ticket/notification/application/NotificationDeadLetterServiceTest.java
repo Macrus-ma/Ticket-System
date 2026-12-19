@@ -139,6 +139,11 @@ class NotificationDeadLetterServiceTest {
             markedExpectedAttempts = expectedAttempts;
             return markResult;
         }
+
+        @Override
+        public long countPending() {
+            return 0;
+        }
     }
 
     private static final class FakeReplayPublisher implements NotificationReplayPublisher {
