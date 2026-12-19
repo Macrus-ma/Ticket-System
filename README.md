@@ -20,7 +20,7 @@ flowchart LR
     Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 渠道"]
     Gateway --> Agent["AI 助手 ticket-agent-service<br/>Function Calling / RAG / 内置 MCP"]
     Gateway --> Admin["运维台 ticket-admin-service<br/>监控中心 / 限流规则"]
-    Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信 / 邮件短信 / SSE / 死信管理"]
+    Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信 / 邮件短信 / SSE / 死信与失败投递管理"]
 
     Trade -->|"购票人校验"| User
     Trade -->|"库存预占/释放/确认"| Program
@@ -128,7 +128,8 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **业务事件**：支付出票 `TICKET_ISSUED`、按票退票 `TICKET_REFUNDED`、同价改签 `TICKET_CHANGED`；事件载荷由交易核心在成功事务中生成展示快照，通知服务不回查交易库。
 - **可靠投递**：交易核心在出票/退款/改签成功事务内写 `d_trade_notification_outbox`；relay 抢占、发布确认、失败退避重试；通知服务按 `event_id` 幂等消费，手动 ack，失败有限重试后写 `d_notification_dead_letter`。
 - **多渠道**：站内信始终必发；邮件/短信走 `NotificationChannel` SPI，当前为 Mock 实现；`ticket.notification.channels` 可按事件覆盖默认渠道，`d_notification_delivery` 记录通道投递状态并按租约、退避重试。
-- **死信治理**：管理端 API 与静态页（`/api/notification/admin/index.html`，仅 ADMIN）支持死信分页、重放原始消息；重放使用 attempts 条件更新，消费端再次失败时不会被误标为已恢复。
+- **用户偏好**：`GET/PUT /api/notification/preferences` 保存当前用户的邮件/短信开关，未保存时两项都开启；创建投递任务时按偏好跳过关闭的渠道，站内信不受影响。前端通知页提供对应设置。
+- **故障治理**：管理端 API 与静态页（`/api/notification/admin/index.html`，仅 ADMIN）分两块：死信分页/重放原始消息，以及最终失败站外投递的分页与人工重试。重放使用 attempts 条件更新，消费端再次失败时不会被误标为已恢复；失败投递只能 `FAILED → PENDING`，由 dispatcher 异步重试。
 - **实时未读**：SSE `GET /api/notification/notifications/stream` 推送未读数，事务提交后触发；Redis Pub/Sub 做跨实例广播并带实例标识去重，SSE 定时心跳；HTTP 列表/未读/已读接口仍是数据权威。
 - **前端与指标**：Vue 3 顶栏铃铛角标、`/notifications` 通知列表与已读操作；Micrometer 记录发件箱发布、消费结果、投递结果与死信计数（`/actuator/metrics`）。当前退款事件只覆盖按票退票，出票失败自动整单退款尚未产生通知。
 
@@ -146,7 +147,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知死信管理入口
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock 支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知运维入口
 
 ### 深度验证（可测量、可故障、可演进）
 
@@ -154,7 +155,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 
 - **三方对账（库存-订单-支付）**：`d_reconcile_record` 落库 + `POST /api/order/admin/reconcile` 手动扫描 + 每 30 分钟定时任务；主对账 6 类 finding（缺扣减/缺释放/缺支付单/支付状态不一致/金额不一致/UNKNOWN）分级报告，跨服务查询失败降级为 UNKNOWN 不中断扫描；反向对账任务另有 `ORPHAN_DEDUCT`（见 `ReverseStockReconcileJob`）；指标 `ticket.order.reconcile.findings{type,severity}`
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
-- **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
+- **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、失败投递人工重试、用户偏好过滤、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
 - **AI 深度**：41 题 RAG 离线评测（`POST /api/agent/admin/rag/eval` 与可重复执行的 `RagBaselineEvalTest`；2026-12-18 本地哈希 embedding 基线 Recall@3=0.9837 / MRR=0.9878，k=1 时 Recall=0.9268，41 题覆盖按票退票、同价改签、转赠限制与实名核销，复现命令与口径见 [AI 评测基线](docs/ai-eval.md)）、真实 embedding 评测（`RagEmbeddingEvalTest`，接 text-embedding-v3 同口径重跑）与拒答率/幻觉率三分类评测（`POST /api/agent/admin/rag/answer-quality`）、多轮查询改写、回答引用来源、prompt 注入防护与 PII 脱敏、工具调用审计（`d_operation_log`）、模型失败熔断（3 次失败/30s 冷却/半开探测）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit`；通知中心新增 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`
@@ -226,7 +227,7 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ �
 | http://localhost:8761 | Eureka 控制台 |
 | http://localhost:8848/nacos | Nacos 配置中心控制台（演示环境未开鉴权） |
 | http://localhost:8080/api/program/programs?page=1&size=10 | 节目列表（免登录） |
-| http://localhost:8080/api/notification/admin/index.html | 通知死信管理页（仅管理员） |
+| http://localhost:8080/api/notification/admin/index.html | 通知运维台（死信与失败投递，仅管理员） |
 | http://127.0.0.1:15672 | RabbitMQ management（账号同 `docker/.env` 的 `RABBITMQ_USER/PASSWORD`） |
 
 ## 架构文档

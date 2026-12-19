@@ -11,7 +11,7 @@
 |---|---|---|
 | 票务交易后端 | 用户、节目、票档、下单、支付、订单状态流转、缓存与库存并发控制 | `ticket-user/program/pay-service` + `ticket-gateway` + 交易核心 `ticket-trade-service` |
 | 票务履约 | 实名限购与风控、出票/票夹、按票退票与同价改签、实名核销与审计 | 交易核心 `ticket-trade-service` 的票务模块 + 前端票夹/核销台 |
-| 用户通知 | 出票/退款/改签事件的站内信、邮件/短信通道、死信重放与 SSE 实时未读 | 独立 `ticket-notification-service` + RabbitMQ + 通知 Outbox |
+| 用户通知 | 出票/退款/改签事件的站内信、邮件/短信通道、用户渠道偏好、死信/失败投递管理与 SSE 实时未读 | 独立 `ticket-notification-service` + RabbitMQ + 通知 Outbox |
 | AI 助手 | 贴心助手（Function Calling）、规则助手（RAG）、运维助手（MCP 工具）、可观测 | `ticket-agent-service`（内置 MCP 工具服务） |
 
 同时修复早期参考实现在分层、安全、幂等、一致性上的关键缺陷（见第 9 节）。
@@ -48,7 +48,7 @@ flowchart LR
     GW --> US[ticket-user-service :8091<br/>用户/购票人/地区/渠道]
     GW --> PS[ticket-program-service :8083<br/>节目/场次/票档/库存/搜索]
     GW --> TR[ticket-trade-service :8084<br/>准入/订单/出票/退改/核销]
-    GW --> NT[ticket-notification-service :8089<br/>站内信/邮件短信/SSE/死信管理]
+    GW --> NT[ticket-notification-service :8089<br/>站内信/邮件短信/SSE/死信与失败投递管理]
     GW --> PAY[ticket-pay-service :8085]
     GW --> AG[ticket-agent-service :8086<br/>AI 助手 + 内置 MCP]
     GW --> ADMIN[ticket-admin-service :10082<br/>监控中心 + 限流规则]
@@ -107,7 +107,7 @@ Ticket-System
 │   ├── ticket-user-service           # 8091 用户/登录/购票人/地区/渠道（合并原 base-data）
 │   ├── ticket-program-service        # 8083 节目/分组/场次/票档/库存
 │   ├── ticket-trade-service          # 8084 交易核心：下单准入/限购风控/订单/出票/退改签/核销（原 order+ticket）
-│   ├── ticket-notification-service   # 8089 通知中心：事件消费/站内信/邮件短信通道/死信重放/SSE
+│   ├── ticket-notification-service   # 8089 通知中心：事件消费/站内信/邮件短信通道/偏好/死信与失败投递管理/SSE
 │   ├── ticket-pay-service            # 8085 支付/退款
 │   ├── ticket-agent-service          # 8086 AI 助手（Spring AI）+ 内置 MCP 工具服务（/mcp）
 │   ├── ticket-admin-service          # 10082 监控中心（Eureka + actuator 聚合，自研）+ 限流规则管理（原 customize）
@@ -280,12 +280,15 @@ flowchart LR
    不阻塞支付/出票/退款/改签响应。
 3. RabbitMQ 拓扑：交换机 `ticket.notification.exchange`、队列 `ticket.notification.queue`、
    死信交换机/队列 `ticket.notification.dlx` / `ticket.notification.dlq`；交易与通知服务都声明同一拓扑。
-4. 通知服务监听主队列，手动 ack；按 `event_id` 幂等写入 `d_notification`，同时按通道路由写
-   `d_notification_delivery`（站内信始终必发，邮件/短信走 `NotificationChannel` SPI，当前 Mock）。
+4. 通知服务监听主队列，手动 ack；按 `event_id` 幂等写入 `d_notification`，同时按通道路由和用户偏好写
+   `d_notification_delivery`（站内信始终必发，邮件/短信走 `NotificationChannel` SPI，当前 Mock；
+   `d_notification_preference` 按用户控制之后的邮件/短信任务是否创建）。
 5. 消费异常有限重试后落 `d_notification_dead_letter`；只有死信落库失败才拒绝进 RabbitMQ DLQ。
    死信可由管理员在 `/api/notification/admin/index.html` 查看并重放，重放原始消息回主队列。
 6. 站外投递由 dispatcher 以租约、退避和最大次数驱动；失败达到上限置 `FAILED`，不阻塞站内信。
-7. 未读数变化通过事务提交后的 `NotificationUnreadBroadcaster` 更新本实例 SSE，并经 Redis Pub/Sub
+   管理员可查看失败投递并触发人工重试：只把 `FAILED` 条件更新为 `PENDING` 并清零尝试次数，再由 dispatcher 异步发送。
+7. 用户可单独关闭邮件或短信，偏好只影响之后消费的事件；站内信不受影响，已经生成的投递任务不回溯取消。
+8. 未读数变化通过事务提交后的 `NotificationUnreadBroadcaster` 更新本实例 SSE，并经 Redis Pub/Sub
    频道 `ticket:notification:unread` 广播到其他实例；实例 ID 去重，SSE 定期发送注释心跳。
 
 完整决策、边界与测试见 [ADR-0004](../adr/0004-notification-center.md)。
@@ -324,7 +327,7 @@ flowchart LR
 | | `d_ai_trace` | AI 调用链路（trace_id、tokens、耗时） |
 | | `d_operation_log` | 业务操作日志（供运维助手查询，service/level/trace_id 索引） |
 | `ticket_admin` | `d_rate_limit_rule` | 网关限流规则（原 customize 库并入；写库后重建 Redis） |
-| `ticket_notification` | `d_notification` / `d_notification_delivery` / `d_notification_dead_letter` | 站内信（`event_id` 唯一、用户+时间/已读索引）、站外投递任务（`event_id`+`channel` 唯一、租约/退避）、消费死信与重放状态 |
+| `ticket_notification` | `d_notification` / `d_notification_delivery` / `d_notification_dead_letter` / `d_notification_preference` | 站内信（`event_id` 唯一、用户+时间/已读索引）、站外投递任务（`event_id`+`channel` 唯一、租约/退避）、消费死信与重放状态、用户邮件/短信开关（`user_id` 唯一） |
 
 索引原则：唯一业务键建唯一索引；列表查询按 `(user_id, create_time)`、`(status, create_time)` 建组合索引；
 禁止在 SQL 中使用 `SELECT *` 与无分页的全表查询。

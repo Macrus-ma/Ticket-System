@@ -575,7 +575,8 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 
 - 交易侧：Outbox relay 每秒扫描到期待投递事件，按 `claim_token` 租约抢占，RabbitMQ publisher confirm 成功才 `SENT`；失败递增尝试次数并按退避继续重试，broker 故障不回滚支付/出票/退款/改签。
 - 消费侧：手动 ack；业务失败在监听器内重试（默认 3 次、300ms 间隔），耗尽后写 `d_notification_dead_letter` 并确认原消息；死信落库失败才 NACK 进 RabbitMQ DLQ。
-- 站内信必发；站外通道路由可配置，默认邮件 + 短信。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。
+- 站内信必发；站外通道路由可配置，默认邮件 + 短信，并按用户偏好（`d_notification_preference`，无记录默认两项开启）跳过关闭的渠道。`NotificationChannel` SPI 当前由 Mock 邮件/短信实现，`d_notification_delivery` 使用租约、退避和最大尝试次数，失败终态为 `FAILED`。偏好只影响之后消费的事件，已创建的投递任务不回溯取消。
+- 失败投递管理：`GET /notification/admin/deliveries` 只返回最终失败任务；`POST /notification/admin/deliveries/{id}/retry` 把 `FAILED` 条件重置为 `PENDING`、attempts 清零、`next_retry_at=now` 并清空错误，由 dispatcher 异步重试；SENT/PENDING 或并发已变化的记录返回冲突。
 - 管理端重放把原始消息发布回主队列，并用 attempts 乐观条件标记 `REPLAYED`；消费端仅按 `event_id` 幂等，不承诺 exactly-once。
 
 ### 公共接口（网关前缀 `/api`）
@@ -587,9 +588,12 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 | POST | `/notification/notifications/{id}/read` | 标记本人单条已读（幂等，不能操作他人通知） |
 | POST | `/notification/notifications/read-all` | 全部标记已读，返回本次更新数量 |
 | GET | `/notification/notifications/stream` | SSE `text/event-stream`，事件名 `unread`，data 为当前未读数；首帧立即推送 |
+| GET | `/notification/preferences`、`PUT /notification/preferences` | 当前用户邮件/短信开关；未保存返回两项开启，保存只影响之后产生的新通知 |
 | GET | `/notification/admin/dead-letters?page=&size=` | 死信分页（ADMIN，待处理优先） |
 | POST | `/notification/admin/dead-letters/{id}/replay` | 重放原始消息到主队列（ADMIN） |
-| GET | `/notification/admin/index.html` | 通知死信管理静态页（ADMIN，经网关访问） |
+| GET | `/notification/admin/deliveries?page=&size=` | 最终失败投递分页（ADMIN） |
+| POST | `/notification/admin/deliveries/{id}/retry` | 人工重试失败投递，重置后交回 dispatcher（ADMIN） |
+| GET | `/notification/admin/index.html` | 通知运维台静态页（死信 + 失败投递，ADMIN，经网关访问） |
 
 SSE 未读数变化在业务事务提交后触发：先推送本实例连接，再经 Redis Pub/Sub 频道 `ticket:notification:unread` 通知其他实例；消息带实例 ID，本实例回送时忽略。连接注册表按用户维护多个标签页并清理断线/超时连接，定时发送注释心跳。
 
@@ -600,6 +604,7 @@ SSE 未读数变化在业务事务提交后触发：先推送本实例连接，�
 | `d_notification` | 站内信：`event_id` 唯一、用户/类型/标题/正文/订单号/业务号、发生/已读/创建时间 |
 | `d_notification_delivery` | 站外投递：`event_id`+`channel` 唯一、收件人/标题/正文快照、状态（0 待投递/1 已投递/2 最终失败）、attempts、lease、最后错误 |
 | `d_notification_dead_letter` | 消费死信：按 `event_id` upsert（解析失败可空）、原始消息、错误、attempts、状态（0 待处理/1 已重放）、重放次数 |
+| `d_notification_preference` | 用户站外通知偏好：`user_id` 唯一、邮件/短信开关；无记录按两项开启，站内信不在控制范围 |
 
 ### 配置与指标
 
@@ -613,4 +618,6 @@ SSE 未读数变化在业务事务提交后触发：先推送本实例连接，�
 2. 按票退款与改签成功各生成对应站内信；出票失败自动退款不在当前通知范围内；
 3. broker 暂停期间支付/出票仍成功，Outbox 保持待投递；broker 恢复后通知最终送达；
 4. 消费失败重试耗尽后进入死信表，管理端可见并可重放；死信重放不会误标竞态失败；
-5. SSE 首帧返回当前未读数，已读后归零，新通知到达后增长；前端铃铛与通知页可用。
+5. 最终失败的站外投递在管理端可见、可重试，重试后由 Mock 通道最终变为已投递；重复重试返回冲突；
+6. 用户关闭短信后，后续事件仍生成站内信但只创建邮件投递任务；关闭全部站外渠道时仍保留站内信；
+7. SSE 首帧返回当前未读数，已读后归零，新通知到达后增长；前端铃铛、通知页和偏好设置可用。

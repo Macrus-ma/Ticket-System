@@ -5,7 +5,8 @@
 
 - 库布局已变化：`ticket_base_data` 并入 `ticket_user`，`ticket_ticket` 票务单表并入 `ticket_order_0`，`ticket_customize` 改名为 `ticket_admin`；
 - `d_order_event` / `d_order_paid_event` 发件箱表与 Kafka 已移除；
-- 全新安装请直接按顺序执行 `sql/01_ticket_user.sql` ~ `sql/07_grants.sql`。
+- 全新安装请直接按顺序执行 `sql/01_ticket_user.sql` ~ `sql/08_ticket_notification.sql`；通知库由 `08` 创建。
 
 已有数据库升级请按 [`docs/deployment.md`](../../docs/deployment.md) 的「已有部署更新」执行（本项目允许重建数据库）；
-不要把这里的脚本直接套用到当前版本的库上，也不要混跑这里的脚本与 `sql/single-db/`。
+不要把 2026-12-19 之前的旧脚本直接套用到当前版本的库上，也不要混跑旧脚本与 `sql/single-db/`。
+`20261219-notification-preference.sql` 是通知中心后续新增的用户偏好表增量脚本，已有 `d_notification` 的库可幂等执行。

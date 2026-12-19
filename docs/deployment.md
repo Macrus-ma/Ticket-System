@@ -17,7 +17,7 @@
 | ticket-user-service | 8091 | ticket_user（含原 base-data 的 d_area/d_channel） |
 | ticket-program-service | 8083 | ticket_program |
 | ticket-trade-service | 8084 | ticket_order_0 / ticket_order_1（订单分片 + 票务单表，原 order + ticket） |
-| ticket-notification-service | 8089 | ticket_notification（站内信/通道投递/死信） |
+| ticket-notification-service | 8089 | ticket_notification（站内信/通道投递/死信/用户偏好） |
 | ticket-pay-service | 8085 | ticket_pay_0 / ticket_pay_1（分片） |
 | ticket-agent-service | 8086 | ticket_agent（含内置 MCP 工具服务，`/mcp`） |
 | ticket-admin-service | 10082 | ticket_admin（监控中心 + 限流规则，原 customize） |
@@ -84,7 +84,8 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 > 后续通知中心（2026-12-19，[ADR-0004](adr/0004-notification-center.md)）：在 8 个单元基础上新增
 > `ticket-notification-service`（8089）与 `ticket_notification` 库；新增 RabbitMQ 容器（`rabbitmq:4-management`）
 > 和交易核心通知发件箱 `d_trade_notification_outbox`。这是通知副作用边界，不恢复被删除的 Kafka。
-> 升级已有部署时还需：给 `docker/.env` 补 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`；重建通知库并执行 `sql/08_ticket_notification.sql`；
+> 升级已有部署时还需：给 `docker/.env` 补 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`；重建通知库并执行 `sql/08_ticket_notification.sql`
+> （已有通知库则补执行 `sql/migrations/20261219-notification-preference.sql`）；
 > 在交易库/单库补 `d_trade_notification_outbox`；发布 `docker/nacos/config/ticket-notification-service.yml`；
 > 启动 `rabbitmq` 与 `notification-service`（以及重新构建 trade 以写入通知 Outbox）。
 
@@ -107,12 +108,13 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 | `ticket_customize.d_rate_limit_rule` | `ticket_admin.d_rate_limit_rule` |
 | `d_order_event` / `d_order_paid_event`（各分片） | 不再使用，迁移前确认无待处理任务后可丢弃 |
 | 原 `ticket_order_*` / `ticket_pay_*` 分片表 | 结构不变；`sql/03_ticket_trade.sql` 已包含票务单表与删除旧发件箱表；通知发件箱 `d_trade_notification_outbox` 为新增单表 |
-| `ticket_notification` 库（站内信/投递/死信） | 新库；执行 `sql/08_ticket_notification.sql`，并确认 `sql/07_grants.sql` 已授权业务账号 |
+| `ticket_notification` 库（站内信/投递/死信/偏好） | 新库执行 `sql/08_ticket_notification.sql`；已有通知库执行 `sql/migrations/20261219-notification-preference.sql` 新增偏好表；确认 `sql/07_grants.sql` 已授权业务账号 |
 | 交易库通知发件箱 | `d_trade_notification_outbox` 位于 `ticket_order_0`（`ds_0` 单表）或单库 `ticket_order`；由 `sql/03_ticket_trade.sql` / `sql/single-db/04_ticket_order.sql` 创建 |
 
 若必须保留已有数据，先停掉全部应用容器，按上表用 `INSERT ... SELECT` / 导出导入完成迁移，再执行
 `sql/01_ticket_user.sql`、`sql/03_ticket_trade.sql`、`sql/06_ticket_admin.sql` 中缺失的建表语句并核对分片表。
-`sql/migrations/` 下的脚本是旧版本的增量升级记录，不覆盖 2026-12-19 的库合并和通知库新增，不能替代上面的迁移。
+`sql/migrations/` 下 2026-12-19 之前的脚本是旧版本增量升级记录，不覆盖 2026-12-19 的库合并和通知库新增，不能替代上面的迁移；
+通知中心新增的用户偏好表可使用 `20261219-notification-preference.sql` 在已有通知库上幂等补齐。
 
 ### 2. 打包并替换应用容器
 
@@ -141,7 +143,7 @@ Nacos 中的旧 dataId（ticket-order-service.yml、ticket-ticket-service.yml、
 
 前端与对外接口未变；如之前没有启动 Vite，仍需在 `frontend/` 执行 `npm install` 后 `npm run dev`；静态部署使用 `npm run build` 发布新的 `frontend/dist/`。
 
-历史迁移记录（2026-12-12 / 2026-12-18 等）已不适用于当前库布局，需要追溯旧版本升级时请查看对应 Git 提交中的 `sql/migrations/` 与旧文档；当前版本以本节和 `sql/` 根目录初始化脚本为准。
+2026-12-19 之前的历史迁移记录（2026-12-12 / 2026-12-18 等）已不适用于当前库布局，需要追溯旧版本升级时请查看对应 Git 提交中的 `sql/migrations/` 与旧文档；当前版本以本节和 `sql/` 根目录初始化脚本为准。
 
 ## 浏览器会话和监控
 
@@ -152,7 +154,7 @@ Nacos 中的旧 dataId（ticket-order-service.yml、ticket-ticket-service.yml、
 ## 4. 本地开发部署（不使用 Docker）
 
 1. 启动 MySQL 8.4、Redis 7.4 与 RabbitMQ 4（或复用已有实例；RabbitMQ 可用 `docker compose -f docker/docker-compose.yml up -d rabbitmq` 启动，账号与 `docker/.env` 一致）。首次安装执行 `sql/` 根目录的 01~08 初始化脚本（**推荐在空库上执行**；本次架构收敛改变了库布局，已有库请按「已有部署更新」迁移或重建）；
-   `03_ticket_trade.sql` 创建**交易核心分片库** `ticket_order_0/1`（订单分片表 + 票务单表 + 通知发件箱），`04_ticket_pay.sql` 创建支付分片库；`01_ticket_user.sql` 含用户与地区/渠道，`06_ticket_admin.sql` 建运维库，`08_ticket_notification.sql` 创建通知库（站内信/投递/死信）；`single-db` 回退 profile 使用 `ticket_order` / `ticket_pay` 单库，建表脚本在 `sql/single-db/`（`04_ticket_order.sql` 为交易/票务/通知发件箱单库表、`05_ticket_pay.sql` 为支付单库表）；
+`03_ticket_trade.sql` 创建**交易核心分片库** `ticket_order_0/1`（订单分片表 + 票务单表 + 通知发件箱），`04_ticket_pay.sql` 创建支付分片库；`01_ticket_user.sql` 含用户与地区/渠道，`06_ticket_admin.sql` 建运维库，`08_ticket_notification.sql` 创建通知库（站内信/投递/死信/偏好）；`single-db` 回退 profile 使用 `ticket_order` / `ticket_pay` 单库，建表脚本在 `sql/single-db/`（`04_ticket_order.sql` 为交易/票务/通知发件箱单库表、`05_ticket_pay.sql` 为支付单库表）；
 2. 启动 Nacos 配置中心（可选，但不启动时服务只能用本地配置运行）：
    - Docker：`docker compose -f docker/docker-compose.yml up -d nacos`
    - 或复用本机已有 Nacos（standalone），默认地址 `http://localhost:8848`；
@@ -214,7 +216,7 @@ mvn -q -pl ticket-services/ticket-admin-service spring-boot:run
 | http://localhost:8080/swagger-ui.html | 统一接口文档（全服务聚合） |
 | http://localhost:5173 | 前端 UI（`cd frontend; npm run dev`，`/api` 代理到 8080） |
 | http://localhost:8080/api/admin/monitor/index.html | 监控中心页面（仅 ADMIN；页面与 API 均走网关） |
-| http://localhost:8080/api/notification/admin/index.html | 通知死信管理页（仅 ADMIN；页面经网关同源访问） |
+| http://localhost:8080/api/notification/admin/index.html | 通知运维台（死信与失败投递，仅 ADMIN；页面经网关同源访问） |
 | http://127.0.0.1:15672 | RabbitMQ management（账号为 `RABBITMQ_USER` / `RABBITMQ_PASSWORD`，仅本机监听） |
 
 > 业务服务端口（8091/8083/8084/8089/8085/8086/10082）对所有非 `/actuator/**` 请求校验网关注入的
