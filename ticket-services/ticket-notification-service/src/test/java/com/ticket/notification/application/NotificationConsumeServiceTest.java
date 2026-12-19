@@ -9,8 +9,13 @@ import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.common.core.api.PageResult;
+import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.Notification;
+import com.ticket.notification.domain.model.NotificationDelivery;
+import com.ticket.notification.domain.model.NotificationDeliveryStatus;
+import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import com.ticket.notification.domain.repository.NotificationRepository;
+import com.ticket.notification.infrastructure.config.NotificationChannelProperties;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -27,8 +32,13 @@ class NotificationConsumeServiceTest {
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
     private final FakeNotificationRepository repository = new FakeNotificationRepository();
+    private final FakeNotificationDeliveryRepository deliveryRepository = new FakeNotificationDeliveryRepository();
+    private final NotificationDeliveryService deliveryService = new NotificationDeliveryService(
+            deliveryRepository,
+            new NotificationChannelRouter(new NotificationChannelProperties()),
+            new NotificationRecipientResolver());
     private final NotificationConsumeService service = new NotificationConsumeService(
-            repository, new NotificationMessageRenderer(), objectMapper);
+            repository, new NotificationMessageRenderer(), deliveryService, objectMapper);
 
     @Test
     @DisplayName("消费出票成功事件生成一条站内信")
@@ -42,6 +52,14 @@ class NotificationConsumeServiceTest {
         assertThat(notification.title()).isEqualTo("出票成功");
         assertThat(notification.content()).contains("ORD-1", "周末音乐会");
         assertThat(notification.readAt()).isNull();
+        assertThat(notification.id()).isNotNull();
+        assertThat(deliveryRepository.inserted).hasSize(2);
+        assertThat(deliveryRepository.inserted).extracting(NotificationDelivery::channel)
+                .containsExactlyInAnyOrder(DeliveryChannel.EMAIL, DeliveryChannel.SMS);
+        assertThat(deliveryRepository.inserted).allMatch(delivery ->
+                delivery.notificationId().equals(notification.id())
+                        && delivery.status() == NotificationDeliveryStatus.PENDING
+                        && delivery.status().code() == 0);
     }
 
     @Test
@@ -52,6 +70,7 @@ class NotificationConsumeServiceTest {
         service.consume(event);
 
         assertThat(repository.inserted).hasSize(1);
+        assertThat(deliveryRepository.inserted).hasSize(2);
     }
 
     @Test
@@ -62,6 +81,7 @@ class NotificationConsumeServiceTest {
         service.consume(ticketIssuedEvent("TICKET_ISSUED:ORD-1"));
 
         assertThat(repository.inserted).isEmpty();
+        assertThat(deliveryRepository.inserted).isEmpty();
     }
 
     @Test
@@ -83,6 +103,7 @@ class NotificationConsumeServiceTest {
         assertThat(notification.title()).isEqualTo("退款成功");
         assertThat(notification.bizNo()).isEqualTo("TR-1");
         assertThat(notification.content()).contains("ORD-2", "180");
+        assertThat(deliveryRepository.inserted).hasSize(2);
     }
 
     @Test
@@ -103,6 +124,7 @@ class NotificationConsumeServiceTest {
         assertThat(notification.title()).isEqualTo("改签成功");
         assertThat(notification.bizNo()).isEqualTo("CHG-1");
         assertThat(notification.content()).contains("A-01", "B-02");
+        assertThat(deliveryRepository.inserted).hasSize(2);
     }
 
     private NotificationEvent ticketIssuedEvent(String eventId) throws JsonProcessingException {
@@ -161,6 +183,41 @@ class NotificationConsumeServiceTest {
 
         @Override
         public int markAllRead(Long userId, LocalDateTime readAt) {
+            throw new UnsupportedOperationException();
+        }
+    }
+
+    private static final class FakeNotificationDeliveryRepository implements NotificationDeliveryRepository {
+
+        private final List<NotificationDelivery> inserted = new ArrayList<>();
+
+        @Override
+        public void insert(NotificationDelivery delivery) {
+            inserted.add(delivery);
+        }
+
+        @Override
+        public List<NotificationDelivery> findDue(LocalDateTime now, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markSent(Long id, String token, int attempts, LocalDateTime sentAt) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markRetry(Long id, String token, int attempts, LocalDateTime nextRetryAt, String lastError) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public void markFailed(Long id, String token, int attempts, String lastError) {
             throw new UnsupportedOperationException();
         }
     }

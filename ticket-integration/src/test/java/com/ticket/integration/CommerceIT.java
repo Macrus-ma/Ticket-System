@@ -92,6 +92,8 @@ class CommerceIT {
                     buyer.token(), Map.of()).status()).isEqualTo(200);
             assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
                     .data().path("count").asLong()).isZero();
+            awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
+                    + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_ISSUED:" + order + "'");
 
             int gene = Integer.parseInt(order.substring(order.length() - 4));
             String refundTable = "ticket_pay_" + (gene / 2 % 2) + ".d_refund_bill_" + (gene % 2);
@@ -100,7 +102,8 @@ class CommerceIT {
             assertThat(ticketCode).hasSize(16);
             var refund = stack.post("gateway", "/api/ticket/tickets/" + ticketCode + "/refund",
                     buyer.token(), Map.of());
-            refund.data();
+            String refundNo = refund.data().path("refundNo").asText();
+            assertThat(refundNo).as(refund.json().toString()).isNotBlank();
             awaitStatus(stack, buyer, order, 4);
             awaitRow(stack, "1:1000:0", stockQuery(order, 2));
             awaitRow(stack, "2:0", "SELECT CONCAT(status,':',order_synchronized) FROM " + refundTable
@@ -117,6 +120,9 @@ class CommerceIT {
             });
             assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
                     .data().path("count").asLong()).isEqualTo(1);
+            awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
+                    + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_REFUNDED:"
+                    + refundNo + "'");
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
             var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));

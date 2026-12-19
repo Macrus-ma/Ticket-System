@@ -84,6 +84,22 @@ springdoc:
   swagger-ui:
     path: /swagger-ui.html
 
+ticket:
+  notification:
+    channels:
+      # 站内信始终必发；这里只配置邮件/短信。未配置事件级覆盖时所有事件走默认渠道。
+      default-channels:
+        - EMAIL
+        - SMS
+      event-channels: {}
+    delivery:
+      dispatch-interval-ms: ${NOTIFICATION_DELIVERY_DISPATCH_INTERVAL_MS:1000}
+      batch-size: ${NOTIFICATION_DELIVERY_BATCH_SIZE:100}
+      claim-seconds: ${NOTIFICATION_DELIVERY_CLAIM_SECONDS:30}
+      max-attempts: ${NOTIFICATION_DELIVERY_MAX_ATTEMPTS:5}
+      base-backoff-ms: ${NOTIFICATION_DELIVERY_BASE_BACKOFF_MS:2000}
+      max-backoff-ms: ${NOTIFICATION_DELIVERY_MAX_BACKOFF_MS:30000}
+
 logging:
   pattern:
     console: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%X{traceId:-}] [%thread] %logger{40} - %msg%n"

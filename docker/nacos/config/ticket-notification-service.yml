@@ -1,5 +1,20 @@
 # ============================================================
 # 通知服务（Nacos dataId=ticket-notification-service.yml，group=ticket-system）
-# 当前事件类型固定为出票成功等交易结果；通道、重试、管理端重放参数在后续版本补充。
+# 当前事件类型覆盖出票、退款、改签；站内信始终必发，邮件/短信通道可独立调优。
 # RabbitMQ 连接地址与凭据走环境变量，不进入配置中心。
 # ============================================================
+ticket:
+  notification:
+    channels:
+      # 默认每个事件生成站内信 + 邮件 + 短信；需要给某类事件单独降级时打开 event-channels
+      default-channels:
+        - EMAIL
+        - SMS
+      event-channels: {}
+    delivery:
+      dispatch-interval-ms: ${NOTIFICATION_DELIVERY_DISPATCH_INTERVAL_MS:1000}
+      batch-size: ${NOTIFICATION_DELIVERY_BATCH_SIZE:100}
+      claim-seconds: ${NOTIFICATION_DELIVERY_CLAIM_SECONDS:30}
+      max-attempts: ${NOTIFICATION_DELIVERY_MAX_ATTEMPTS:5}
+      base-backoff-ms: ${NOTIFICATION_DELIVERY_BASE_BACKOFF_MS:2000}
+      max-backoff-ms: ${NOTIFICATION_DELIVERY_MAX_BACKOFF_MS:30000}
