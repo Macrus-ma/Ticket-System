@@ -22,6 +22,11 @@ public interface RefundBillRepository {
 
     List<RefundBill> listByOrderNumber(String orderNumber);
 
+    /**
+     * 渠道对账按创建时间窗口扫描退款单；跨分片广播查询，调用方按本地支付单渠道过滤。
+     */
+    List<RefundBill> findByCreatedBetween(LocalDateTime from, LocalDateTime to, int limit);
+
     BigDecimal sumActiveAmountByOrderNumber(String orderNumber);
 
     /** 处理中 → 成功，按退款业务号定位 */

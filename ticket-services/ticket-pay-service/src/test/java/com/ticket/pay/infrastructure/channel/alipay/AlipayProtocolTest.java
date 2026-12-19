@@ -148,6 +148,20 @@ class AlipayProtocolTest {
     }
 
     @Test
+    @DisplayName("日账单下载地址走签名网关校验，业务失败时包含支付宝错误描述")
+    void queriesBillDownloadUrl() {
+        responses.put("alipay.data.dataservice.bill.downloadurl.query", """
+                {"code":"10000","msg":"Success","bill_download_url":"https://example.test/bill.zip"}""");
+        assertThat(client.queryBillDownloadUrl("2026-12-19")).isEqualTo("https://example.test/bill.zip");
+
+        responses.put("alipay.data.dataservice.bill.downloadurl.query", """
+                {"code":"40004","msg":"Business Failed","sub_code":"BILL_NOT_EXIST","sub_msg":"账单不存在"}""");
+        assertThatThrownBy(() -> client.queryBillDownloadUrl("2026-12-19"))
+                .isInstanceOf(AlipayException.class)
+                .hasMessageContaining("BILL_NOT_EXIST");
+    }
+
+    @Test
     @DisplayName("回调验签通过后核对 appId/商户单号/金额，篡改或错误密钥一律拒绝")
     void verifiesCallbackSignatureAndAmount() {
         PayBill bill = bill("P1234567890", new BigDecimal("100.00"));

@@ -6,6 +6,7 @@ import com.ticket.pay.domain.channel.PayCreateResult;
 import com.ticket.pay.domain.channel.PaymentChannel;
 import com.ticket.pay.domain.channel.PaymentQueryResult;
 import com.ticket.pay.domain.channel.RefundResult;
+import com.ticket.pay.domain.channel.RefundQueryResult;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.channel.alipay.AlipayClient;
@@ -115,21 +116,27 @@ public class AlipayPaymentChannel implements PaymentChannel {
 
     @Override
     public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
+        return queryRefundDetail(bill, refundNumber).status();
+    }
+
+    @Override
+    public RefundQueryResult queryRefundDetail(PayBill bill, String refundNumber) {
         Map<String, Object> bizContent = new LinkedHashMap<>();
         bizContent.put("out_trade_no", bill.getOutOrderNo());
         bizContent.put("out_request_no", refundNumber);
         JsonNode response = client.execute("alipay.trade.fastpay.refund.query", bizContent);
         String code = response.path("code").asText("");
         if ("10000".equals(code)) {
-            return "REFUND_SUCCESS".equals(response.path("refund_status").asText(""))
+            RefundQueryStatus status = "REFUND_SUCCESS".equals(response.path("refund_status").asText(""))
                     ? RefundQueryStatus.SUCCEEDED
                     : RefundQueryStatus.NOT_FOUND;
+            return new RefundQueryResult(status, parseAmount(response.path("refund_amount").asText("")));
         }
         if (isSystemError(code)) {
             throw new AlipayException("支付宝退款查询失败：" + describe(response));
         }
         // 业务失败（例如交易尚不存在/退款请求未收到）返回 NOT_FOUND，让重试流程发起幂等退款
-        return RefundQueryStatus.NOT_FOUND;
+        return new RefundQueryResult(RefundQueryStatus.NOT_FOUND, null);
     }
 
     @Override

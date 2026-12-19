@@ -13,6 +13,7 @@ import org.springframework.web.client.RestClientException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.net.URLEncoder;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.security.PrivateKey;
 import java.security.PublicKey;
@@ -114,6 +115,51 @@ public class AlipayClient {
         return response;
     }
 
+    /** 查询支付宝交易账单下载地址；链接仅 30 秒有效，调用方应立即下载。 */
+    public String queryBillDownloadUrl(String billDate) {
+        JsonNode response = execute("alipay.data.dataservice.bill.downloadurl.query",
+                Map.of("bill_type", "trade", "bill_date", billDate));
+        String code = response.path("code").asText("");
+        if (!"10000".equals(code)) {
+            throw new AlipayException("支付宝账单下载地址查询失败：" + describe(response));
+        }
+        String url = response.path("bill_download_url").asText("");
+        if (url.isBlank()) {
+            throw new AlipayException("支付宝账单下载地址为空");
+        }
+        return url;
+    }
+
+    /** 下载账单压缩包并限制最大字节数；不把临时下载链接写入日志。 */
+    public byte[] downloadBill(String downloadUrl) {
+        if (downloadUrl == null || downloadUrl.isBlank()) {
+            throw new AlipayException("支付宝账单下载地址为空");
+        }
+        URI uri;
+        try {
+            uri = URI.create(downloadUrl);
+        } catch (IllegalArgumentException e) {
+            throw new AlipayException("支付宝账单下载地址格式错误", e);
+        }
+        String scheme = uri.getScheme();
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)) {
+            throw new AlipayException("支付宝账单下载地址协议不受支持");
+        }
+        byte[] content;
+        try {
+            content = restClient.get().uri(uri).retrieve().body(byte[].class);
+        } catch (RestClientException e) {
+            throw new AlipayException("下载支付宝账单失败：" + e.getMessage(), e);
+        }
+        if (content == null || content.length == 0) {
+            throw new AlipayException("支付宝账单下载内容为空");
+        }
+        if (content.length > Math.max(1, properties.getBillMaxBytes())) {
+            throw new AlipayException("支付宝账单文件超过大小限制");
+        }
+        return content;
+    }
+
     /** 验证回调参数签名（剔除 sign、跳过空值后按字典序 RSA2 验签）。 */
     public boolean verifyCallbackParams(Map<String, String> params) {
         return params != null && AlipaySignature.verify(params, alipayPublicKey);
@@ -130,6 +176,17 @@ public class AlipayClient {
         params.put("version", "1.0");
         params.put("biz_content", bizContent);
         return params;
+    }
+
+    private String describe(JsonNode response) {
+        StringBuilder detail = new StringBuilder();
+        detail.append("code=").append(response.path("code").asText(""))
+                .append(" msg=").append(response.path("msg").asText(""));
+        if (!response.path("sub_code").asText("").isBlank()) {
+            detail.append(" sub_code=").append(response.path("sub_code").asText(""))
+                    .append(" sub_msg=").append(response.path("sub_msg").asText(""));
+        }
+        return detail.toString();
     }
 
     private String writeJson(Map<String, Object> value) {

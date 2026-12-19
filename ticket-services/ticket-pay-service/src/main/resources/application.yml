@@ -44,6 +44,15 @@ ticket:
   pay:
     # 演示环境默认 MOCK，真实环境切换 ALIPAY
     default-channel: ${PAY_DEFAULT_CHANNEL:MOCK}
+    channel-reconcile:
+      # 默认每天凌晨 02:20 对前一自然日执行；主对账只报告不自动修复
+      enabled: ${PAY_CHANNEL_RECONCILE_ENABLED:true}
+      channel: ${PAY_CHANNEL_RECONCILE_CHANNEL:ALIPAY}
+      cron: "${PAY_CHANNEL_RECONCILE_CRON:0 20 2 * * *}"
+      max-scan: ${PAY_CHANNEL_RECONCILE_MAX_SCAN:5000}
+      max-window-days: ${PAY_CHANNEL_RECONCILE_MAX_WINDOW_DAYS:7}
+      lock-lease-minutes: ${PAY_CHANNEL_RECONCILE_LOCK_LEASE_MINUTES:30}
+      minimum-interval-minutes: ${PAY_CHANNEL_RECONCILE_MIN_INTERVAL_MINUTES:60}
     alipay:
       # 未配置支付宝密钥时保持关闭，避免启动失败
       enabled: ${PAY_ALIPAY_ENABLED:false}
@@ -59,6 +68,7 @@ ticket:
       subject-prefix: ${ALIPAY_SUBJECT_PREFIX:票务订单 }
       connect-timeout-ms: ${ALIPAY_CONNECT_TIMEOUT_MS:3000}
       read-timeout-ms: ${ALIPAY_READ_TIMEOUT_MS:8000}
+      bill-max-bytes: ${ALIPAY_BILL_MAX_BYTES:20971520}
       # 支付查单补偿：2 分钟~24 小时窗口、60 秒一批、100 条/批、1/2/4…分钟退避（上限 30 分钟）
       query-interval-ms: ${ALIPAY_QUERY_INTERVAL_MS:60000}
       query-initial-delay-ms: ${ALIPAY_QUERY_INITIAL_DELAY_MS:60000}
@@ -99,6 +109,10 @@ ticket:
       d_refund_bill:
         table-prefix: d_refund_bill_
         sharding-columns: order_number,out_order_no
+    # 渠道对账表不按订单分片，单表放 ds_0；只做管理端查询/报告
+    single-tables:
+      - ds_0.d_pay_channel_reconcile_batch
+      - ds_0.d_pay_channel_reconcile_finding
     props:
       sql-show: ${SHARDING_SQL_SHOW:false}
 

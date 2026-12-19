@@ -3,7 +3,9 @@ package com.ticket.pay.infrastructure.channel;
 import com.ticket.pay.domain.channel.PayCallbackRequest;
 import com.ticket.pay.domain.channel.PayCreateResult;
 import com.ticket.pay.domain.channel.PaymentChannel;
+import com.ticket.pay.domain.channel.PaymentQueryResult;
 import com.ticket.pay.domain.channel.RefundResult;
+import com.ticket.pay.domain.channel.RefundQueryResult;
 import com.ticket.pay.domain.model.PayBill;
 import com.ticket.pay.domain.repository.PayBillRepository;
 import com.ticket.pay.infrastructure.persistence.mapper.MockRefundMapper;
@@ -67,8 +69,27 @@ public class MockPaymentChannel implements PaymentChannel {
 
     @Override
     public RefundQueryStatus queryRefund(PayBill bill, String refundNumber) {
+        return queryRefundDetail(bill, refundNumber).status();
+    }
+
+    @Override
+    public RefundQueryResult queryRefundDetail(PayBill bill, String refundNumber) {
         return refunds.find(bill.getOrderNumber(), refundNumber).
-                map(ignored -> RefundQueryStatus.SUCCEEDED).
-                orElse(RefundQueryStatus.NOT_FOUND);
+                map(amount -> new RefundQueryResult(RefundQueryStatus.SUCCEEDED, amount)).
+                orElse(new RefundQueryResult(RefundQueryStatus.NOT_FOUND, null));
+    }
+
+    @Override
+    public PaymentQueryResult query(PayBill bill) {
+        return payBillRepository.findByOutOrderNo(bill.getOutOrderNo()).
+                map(current -> switch (current.getStatus()) {
+                    case PAID, REFUNDED -> new PaymentQueryResult(PaymentQueryResult.Status.PAID,
+                            current.getTradeNumber(), current.getAmount(), current.getPayTime());
+                    case CLOSED -> new PaymentQueryResult(PaymentQueryResult.Status.CLOSED,
+                            current.getTradeNumber(), current.getAmount(), current.getPayTime());
+                    case NO_PAY -> new PaymentQueryResult(PaymentQueryResult.Status.PENDING,
+                            null, current.getAmount(), null);
+                }).
+                orElse(PaymentQueryResult.notFound());
     }
 }

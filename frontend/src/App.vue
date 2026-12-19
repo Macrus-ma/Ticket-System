@@ -95,6 +95,7 @@ async function handleLogout() {
           <RouterLink v-if="isAdmin" to="/admin/tickets" class="nav-link">票务管理</RouterLink>
           <RouterLink v-if="isAdmin || isChecker" to="/checker" class="nav-link">核销台</RouterLink>
           <RouterLink v-if="isAdmin" to="/monitor" class="nav-link">监控中心</RouterLink>
+          <RouterLink v-if="isAdmin" to="/admin/pay-reconcile" class="nav-link">支付对账</RouterLink>
         </nav>
 
         <form id="nav-search" class="nav-search" :class="{ expanded: searchOpen }" role="search" aria-label="搜索演出" @submit.prevent="searchPrograms">

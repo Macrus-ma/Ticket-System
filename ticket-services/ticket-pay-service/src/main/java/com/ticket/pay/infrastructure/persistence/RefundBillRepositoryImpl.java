@@ -63,6 +63,18 @@ public class RefundBillRepositoryImpl implements RefundBillRepository {
     }
 
     @Override
+    public List<RefundBill> findByCreatedBetween(LocalDateTime from, LocalDateTime to, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 10000));
+        return refundBillMapper.selectList(Wrappers.<RefundBillPO>lambdaQuery().
+                        ge(RefundBillPO::getCreateTime, from).
+                        lt(RefundBillPO::getCreateTime, to).
+                        orderByAsc(RefundBillPO::getCreateTime, RefundBillPO::getId).
+                        last("LIMIT " + safeLimit)).stream().
+                map(refundBillConverter::toDomain).
+                toList();
+    }
+
+    @Override
     public BigDecimal sumActiveAmountByOrderNumber(String orderNumber) {
         BigDecimal sum = refundBillMapper.sumActiveAmountByOrderNumber(orderNumber);
         return sum == null ? BigDecimal.ZERO : sum;

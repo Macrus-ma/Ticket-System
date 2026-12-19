@@ -119,6 +119,9 @@ docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
 通知中心新增的用户偏好表和管理审计表可分别使用 `20261219-notification-preference.sql`、`20261219-notification-audit.sql` 在已有通知库上幂等补齐。
 升级支付库（已有数据）时还需执行 `sql/migrations/20261219-pay-alipay-query-sharded.sql`（分片）或
 `20261219-pay-alipay-query-single-db.sql`（单库），为支付宝查单补偿补充 `next_query_time`、`query_count` 列和 `idx_alipay_query` 索引。
+渠道对账新增单表 `d_pay_channel_reconcile_batch`、`d_pay_channel_reconcile_finding`（`ds_0`），已有库执行
+`sql/migrations/20261220-pay-channel-reconcile-sharded.sql`（分片）或
+`20261220-pay-channel-reconcile-single-db.sql`（单库）；分片环境需保留支付服务配置中的 `single-tables` 两项单表映射。
 
 ### 2. 打包并替换应用容器
 
@@ -348,6 +351,8 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | PAY_DEFAULT_CHANNEL | 否 | 默认 `MOCK`；支付请求未显式指定 channel 时使用 |
 | PAY_ALIPAY_ENABLED | 否 | 默认 false；开启后注册 `AlipayPaymentChannel`（page.pay/查单/退款/退款查询/回调验签），缺少密钥或回调地址会在启动期明确失败 |
 | ALIPAY_APP_ID / ALIPAY_PRIVATE_KEY / ALIPAY_PUBLIC_KEY / ALIPAY_NOTIFY_URL / ALIPAY_RETURN_URL / ALIPAY_GATEWAY_URL | 开启支付宝时必填 | 支付宝沙箱/生产应用凭据与回调地址，只走环境变量；私钥为 PKCS8 Base64，公钥为 X509 Base64；默认沙箱网关 `https://openapi-sandbox.dl.alipaydev.com/gateway.do`；详见 [支付宝接入](alipay-integration.md) |
+| PAY_CHANNEL_RECONCILE_ENABLED / PAY_CHANNEL_RECONCILE_CHANNEL / PAY_CHANNEL_RECONCILE_CRON | 否 | 渠道对账定时任务开关、渠道（默认 `ALIPAY`）与 cron（默认每日 02:20 对前一自然日）；达到扫描上限或账单降级见对账批次 |
+| PAY_CHANNEL_RECONCILE_MAX_SCAN / PAY_CHANNEL_RECONCILE_MAX_WINDOW_DAYS / ALIPAY_BILL_MAX_BYTES | 否 | 单次扫描上限（默认 5000）、手动窗口最大天数（默认 7）、支付宝账单压缩包大小上限（默认 20MB） |
 | NOTIFICATION_EMAIL_PROVIDER | 否 | 默认 `mock`；`smtp` 时注册 SMTP 邮件渠道，同一时刻只注册一个 EMAIL Bean |
 | NOTIFICATION_EMAIL_FROM / NOTIFICATION_EMAIL_FROM_NAME | 否 | SMTP 发件人地址与显示名，默认 `no-reply@tickets.local` / `Ticket System` |
 | NOTIFICATION_MAIL_HOST / PORT / USERNAME / PASSWORD / SMTP_AUTH / SMTP_STARTTLS | `provider=smtp` 时 Host 必填 | SMTP 服务器与凭据，只走环境变量；连接/读写超时默认 5 秒，与投递 send-timeout 对齐；SMTP 测试使用 MailHog + Toxiproxy，命令见 `ticket-notification-service` 的 `SmtpNotificationIT` |

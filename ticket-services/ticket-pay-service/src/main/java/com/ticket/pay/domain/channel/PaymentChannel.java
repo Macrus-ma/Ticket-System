@@ -25,6 +25,13 @@ public interface PaymentChannel {
     RefundQueryStatus queryRefund(PayBill bill, String refundNumber);
 
     /**
+     * 带金额的退款查询，默认复用 queryRefund 且金额未知；真实渠道可覆盖用于对账。
+     */
+    default RefundQueryResult queryRefundDetail(PayBill bill, String refundNumber) {
+        return new RefundQueryResult(queryRefund(bill, refundNumber), null);
+    }
+
+    /**
      * 主动查单（补偿回调丢失）。默认不支持；Alipay 渠道实现真实交易查询。
      */
     default PaymentQueryResult query(PayBill bill) {

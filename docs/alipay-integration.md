@@ -1,8 +1,9 @@
-# 支付宝沙箱接入与查单补偿
+# 支付宝沙箱接入、查单补偿与渠道对账
 
-> 状态：已实现电脑网站支付（`alipay.trade.page.pay`）、交易查询、退款、退款查询、异步回调、支付查单补偿；
+> 状态：已实现电脑网站支付（`alipay.trade.page.pay`）、交易查询、退款、退款查询、异步回调、支付查单补偿、
+> 渠道侧对账（T+1 交易账单优先、逐笔查询降级、只报告不自动修复）；
 > 默认关闭，公钥模式 RSA2，自实现协议客户端（JDK 密码学 + Spring RestClient，不引入官方 SDK）。
-> 离线测试已覆盖，真实沙箱冒烟需要你提供沙箱应用凭据与可公网访问的 `notify_url`。
+> 离线测试已覆盖；真实沙箱冒烟需要你提供沙箱应用凭据与可公网访问的 `notify_url`。
 
 ## 1. 配置
 
@@ -20,6 +21,12 @@
 | `ALIPAY_RETURN_URL` | 同步跳回地址，默认 `http://localhost:5173/orders?paymentReturn=1` |
 | `ALIPAY_PRODUCT_CODE` | 默认 `FAST_INSTANT_TRADE_PAY`（电脑网站支付） |
 | `ALIPAY_QUERY_*` | 查单补偿调参：`INTERVAL_MS=60000`、`INITIAL_DELAY_MS=60000`、`MIN_AGE_MINUTES=2`、`MAX_AGE_HOURS=24`、`BATCH_SIZE=100`、`BASE_BACKOFF_MINUTES=1`、`MAX_BACKOFF_MINUTES=30` |
+| `ALIPAY_BILL_MAX_BYTES` | 日账单压缩包大小上限，默认 `20971520`（20MB） |
+| `PAY_CHANNEL_RECONCILE_ENABLED` | 是否启用每日渠道对账任务，默认 `true`（支付宝渠道未开启时任务自动跳过） |
+| `PAY_CHANNEL_RECONCILE_CHANNEL` | 定时对账渠道，默认 `ALIPAY` |
+| `PAY_CHANNEL_RECONCILE_CRON` | 定时 cron，默认 `0 20 2 * * *`（每日 02:20 对前一自然日） |
+| `PAY_CHANNEL_RECONCILE_MAX_SCAN` | 单次扫描本地支付单/退款单上限，默认 `5000`；达到上限批次标记 `PARTIAL` |
+| `PAY_CHANNEL_RECONCILE_MAX_WINDOW_DAYS` | 手动窗口最多跨越自然日数，默认 `7` |
 
 `docker/.env.example`、`docker/nacos/config/ticket-pay-service.yml` 和 `docker/docker-compose.yml` 已包含对应占位配置；
 本地直接启动服务时也可以在 shell 里导出这些环境变量。
@@ -73,17 +80,41 @@
   沿用现有“先查后退”重试流程；网络/系统异常抛异常保留处理中，业务拒绝按现有退款流程标记失败。
 - 退款仍由 `RefundServiceImpl` 的持久重试驱动，不新增独立退款补偿任务。
 
+### 3.5 渠道侧对账
+
+- 位置：支付服务新增对账批次 `d_pay_channel_reconcile_batch`、差异明细 `d_pay_channel_reconcile_finding`
+  （均为单表，放在 `ds_0`）；主对账**只报告，不自动修改支付/退款状态**，由管理员人工处理。
+- 定时任务：`ChannelReconcileJob` 默认每日 02:20 对前一自然日执行，Redis 锁防多实例重复执行；
+  `POST /api/pay/admin/reconcile` 可由 ADMIN 手动指定 `channel`/`from`/`to`（`from < to`，默认前一自然日）。
+- 日账单优先：调用 `alipay.data.dataservice.bill.downloadurl.query`（`bill_type=trade`）获取临时下载地址，
+  立即下载 zip；按 GBK 解压并解析“业务明细.csv”，跳过 `#` 注释行与汇总文件，按表头名称定位字段。
+  账单不可用（沙箱/未生成/无明细/下载或解析失败）时降级为逐笔 `trade.query` / `refund.query`，
+  批次 `source=BILL_FALLBACK`；没有账单能力的渠道（如本地 Mock）为 `QUERY_ONLY`。
+- 比对口径：本地按窗口扫描该渠道全部状态的支付单与退款单；账单支付/退款流水按商户订单号、
+  退款请求号匹配。差异类型：
+  `CHANNEL_PAID_LOCAL_NOT_PAID`、`LOCAL_PAID_CHANNEL_NOT_FOUND`、`PAY_AMOUNT_MISMATCH`、
+  `PAY_STATUS_MISMATCH`、`CHANNEL_ONLY_PAYMENT`、`LOCAL_REFUND_SUCCESS_CHANNEL_NOT_SUCCESS`、
+  `CHANNEL_REFUND_SUCCESS_LOCAL_NOT_SUCCESS`、`REFUND_AMOUNT_MISMATCH`、`CHANNEL_ONLY_REFUND`、`UNKNOWN`。
+- 跨窗口防误报：本地成功单若不在日账单中，会再调用逐笔查询确认（处理跨日支付/退款）；
+  查询异常或结果未知记为 `UNKNOWN` 并使批次标记 `PARTIAL`，不静默跳过。
+- 查询接口：`GET /api/pay/admin/reconcile/batches?limit=50`、`GET /api/pay/admin/reconcile/batches/{batchNo}`；
+  前端只读运维页：`/admin/pay-reconcile`（管理员可见）。
+- Mock 渠道补齐 `query` / `queryRefundDetail`（本地状态回显），可用于本地对账与降级路径测试。
+
 ## 4. 离线验证
 
 自签 RSA 密钥对 + 本地 HTTP 桩模拟支付宝网关，不访问真实支付宝：
 
 ```powershell
 mvn -B -ntp -pl ticket-services/ticket-pay-service -am `
-  "-Dtest=AlipayProtocolTest" "-Dsurefire.failIfNoSpecifiedTests=false" test
+  "-Dtest=AlipayProtocolTest,AlipayBillParserTest,ChannelReconcileServiceImplTest,MockPaymentChannelTest" `
+  "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
 覆盖点：`page.pay` 参数与签名、请求签名校验、响应验签（错误公钥拒绝）、回调验签/`app_id`/金额篡改拒绝、
-`trade.query`（PAID/NOT_FOUND/CLOSED）、`trade.refund`、`refund.query`（成功/未找到）。
+`trade.query`（PAID/NOT_FOUND/CLOSED）、`trade.refund`、`refund.query`（成功/未找到/金额）、
+账单下载地址验签、GBK 业务明细解析、日账单与逐笔降级差异分类、Mock 查单/退款查询；
+全栈用例 `PayReconcileIT` 验证分片下的对账批次/差异落库与 ADMIN 接口。
 
 ## 5. 真实沙箱冒烟（凭据到位后）
 
@@ -94,10 +125,16 @@ mvn -B -ntp -pl ticket-services/ticket-pay-service -am `
    最终支付单变为 PAID、订单变为已支付。
 5. 管理端发起一笔退款，核对 `d_refund_bill` 成功且支付宝沙箱交易可查到退款。
 6. 若本地无公网回调，可使用内网穿透把 `/api/pay/callback/alipay` 暴露后重新测试；`return_url` 只影响同步跳回，不影响结果。
+7. 渠道对账冒烟：以 ADMIN 调用 `POST /api/pay/admin/reconcile`，body 可传
+   `{"channel":"ALIPAY","from":"2026-12-19T00:00:00","to":"2026-12-20T00:00:00"}`。
+   沙箱通常没有可下载的日账单，预期批次会自动降级为 `source=BILL_FALLBACK` 并逐笔查询；
+   再用 `GET /api/pay/admin/reconcile/batches` 查看批次、在 `/admin/pay-reconcile` 页面查看差异。
 
 ## 6. 限制与后续
 
-- 只支持公钥模式 RSA2 与电脑网站支付；不包含证书模式、扫码支付、手机 App 支付、日终账单下载对账。
+- 只支持公钥模式 RSA2 与电脑网站支付；不包含证书模式、扫码支付、手机 App 支付。
+- 渠道对账只处理支付宝 `trade` 交易账单的支付/退款明细，不处理资金账单（`signcustomer`）、营销账单或结算到卡批次；
+  日账单只包含渠道成功流水，本地成功但账单无记录时会再查单确认。主对账不自动补单、不改状态。
 - 回调验签校验应用、订单与金额；未额外校验 `seller_id`（可后续按商户需求加）。
 - 查单补偿只处理 `NO_PAY` 单，且金额不一致时停止自动确认，宁可人工核对也不误确认。
 - 生产使用前请把密钥切到 Vault/KMS/密钥管理，开启 HTTPS 回调并核对支付宝生产网关。

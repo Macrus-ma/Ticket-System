@@ -98,3 +98,56 @@ CREATE TABLE IF NOT EXISTS `ticket_pay_0`.`d_mock_refund_0` (
 CREATE TABLE IF NOT EXISTS `ticket_pay_0`.`d_mock_refund_1` LIKE `ticket_pay_0`.`d_mock_refund_0`;
 CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_mock_refund_0` LIKE `ticket_pay_0`.`d_mock_refund_0`;
 CREATE TABLE IF NOT EXISTS `ticket_pay_1`.`d_mock_refund_1` LIKE `ticket_pay_0`.`d_mock_refund_0`;
+
+-- ---------- 渠道侧对账（单表放 ds_0；只报告不自动修复）----------
+CREATE TABLE IF NOT EXISTS `ticket_pay_0`.`d_pay_channel_reconcile_batch` (
+  `id`                  BIGINT        NOT NULL,
+  `batch_no`            VARCHAR(64)   NOT NULL COMMENT '对账批次号',
+  `channel`             VARCHAR(20)   NOT NULL COMMENT 'MOCK/ALIPAY',
+  `source`              VARCHAR(20)   NOT NULL COMMENT 'BILL/BILL_FALLBACK/QUERY_ONLY',
+  `window_start`        DATETIME      NOT NULL COMMENT '对账窗口开始（包含）',
+  `window_end`          DATETIME      NOT NULL COMMENT '对账窗口结束（不包含）',
+  `status`              VARCHAR(20)   NOT NULL COMMENT 'RUNNING/SUCCESS/PARTIAL/FAILED',
+  `scanned_payment_count` INT         NOT NULL DEFAULT 0,
+  `scanned_refund_count`  INT         NOT NULL DEFAULT 0,
+  `channel_bill_count`  INT           NOT NULL DEFAULT 0,
+  `finding_count`       INT           NOT NULL DEFAULT 0,
+  `trigger_type`        VARCHAR(20)   NOT NULL DEFAULT 'SCHEDULE',
+  `operator_id`         BIGINT        NULL,
+  `error_message`       VARCHAR(500)  NULL,
+  `started_at`          DATETIME      NOT NULL,
+  `finished_at`         DATETIME      NULL,
+  `create_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`         DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`             TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_batch_no` (`batch_no`),
+  KEY `idx_channel_status` (`channel`, `status`, `create_time`),
+  KEY `idx_create_time` (`create_time`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付渠道对账批次';
+
+CREATE TABLE IF NOT EXISTS `ticket_pay_0`.`d_pay_channel_reconcile_finding` (
+  `id`                BIGINT        NOT NULL,
+  `batch_no`          VARCHAR(64)   NOT NULL,
+  `biz_type`          VARCHAR(16)   NOT NULL COMMENT 'PAY/REFUND',
+  `biz_no`            VARCHAR(128)  NOT NULL COMMENT '支付单号/退款请求号',
+  `order_number`      VARCHAR(64)   NULL,
+  `channel`           VARCHAR(20)   NOT NULL,
+  `channel_trade_no`  VARCHAR(128)  NULL,
+  `finding_type`      VARCHAR(64)   NOT NULL,
+  `severity`          VARCHAR(16)   NOT NULL,
+  `local_status`      VARCHAR(32)   NULL,
+  `channel_status`    VARCHAR(32)   NULL,
+  `local_amount`      DECIMAL(12,2) NULL,
+  `channel_amount`    DECIMAL(12,2) NULL,
+  `detail`            VARCHAR(500)  NOT NULL DEFAULT '',
+  `checked_at`        DATETIME      NOT NULL,
+  `create_time`       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `update_time`       DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `deleted`           TINYINT       NOT NULL DEFAULT 0,
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_batch_biz_finding` (`batch_no`, `biz_type`, `biz_no`, `finding_type`),
+  KEY `idx_batch_no` (`batch_no`),
+  KEY `idx_finding_type` (`finding_type`),
+  KEY `idx_order_number` (`order_number`)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COMMENT = '支付渠道对账差异明细';

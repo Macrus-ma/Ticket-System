@@ -73,6 +73,12 @@ const routes = [
     meta: { requiresAuth: true, requiresAdmin: true, title: '监控中心' }
   },
   {
+    path: '/admin/pay-reconcile',
+    name: 'pay-reconcile',
+    component: () => import('../views/PayReconcile.vue'),
+    meta: { requiresAuth: true, requiresAdmin: true, title: '渠道对账' }
+  },
+  {
     path: '/:pathMatch(.*)*',
     redirect: '/programs'
   }

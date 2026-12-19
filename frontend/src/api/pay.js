@@ -7,5 +7,14 @@ export const payApi = {
    */
   mockCallback(payload) {
     return http.post('/pay/callback/mock', payload)
+  },
+
+  /** 渠道对账只读查询（ADMIN）；手动补跑仍走 POST /pay/admin/reconcile。 */
+  listReconcileBatches(limit = 50) {
+    return http.get('/pay/admin/reconcile/batches', { query: { limit } })
+  },
+
+  getReconcileReport(batchNo) {
+    return http.get(`/pay/admin/reconcile/batches/${encodeURIComponent(batchNo)}`)
   }
 }

@@ -6,6 +6,14 @@ ticket:
   pay:
     # 演示环境默认 MOCK，真实环境切换 ALIPAY
     default-channel: ${PAY_DEFAULT_CHANNEL:MOCK}
+    channel-reconcile:
+      enabled: ${PAY_CHANNEL_RECONCILE_ENABLED:true}
+      channel: ${PAY_CHANNEL_RECONCILE_CHANNEL:ALIPAY}
+      cron: "${PAY_CHANNEL_RECONCILE_CRON:0 20 2 * * *}"
+      max-scan: ${PAY_CHANNEL_RECONCILE_MAX_SCAN:5000}
+      max-window-days: ${PAY_CHANNEL_RECONCILE_MAX_WINDOW_DAYS:7}
+      lock-lease-minutes: ${PAY_CHANNEL_RECONCILE_LOCK_LEASE_MINUTES:30}
+      minimum-interval-minutes: ${PAY_CHANNEL_RECONCILE_MIN_INTERVAL_MINUTES:60}
     alipay:
       # 未配置支付宝密钥时保持关闭，避免启动失败
       enabled: ${PAY_ALIPAY_ENABLED:false}
@@ -19,6 +27,7 @@ ticket:
       subject-prefix: ${ALIPAY_SUBJECT_PREFIX:票务订单 }
       connect-timeout-ms: ${ALIPAY_CONNECT_TIMEOUT_MS:3000}
       read-timeout-ms: ${ALIPAY_READ_TIMEOUT_MS:8000}
+      bill-max-bytes: ${ALIPAY_BILL_MAX_BYTES:20971520}
       query-interval-ms: ${ALIPAY_QUERY_INTERVAL_MS:60000}
       query-initial-delay-ms: ${ALIPAY_QUERY_INITIAL_DELAY_MS:60000}
       query-min-age-minutes: ${ALIPAY_QUERY_MIN_AGE_MINUTES:2}

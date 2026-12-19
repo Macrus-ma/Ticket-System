@@ -36,6 +36,9 @@ public class AlipayProperties {
 
     private int readTimeoutMs = 8000;
 
+    /** 渠道日账单压缩包最大允许字节数，防止下载异常或超大文件拖垮对账任务。 */
+    private int billMaxBytes = 20 * 1024 * 1024;
+
     /** 支付查单补偿：扫描间隔、最小账龄、最大账龄、每批数量。 */
     private long queryIntervalMs = 60_000L;
 

@@ -17,7 +17,7 @@ flowchart LR
     Gateway --> User["用户 ticket-user-service<br/>账号/登录/购票人/地区/渠道"]
     Gateway --> Program["节目 ticket-program-service<br/>节目/场次/票档/库存/ES"]
     Gateway --> Trade["交易核心 ticket-trade-service<br/>准入/限购风控/订单/出票/退改/核销"]
-    Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/Mock 与支付宝沙箱渠道"]
+    Gateway --> Pay["支付 ticket-pay-service<br/>支付单/退款/渠道对账/Mock 与支付宝沙箱渠道"]
     Gateway --> Agent["AI 助手 ticket-agent-service<br/>Function Calling / RAG / 内置 MCP"]
     Gateway --> Admin["运维台 ticket-admin-service<br/>监控中心 / 限流规则"]
 Gateway --> Notification["通知中心 ticket-notification-service<br/>站内信 / 邮件短信 / SSE / 死信、投递与审计运维"]
@@ -74,7 +74,7 @@ ticket-gateway :8080   JWT 鉴权 / 滑动窗口限流 / traceId / 路由（渠�
    ├── ticket-user-service        :8091  用户、手机/邮箱登录、渠道登录、购票人、地区、渠道配置
    ├── ticket-program-service     :8083  节目、分组、场次、票档、库存、Elasticsearch 搜索
    ├── ticket-trade-service       :8084  下单准入（实名限购/风控/验证码）、订单、分库分表、出票票夹、按票退改签、实名核销
-    ├── ticket-pay-service         :8085  支付单、退款、Mock/支付宝沙箱渠道、支付宝查单补偿
+    ├── ticket-pay-service         :8085  支付单、退款、Mock/支付宝沙箱渠道、支付宝查单补偿、T+1 渠道对账
     ├── ticket-notification-service:8089  通知中心：事件消费、站内信、SMTP/Mock 邮件与 Mock 短信、SSE、死信/投递/审计与保留清理
    ├── ticket-agent-service       :8086  AI 助手（Function Calling / RAG / 内置 MCP 工具服务 :8086/mcp）
    └── ticket-admin-service       :10082 自研监控中心（Eureka + actuator 聚合 + 告警）+ 限流规则管理
@@ -119,7 +119,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - 实名核销：`CHECKER` 核销员与管理员角色，按节目/场次授权；开演前 2 小时至开演后 30 分钟窗口，核验姓名与证件后 4 位，条件更新防重复核销，成功/失败均写入审计；管理员可在开演前且核销后 30 分钟内撤销核销（不恢复额度）。
 - 用户角色与运营台：管理员可搜索用户并调整 `USER/CHECKER/ADMIN` 角色（角色变更撤销会话）；前端提供票夹、核销扫码台与票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）。
 - 订单：下单幂等（clientToken + 请求状态机）、订单列表/详情、取消、支付状态轮询、10 分钟超时自动关单（Redis 延迟队列 + 数据库到期扫描兜底）。下单先本地完成实名限购/风控准入，再远程向 program 预占库存并本地落单；库存预占失败/超时由请求状态机补偿释放。
-- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**Mock 与支付宝沙箱双渠道**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册；`AlipayPaymentChannel` 默认关闭，开启 `ticket.pay.alipay.enabled=true` 后支持电脑网站支付 `page.pay`、`trade.query`、`trade.refund`、`refund.query`（公钥模式 RSA2，自实现最小协议客户端，不引入官方 SDK），回调 `POST /api/pay/callback/alipay` 验签/核对应用与金额/幂等确认；支付查单补偿任务按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 NO_PAY 支付宝单，金额不一致/交易关闭会停止并告警。密钥只走环境变量（`ALIPAY_APP_ID`/`ALIPAY_PRIVATE_KEY`/`ALIPAY_PUBLIC_KEY` 等），配置与沙箱冒烟步骤见 [支付宝接入](docs/alipay-integration.md)。
+- 支付单按订单号幂等创建。支付侧支持同一订单多笔票级部分退款：票务按 `refundRequestNo` 发起，按订单累计处理中+成功金额不得超过实付，路由按退款请求号分片；旧的整单退款 `POST /api/pay/refunds` 仅 ADMIN 可用于无票历史订单，已出票订单必须走交易核心退票流程。退款申请先落库，渠道结果和订单同步独立重试；支付/退款成功后的订单回写通知落在 `d_pay_order_notification` 并由定时任务重试。**Mock 与支付宝沙箱双渠道**：Mock 渠道与 Mock 回调只在 `local`/`test` profile 注册；`AlipayPaymentChannel` 默认关闭，开启 `ticket.pay.alipay.enabled=true` 后支持电脑网站支付 `page.pay`、`trade.query`、`trade.refund`、`refund.query`（公钥模式 RSA2，自实现最小协议客户端，不引入官方 SDK），回调 `POST /api/pay/callback/alipay` 验签/核对应用与金额/幂等确认；支付查单补偿任务按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 NO_PAY 支付宝单，金额不一致/交易关闭会停止并告警。**渠道侧对账**：每日 02:20 对前一自然日，优先下载支付宝 `trade` 日账单（`alipay.data.dataservice.bill.downloadurl.query` + GBK zip/CSV 解析），账单不可用时降级逐笔 `trade.query`/`refund.query` 并标记 `BILL_FALLBACK`；差异写入对账批次/明细表，只报告不自动改状态，ADMIN 可手动指定窗口补跑并通过只读页 `/admin/pay-reconcile` 查看。密钥只走环境变量（`ALIPAY_APP_ID`/`ALIPAY_PRIVATE_KEY`/`ALIPAY_PUBLIC_KEY` 等），配置与沙箱冒烟步骤见 [支付宝接入](docs/alipay-integration.md)。
 - 分库分表：订单 2 库 × 4 表、支付库 2 库 × 2 表（ShardingSphere-JDBC 5.5.3）；分片基因取自订单号末 4 位（`user_id % 10000`），按用户查与按订单号查路由到同一分片；交易核心的票务/限购/风控/核销表通过 `!SINGLE` 单表规则落在 `ticket_order_0`，与订单分片同数据源参与本地事务；`single-db` profile 可回退单库（`ticket_order`）对比排查
 - 链路输出：下单-支付-出票已改为本地事务；支付通知、退款、库存确认等远程步骤失败均有持久任务重试；出票/退款/核销按业务号幂等；订单-库存-支付三方对账继续覆盖远程边界（见「深度验证」）。
 
@@ -152,7 +152,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、原管理端（节目/ES/限流规则/渠道）、监控中心入口与通知运维入口
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/同价改签）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
 
 ### 深度验证（可测量、可故障、可演进）
 

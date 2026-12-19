@@ -50,6 +50,24 @@ public class PayBillRepositoryImpl implements PayBillRepository {
     }
 
     @Override
+    public Optional<PayBill> findById(Long id) {
+        return Optional.ofNullable(payBillMapper.selectById(id)).map(payBillConverter::toDomain);
+    }
+
+    @Override
+    public List<PayBill> findByChannelCreatedBetween(String channel, LocalDateTime from, LocalDateTime to, int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 10000));
+        return payBillMapper.selectList(Wrappers.<PayBillPO>lambdaQuery().
+                        eq(PayBillPO::getChannel, channel).
+                        ge(PayBillPO::getCreateTime, from).
+                        lt(PayBillPO::getCreateTime, to).
+                        orderByAsc(PayBillPO::getCreateTime, PayBillPO::getId).
+                        last("LIMIT " + safeLimit)).stream().
+                map(payBillConverter::toDomain).
+                toList();
+    }
+
+    @Override
     public Optional<PayBill> lockByOutOrderNo(String outOrderNo) {
         return Optional.ofNullable(payBillMapper.lockByOutOrderNo(outOrderNo)).
                 map(payBillConverter::toDomain);

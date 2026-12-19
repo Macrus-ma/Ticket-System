@@ -53,6 +53,18 @@ Swagger 下拉框选择 `notification`（`/api-docs/notification/v3/api-docs`）
 
 通知运维台静态页：`http://localhost:8080/api/notification/admin/index.html`（管理员，经网关同源访问，需要登录 Cookie/ADMIN 角色），包含死信管理、失败投递、管理操作审计和数据保留清理四个区域。短信仍为 Mock 渠道；邮件支持 Mock/SMTP 开关（`NOTIFICATION_EMAIL_PROVIDER`），SMTP 需要 `NOTIFICATION_MAIL_*` 配置并通过用户服务内部接口解析真实邮箱；用户偏好对之后消费的事件生效，也会在待投递任务发送前取消关闭渠道的任务，已 SENT/FAILED 记录不回溯修改。投递失败与死信计数、Outbox/投递/死信积压 Gauge 见 `/actuator/metrics`（`ticket.notification.*`、`ticket.trade.notification.outbox.*`）。事件类型由交易核心发布，通道路由、Resilience4j 超时/熔断参数与保留期由 yml/Nacos 控制。
 
+## 支付渠道对账接口
+
+Swagger 下拉框选择 `pay`（`/api-docs/pay/v3/api-docs`）；经网关时前缀为 `/api`，以下接口均要求 ADMIN：
+
+| 分组 | 方法与路径 | 说明 |
+|---|---|---|
+| 渠道对账 | `POST /pay/admin/reconcile` | 手动执行渠道对账；body `{channel, from, to}`，为空时默认 `ALIPAY` 与前一自然日，主对账只报告不改状态 |
+| 渠道对账 | `GET /pay/admin/reconcile/batches?limit=50` | 最近对账批次列表（批次号、来源、窗口、状态、扫描数、差异数） |
+| 渠道对账 | `GET /pay/admin/reconcile/batches/{batchNo}` | 按批次查看差异明细 |
+
+只读运维页：前端 `/admin/pay-reconcile`（管理员可见）。账单优先 `alipay.data.dataservice.bill.downloadurl.query`，不可用时降级逐笔查询并标记 `BILL_FALLBACK`；差异只报告不自动修复。详见 [支付宝接入](alipay-integration.md)。
+
 ## 这是怎么做的
 
 ```

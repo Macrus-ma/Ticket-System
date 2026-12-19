@@ -18,6 +18,13 @@ public interface PayBillRepository {
 
     Optional<PayBill> findByOrderNumber(String orderNumber);
 
+    Optional<PayBill> findById(Long id);
+
+    /**
+     * 渠道对账按创建时间窗口扫描支付单；跨分片广播查询，调用方用 limit 限制单次扫描量。
+     */
+    List<PayBill> findByChannelCreatedBetween(String channel, LocalDateTime from, LocalDateTime to, int limit);
+
     /** 在当前事务内对支付单加行锁后查询（退款创建串行化使用） */
     Optional<PayBill> lockByOutOrderNo(String outOrderNo);
 

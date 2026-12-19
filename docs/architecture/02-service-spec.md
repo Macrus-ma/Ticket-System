@@ -389,6 +389,7 @@ public interface PaymentChannel {
 ```
 - `MockPaymentChannel`：`@Profile({"local","test"})`；`payUrl` 返回 `mock://pay/{outOrderNo}`；`verifyCallback` 校验金额与支付单一致；退款记录写入 `d_mock_refund`。
 - `AlipayPaymentChannel`：仅 `ticket.pay.alipay.enabled=true` 时注册；公钥模式 RSA2、默认沙箱网关、自实现最小协议客户端（无官方 SDK）。支持 `page.pay`（返回收银台 URL）、`trade.query`、`trade.refund`、`refund.query` 与异步通知验签；`PaymentChannel` 新增默认 `query(PayBill)` 用于回调丢失补偿。密钥只走环境变量，默认关闭，详见 [支付宝接入](../alipay-integration.md)。
+- 渠道侧对账：`ChannelReconcileJob` 每日 02:20 对前一自然日执行（Redis 锁），优先解析支付宝 `trade` 日账单，账单不可用或渠道无账单能力时降级逐笔查询；批次/差异落 `d_pay_channel_reconcile_batch`、`d_pay_channel_reconcile_finding`（`ds_0` 单表）。主对账只报告不自动修复，ADMIN 接口 `POST /pay/admin/reconcile` 可手动补跑，只读页 `/admin/pay-reconcile` 查看。对账表通过支付服务 `single-tables` 映射到 `ds_0`。
 
 ### 回调流程
 
