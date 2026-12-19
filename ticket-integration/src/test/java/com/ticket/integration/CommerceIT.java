@@ -155,9 +155,58 @@ class CommerceIT {
                         + deadLetterId);
                 awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification"
                         + " WHERE event_id='" + replayEventId + "'");
+
+                // 把同一条有效消息再重放一次：消费端应按 eventId 幂等跳过，通知数不增加。
+                update(stack, "UPDATE ticket_notification.d_notification_dead_letter SET status=0 WHERE id="
+                        + deadLetterId);
+                assertThat(stack.post("gateway", "/api/notification/admin/dead-letters/" + deadLetterId + "/replay",
+                        admin, Map.of()).status()).isEqualTo(200);
+                awaitRow(stack, "1", "SELECT status FROM ticket_notification.d_notification_dead_letter WHERE id="
+                        + deadLetterId);
+                awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_notification.d_notification"
+                        + " WHERE event_id='" + replayEventId + "'");
+                TicketStack.await("通知重复消费指标", Duration.ofSeconds(30), () -> {
+                    try {
+                        var metric = stack.get("notification",
+                                "/actuator/metrics/ticket.notification.consume?tag=outcome:duplicate"
+                                        + "&tag=event_type:TICKET_ISSUED", null);
+                        return metric.status() == 200
+                                && metric.json().path("measurements").path(0).path("value").asDouble() >= 1;
+                    } catch (Exception e) {
+                        return false;
+                    }
+                });
             }
             assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", admin)
                     .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
+
+            long failedDeadLetterId = 987654321012345679L;
+            String failedEventId = "TICKET_ISSUED:IT-FAIL-" + UUID.randomUUID();
+            String failedMessage = """
+                    {"eventId":"%s","type":"TICKET_ISSUED","orderNumber":"FAIL-%s",
+                     "occurredAt":"2026-12-19T19:00:00","payload":{"programId":1001,"programTitle":"失败测试",
+                     "venueName":"大剧院","showTime":"2026-12-20T19:30:00","categoryName":"VIP","quantity":1,
+                     "totalAmount":100.00,"payTime":"2026-12-19T18:00:00"}}
+                    """.formatted(failedEventId, failedEventId);
+            insertDeadLetter(stack, failedDeadLetterId, failedEventId, failedEventId, buyerUserId, failedMessage, 0);
+            assertThat(stack.post("gateway", "/api/notification/admin/dead-letters/" + failedDeadLetterId + "/replay",
+                    admin, Map.of()).status()).isEqualTo(200);
+            awaitRow(stack, "3:0", "SELECT CONCAT(attempts,':',status)"
+                    + " FROM ticket_notification.d_notification_dead_letter WHERE id=" + failedDeadLetterId);
+            assertThat(scalar(stack, "SELECT error_message FROM ticket_notification.d_notification_dead_letter"
+                    + " WHERE id=" + failedDeadLetterId)).contains("缺少必要字段");
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification WHERE event_id='"
+                    + failedEventId + "'")).isEqualTo("0");
+
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.consume", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.delivery", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.dead_letter", null).status())
+                    .isEqualTo(200);
+            assertThat(stack.get("trade", "/actuator/metrics/ticket.trade.notification.outbox.publish", null).status())
+                    .isEqualTo(200);
+
             var legacyRejected = stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order));
             assertThat(legacyRejected.json().path("code").asInt()).as("已出票订单不能走旧整单退款").isEqualTo(50003);
             var legacyForbidden = stack.post("gateway", "/api/pay/refunds", buyer.token(), Map.of("orderNumber", order));
@@ -424,18 +473,24 @@ class CommerceIT {
 
     static void insertDeadLetter(TicketStack stack, long id, String eventId, String orderNumber,
                                  long userId, String messageJson) throws SQLException {
+        insertDeadLetter(stack, id, eventId, orderNumber, userId, messageJson, 3);
+    }
+
+    static void insertDeadLetter(TicketStack stack, long id, String eventId, String orderNumber,
+                                 long userId, String messageJson, int attempts) throws SQLException {
         try (var connection = stack.database();
              var statement = connection.prepareStatement("""
                      INSERT INTO ticket_notification.d_notification_dead_letter
                      (id, event_id, event_type, order_number, user_id, message_json, error_message,
                       attempts, status, replay_count, create_time, update_time)
-                     VALUES (?, ?, 'TICKET_ISSUED', ?, ?, ?, 'IT 构造死信', 3, 0, 0, NOW(3), NOW(3))
+                     VALUES (?, ?, 'TICKET_ISSUED', ?, ?, ?, 'IT 构造死信', ?, 0, 0, NOW(3), NOW(3))
                      """)) {
             statement.setLong(1, id);
             statement.setString(2, eventId);
             statement.setString(3, orderNumber);
             statement.setLong(4, userId);
             statement.setString(5, messageJson);
+            statement.setInt(6, attempts);
             statement.executeUpdate();
         }
     }

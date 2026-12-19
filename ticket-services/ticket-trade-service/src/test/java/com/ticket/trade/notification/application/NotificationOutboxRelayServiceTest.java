@@ -4,6 +4,7 @@ import com.ticket.trade.notification.application.port.NotificationEventPublisher
 import com.ticket.trade.notification.domain.model.NotificationOutboxEvent;
 import com.ticket.trade.notification.domain.model.NotificationOutboxStatus;
 import com.ticket.trade.notification.domain.repository.NotificationOutboxRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -63,7 +64,8 @@ class NotificationOutboxRelayServiceTest {
     }
 
     private NotificationOutboxRelayService service(NotificationEventPublisher publisher) {
-        return new NotificationOutboxRelayService(repository, publisher, 100, 30, 2000, 30000);
+        return new NotificationOutboxRelayService(repository, publisher, new SimpleMeterRegistry(),
+                100, 30, 2000, 30000);
     }
 
     private NotificationOutboxEvent event() {

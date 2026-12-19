@@ -5,6 +5,7 @@ import com.ticket.trade.notification.application.support.NotificationOutboxRetry
 import com.ticket.trade.notification.domain.model.NotificationOutboxEvent;
 import com.ticket.trade.notification.domain.model.NotificationOutboxStatus;
 import com.ticket.trade.notification.domain.repository.NotificationOutboxRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,15 +31,18 @@ public class NotificationOutboxRelayService {
     private final NotificationOutboxRetryPolicy retryPolicy;
     private final int batchSize;
     private final int claimSeconds;
+    private final MeterRegistry meterRegistry;
 
     public NotificationOutboxRelayService(NotificationOutboxRepository outbox,
                                           NotificationEventPublisher publisher,
+                                          MeterRegistry meterRegistry,
                                           @Value("${ticket.notification.outbox.batch-size:100}") int batchSize,
                                           @Value("${ticket.notification.outbox.claim-seconds:30}") int claimSeconds,
                                           @Value("${ticket.notification.outbox.base-backoff-ms:2000}") long baseBackoffMs,
                                           @Value("${ticket.notification.outbox.max-backoff-ms:30000}") long maxBackoffMs) {
         this.outbox = outbox;
         this.publisher = publisher;
+        this.meterRegistry = meterRegistry;
         this.retryPolicy = new NotificationOutboxRetryPolicy(baseBackoffMs, maxBackoffMs);
         this.batchSize = Math.max(1, batchSize);
         this.claimSeconds = Math.max(1, claimSeconds);
@@ -60,10 +64,14 @@ public class NotificationOutboxRelayService {
         try {
             publisher.publish(event.eventId(), event.messageJson());
             outbox.markSent(event.id(), token, LocalDateTime.now());
+            meterRegistry.counter("ticket.trade.notification.outbox.publish",
+                    "event_type", event.eventType(), "outcome", "success").increment();
         } catch (RuntimeException e) {
             int failedAttempts = event.attempts() + 1;
             LocalDateTime nextRetryAt = retryPolicy.nextRetryAt(LocalDateTime.now(), failedAttempts);
             outbox.markRetry(event.id(), token, nextRetryAt, errorMessage(e));
+            meterRegistry.counter("ticket.trade.notification.outbox.publish",
+                    "event_type", event.eventType(), "outcome", "failed").increment();
             log.warn("通知事件发布失败 eventId={} attempts={} nextRetryAt={}",
                     event.eventId(), failedAttempts, nextRetryAt, e);
         }

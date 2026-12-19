@@ -9,6 +9,7 @@ import com.ticket.api.notification.event.TicketChangedPayload;
 import com.ticket.api.notification.event.TicketIssuedPayload;
 import com.ticket.api.notification.event.TicketRefundedPayload;
 import com.ticket.common.core.api.PageResult;
+import com.ticket.notification.application.support.NotificationMetrics;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.model.NotificationDelivery;
@@ -16,6 +17,7 @@ import com.ticket.notification.domain.model.NotificationDeliveryStatus;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
 import com.ticket.notification.domain.repository.NotificationRepository;
 import com.ticket.notification.infrastructure.config.NotificationChannelProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DuplicateKeyException;
@@ -39,7 +41,8 @@ class NotificationConsumeServiceTest {
             new NotificationRecipientResolver());
     private final List<Object> publishedEvents = new ArrayList<>();
     private final NotificationConsumeService service = new NotificationConsumeService(
-            repository, new NotificationMessageRenderer(), deliveryService, objectMapper, publishedEvents::add);
+            repository, new NotificationMessageRenderer(), deliveryService, objectMapper, publishedEvents::add,
+            new NotificationMetrics(new SimpleMeterRegistry()));
 
     @Test
     @DisplayName("消费出票成功事件生成一条站内信")

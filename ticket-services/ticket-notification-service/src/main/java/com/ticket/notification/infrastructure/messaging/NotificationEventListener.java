@@ -6,6 +6,7 @@ import com.ticket.api.notification.event.NotificationEvent;
 import com.ticket.api.notification.event.NotificationMessaging;
 import com.ticket.notification.application.NotificationConsumeService;
 import com.ticket.notification.application.NotificationDeadLetterService;
+import com.ticket.notification.application.support.NotificationMetrics;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.core.Message;
@@ -33,17 +34,20 @@ public class NotificationEventListener {
     private final ObjectMapper objectMapper;
     private final NotificationConsumeService consumeService;
     private final NotificationDeadLetterService deadLetterService;
+    private final NotificationMetrics metrics;
     private final int maxAttempts;
     private final long retryBackoffMs;
 
     public NotificationEventListener(ObjectMapper objectMapper,
                                      NotificationConsumeService consumeService,
                                      NotificationDeadLetterService deadLetterService,
+                                     NotificationMetrics metrics,
                                      @Value("${ticket.notification.consumer.max-attempts:3}") int maxAttempts,
                                      @Value("${ticket.notification.consumer.retry-backoff-ms:300}") long retryBackoffMs) {
         this.objectMapper = objectMapper;
         this.consumeService = consumeService;
         this.deadLetterService = deadLetterService;
+        this.metrics = metrics;
         this.maxAttempts = Math.max(1, maxAttempts);
         this.retryBackoffMs = Math.max(0L, retryBackoffMs);
     }
@@ -85,6 +89,7 @@ public class NotificationEventListener {
                 return;
             } catch (RuntimeException e) {
                 last = e;
+                metrics.consumeFailed(event.type());
                 if (attempt < maxAttempts) {
                     log.warn("通知消息消费失败，{}ms 后重试 eventId={} attempt={}/{}",
                             retryBackoffMs, event.eventId(), attempt, maxAttempts, e);
@@ -98,6 +103,7 @@ public class NotificationEventListener {
     private void recordUnparseable(Message message, Channel channel, long deliveryTag, Exception error) {
         try {
             deadLetterService.recordUnparseable(rawBody(message), errorMessage(error), 1);
+            metrics.deadLetter("parse");
         } catch (RuntimeException recordError) {
             log.error("解析失败通知落死信库失败，退回 broker 死信队列", recordError);
             reject(channel, deliveryTag);
@@ -109,6 +115,7 @@ public class NotificationEventListener {
     private boolean recordDeadLetter(NotificationEvent event, Message message, RuntimeException error) {
         try {
             deadLetterService.record(event, rawBody(message), errorMessage(error), maxAttempts);
+            metrics.deadLetter("consume");
             return true;
         } catch (RuntimeException recordError) {
             log.error("通知消费失败落死信库失败，退回 broker 死信队列 eventId={}", event.eventId(), recordError);

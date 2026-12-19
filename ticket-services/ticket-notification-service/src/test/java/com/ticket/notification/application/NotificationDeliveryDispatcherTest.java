@@ -1,12 +1,14 @@
 package com.ticket.notification.application;
 
 import com.ticket.notification.application.support.NotificationChannelRegistry;
+import com.ticket.notification.application.support.NotificationMetrics;
 import com.ticket.notification.domain.channel.DeliveryChannel;
 import com.ticket.notification.domain.channel.NotificationChannel;
 import com.ticket.notification.domain.channel.NotificationChannelMessage;
 import com.ticket.notification.domain.model.NotificationDelivery;
 import com.ticket.notification.domain.model.NotificationDeliveryStatus;
 import com.ticket.notification.domain.repository.NotificationDeliveryRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -84,6 +86,7 @@ class NotificationDeliveryDispatcherTest {
     private NotificationDeliveryDispatcher dispatcher(NotificationChannel channel, int maxAttempts) {
         return new NotificationDeliveryDispatcher(repository,
                 new NotificationChannelRegistry(List.of(channel)),
+                new NotificationMetrics(new SimpleMeterRegistry()),
                 100, 30, maxAttempts, 2000, 30000);
     }
 

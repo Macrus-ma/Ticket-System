@@ -2,11 +2,13 @@ package com.ticket.integration;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.github.dockerjava.api.DockerClient;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.ticket.common.core.util.ServiceIdentityKeys;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.DockerClientFactory;
 import org.testcontainers.lifecycle.Startables;
 import org.testcontainers.mysql.MySQLContainer;
 import org.testcontainers.utility.MountableFile;
@@ -91,6 +93,27 @@ final class TicketStack implements AutoCloseable {
 
     void startWithNotification() throws Exception {
         start(false, true, Map.of(), true);
+    }
+
+    /**
+     * 直接通过 Docker API 暂停/恢复同一个 broker 容器，保留容器、端口和已声明的队列，
+     * 用来验证 broker 不可用时 Outbox 退避重试、恢复后补发。Testcontainers 的 stop() 会删除容器。
+     */
+    void pauseRabbitMq() {
+        DockerClient client = DockerClientFactory.instance().client();
+        client.pauseContainerCmd(rabbitmq.getContainerId()).exec();
+    }
+
+    void resumeRabbitMq() throws Exception {
+        DockerClient client = DockerClientFactory.instance().client();
+        client.unpauseContainerCmd(rabbitmq.getContainerId()).exec();
+        await("RabbitMQ 恢复", Duration.ofSeconds(90), () -> {
+            try {
+                return rabbitmq.execInContainer("rabbitmq-diagnostics", "-q", "ping").getExitCode() == 0;
+            } catch (Exception e) {
+                return false;
+            }
+        });
     }
 
     private void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments,

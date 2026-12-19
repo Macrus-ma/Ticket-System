@@ -11,6 +11,7 @@ import com.ticket.common.core.util.SnowflakeIdGenerator;
 import com.ticket.notification.domain.model.Notification;
 import com.ticket.notification.domain.model.NotificationContent;
 import com.ticket.notification.domain.repository.NotificationRepository;
+import com.ticket.notification.application.support.NotificationMetrics;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,12 +40,14 @@ public class NotificationConsumeService {
     private final NotificationDeliveryService deliveryService;
     private final ObjectMapper objectMapper;
     private final ApplicationEventPublisher events;
+    private final NotificationMetrics metrics;
 
     @Transactional
     public void consume(NotificationEvent event) {
         validate(event);
         if (notifications.existsByEventId(event.eventId())) {
             log.debug("通知事件重复投递，已忽略 eventId={}", event.eventId());
+            metrics.duplicate(event.type());
             return;
         }
         NotificationContent content = render(event);
@@ -67,10 +70,12 @@ public class NotificationConsumeService {
         } catch (DuplicateKeyException e) {
             // 并发重复投递时先查后插仍可能撞唯一索引；结果与幂等命中相同，忽略即可。
             log.debug("通知事件并发重复，已忽略 eventId={}", event.eventId());
+            metrics.duplicate(event.type());
             return;
         }
         deliveryService.createForEvent(event, content, notificationId, now);
         events.publishEvent(new NotificationUnreadChangedEvent(event.userId()));
+        metrics.consumed(event.type());
     }
 
     private NotificationContent render(NotificationEvent event) {
