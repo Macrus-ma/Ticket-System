@@ -96,6 +96,14 @@ final class TicketStack implements AutoCloseable {
     }
 
     /**
+     * 通知投递域容量基准：只启动交易/支撑服务与通知中心，不启动运维台、Agent 和链路追踪，
+     * 降低基准时其他进程对投递吞吐的干扰。
+     */
+    void startWithNotificationBenchmark(Map<String, List<String>> serviceArguments) throws Exception {
+        start(true, false, serviceArguments, true);
+    }
+
+    /**
      * 直接通过 Docker API 暂停/恢复同一个 broker 容器，保留容器、端口和已声明的队列，
      * 用来验证 broker 不可用时 Outbox 退避重试、恢复后补发。Testcontainers 的 stop() 会删除容器。
      */
@@ -125,10 +133,10 @@ final class TicketStack implements AutoCloseable {
                 "04_ticket_pay", "05_ticket_agent"));
         if (!benchmark) {
             schemas.add("06_ticket_admin");
-            if (notification) {
-                schemas.add("08_ticket_notification");
-            }
             startAlertFixture();
+        }
+        if (notification) {
+            schemas.add("08_ticket_notification");
         }
         for (String schema : schemas) {
             String name = schema + ".sql";
@@ -144,9 +152,9 @@ final class TicketStack implements AutoCloseable {
         List<String> applicationsToStart = new ArrayList<>(SERVICES);
         if (!benchmark) {
             applicationsToStart.addAll(List.of("admin", "admin-peer", "agent"));
-            if (notification) {
-                applicationsToStart.add("notification");
-            }
+        }
+        if (notification) {
+            applicationsToStart.add("notification");
         }
         applicationsToStart.add("gateway");
         List<ServerSocket> reservations = new ArrayList<>();
