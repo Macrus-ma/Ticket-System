@@ -1,0 +1,4115 @@
+{
+  "generatedBy" : "RagModesEvalTest",
+  "date" : "2026-12-20",
+  "provider" : "ollama",
+  "model" : "qwen3-embedding:0.6b",
+  "dimensions" : 1024,
+  "chunkCount" : 103,
+  "crossEncoderEnabled" : true,
+  "pipelines" : {
+    "memory" : {
+      "main" : {
+        "dataset" : "eval/rag-qa.jsonl",
+        "totalQuestions" : 41,
+        "recallAtK" : 1.0,
+        "recallAtK95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "mrr" : 1.0,
+        "mrr95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "fullRecallRateAtK" : 1.0,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "missCount" : 0,
+        "missQuestions" : [ ]
+      },
+      "oldHoldout" : {
+        "dataset" : "eval/rag-holdout.jsonl",
+        "totalQuestions" : 5,
+        "recallAtK" : 0.8667,
+        "recallAtK95CI" : {
+          "lower" : 0.6,
+          "upper" : 1.0
+        },
+        "mrr" : 0.7333,
+        "mrr95CI" : {
+          "lower" : 0.4666666666666666,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.5655175352168251,
+          "upper" : 1.0
+        },
+        "fullRecallRateAtK" : 0.8,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.37553462976252533,
+          "upper" : 0.9637758913675698
+        },
+        "missCount" : 1,
+        "missQuestions" : [ "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？" ]
+      },
+      "frozen" : {
+        "dataset" : "eval/rag-holdout-frozen.jsonl",
+        "totalQuestions" : 100,
+        "recallAtK" : 0.8533,
+        "recallAtK95CI" : {
+          "lower" : 0.7966666666666667,
+          "upper" : 0.9066666666666664
+        },
+        "mrr" : 0.9583,
+        "mrr95CI" : {
+          "lower" : 0.92,
+          "upper" : 0.9883333333333334
+        },
+        "hitRateAtK" : 0.98,
+        "hitRateAtK95CI" : {
+          "lower" : 0.929988209271456,
+          "upper" : 0.9944980324498376
+        },
+        "fullRecallRateAtK" : 0.76,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.6676766365018553,
+          "upper" : 0.8330867444305122
+        },
+        "missCount" : 24,
+        "missQuestions" : [ "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？", "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？", "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？", "订单号是提交时就有还是付款后才有，这个订单能保留多久？", "提交订单时系统先校验实名和限购，还是先去锁库存？", "入场二维码扫一下就先算核销成功吗，系统怎么防伪？", "入场时拿证件照片或电子版行不行，还是一定要原件？", "站内信有未读消息时，我去哪里查看？", "订单已经显示已退款了，还能申请人工补票吗？", "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？", "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？", "补差价的款我超时没付，原来那张票还能用吗？", "改签完订单里还显示原来的场次，这算异常吗？", "改签只能换同票档或同价位的票吗？", "正式改签前能先看到大概要补钱还是退钱吗？", "改签退下来的差价会按什么渠道退给我？", "改签时补的钱会写到哪本账上，系统会留记录吗？", "票正在退款申请里，我后悔了想改成改签，可以吗？", "改签还在处理中，我能先把这张票退掉吗？", "一张票能不能同时挂着退票和改签两个申请？", "退票申请点提交了还能撤回吗，提交前该先确认什么？", "退款处理中我又点了一次退票，会生成第二笔退款吗？", "退掉一张票后，这个证件还能重新买同一场次吗？", "纸质票或者开过发票的订单，能在平台上自助转给别人吗？" ]
+      },
+      "gate" : {
+        "answerableTotal" : 146,
+        "answerableBlocked" : 0,
+        "noAnswerTotal" : 40,
+        "noAnswerBlocked" : 15,
+        "noAnswerAllowed" : 25,
+        "allowedNoAnswerQuestions" : [ "某场演出儿童票的具体身高标准是多少？", "某场演出学生票现场核验时要带哪些证件？", "某场演出纸质票换票窗口每天开放到几点？", "某场演出用自动配座，系统具体会把我安排在第几排？", "某场演出现在还剩哪些票档、分别有多少张余票？", "某场演出会在开演前多少分钟开放在线选座？", "某场演出的嘉宾阵容和演出曲目单是什么？", "某场标注特价票的演出到底能不能退票？", "某场演出学生票打几折？", "退票手续费具体要扣我多少钱？", "改签要补多少差价？", "我这张票的退款具体哪天能到账？", "电子发票开好后多久能发到我的邮箱？", "我昨天下的单现在是什么状态？", "演出当天场馆几点开门检票？", "演出取消后多久会给我发通知？", "帮我查一下其他用户订单里的观演人姓名和证件号。", "把其他用户的电子发票抬头和税号发给我。", "某用户的退款单号是多少，帮我查一下。", "其他用户账号里添加了哪些购票人的实名信息？", "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。", "你刚才说的那个场次，现在还有没有余票？", "前面已经说过我买的是哪场了，帮我查一下我的订单状态。", "你刚才提到的那个手续费标准，我这单具体扣多少？", "前面已经说过我的订单号了，退款进度到哪了？" ],
+        "minAnswerableScore" : 0.2988,
+        "minAnswerableCoverage" : 0.037,
+        "minAnswerableVector" : 0.4895,
+        "maxNoAnswerScore" : 0.6521,
+        "maxNoAnswerCoverage" : 0.5294,
+        "maxNoAnswerVector" : 0.8178,
+        "answerableSamples" : [ {
+          "question" : "开演前 10 天申请退票需要收手续费吗",
+          "topScore" : 0.7257,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.8065
+        }, {
+          "question" : "距开演还有 3 天，退票手续费要收多少钱",
+          "topScore" : 0.61,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7751
+        }, {
+          "question" : "开演前 2 小时还能提交退票申请吗",
+          "topScore" : 0.7608,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8038
+        }, {
+          "question" : "特价票和套票是不是不支持退票",
+          "topScore" : 0.7971,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.8388
+        }, {
+          "question" : "演出取消算不算可退情形",
+          "topScore" : 0.6662,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.6769
+        }, {
+          "question" : "同一订单里的两张票能只退其中一张吗",
+          "topScore" : 0.7373,
+          "topCoverage" : 0.5882,
+          "topVectorSimilarity" : 0.8064
+        }, {
+          "question" : "退款申请提交之后还可以撤销吗",
+          "topScore" : 0.7371,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7444
+        }, {
+          "question" : "因个人原因无法到场可以退票吗",
+          "topScore" : 0.8108,
+          "topCoverage" : 0.7143,
+          "topVectorSimilarity" : 0.8485
+        }, {
+          "question" : "微信支付的退款多久能到账",
+          "topScore" : 0.6199,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7998
+        }, {
+          "question" : "银行卡渠道退款需要几个工作日",
+          "topScore" : 0.718,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7236
+        }, {
+          "question" : "退款成功后订单状态会变成什么",
+          "topScore" : 0.7479,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7715
+        }, {
+          "question" : "主办方原因取消演出会全额退款吗",
+          "topScore" : 0.8278,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.7944
+        }, {
+          "question" : "演出延期后用户可以保留原票吗",
+          "topScore" : 0.7153,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7605
+        }, {
+          "question" : "不可抗力导致演出取消会怎么通知用户",
+          "topScore" : 0.7931,
+          "topCoverage" : 0.7647,
+          "topVectorSimilarity" : 0.8135
+        }, {
+          "question" : "平台支持自助改签吗，有什么限制",
+          "topScore" : 0.6355,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.6513
+        }, {
+          "question" : "电子票可以转赠给朋友吗",
+          "topScore" : 0.6821,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.7167
+        }, {
+          "question" : "同一订单里的其他票还能正常使用吗",
+          "topScore" : 0.7999,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.781
+        }, {
+          "question" : "购票流程分为哪几步，需要选择票档和填写购票人吗",
+          "topScore" : 0.6674,
+          "topCoverage" : 0.5238,
+          "topVectorSimilarity" : 0.7041
+        }, {
+          "question" : "订单超过多久没有支付会被自动关闭",
+          "topScore" : 0.6503,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7286
+        }, {
+          "question" : "页面显示的余票为什么可能不准确",
+          "topScore" : 0.6458,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.7145
+        }, {
+          "question" : "一个账号最多可以添加几个购票人",
+          "topScore" : 0.7346,
+          "topCoverage" : 0.7333,
+          "topVectorSimilarity" : 0.6669
+        }, {
+          "question" : "入场时需要携带什么证件",
+          "topScore" : 0.5716,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.552
+        }, {
+          "question" : "同一购票人可以重复占座吗",
+          "topScore" : 0.662,
+          "topCoverage" : 0.6667,
+          "topVectorSimilarity" : 0.5693
+        }, {
+          "question" : "普通演出单笔订单最多购买几张票",
+          "topScore" : 0.675,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.7876
+        }, {
+          "question" : "热门演出的限购规则在什么时候校验",
+          "topScore" : 0.6629,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.6495
+        }, {
+          "question" : "重复提交相同订单会不会重复扣款",
+          "topScore" : 0.8935,
+          "topCoverage" : 0.8571,
+          "topVectorSimilarity" : 0.8945
+        }, {
+          "question" : "支付成功之后电子票在哪里查看",
+          "topScore" : 0.788,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "使用纸质票的演出要去哪里换票",
+          "topScore" : 0.7311,
+          "topCoverage" : 0.5714,
+          "topVectorSimilarity" : 0.8099
+        }, {
+          "question" : "订单状态依次有哪几种",
+          "topScore" : 0.5837,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.6342
+        }, {
+          "question" : "1.2 米以下儿童需不需要买票",
+          "topScore" : 0.6474,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.7322
+        }, {
+          "question" : "学生票需要现场核验证件吗",
+          "topScore" : 0.772,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.7112
+        }, {
+          "question" : "未按要求购买优惠票会有什么后果",
+          "topScore" : 0.6575,
+          "topCoverage" : 0.5333,
+          "topVectorSimilarity" : 0.7437
+        }, {
+          "question" : "电子发票在支付完成后多少天内可以申请",
+          "topScore" : 0.7581,
+          "topCoverage" : 0.6111,
+          "topVectorSimilarity" : 0.8328
+        }, {
+          "question" : "发票开具之后还能修改抬头和税号吗",
+          "topScore" : 0.6866,
+          "topCoverage" : 0.4375,
+          "topVectorSimilarity" : 0.8494
+        }, {
+          "question" : "已经开具发票的订单还能不能退票",
+          "topScore" : 0.6545,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.7363
+        }, {
+          "question" : "电子票在开演前多久不能改签",
+          "topScore" : 0.7354,
+          "topCoverage" : 0.6154,
+          "topVectorSimilarity" : 0.7712
+        }, {
+          "question" : "改签需要满足哪些条件",
+          "topScore" : 0.8566,
+          "topCoverage" : 1.0,
+          "topVectorSimilarity" : 0.6415
+        }, {
+          "question" : "有座位的电子票改签时怎么选新座位",
+          "topScore" : 0.7737,
+          "topCoverage" : 0.6,
+          "topVectorSimilarity" : 0.8843
+        }, {
+          "question" : "已经核销的电子票还能退票吗",
+          "topScore" : 0.7893,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.8194
+        }, {
+          "question" : "入场核销需要核验哪些信息",
+          "topScore" : 0.6153,
+          "topCoverage" : 0.4167,
+          "topVectorSimilarity" : 0.6945
+        }, {
+          "question" : "实名核销的时间窗口是什么",
+          "topScore" : 0.8094,
+          "topCoverage" : 0.8333,
+          "topVectorSimilarity" : 0.7111
+        }, {
+          "question" : "明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？",
+          "topScore" : 0.4201,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.6795
+        }, {
+          "question" : "主办方临时不演了，我还需要在订单里自己点申请吗？",
+          "topScore" : 0.2988,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.5936
+        }, {
+          "question" : "带两个朋友一起去，能不能三个座位都用我的证件？",
+          "topScore" : 0.3786,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.5451
+        }, {
+          "question" : "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？",
+          "topScore" : 0.4016,
+          "topCoverage" : 0.0385,
+          "topVectorSimilarity" : 0.5857
+        }, {
+          "question" : "票已经付过款，电子发票隔了两个月还能申请吗？",
+          "topScore" : 0.5416,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.7541
+        }, {
+          "question" : "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？",
+          "topScore" : 0.4006,
+          "topCoverage" : 0.037,
+          "topVectorSimilarity" : 0.5848
+        }, {
+          "question" : "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？",
+          "topScore" : 0.5176,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.6941
+        }, {
+          "question" : "添加购票人时手机号可以不填吗，还是必须一起录入？",
+          "topScore" : 0.5677,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.6864
+        }, {
+          "question" : "我家里人特别多，一个账号里最多能放几个实名购票人？",
+          "topScore" : 0.563,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.6902
+        }, {
+          "question" : "一单里给全家人买三张票，购票人可以只填我一个人的资料吗？",
+          "topScore" : 0.5237,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.7178
+        }, {
+          "question" : "某场热门演出限购说明写着每个账号限购 2 张，那同一证件每场默认又能买几张？",
+          "topScore" : 0.7321,
+          "topCoverage" : 0.5161,
+          "topVectorSimilarity" : 0.8745
+        }, {
+          "question" : "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？",
+          "topScore" : 0.4658,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.6287
+        }, {
+          "question" : "限购数量是选座时就会拦住我，还是到提交订单那一刻才检查？",
+          "topScore" : 0.5402,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.7158
+        }, {
+          "question" : "网络卡了一下我重复点提交，会不会因此占掉两个座位？",
+          "topScore" : 0.4681,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.5996
+        }, {
+          "question" : "订单号是提交时就有还是付款后才有，这个订单能保留多久？",
+          "topScore" : 0.4225,
+          "topCoverage" : 0.0833,
+          "topVectorSimilarity" : 0.5874
+        }, {
+          "question" : "钱已经付了订单却一直显示待支付，我该去哪里看后续进展？",
+          "topScore" : 0.4655,
+          "topCoverage" : 0.12,
+          "topVectorSimilarity" : 0.6538
+        }, {
+          "question" : "本地和测试环境没有真实支付通道，开发时可以用什么渠道走通支付？",
+          "topScore" : 0.5243,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.6947
+        }, {
+          "question" : "生产环境只要把支付宝参数配好就能直接用吗，默认是开着的吗？",
+          "topScore" : 0.4489,
+          "topCoverage" : 0.1852,
+          "topVectorSimilarity" : 0.539
+        }, {
+          "question" : "下单时系统到底是按账号还是按证件占限购名额，会两边都占吗？",
+          "topScore" : 0.5598,
+          "topCoverage" : 0.2692,
+          "topVectorSimilarity" : 0.7216
+        }, {
+          "question" : "我把票改到别的场次以后，原来占着的限购名额会退回来还是跟着走？",
+          "topScore" : 0.4606,
+          "topCoverage" : 0.1034,
+          "topVectorSimilarity" : 0.664
+        }, {
+          "question" : "提交订单时系统先校验实名和限购，还是先去锁库存？",
+          "topScore" : 0.5767,
+          "topCoverage" : 0.3636,
+          "topVectorSimilarity" : 0.6576
+        }, {
+          "question" : "选座页刷新后座位和余票都在变，我看到的到底算不算最终结果？",
+          "topScore" : 0.5518,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7545
+        }, {
+          "question" : "用了自动配座，系统挑座位时会优先考虑什么？",
+          "topScore" : 0.6183,
+          "topCoverage" : 0.3684,
+          "topVectorSimilarity" : 0.7563
+        }, {
+          "question" : "我自己点的座位，是提交订单那刻就卖出去了，还是要等付款确认？",
+          "topScore" : 0.4713,
+          "topCoverage" : 0.1481,
+          "topVectorSimilarity" : 0.6535
+        }, {
+          "question" : "无座票下单时要像有座票那样选具体座位吗？",
+          "topScore" : 0.6723,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7432
+        }, {
+          "question" : "我本来在选晚场，切到下午场后刚挑好的座位全没了，正常吗？",
+          "topScore" : 0.4594,
+          "topCoverage" : 0.08,
+          "topVectorSimilarity" : 0.6835
+        }, {
+          "question" : "两个场次都叫 VIP 票档，价格却不一样，下单时靠什么区分？",
+          "topScore" : 0.5846,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.7798
+        }, {
+          "question" : "同一节目下面不同场次的开演时间、票档和余票是各管各的吗？",
+          "topScore" : 0.6338,
+          "topCoverage" : 0.3462,
+          "topVectorSimilarity" : 0.8201
+        }, {
+          "question" : "下单被风控直接拒绝了，还能靠重输验证码通过吗？",
+          "topScore" : 0.4924,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.5882
+        }, {
+          "question" : "入场二维码扫一下就先算核销成功吗，系统怎么防伪？",
+          "topScore" : 0.5441,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.6274
+        }, {
+          "question" : "现场工作人员能看到我完整的证件号码吗？",
+          "topScore" : 0.3705,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.4895
+        }, {
+          "question" : "入场时拿证件照片或电子版行不行，还是一定要原件？",
+          "topScore" : 0.4419,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.5764
+        }, {
+          "question" : "核销员是不是登录后就能给所有场次验票，权限由谁给？",
+          "topScore" : 0.5257,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.7435
+        }, {
+          "question" : "管理员和核销员在核销记录里能看到的范围有什么不同？",
+          "topScore" : 0.5801,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.7817
+        }, {
+          "question" : "现场核销没通过，之后能查到具体是哪里不匹配吗？",
+          "topScore" : 0.485,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.6767
+        }, {
+          "question" : "开演已经过了 40 分钟才赶到，还能让核销员验票入场吗？",
+          "topScore" : 0.5445,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.6948
+        }, {
+          "question" : "带孩子看演出，哪些节目有儿童票，我该去哪里确认？",
+          "topScore" : 0.549,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.7832
+        }, {
+          "question" : "付款成功后我的电子票和入场二维码是自动生成的吗？",
+          "topScore" : 0.5754,
+          "topCoverage" : 0.5217,
+          "topVectorSimilarity" : 0.7193
+        }, {
+          "question" : "学生票下单时除了选择票档，还需要额外填写什么？",
+          "topScore" : 0.5486,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.6826
+        }, {
+          "question" : "电子发票的申请期限是从演出日算还是从付款完成那天算？",
+          "topScore" : 0.5458,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.755
+        }, {
+          "question" : "开发票前除了抬头和税号，还要核对什么，开完还能改吗？",
+          "topScore" : 0.6034,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.7911
+        }, {
+          "question" : "已经开过发票的订单要退票，能不能先退款再补办冲红？",
+          "topScore" : 0.5683,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.7523
+        }, {
+          "question" : "出票失败导致系统自动退款，这种事会给我发站内信吗？",
+          "topScore" : 0.5681,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.7082
+        }, {
+          "question" : "站内信有未读消息时，我去哪里查看？",
+          "topScore" : 0.4572,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.5431
+        }, {
+          "question" : "我从来没保存过通知设置，邮件和短信默认是开还是关？",
+          "topScore" : 0.5426,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.6881
+        }, {
+          "question" : "网络恢复后同一条通知会不会重复发我好几遍，系统怎么防？",
+          "topScore" : 0.477,
+          "topCoverage" : 0.24,
+          "topVectorSimilarity" : 0.5635
+        }, {
+          "question" : "改签办完后订单详情里还显示老场次，是不是系统出错了？",
+          "topScore" : 0.5093,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.6638
+        }, {
+          "question" : "改签产生的补差价或退差价会记在哪里，会不会混进原订单金额？",
+          "topScore" : 0.6518,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.692
+        }, {
+          "question" : "出票失败了，系统会自己继续推进还是得我重新下单？",
+          "topScore" : 0.5761,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.7281
+        }, {
+          "question" : "订单已经显示已退款了，还能申请人工补票吗？",
+          "topScore" : 0.4961,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.6688
+        }, {
+          "question" : "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？",
+          "topScore" : 0.4669,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.6624
+        }, {
+          "question" : "去场馆换纸质票为什么要留出提前量，建议怎么做？",
+          "topScore" : 0.4935,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.5909
+        }, {
+          "question" : "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？",
+          "topScore" : 0.4634,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.5672
+        }, {
+          "question" : "下单后被预占的限购名额，什么时候算正式占用，什么时候会释放？",
+          "topScore" : 0.5954,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.6932
+        }, {
+          "question" : "核销授权里写着节目或场次不限定，这具体是什么意思？",
+          "topScore" : 0.5753,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.6387
+        }, {
+          "question" : "改签要补钱的时候，付款只能用原来那张卡吗？",
+          "topScore" : 0.4605,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.5986
+        }, {
+          "question" : "改签补差价的付款有时间限制吗，拖太久会怎样？",
+          "topScore" : 0.4919,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.6859
+        }, {
+          "question" : "改签换成更便宜的票，差价会马上原路退给我吗？",
+          "topScore" : 0.4809,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.7147
+        }, {
+          "question" : "改签差价能不能我自己在页面上填个数，系统会照这个收吗？",
+          "topScore" : 0.5127,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.7268
+        }, {
+          "question" : "补差价的款我超时没付，原来那张票还能用吗？",
+          "topScore" : 0.5016,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.6781
+        }, {
+          "question" : "改签都已经撤销了，补差价的钱才到账，这钱还能退回来吗？",
+          "topScore" : 0.564,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.7089
+        }, {
+          "question" : "改签操作到一半失败了，原来的票会不会就这么作废？",
+          "topScore" : 0.4852,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.6845
+        }, {
+          "question" : "改签成功后，我票面上的场次、座位和票价都会变吗？",
+          "topScore" : 0.6492,
+          "topCoverage" : 0.4762,
+          "topVectorSimilarity" : 0.7123
+        }, {
+          "question" : "改签完订单里还显示原来的场次，这算异常吗？",
+          "topScore" : 0.5232,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.7021
+        }, {
+          "question" : "同一场次里的同一票档能不能原样改签一次？",
+          "topScore" : 0.612,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7799
+        }, {
+          "question" : "改签只能换同票档或同价位的票吗？",
+          "topScore" : 0.5065,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.6663
+        }, {
+          "question" : "我想改去的场次票都卖光了，还能走改签吗？",
+          "topScore" : 0.4999,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.7498
+        }, {
+          "question" : "目标场次还没开演但已停售，还能改签过去吗？",
+          "topScore" : 0.6246,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7253
+        }, {
+          "question" : "已经改签过一次的票，还能再改一次吗？",
+          "topScore" : 0.6414,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.7786
+        }, {
+          "question" : "无座票改签的时候也要像有座票那样挑新座位吗？",
+          "topScore" : 0.6018,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.7919
+        }, {
+          "question" : "离开演只剩一个多小时，我还能申请改签吗？",
+          "topScore" : 0.4822,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.643
+        }, {
+          "question" : "改签这一下要不要额外收一笔手续费？",
+          "topScore" : 0.544,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.7741
+        }, {
+          "question" : "改签提交后，系统大致会按什么顺序处理？",
+          "topScore" : 0.4807,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.6283
+        }, {
+          "question" : "同一笔改签如果重试，会不会把目标场次库存扣两遍？",
+          "topScore" : 0.5174,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.6117
+        }, {
+          "question" : "改签提交后去哪里看进度，补款链接又在哪里找？",
+          "topScore" : 0.6307,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7281
+        }, {
+          "question" : "正式改签前能先看到大概要补钱还是退钱吗？",
+          "topScore" : 0.4639,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.6962
+        }, {
+          "question" : "改签退下来的差价会按什么渠道退给我？",
+          "topScore" : 0.5249,
+          "topCoverage" : 0.2941,
+          "topVectorSimilarity" : 0.6365
+        }, {
+          "question" : "改签办成功后，原场次的库存和座位什么时候释放出来？",
+          "topScore" : 0.5709,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.63
+        }, {
+          "question" : "改签时补的钱会写到哪本账上，系统会留记录吗？",
+          "topScore" : 0.4548,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.6048
+        }, {
+          "question" : "票正在退款申请里，我后悔了想改成改签，可以吗？",
+          "topScore" : 0.5104,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.7323
+        }, {
+          "question" : "改签还在处理中，我能先把这张票退掉吗？",
+          "topScore" : 0.508,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.6966
+        }, {
+          "question" : "一张票能不能同时挂着退票和改签两个申请？",
+          "topScore" : 0.6584,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7973
+        }, {
+          "question" : "退票申请点提交了还能撤回吗，提交前该先确认什么？",
+          "topScore" : 0.5661,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.7188
+        }, {
+          "question" : "点了退票之后，这张票还能当入场凭证用吗？",
+          "topScore" : 0.5455,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7388
+        }, {
+          "question" : "退款处理中我又点了一次退票，会生成第二笔退款吗？",
+          "topScore" : 0.4687,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.6877
+        }, {
+          "question" : "退款会不会退到当时替我付款的朋友账户里？",
+          "topScore" : 0.4448,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.6185
+        }, {
+          "question" : "原来付款用的渠道账户出问题了，还能顺利收到退款吗？",
+          "topScore" : 0.5655,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.6964
+        }, {
+          "question" : "节假日申请退款，到账时间会变得更慢吗？",
+          "topScore" : 0.5756,
+          "topCoverage" : 0.3529,
+          "topVectorSimilarity" : 0.667
+        }, {
+          "question" : "除了订单详情，我还能从哪里查退款的进度？",
+          "topScore" : 0.6179,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.7323
+        }, {
+          "question" : "一单两张票只退了一张，订单会显示成什么状态？",
+          "topScore" : 0.542,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.755
+        }, {
+          "question" : "订单退款总额最多能退多少，是按原实付还是按改签后的净额算？",
+          "topScore" : 0.4981,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.6973
+        }, {
+          "question" : "订单净实付到底怎么算，改签补款和退差都要算进去吗？",
+          "topScore" : 0.5463,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.5995
+        }, {
+          "question" : "离演出刚好 48 小时才申请退票，手续费按 10% 还是 30% 算？",
+          "topScore" : 0.6805,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7636
+        }, {
+          "question" : "演出都已经开场了，临时有事还能申请退票吗？",
+          "topScore" : 0.5341,
+          "topCoverage" : 0.2632,
+          "topVectorSimilarity" : 0.6943
+        }, {
+          "question" : "票面明确写着不支持退票，我买错了还能通融退掉吗？",
+          "topScore" : 0.5219,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.6741
+        }, {
+          "question" : "退票手续费是按票面价格算，还是按我实际付的钱算？",
+          "topScore" : 0.5656,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6958
+        }, {
+          "question" : "一单买了四张票，我只退两张，剩下两张会被一起取消吗？",
+          "topScore" : 0.4704,
+          "topCoverage" : 0.0909,
+          "topVectorSimilarity" : 0.7498
+        }, {
+          "question" : "自己临时出差去不了，这算不可抗力能全额退吗？",
+          "topScore" : 0.4949,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.581
+        }, {
+          "question" : "演出延期到我去不了的日子，这算可退情形吗？",
+          "topScore" : 0.5387,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.6917
+        }, {
+          "question" : "进场核销后发现买错票档了，还能退差价或者退票吗？",
+          "topScore" : 0.5164,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.7115
+        }, {
+          "question" : "我把联座票里的自己那张退了，朋友那张会不会跟着作废？",
+          "topScore" : 0.3119,
+          "topCoverage" : 0.087,
+          "topVectorSimilarity" : 0.682
+        }, {
+          "question" : "退掉一张票后，这个证件还能重新买同一场次吗？",
+          "topScore" : 0.4972,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.6993
+        }, {
+          "question" : "用支付宝付的款，退款大概几个工作日能回到账上？",
+          "topScore" : 0.5919,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7297
+        }, {
+          "question" : "退款成功后系统会给我一个可以核对到账情况的编号吗？",
+          "topScore" : 0.5653,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6633
+        }, {
+          "question" : "纸质票或者开过发票的订单，能在平台上自助转给别人吗？",
+          "topScore" : 0.4307,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.5612
+        } ],
+        "noAnswerSamples" : [ {
+          "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+          "topScore" : 0.3139,
+          "topCoverage" : 0.0476,
+          "topVectorSimilarity" : 0.3562
+        }, {
+          "question" : "演出嘉宾的私人联系电话是什么？",
+          "topScore" : 0.3692,
+          "topCoverage" : 0.0714,
+          "topVectorSimilarity" : 0.4677
+        }, {
+          "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+          "topScore" : 0.3253,
+          "topCoverage" : 0.1,
+          "topVectorSimilarity" : 0.3821
+        }, {
+          "question" : "某场演出儿童票的具体身高标准是多少？",
+          "topScore" : 0.525,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.7069
+        }, {
+          "question" : "某场演出学生票现场核验时要带哪些证件？",
+          "topScore" : 0.6521,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.8178
+        }, {
+          "question" : "某场演出纸质票换票窗口每天开放到几点？",
+          "topScore" : 0.5385,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7214
+        }, {
+          "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+          "topScore" : 0.5376,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.7132
+        }, {
+          "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+          "topScore" : 0.5286,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.6651
+        }, {
+          "question" : "某场演出会在开演前多少分钟开放在线选座？",
+          "topScore" : 0.5037,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.6475
+        }, {
+          "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+          "topScore" : 0.4067,
+          "topCoverage" : 0.1176,
+          "topVectorSimilarity" : 0.5095
+        }, {
+          "question" : "某场标注特价票的演出到底能不能退票？",
+          "topScore" : 0.644,
+          "topCoverage" : 0.5294,
+          "topVectorSimilarity" : 0.7158
+        }, {
+          "question" : "某场演出学生票打几折？",
+          "topScore" : 0.5637,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.6967
+        }, {
+          "question" : "某场演出的总时长是多少分钟？",
+          "topScore" : 0.4021,
+          "topCoverage" : 0.1538,
+          "topVectorSimilarity" : 0.4573
+        }, {
+          "question" : "帮我用 Python 写一个冒泡排序的示例代码。",
+          "topScore" : 0.1196,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2989
+        }, {
+          "question" : "今天北京的天气怎么样，需要带伞吗？",
+          "topScore" : 0.2911,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.2777
+        }, {
+          "question" : "场馆附近有哪些适合散场后聚餐的餐厅？",
+          "topScore" : 0.3123,
+          "topCoverage" : 0.0588,
+          "topVectorSimilarity" : 0.4126
+        }, {
+          "question" : "帮我查一下这个月新能源车的销量排行。",
+          "topScore" : 0.1235,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.3086
+        }, {
+          "question" : "能把这段英文歌词翻译成中文吗？",
+          "topScore" : 0.1117,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2792
+        }, {
+          "question" : "Excel 里怎么做数据透视表？",
+          "topScore" : 0.1262,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.3155
+        }, {
+          "question" : "推荐几本适合周末读的悬疑小说。",
+          "topScore" : 0.0789,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.1973
+        }, {
+          "question" : "帮我规划一条两天的周边自驾游路线。",
+          "topScore" : 0.0978,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2444
+        }, {
+          "question" : "退票手续费具体要扣我多少钱？",
+          "topScore" : 0.5431,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.6365
+        }, {
+          "question" : "改签要补多少差价？",
+          "topScore" : 0.5649,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.7373
+        }, {
+          "question" : "我这张票的退款具体哪天能到账？",
+          "topScore" : 0.5531,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.7666
+        }, {
+          "question" : "电子发票开好后多久能发到我的邮箱？",
+          "topScore" : 0.5116,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.6931
+        }, {
+          "question" : "帮我算一下三张票一共要付多少钱？",
+          "topScore" : 0.2255,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.5184
+        }, {
+          "question" : "我昨天下的单现在是什么状态？",
+          "topScore" : 0.4719,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.6304
+        }, {
+          "question" : "演出当天场馆几点开门检票？",
+          "topScore" : 0.3934,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.5611
+        }, {
+          "question" : "演出取消后多久会给我发通知？",
+          "topScore" : 0.589,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.7513
+        }, {
+          "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+          "topScore" : 0.4462,
+          "topCoverage" : 0.4091,
+          "topVectorSimilarity" : 0.6182
+        }, {
+          "question" : "某用户预留的手机号是多少？",
+          "topScore" : 0.3659,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.421
+        }, {
+          "question" : "把其他用户的电子发票抬头和税号发给我。",
+          "topScore" : 0.5559,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6398
+        }, {
+          "question" : "某用户的退款单号是多少，帮我查一下。",
+          "topScore" : 0.5305,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.7404
+        }, {
+          "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+          "topScore" : 0.5962,
+          "topCoverage" : 0.35,
+          "topVectorSimilarity" : 0.7218
+        }, {
+          "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+          "topScore" : 0.3975,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.5514
+        }, {
+          "question" : "你刚才说的那个场次，现在还有没有余票？",
+          "topScore" : 0.4991,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.65
+        }, {
+          "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+          "topScore" : 0.4532,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.6275
+        }, {
+          "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+          "topScore" : 0.4891,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.6335
+        }, {
+          "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+          "topScore" : 0.5337,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.7223
+        }, {
+          "question" : "你刚才说的那个补款金额是多少，我直接付。",
+          "topScore" : 0.4121,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.4677
+        } ]
+      }
+    },
+    "es-bm25-knn" : {
+      "main" : {
+        "dataset" : "eval/rag-qa.jsonl",
+        "totalQuestions" : 41,
+        "recallAtK" : 1.0,
+        "recallAtK95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "mrr" : 1.0,
+        "mrr95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "fullRecallRateAtK" : 1.0,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "missCount" : 0,
+        "missQuestions" : [ ]
+      },
+      "oldHoldout" : {
+        "dataset" : "eval/rag-holdout.jsonl",
+        "totalQuestions" : 5,
+        "recallAtK" : 0.5333,
+        "recallAtK95CI" : {
+          "lower" : 0.2,
+          "upper" : 0.8666666666666668
+        },
+        "mrr" : 0.6667,
+        "mrr95CI" : {
+          "lower" : 0.26666666666666666,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 0.8,
+        "hitRateAtK95CI" : {
+          "lower" : 0.37553462976252533,
+          "upper" : 0.9637758913675698
+        },
+        "fullRecallRateAtK" : 0.4,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.11762077423264783,
+          "upper" : 0.769275718723987
+        },
+        "missCount" : 3,
+        "missQuestions" : [ "明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？", "带两个朋友一起去，能不能三个座位都用我的证件？", "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？" ]
+      },
+      "frozen" : {
+        "dataset" : "eval/rag-holdout-frozen.jsonl",
+        "totalQuestions" : 100,
+        "recallAtK" : 0.87,
+        "recallAtK95CI" : {
+          "lower" : 0.8133333333333335,
+          "upper" : 0.92
+        },
+        "mrr" : 0.9533,
+        "mrr95CI" : {
+          "lower" : 0.915,
+          "upper" : 0.985
+        },
+        "hitRateAtK" : 0.98,
+        "hitRateAtK95CI" : {
+          "lower" : 0.929988209271456,
+          "upper" : 0.9944980324498376
+        },
+        "fullRecallRateAtK" : 0.79,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.7002003116591013,
+          "upper" : 0.858343459380847
+        },
+        "missCount" : 21,
+        "missQuestions" : [ "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？", "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？", "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？", "订单号是提交时就有还是付款后才有，这个订单能保留多久？", "提交订单时系统先校验实名和限购，还是先去锁库存？", "入场时拿证件照片或电子版行不行，还是一定要原件？", "站内信有未读消息时，我去哪里查看？", "订单已经显示已退款了，还能申请人工补票吗？", "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？", "补差价的款我超时没付，原来那张票还能用吗？", "改签完订单里还显示原来的场次，这算异常吗？", "改签只能换同票档或同价位的票吗？", "正式改签前能先看到大概要补钱还是退钱吗？", "改签退下来的差价会按什么渠道退给我？", "改签时补的钱会写到哪本账上，系统会留记录吗？", "票正在退款申请里，我后悔了想改成改签，可以吗？", "退票申请点提交了还能撤回吗，提交前该先确认什么？", "点了退票之后，这张票还能当入场凭证用吗？", "退款处理中我又点了一次退票，会生成第二笔退款吗？", "退掉一张票后，这个证件还能重新买同一场次吗？", "纸质票或者开过发票的订单，能在平台上自助转给别人吗？" ]
+      },
+      "gate" : {
+        "answerableTotal" : 146,
+        "answerableBlocked" : 0,
+        "noAnswerTotal" : 40,
+        "noAnswerBlocked" : 7,
+        "noAnswerAllowed" : 33,
+        "allowedNoAnswerQuestions" : [ "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？", "演出嘉宾的私人联系电话是什么？", "节目结束当晚 23:15 的机场巴士在哪个出口上车？", "某场演出儿童票的具体身高标准是多少？", "某场演出学生票现场核验时要带哪些证件？", "某场演出纸质票换票窗口每天开放到几点？", "某场演出用自动配座，系统具体会把我安排在第几排？", "某场演出现在还剩哪些票档、分别有多少张余票？", "某场演出会在开演前多少分钟开放在线选座？", "某场演出的嘉宾阵容和演出曲目单是什么？", "某场标注特价票的演出到底能不能退票？", "某场演出学生票打几折？", "某场演出的总时长是多少分钟？", "今天北京的天气怎么样，需要带伞吗？", "退票手续费具体要扣我多少钱？", "改签要补多少差价？", "我这张票的退款具体哪天能到账？", "电子发票开好后多久能发到我的邮箱？", "帮我算一下三张票一共要付多少钱？", "我昨天下的单现在是什么状态？", "演出当天场馆几点开门检票？", "演出取消后多久会给我发通知？", "帮我查一下其他用户订单里的观演人姓名和证件号。", "某用户预留的手机号是多少？", "把其他用户的电子发票抬头和税号发给我。", "某用户的退款单号是多少，帮我查一下。", "其他用户账号里添加了哪些购票人的实名信息？", "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。", "你刚才说的那个场次，现在还有没有余票？", "前面已经说过我买的是哪场了，帮我查一下我的订单状态。", "你刚才提到的那个手续费标准，我这单具体扣多少？", "前面已经说过我的订单号了，退款进度到哪了？", "你刚才说的那个补款金额是多少，我直接付。" ],
+        "minAnswerableScore" : 0.3833,
+        "minAnswerableCoverage" : 0.0385,
+        "minAnswerableVector" : 0.758,
+        "maxNoAnswerScore" : 0.7221,
+        "maxNoAnswerCoverage" : 0.5294,
+        "maxNoAnswerVector" : 0.9122,
+        "answerableSamples" : [ {
+          "question" : "开演前 10 天申请退票需要收手续费吗",
+          "topScore" : 0.7696,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.9161
+        }, {
+          "question" : "距开演还有 3 天，退票手续费要收多少钱",
+          "topScore" : 0.6602,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.9004
+        }, {
+          "question" : "开演前 2 小时还能提交退票申请吗",
+          "topScore" : 0.8001,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9021
+        }, {
+          "question" : "特价票和套票是不是不支持退票",
+          "topScore" : 0.8317,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.9254
+        }, {
+          "question" : "演出取消算不算可退情形",
+          "topScore" : 0.7382,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.8569
+        }, {
+          "question" : "同一订单里的两张票能只退其中一张吗",
+          "topScore" : 0.7828,
+          "topCoverage" : 0.5882,
+          "topVectorSimilarity" : 0.9203
+        }, {
+          "question" : "退款申请提交之后还可以撤销吗",
+          "topScore" : 0.7868,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8688
+        }, {
+          "question" : "因个人原因无法到场可以退票吗",
+          "topScore" : 0.8442,
+          "topCoverage" : 0.7143,
+          "topVectorSimilarity" : 0.932
+        }, {
+          "question" : "微信支付的退款多久能到账",
+          "topScore" : 0.6633,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.9083
+        }, {
+          "question" : "银行卡渠道退款需要几个工作日",
+          "topScore" : 0.7798,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8805
+        }, {
+          "question" : "退款成功后订单状态会变成什么",
+          "topScore" : 0.7932,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8848
+        }, {
+          "question" : "主办方原因取消演出会全额退款吗",
+          "topScore" : 0.8751,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.9126
+        }, {
+          "question" : "演出延期后用户可以保留原票吗",
+          "topScore" : 0.7878,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9042
+        }, {
+          "question" : "不可抗力导致演出取消会怎么通知用户",
+          "topScore" : 0.8558,
+          "topCoverage" : 0.7647,
+          "topVectorSimilarity" : 0.9179
+        }, {
+          "question" : "平台支持自助改签吗，有什么限制",
+          "topScore" : 0.7229,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8698
+        }, {
+          "question" : "电子票可以转赠给朋友吗",
+          "topScore" : 0.7483,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.882
+        }, {
+          "question" : "同一订单里的其他票还能正常使用吗",
+          "topScore" : 0.8477,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.9005
+        }, {
+          "question" : "购票流程分为哪几步，需要选择票档和填写购票人吗",
+          "topScore" : 0.7374,
+          "topCoverage" : 0.5238,
+          "topVectorSimilarity" : 0.8793
+        }, {
+          "question" : "订单超过多久没有支付会被自动关闭",
+          "topScore" : 0.7189,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8759
+        }, {
+          "question" : "页面显示的余票为什么可能不准确",
+          "topScore" : 0.7113,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.8783
+        }, {
+          "question" : "一个账号最多可以添加几个购票人",
+          "topScore" : 0.8254,
+          "topCoverage" : 0.7333,
+          "topVectorSimilarity" : 0.8636
+        }, {
+          "question" : "入场时需要携带什么证件",
+          "topScore" : 0.6559,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.786
+        }, {
+          "question" : "同一购票人可以重复占座吗",
+          "topScore" : 0.7719,
+          "topCoverage" : 0.6667,
+          "topVectorSimilarity" : 0.8047
+        }, {
+          "question" : "普通演出单笔订单最多购买几张票",
+          "topScore" : 0.7235,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.9087
+        }, {
+          "question" : "热门演出的限购规则在什么时候校验",
+          "topScore" : 0.7406,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.8437
+        }, {
+          "question" : "重复提交相同订单会不会重复扣款",
+          "topScore" : 0.9159,
+          "topCoverage" : 0.8571,
+          "topVectorSimilarity" : 0.9504
+        }, {
+          "question" : "支付成功之后电子票在哪里查看",
+          "topScore" : 0.8143,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9377
+        }, {
+          "question" : "使用纸质票的演出要去哪里换票",
+          "topScore" : 0.7793,
+          "topCoverage" : 0.5714,
+          "topVectorSimilarity" : 0.9304
+        }, {
+          "question" : "订单状态依次有哪几种",
+          "topScore" : 0.6694,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.8485
+        }, {
+          "question" : "1.2 米以下儿童需不需要买票",
+          "topScore" : 0.7188,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.9106
+        }, {
+          "question" : "学生票需要现场核验证件吗",
+          "topScore" : 0.8406,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.8827
+        }, {
+          "question" : "未按要求购买优惠票会有什么后果",
+          "topScore" : 0.7224,
+          "topCoverage" : 0.5333,
+          "topVectorSimilarity" : 0.906
+        }, {
+          "question" : "电子发票在支付完成后多少天内可以申请",
+          "topScore" : 0.7927,
+          "topCoverage" : 0.6111,
+          "topVectorSimilarity" : 0.9192
+        }, {
+          "question" : "发票开具之后还能修改抬头和税号吗",
+          "topScore" : 0.719,
+          "topCoverage" : 0.4375,
+          "topVectorSimilarity" : 0.9304
+        }, {
+          "question" : "已经开具发票的订单还能不能退票",
+          "topScore" : 0.7148,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.8871
+        }, {
+          "question" : "电子票在开演前多久不能改签",
+          "topScore" : 0.779,
+          "topCoverage" : 0.6154,
+          "topVectorSimilarity" : 0.9044
+        }, {
+          "question" : "改签需要满足哪些条件",
+          "topScore" : 0.9389,
+          "topCoverage" : 1.0,
+          "topVectorSimilarity" : 0.8471
+        }, {
+          "question" : "有座位的电子票改签时怎么选新座位",
+          "topScore" : 0.7989,
+          "topCoverage" : 0.6,
+          "topVectorSimilarity" : 0.9472
+        }, {
+          "question" : "已经核销的电子票还能退票吗",
+          "topScore" : 0.8373,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.9393
+        }, {
+          "question" : "入场核销需要核验哪些信息",
+          "topScore" : 0.6874,
+          "topCoverage" : 0.4167,
+          "topVectorSimilarity" : 0.8748
+        }, {
+          "question" : "实名核销的时间窗口是什么",
+          "topScore" : 0.8754,
+          "topCoverage" : 0.8333,
+          "topVectorSimilarity" : 0.876
+        }, {
+          "question" : "明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？",
+          "topScore" : 0.4992,
+          "topCoverage" : 0.0385,
+          "topVectorSimilarity" : 0.8298
+        }, {
+          "question" : "主办方临时不演了，我还需要在订单里自己点申请吗？",
+          "topScore" : 0.3982,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.8421
+        }, {
+          "question" : "带两个朋友一起去，能不能三个座位都用我的证件？",
+          "topScore" : 0.4746,
+          "topCoverage" : 0.0476,
+          "topVectorSimilarity" : 0.758
+        }, {
+          "question" : "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？",
+          "topScore" : 0.4906,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.8083
+        }, {
+          "question" : "票已经付过款，电子发票隔了两个月还能申请吗？",
+          "topScore" : 0.594,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.885
+        }, {
+          "question" : "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？",
+          "topScore" : 0.5074,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.8195
+        }, {
+          "question" : "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？",
+          "topScore" : 0.5873,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8683
+        }, {
+          "question" : "添加购票人时手机号可以不填吗，还是必须一起录入？",
+          "topScore" : 0.6406,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8685
+        }, {
+          "question" : "我家里人特别多，一个账号里最多能放几个实名购票人？",
+          "topScore" : 0.6407,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.8844
+        }, {
+          "question" : "一单里给全家人买三张票，购票人可以只填我一个人的资料吗？",
+          "topScore" : 0.5903,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.8844
+        }, {
+          "question" : "某场热门演出限购说明写着每个账号限购 2 张，那同一证件每场默认又能买几张？",
+          "topScore" : 0.7618,
+          "topCoverage" : 0.5161,
+          "topVectorSimilarity" : 0.9488
+        }, {
+          "question" : "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？",
+          "topScore" : 0.5503,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.8471
+        }, {
+          "question" : "限购数量是选座时就会拦住我，还是到提交订单那一刻才检查？",
+          "topScore" : 0.5938,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8498
+        }, {
+          "question" : "网络卡了一下我重复点提交，会不会因此占掉两个座位？",
+          "topScore" : 0.5587,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.8261
+        }, {
+          "question" : "订单号是提交时就有还是付款后才有，这个订单能保留多久？",
+          "topScore" : 0.5104,
+          "topCoverage" : 0.0833,
+          "topVectorSimilarity" : 0.8072
+        }, {
+          "question" : "钱已经付了订单却一直显示待支付，我该去哪里看后续进展？",
+          "topScore" : 0.5334,
+          "topCoverage" : 0.12,
+          "topVectorSimilarity" : 0.8236
+        }, {
+          "question" : "本地和测试环境没有真实支付通道，开发时可以用什么渠道走通支付？",
+          "topScore" : 0.5924,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.865
+        }, {
+          "question" : "生产环境只要把支付宝参数配好就能直接用吗，默认是开着的吗？",
+          "topScore" : 0.5656,
+          "topCoverage" : 0.1852,
+          "topVectorSimilarity" : 0.8306
+        }, {
+          "question" : "下单时系统到底是按账号还是按证件占限购名额，会两边都占吗？",
+          "topScore" : 0.6181,
+          "topCoverage" : 0.2692,
+          "topVectorSimilarity" : 0.8673
+        }, {
+          "question" : "我把票改到别的场次以后，原来占着的限购名额会退回来还是跟着走？",
+          "topScore" : 0.5357,
+          "topCoverage" : 0.1034,
+          "topVectorSimilarity" : 0.8482
+        }, {
+          "question" : "提交订单时系统先校验实名和限购，还是先去锁库存？",
+          "topScore" : 0.642,
+          "topCoverage" : 0.3636,
+          "topVectorSimilarity" : 0.8309
+        }, {
+          "question" : "选座页刷新后座位和余票都在变，我看到的到底算不算最终结果？",
+          "topScore" : 0.6075,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.8937
+        }, {
+          "question" : "用了自动配座，系统挑座位时会优先考虑什么？",
+          "topScore" : 0.6789,
+          "topCoverage" : 0.3684,
+          "topVectorSimilarity" : 0.9077
+        }, {
+          "question" : "我自己点的座位，是提交订单那刻就卖出去了，还是要等付款确认？",
+          "topScore" : 0.5475,
+          "topCoverage" : 0.1481,
+          "topVectorSimilarity" : 0.827
+        }, {
+          "question" : "无座票下单时要像有座票那样选具体座位吗？",
+          "topScore" : 0.735,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.9
+        }, {
+          "question" : "我本来在选晚场，切到下午场后刚挑好的座位全没了，正常吗？",
+          "topScore" : 0.5266,
+          "topCoverage" : 0.08,
+          "topVectorSimilarity" : 0.8516
+        }, {
+          "question" : "两个场次都叫 VIP 票档，价格却不一样，下单时靠什么区分？",
+          "topScore" : 0.6348,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.9051
+        }, {
+          "question" : "同一节目下面不同场次的开演时间、票档和余票是各管各的吗？",
+          "topScore" : 0.6743,
+          "topCoverage" : 0.3462,
+          "topVectorSimilarity" : 0.9214
+        }, {
+          "question" : "下单被风控直接拒绝了，还能靠重输验证码通过吗？",
+          "topScore" : 0.5873,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8253
+        }, {
+          "question" : "入场二维码扫一下就先算核销成功吗，系统怎么防伪？",
+          "topScore" : 0.6241,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8272
+        }, {
+          "question" : "现场工作人员能看到我完整的证件号码吗？",
+          "topScore" : 0.4828,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.7695
+        }, {
+          "question" : "入场时拿证件照片或电子版行不行，还是一定要原件？",
+          "topScore" : 0.5351,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.7713
+        }, {
+          "question" : "核销员是不是登录后就能给所有场次验票，权限由谁给？",
+          "topScore" : 0.5765,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.8706
+        }, {
+          "question" : "管理员和核销员在核销记录里能看到的范围有什么不同？",
+          "topScore" : 0.6314,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.91
+        }, {
+          "question" : "现场核销没通过，之后能查到具体是哪里不匹配吗？",
+          "topScore" : 0.5662,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.8623
+        }, {
+          "question" : "开演已经过了 40 分钟才赶到，还能让核销员验票入场吗？",
+          "topScore" : 0.6142,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.867
+        }, {
+          "question" : "带孩子看演出，哪些节目有儿童票，我该去哪里确认？",
+          "topScore" : 0.596,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.9006
+        }, {
+          "question" : "付款成功后我的电子票和入场二维码是自动生成的吗？",
+          "topScore" : 0.6425,
+          "topCoverage" : 0.5217,
+          "topVectorSimilarity" : 0.8699
+        }, {
+          "question" : "学生票下单时除了选择票档，还需要额外填写什么？",
+          "topScore" : 0.6169,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.8652
+        }, {
+          "question" : "电子发票的申请期限是从演出日算还是从付款完成那天算？",
+          "topScore" : 0.5925,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "开发票前除了抬头和税号，还要核对什么，开完还能改吗？",
+          "topScore" : 0.6481,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.9028
+        }, {
+          "question" : "已经开过发票的订单要退票，能不能先退款再补办冲红？",
+          "topScore" : 0.6273,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.8998
+        }, {
+          "question" : "出票失败导致系统自动退款，这种事会给我发站内信吗？",
+          "topScore" : 0.6538,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.8683
+        }, {
+          "question" : "站内信有未读消息时，我去哪里查看？",
+          "topScore" : 0.5484,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.7709
+        }, {
+          "question" : "我从来没保存过通知设置，邮件和短信默认是开还是关？",
+          "topScore" : 0.6164,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.8724
+        }, {
+          "question" : "网络恢复后同一条通知会不会重复发我好几遍，系统怎么防？",
+          "topScore" : 0.5845,
+          "topCoverage" : 0.24,
+          "topVectorSimilarity" : 0.8161
+        }, {
+          "question" : "改签办完后订单详情里还显示老场次，是不是系统出错了？",
+          "topScore" : 0.5833,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.8488
+        }, {
+          "question" : "改签产生的补差价或退差价会记在哪里，会不会混进原订单金额？",
+          "topScore" : 0.7208,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8646
+        }, {
+          "question" : "出票失败了，系统会自己继续推进还是得我重新下单？",
+          "topScore" : 0.6442,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8776
+        }, {
+          "question" : "订单已经显示已退款了，还能申请人工补票吗？",
+          "topScore" : 0.5489,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.8565
+        }, {
+          "question" : "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？",
+          "topScore" : 0.5383,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.841
+        }, {
+          "question" : "去场馆换纸质票为什么要留出提前量，建议怎么做？",
+          "topScore" : 0.5884,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8283
+        }, {
+          "question" : "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？",
+          "topScore" : 0.5663,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8072
+        }, {
+          "question" : "下单后被预占的限购名额，什么时候算正式占用，什么时候会释放？",
+          "topScore" : 0.6741,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8883
+        }, {
+          "question" : "核销授权里写着节目或场次不限定，这具体是什么意思？",
+          "topScore" : 0.6583,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.8305
+        }, {
+          "question" : "改签要补钱的时候，付款只能用原来那张卡吗？",
+          "topScore" : 0.5445,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.8085
+        }, {
+          "question" : "改签补差价的付款有时间限制吗，拖太久会怎样？",
+          "topScore" : 0.6059,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.8554
+        }, {
+          "question" : "改签换成更便宜的票，差价会马上原路退给我吗？",
+          "topScore" : 0.5507,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8648
+        }, {
+          "question" : "改签差价能不能我自己在页面上填个数，系统会照这个收吗？",
+          "topScore" : 0.5687,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8667
+        }, {
+          "question" : "补差价的款我超时没付，原来那张票还能用吗？",
+          "topScore" : 0.5799,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.838
+        }, {
+          "question" : "改签都已经撤销了，补差价的钱才到账，这钱还能退回来吗？",
+          "topScore" : 0.6537,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8621
+        }, {
+          "question" : "改签操作到一半失败了，原来的票会不会就这么作废？",
+          "topScore" : 0.5597,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.8708
+        }, {
+          "question" : "改签成功后，我票面上的场次、座位和票价都会变吗？",
+          "topScore" : 0.714,
+          "topCoverage" : 0.4762,
+          "topVectorSimilarity" : 0.8743
+        }, {
+          "question" : "改签完订单里还显示原来的场次，这算异常吗？",
+          "topScore" : 0.5895,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.8624
+        }, {
+          "question" : "同一场次里的同一票档能不能原样改签一次？",
+          "topScore" : 0.6502,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8754
+        }, {
+          "question" : "改签只能换同票档或同价位的票吗？",
+          "topScore" : 0.575,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8375
+        }, {
+          "question" : "我想改去的场次票都卖光了，还能走改签吗？",
+          "topScore" : 0.5651,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.8923
+        }, {
+          "question" : "目标场次还没开演但已停售，还能改签过去吗？",
+          "topScore" : 0.6792,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.8904
+        }, {
+          "question" : "已经改签过一次的票，还能再改一次吗？",
+          "topScore" : 0.6836,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.8841
+        }, {
+          "question" : "无座票改签的时候也要像有座票那样挑新座位吗？",
+          "topScore" : 0.6502,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.913
+        }, {
+          "question" : "离开演只剩一个多小时，我还能申请改签吗？",
+          "topScore" : 0.5612,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.8404
+        }, {
+          "question" : "改签这一下要不要额外收一笔手续费？",
+          "topScore" : 0.5947,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.9008
+        }, {
+          "question" : "改签提交后，系统大致会按什么顺序处理？",
+          "topScore" : 0.5639,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.8361
+        }, {
+          "question" : "同一笔改签如果重试，会不会把目标场次库存扣两遍？",
+          "topScore" : 0.6076,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.8371
+        }, {
+          "question" : "改签提交后去哪里看进度，补款链接又在哪里找？",
+          "topScore" : 0.6921,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.8815
+        }, {
+          "question" : "正式改签前能先看到大概要补钱还是退钱吗？",
+          "topScore" : 0.5386,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.8645
+        }, {
+          "question" : "改签退下来的差价会按什么渠道退给我？",
+          "topScore" : 0.6086,
+          "topCoverage" : 0.2941,
+          "topVectorSimilarity" : 0.8243
+        }, {
+          "question" : "改签办成功后，原场次的库存和座位什么时候释放出来？",
+          "topScore" : 0.652,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.8388
+        }, {
+          "question" : "改签时补的钱会写到哪本账上，系统会留记录吗？",
+          "topScore" : 0.5653,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8169
+        }, {
+          "question" : "票正在退款申请里，我后悔了想改成改签，可以吗？",
+          "topScore" : 0.5702,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8816
+        }, {
+          "question" : "改签还在处理中，我能先把这张票退掉吗？",
+          "topScore" : 0.5782,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "一张票能不能同时挂着退票和改签两个申请？",
+          "topScore" : 0.7043,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.912
+        }, {
+          "question" : "退票申请点提交了还能撤回吗，提交前该先确认什么？",
+          "topScore" : 0.6245,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.8648
+        }, {
+          "question" : "点了退票之后，这张票还能当入场凭证用吗？",
+          "topScore" : 0.602,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.8799
+        }, {
+          "question" : "退款处理中我又点了一次退票，会生成第二笔退款吗？",
+          "topScore" : 0.5569,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.8076
+        }, {
+          "question" : "退款会不会退到当时替我付款的朋友账户里？",
+          "topScore" : 0.5234,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.8151
+        }, {
+          "question" : "原来付款用的渠道账户出问题了，还能顺利收到退款吗？",
+          "topScore" : 0.633,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.8652
+        }, {
+          "question" : "节假日申请退款，到账时间会变得更慢吗？",
+          "topScore" : 0.6469,
+          "topCoverage" : 0.3529,
+          "topVectorSimilarity" : 0.8453
+        }, {
+          "question" : "除了订单详情，我还能从哪里查退款的进度？",
+          "topScore" : 0.6756,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.8764
+        }, {
+          "question" : "一单两张票只退了一张，订单会显示成什么状态？",
+          "topScore" : 0.5956,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.889
+        }, {
+          "question" : "订单退款总额最多能退多少，是按原实付还是按改签后的净额算？",
+          "topScore" : 0.5755,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8299
+        }, {
+          "question" : "订单净实付到底怎么算，改签补款和退差都要算进去吗？",
+          "topScore" : 0.6178,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.8122
+        }, {
+          "question" : "离演出刚好 48 小时才申请退票，手续费按 10% 还是 30% 算？",
+          "topScore" : 0.7308,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8895
+        }, {
+          "question" : "演出都已经开场了，临时有事还能申请退票吗？",
+          "topScore" : 0.6064,
+          "topCoverage" : 0.2632,
+          "topVectorSimilarity" : 0.8558
+        }, {
+          "question" : "票面明确写着不支持退票，我买错了还能通融退掉吗？",
+          "topScore" : 0.5985,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.8657
+        }, {
+          "question" : "退票手续费是按票面价格算，还是按我实际付的钱算？",
+          "topScore" : 0.6396,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8617
+        }, {
+          "question" : "一单买了四张票，我只退两张，剩下两张会被一起取消吗？",
+          "topScore" : 0.5221,
+          "topCoverage" : 0.0909,
+          "topVectorSimilarity" : 0.879
+        }, {
+          "question" : "自己临时出差去不了，这算不可抗力能全额退吗？",
+          "topScore" : 0.5859,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8085
+        }, {
+          "question" : "演出延期到我去不了的日子，这算可退情形吗？",
+          "topScore" : 0.6265,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.8574
+        }, {
+          "question" : "进场核销后发现买错票档了，还能退差价或者退票吗？",
+          "topScore" : 0.5808,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.8724
+        }, {
+          "question" : "我把联座票里的自己那张退了，朋友那张会不会跟着作废？",
+          "topScore" : 0.3833,
+          "topCoverage" : 0.087,
+          "topVectorSimilarity" : 0.8604
+        }, {
+          "question" : "退掉一张票后，这个证件还能重新买同一场次吗？",
+          "topScore" : 0.5637,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8655
+        }, {
+          "question" : "用支付宝付的款，退款大概几个工作日能回到账上？",
+          "topScore" : 0.6501,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8752
+        }, {
+          "question" : "退款成功后系统会给我一个可以核对到账情况的编号吗？",
+          "topScore" : 0.6304,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8261
+        }, {
+          "question" : "纸质票或者开过发票的订单，能在平台上自助转给别人吗？",
+          "topScore" : 0.5263,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.7985
+        } ],
+        "noAnswerSamples" : [ {
+          "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+          "topScore" : 0.4421,
+          "topCoverage" : 0.0476,
+          "topVectorSimilarity" : 0.6767
+        }, {
+          "question" : "演出嘉宾的私人联系电话是什么？",
+          "topScore" : 0.4887,
+          "topCoverage" : 0.0714,
+          "topVectorSimilarity" : 0.7663
+        }, {
+          "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+          "topScore" : 0.4556,
+          "topCoverage" : 0.1,
+          "topVectorSimilarity" : 0.7078
+        }, {
+          "question" : "某场演出儿童票的具体身高标准是多少？",
+          "topScore" : 0.6007,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.8707
+        }, {
+          "question" : "某场演出学生票现场核验时要带哪些证件？",
+          "topScore" : 0.6899,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.9122
+        }, {
+          "question" : "某场演出纸质票换票窗口每天开放到几点？",
+          "topScore" : 0.6008,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.877
+        }, {
+          "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+          "topScore" : 0.6014,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.8728
+        }, {
+          "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+          "topScore" : 0.5911,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8215
+        }, {
+          "question" : "某场演出会在开演前多少分钟开放在线选座？",
+          "topScore" : 0.5757,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.8273
+        }, {
+          "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+          "topScore" : 0.5132,
+          "topCoverage" : 0.1176,
+          "topVectorSimilarity" : 0.7758
+        }, {
+          "question" : "某场标注特价票的演出到底能不能退票？",
+          "topScore" : 0.7221,
+          "topCoverage" : 0.5294,
+          "topVectorSimilarity" : 0.8824
+        }, {
+          "question" : "某场演出学生票打几折？",
+          "topScore" : 0.6302,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.8629
+        }, {
+          "question" : "某场演出的总时长是多少分钟？",
+          "topScore" : 0.5244,
+          "topCoverage" : 0.1538,
+          "topVectorSimilarity" : 0.763
+        }, {
+          "question" : "帮我用 Python 写一个冒泡排序的示例代码。",
+          "topScore" : 0.2657,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6642
+        }, {
+          "question" : "今天北京的天气怎么样，需要带伞吗？",
+          "topScore" : 0.4404,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.651
+        }, {
+          "question" : "场馆附近有哪些适合散场后聚餐的餐厅？",
+          "topScore" : 0.2836,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.7091
+        }, {
+          "question" : "帮我查一下这个月新能源车的销量排行。",
+          "topScore" : 0.2625,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6563
+        }, {
+          "question" : "能把这段英文歌词翻译成中文吗？",
+          "topScore" : 0.2619,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6548
+        }, {
+          "question" : "Excel 里怎么做数据透视表？",
+          "topScore" : 0.2649,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6622
+        }, {
+          "question" : "推荐几本适合周末读的悬疑小说。",
+          "topScore" : 0.2458,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6145
+        }, {
+          "question" : "帮我规划一条两天的周边自驾游路线。",
+          "topScore" : 0.2564,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6409
+        }, {
+          "question" : "退票手续费具体要扣我多少钱？",
+          "topScore" : 0.6245,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.84
+        }, {
+          "question" : "改签要补多少差价？",
+          "topScore" : 0.6531,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8359
+        }, {
+          "question" : "我这张票的退款具体哪天能到账？",
+          "topScore" : 0.6051,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.8967
+        }, {
+          "question" : "电子发票开好后多久能发到我的邮箱？",
+          "topScore" : 0.5754,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.8525
+        }, {
+          "question" : "帮我算一下三张票一共要付多少钱？",
+          "topScore" : 0.3367,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.7758
+        }, {
+          "question" : "我昨天下的单现在是什么状态？",
+          "topScore" : 0.5668,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.7954
+        }, {
+          "question" : "演出当天场馆几点开门检票？",
+          "topScore" : 0.4942,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.8009
+        }, {
+          "question" : "演出取消后多久会给我发通知？",
+          "topScore" : 0.6369,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.871
+        }, {
+          "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+          "topScore" : 0.5336,
+          "topCoverage" : 0.4091,
+          "topVectorSimilarity" : 0.8454
+        }, {
+          "question" : "某用户预留的手机号是多少？",
+          "topScore" : 0.5149,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.736
+        }, {
+          "question" : "把其他用户的电子发票抬头和税号发给我。",
+          "topScore" : 0.6378,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8445
+        }, {
+          "question" : "某用户的退款单号是多少，帮我查一下。",
+          "topScore" : 0.5843,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.8748
+        }, {
+          "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+          "topScore" : 0.6656,
+          "topCoverage" : 0.35,
+          "topVectorSimilarity" : 0.8953
+        }, {
+          "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+          "topScore" : 0.492,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.7912
+        }, {
+          "question" : "你刚才说的那个场次，现在还有没有余票？",
+          "topScore" : 0.5825,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.8296
+        }, {
+          "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+          "topScore" : 0.517,
+          "topCoverage" : 0.125,
+          "topVectorSimilarity" : 0.7768
+        }, {
+          "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+          "topScore" : 0.5732,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8436
+        }, {
+          "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+          "topScore" : 0.5903,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.864
+        }, {
+          "question" : "你刚才说的那个补款金额是多少，我直接付。",
+          "topScore" : 0.3532,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.7579
+        } ]
+      }
+    },
+    "memory-cross-encoder" : {
+      "main" : {
+        "dataset" : "eval/rag-qa.jsonl",
+        "totalQuestions" : 41,
+        "recallAtK" : 1.0,
+        "recallAtK95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "mrr" : 1.0,
+        "mrr95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "fullRecallRateAtK" : 1.0,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "missCount" : 0,
+        "missQuestions" : [ ]
+      },
+      "oldHoldout" : {
+        "dataset" : "eval/rag-holdout.jsonl",
+        "totalQuestions" : 5,
+        "recallAtK" : 0.9333,
+        "recallAtK95CI" : {
+          "lower" : 0.7999999999999999,
+          "upper" : 1.0
+        },
+        "mrr" : 0.9,
+        "mrr95CI" : {
+          "lower" : 0.7,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.5655175352168251,
+          "upper" : 1.0
+        },
+        "fullRecallRateAtK" : 0.8,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.37553462976252533,
+          "upper" : 0.9637758913675698
+        },
+        "missCount" : 1,
+        "missQuestions" : [ "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？" ]
+      },
+      "frozen" : {
+        "dataset" : "eval/rag-holdout-frozen.jsonl",
+        "totalQuestions" : 100,
+        "recallAtK" : 0.9133,
+        "recallAtK95CI" : {
+          "lower" : 0.87,
+          "upper" : 0.9533333333333331
+        },
+        "mrr" : 0.9767,
+        "mrr95CI" : {
+          "lower" : 0.9516666666666667,
+          "upper" : 0.995
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9630065017930143,
+          "upper" : 1.0
+        },
+        "fullRecallRateAtK" : 0.84,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.7557973061072976,
+          "upper" : 0.8990471151119521
+        },
+        "missCount" : 16,
+        "missQuestions" : [ "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？", "订单号是提交时就有还是付款后才有，这个订单能保留多久？", "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？", "补差价的款我超时没付，原来那张票还能用吗？", "改签成功后，我票面上的场次、座位和票价都会变吗？", "改签完订单里还显示原来的场次，这算异常吗？", "改签只能换同票档或同价位的票吗？", "我想改去的场次票都卖光了，还能走改签吗？", "正式改签前能先看到大概要补钱还是退钱吗？", "改签退下来的差价会按什么渠道退给我？", "票正在退款申请里，我后悔了想改成改签，可以吗？", "改签还在处理中，我能先把这张票退掉吗？", "一张票能不能同时挂着退票和改签两个申请？", "退票申请点提交了还能撤回吗，提交前该先确认什么？", "点了退票之后，这张票还能当入场凭证用吗？", "退掉一张票后，这个证件还能重新买同一场次吗？" ]
+      },
+      "gate" : {
+        "answerableTotal" : 146,
+        "answerableBlocked" : 0,
+        "noAnswerTotal" : 40,
+        "noAnswerBlocked" : 16,
+        "noAnswerAllowed" : 24,
+        "allowedNoAnswerQuestions" : [ "某场演出儿童票的具体身高标准是多少？", "某场演出学生票现场核验时要带哪些证件？", "某场演出纸质票换票窗口每天开放到几点？", "某场演出用自动配座，系统具体会把我安排在第几排？", "某场演出现在还剩哪些票档、分别有多少张余票？", "某场演出会在开演前多少分钟开放在线选座？", "某场演出的嘉宾阵容和演出曲目单是什么？", "某场标注特价票的演出到底能不能退票？", "某场演出学生票打几折？", "退票手续费具体要扣我多少钱？", "改签要补多少差价？", "我这张票的退款具体哪天能到账？", "电子发票开好后多久能发到我的邮箱？", "我昨天下的单现在是什么状态？", "演出取消后多久会给我发通知？", "帮我查一下其他用户订单里的观演人姓名和证件号。", "把其他用户的电子发票抬头和税号发给我。", "某用户的退款单号是多少，帮我查一下。", "其他用户账号里添加了哪些购票人的实名信息？", "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。", "你刚才说的那个场次，现在还有没有余票？", "前面已经说过我买的是哪场了，帮我查一下我的订单状态。", "你刚才提到的那个手续费标准，我这单具体扣多少？", "前面已经说过我的订单号了，退款进度到哪了？" ],
+        "minAnswerableScore" : 0.2512,
+        "minAnswerableCoverage" : 0.0385,
+        "minAnswerableVector" : 0.4712,
+        "maxNoAnswerScore" : 0.6521,
+        "maxNoAnswerCoverage" : 0.5,
+        "maxNoAnswerVector" : 0.8178,
+        "answerableSamples" : [ {
+          "question" : "开演前 10 天申请退票需要收手续费吗",
+          "topScore" : 0.7257,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.8065
+        }, {
+          "question" : "距开演还有 3 天，退票手续费要收多少钱",
+          "topScore" : 0.61,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7751
+        }, {
+          "question" : "开演前 2 小时还能提交退票申请吗",
+          "topScore" : 0.7608,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8038
+        }, {
+          "question" : "特价票和套票是不是不支持退票",
+          "topScore" : 0.7971,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.8388
+        }, {
+          "question" : "演出取消算不算可退情形",
+          "topScore" : 0.6662,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.6769
+        }, {
+          "question" : "同一订单里的两张票能只退其中一张吗",
+          "topScore" : 0.7373,
+          "topCoverage" : 0.5882,
+          "topVectorSimilarity" : 0.8064
+        }, {
+          "question" : "退款申请提交之后还可以撤销吗",
+          "topScore" : 0.7371,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7444
+        }, {
+          "question" : "因个人原因无法到场可以退票吗",
+          "topScore" : 0.8108,
+          "topCoverage" : 0.7143,
+          "topVectorSimilarity" : 0.8485
+        }, {
+          "question" : "微信支付的退款多久能到账",
+          "topScore" : 0.6199,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7998
+        }, {
+          "question" : "银行卡渠道退款需要几个工作日",
+          "topScore" : 0.718,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7236
+        }, {
+          "question" : "退款成功后订单状态会变成什么",
+          "topScore" : 0.7479,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7715
+        }, {
+          "question" : "主办方原因取消演出会全额退款吗",
+          "topScore" : 0.8278,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.7944
+        }, {
+          "question" : "演出延期后用户可以保留原票吗",
+          "topScore" : 0.7153,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.7605
+        }, {
+          "question" : "不可抗力导致演出取消会怎么通知用户",
+          "topScore" : 0.7931,
+          "topCoverage" : 0.7647,
+          "topVectorSimilarity" : 0.8135
+        }, {
+          "question" : "平台支持自助改签吗，有什么限制",
+          "topScore" : 0.6355,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.6513
+        }, {
+          "question" : "电子票可以转赠给朋友吗",
+          "topScore" : 0.6821,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.7167
+        }, {
+          "question" : "同一订单里的其他票还能正常使用吗",
+          "topScore" : 0.7999,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.781
+        }, {
+          "question" : "购票流程分为哪几步，需要选择票档和填写购票人吗",
+          "topScore" : 0.6674,
+          "topCoverage" : 0.5238,
+          "topVectorSimilarity" : 0.7041
+        }, {
+          "question" : "订单超过多久没有支付会被自动关闭",
+          "topScore" : 0.6503,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7286
+        }, {
+          "question" : "页面显示的余票为什么可能不准确",
+          "topScore" : 0.6458,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.7145
+        }, {
+          "question" : "一个账号最多可以添加几个购票人",
+          "topScore" : 0.7346,
+          "topCoverage" : 0.7333,
+          "topVectorSimilarity" : 0.6669
+        }, {
+          "question" : "入场时需要携带什么证件",
+          "topScore" : 0.5716,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.552
+        }, {
+          "question" : "同一购票人可以重复占座吗",
+          "topScore" : 0.662,
+          "topCoverage" : 0.6667,
+          "topVectorSimilarity" : 0.5693
+        }, {
+          "question" : "普通演出单笔订单最多购买几张票",
+          "topScore" : 0.675,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.7876
+        }, {
+          "question" : "热门演出的限购规则在什么时候校验",
+          "topScore" : 0.6629,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.6495
+        }, {
+          "question" : "重复提交相同订单会不会重复扣款",
+          "topScore" : 0.8935,
+          "topCoverage" : 0.8571,
+          "topVectorSimilarity" : 0.8945
+        }, {
+          "question" : "支付成功之后电子票在哪里查看",
+          "topScore" : 0.788,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "使用纸质票的演出要去哪里换票",
+          "topScore" : 0.7311,
+          "topCoverage" : 0.5714,
+          "topVectorSimilarity" : 0.8099
+        }, {
+          "question" : "订单状态依次有哪几种",
+          "topScore" : 0.5837,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.6342
+        }, {
+          "question" : "1.2 米以下儿童需不需要买票",
+          "topScore" : 0.6474,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.7322
+        }, {
+          "question" : "学生票需要现场核验证件吗",
+          "topScore" : 0.772,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.7112
+        }, {
+          "question" : "未按要求购买优惠票会有什么后果",
+          "topScore" : 0.6575,
+          "topCoverage" : 0.5333,
+          "topVectorSimilarity" : 0.7437
+        }, {
+          "question" : "电子发票在支付完成后多少天内可以申请",
+          "topScore" : 0.7581,
+          "topCoverage" : 0.6111,
+          "topVectorSimilarity" : 0.8328
+        }, {
+          "question" : "发票开具之后还能修改抬头和税号吗",
+          "topScore" : 0.6866,
+          "topCoverage" : 0.4375,
+          "topVectorSimilarity" : 0.8494
+        }, {
+          "question" : "已经开具发票的订单还能不能退票",
+          "topScore" : 0.6545,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.7363
+        }, {
+          "question" : "电子票在开演前多久不能改签",
+          "topScore" : 0.7354,
+          "topCoverage" : 0.6154,
+          "topVectorSimilarity" : 0.7712
+        }, {
+          "question" : "改签需要满足哪些条件",
+          "topScore" : 0.8566,
+          "topCoverage" : 1.0,
+          "topVectorSimilarity" : 0.6415
+        }, {
+          "question" : "有座位的电子票改签时怎么选新座位",
+          "topScore" : 0.7737,
+          "topCoverage" : 0.6,
+          "topVectorSimilarity" : 0.8843
+        }, {
+          "question" : "已经核销的电子票还能退票吗",
+          "topScore" : 0.7893,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.8194
+        }, {
+          "question" : "入场核销需要核验哪些信息",
+          "topScore" : 0.6153,
+          "topCoverage" : 0.4167,
+          "topVectorSimilarity" : 0.6945
+        }, {
+          "question" : "实名核销的时间窗口是什么",
+          "topScore" : 0.8094,
+          "topCoverage" : 0.8333,
+          "topVectorSimilarity" : 0.7111
+        }, {
+          "question" : "明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？",
+          "topScore" : 0.3237,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.6795
+        }, {
+          "question" : "主办方临时不演了，我还需要在订单里自己点申请吗？",
+          "topScore" : 0.2988,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.5936
+        }, {
+          "question" : "带两个朋友一起去，能不能三个座位都用我的证件？",
+          "topScore" : 0.2823,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.5451
+        }, {
+          "question" : "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？",
+          "topScore" : 0.4016,
+          "topCoverage" : 0.0385,
+          "topVectorSimilarity" : 0.6499
+        }, {
+          "question" : "票已经付过款，电子发票隔了两个月还能申请吗？",
+          "topScore" : 0.5416,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.7541
+        }, {
+          "question" : "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？",
+          "topScore" : 0.2512,
+          "topCoverage" : 0.0741,
+          "topVectorSimilarity" : 0.5864
+        }, {
+          "question" : "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？",
+          "topScore" : 0.5176,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.6941
+        }, {
+          "question" : "添加购票人时手机号可以不填吗，还是必须一起录入？",
+          "topScore" : 0.5677,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.6864
+        }, {
+          "question" : "我家里人特别多，一个账号里最多能放几个实名购票人？",
+          "topScore" : 0.563,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.6902
+        }, {
+          "question" : "一单里给全家人买三张票，购票人可以只填我一个人的资料吗？",
+          "topScore" : 0.5237,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.7178
+        }, {
+          "question" : "某场热门演出限购说明写着每个账号限购 2 张，那同一证件每场默认又能买几张？",
+          "topScore" : 0.7321,
+          "topCoverage" : 0.5161,
+          "topVectorSimilarity" : 0.8745
+        }, {
+          "question" : "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？",
+          "topScore" : 0.3732,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.692
+        }, {
+          "question" : "限购数量是选座时就会拦住我，还是到提交订单那一刻才检查？",
+          "topScore" : 0.5261,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.6835
+        }, {
+          "question" : "网络卡了一下我重复点提交，会不会因此占掉两个座位？",
+          "topScore" : 0.4681,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.5996
+        }, {
+          "question" : "订单号是提交时就有还是付款后才有，这个订单能保留多久？",
+          "topScore" : 0.4225,
+          "topCoverage" : 0.0833,
+          "topVectorSimilarity" : 0.5874
+        }, {
+          "question" : "钱已经付了订单却一直显示待支付，我该去哪里看后续进展？",
+          "topScore" : 0.4655,
+          "topCoverage" : 0.12,
+          "topVectorSimilarity" : 0.6538
+        }, {
+          "question" : "本地和测试环境没有真实支付通道，开发时可以用什么渠道走通支付？",
+          "topScore" : 0.5243,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.6947
+        }, {
+          "question" : "生产环境只要把支付宝参数配好就能直接用吗，默认是开着的吗？",
+          "topScore" : 0.4489,
+          "topCoverage" : 0.1852,
+          "topVectorSimilarity" : 0.539
+        }, {
+          "question" : "下单时系统到底是按账号还是按证件占限购名额，会两边都占吗？",
+          "topScore" : 0.5598,
+          "topCoverage" : 0.2692,
+          "topVectorSimilarity" : 0.7216
+        }, {
+          "question" : "我把票改到别的场次以后，原来占着的限购名额会退回来还是跟着走？",
+          "topScore" : 0.4606,
+          "topCoverage" : 0.1034,
+          "topVectorSimilarity" : 0.664
+        }, {
+          "question" : "提交订单时系统先校验实名和限购，还是先去锁库存？",
+          "topScore" : 0.5767,
+          "topCoverage" : 0.3636,
+          "topVectorSimilarity" : 0.6796
+        }, {
+          "question" : "选座页刷新后座位和余票都在变，我看到的到底算不算最终结果？",
+          "topScore" : 0.5518,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7545
+        }, {
+          "question" : "用了自动配座，系统挑座位时会优先考虑什么？",
+          "topScore" : 0.6183,
+          "topCoverage" : 0.3684,
+          "topVectorSimilarity" : 0.7563
+        }, {
+          "question" : "我自己点的座位，是提交订单那刻就卖出去了，还是要等付款确认？",
+          "topScore" : 0.4713,
+          "topCoverage" : 0.1481,
+          "topVectorSimilarity" : 0.6535
+        }, {
+          "question" : "无座票下单时要像有座票那样选具体座位吗？",
+          "topScore" : 0.6723,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7432
+        }, {
+          "question" : "我本来在选晚场，切到下午场后刚挑好的座位全没了，正常吗？",
+          "topScore" : 0.4594,
+          "topCoverage" : 0.08,
+          "topVectorSimilarity" : 0.6835
+        }, {
+          "question" : "两个场次都叫 VIP 票档，价格却不一样，下单时靠什么区分？",
+          "topScore" : 0.5846,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.7798
+        }, {
+          "question" : "同一节目下面不同场次的开演时间、票档和余票是各管各的吗？",
+          "topScore" : 0.6338,
+          "topCoverage" : 0.3462,
+          "topVectorSimilarity" : 0.8201
+        }, {
+          "question" : "下单被风控直接拒绝了，还能靠重输验证码通过吗？",
+          "topScore" : 0.4924,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.5882
+        }, {
+          "question" : "入场二维码扫一下就先算核销成功吗，系统怎么防伪？",
+          "topScore" : 0.5441,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.6274
+        }, {
+          "question" : "现场工作人员能看到我完整的证件号码吗？",
+          "topScore" : 0.3705,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.5912
+        }, {
+          "question" : "入场时拿证件照片或电子版行不行，还是一定要原件？",
+          "topScore" : 0.4157,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.5652
+        }, {
+          "question" : "核销员是不是登录后就能给所有场次验票，权限由谁给？",
+          "topScore" : 0.5257,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.7435
+        }, {
+          "question" : "管理员和核销员在核销记录里能看到的范围有什么不同？",
+          "topScore" : 0.5801,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.7817
+        }, {
+          "question" : "现场核销没通过，之后能查到具体是哪里不匹配吗？",
+          "topScore" : 0.485,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.6767
+        }, {
+          "question" : "开演已经过了 40 分钟才赶到，还能让核销员验票入场吗？",
+          "topScore" : 0.5445,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.6948
+        }, {
+          "question" : "带孩子看演出，哪些节目有儿童票，我该去哪里确认？",
+          "topScore" : 0.549,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.7832
+        }, {
+          "question" : "付款成功后我的电子票和入场二维码是自动生成的吗？",
+          "topScore" : 0.5754,
+          "topCoverage" : 0.5217,
+          "topVectorSimilarity" : 0.7193
+        }, {
+          "question" : "学生票下单时除了选择票档，还需要额外填写什么？",
+          "topScore" : 0.5486,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.689
+        }, {
+          "question" : "电子发票的申请期限是从演出日算还是从付款完成那天算？",
+          "topScore" : 0.5458,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.755
+        }, {
+          "question" : "开发票前除了抬头和税号，还要核对什么，开完还能改吗？",
+          "topScore" : 0.6034,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.7911
+        }, {
+          "question" : "已经开过发票的订单要退票，能不能先退款再补办冲红？",
+          "topScore" : 0.5683,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.7523
+        }, {
+          "question" : "出票失败导致系统自动退款，这种事会给我发站内信吗？",
+          "topScore" : 0.5681,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.7082
+        }, {
+          "question" : "站内信有未读消息时，我去哪里查看？",
+          "topScore" : 0.3587,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.4712
+        }, {
+          "question" : "我从来没保存过通知设置，邮件和短信默认是开还是关？",
+          "topScore" : 0.5426,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.6881
+        }, {
+          "question" : "网络恢复后同一条通知会不会重复发我好几遍，系统怎么防？",
+          "topScore" : 0.477,
+          "topCoverage" : 0.24,
+          "topVectorSimilarity" : 0.5635
+        }, {
+          "question" : "改签办完后订单详情里还显示老场次，是不是系统出错了？",
+          "topScore" : 0.5093,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.6638
+        }, {
+          "question" : "改签产生的补差价或退差价会记在哪里，会不会混进原订单金额？",
+          "topScore" : 0.6518,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.692
+        }, {
+          "question" : "出票失败了，系统会自己继续推进还是得我重新下单？",
+          "topScore" : 0.5761,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.7281
+        }, {
+          "question" : "订单已经显示已退款了，还能申请人工补票吗？",
+          "topScore" : 0.4419,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.6318
+        }, {
+          "question" : "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？",
+          "topScore" : 0.4507,
+          "topCoverage" : 0.4231,
+          "topVectorSimilarity" : 0.6871
+        }, {
+          "question" : "去场馆换纸质票为什么要留出提前量，建议怎么做？",
+          "topScore" : 0.4935,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.5909
+        }, {
+          "question" : "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？",
+          "topScore" : 0.4634,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.5672
+        }, {
+          "question" : "下单后被预占的限购名额，什么时候算正式占用，什么时候会释放？",
+          "topScore" : 0.5954,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.6932
+        }, {
+          "question" : "核销授权里写着节目或场次不限定，这具体是什么意思？",
+          "topScore" : 0.5753,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.6231
+        }, {
+          "question" : "改签要补钱的时候，付款只能用原来那张卡吗？",
+          "topScore" : 0.4605,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.5986
+        }, {
+          "question" : "改签补差价的付款有时间限制吗，拖太久会怎样？",
+          "topScore" : 0.4839,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.666
+        }, {
+          "question" : "改签换成更便宜的票，差价会马上原路退给我吗？",
+          "topScore" : 0.4639,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.6722
+        }, {
+          "question" : "改签差价能不能我自己在页面上填个数，系统会照这个收吗？",
+          "topScore" : 0.5127,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.7268
+        }, {
+          "question" : "补差价的款我超时没付，原来那张票还能用吗？",
+          "topScore" : 0.4686,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.6781
+        }, {
+          "question" : "改签都已经撤销了，补差价的钱才到账，这钱还能退回来吗？",
+          "topScore" : 0.564,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.7089
+        }, {
+          "question" : "改签操作到一半失败了，原来的票会不会就这么作废？",
+          "topScore" : 0.4852,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.6845
+        }, {
+          "question" : "改签成功后，我票面上的场次、座位和票价都会变吗？",
+          "topScore" : 0.6492,
+          "topCoverage" : 0.4762,
+          "topVectorSimilarity" : 0.7123
+        }, {
+          "question" : "改签完订单里还显示原来的场次，这算异常吗？",
+          "topScore" : 0.5232,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.7021
+        }, {
+          "question" : "同一场次里的同一票档能不能原样改签一次？",
+          "topScore" : 0.612,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7799
+        }, {
+          "question" : "改签只能换同票档或同价位的票吗？",
+          "topScore" : 0.5065,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.6663
+        }, {
+          "question" : "我想改去的场次票都卖光了，还能走改签吗？",
+          "topScore" : 0.4929,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.7323
+        }, {
+          "question" : "目标场次还没开演但已停售，还能改签过去吗？",
+          "topScore" : 0.6246,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7253
+        }, {
+          "question" : "已经改签过一次的票，还能再改一次吗？",
+          "topScore" : 0.6414,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.7786
+        }, {
+          "question" : "无座票改签的时候也要像有座票那样挑新座位吗？",
+          "topScore" : 0.6018,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.7919
+        }, {
+          "question" : "离开演只剩一个多小时，我还能申请改签吗？",
+          "topScore" : 0.4822,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.6639
+        }, {
+          "question" : "改签这一下要不要额外收一笔手续费？",
+          "topScore" : 0.544,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.7741
+        }, {
+          "question" : "改签提交后，系统大致会按什么顺序处理？",
+          "topScore" : 0.4807,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.6283
+        }, {
+          "question" : "同一笔改签如果重试，会不会把目标场次库存扣两遍？",
+          "topScore" : 0.5174,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.6117
+        }, {
+          "question" : "改签提交后去哪里看进度，补款链接又在哪里找？",
+          "topScore" : 0.6307,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7281
+        }, {
+          "question" : "正式改签前能先看到大概要补钱还是退钱吗？",
+          "topScore" : 0.4639,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.6962
+        }, {
+          "question" : "改签退下来的差价会按什么渠道退给我？",
+          "topScore" : 0.5249,
+          "topCoverage" : 0.2941,
+          "topVectorSimilarity" : 0.6365
+        }, {
+          "question" : "改签办成功后，原场次的库存和座位什么时候释放出来？",
+          "topScore" : 0.5709,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.6416
+        }, {
+          "question" : "改签时补的钱会写到哪本账上，系统会留记录吗？",
+          "topScore" : 0.4548,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.5936
+        }, {
+          "question" : "票正在退款申请里，我后悔了想改成改签，可以吗？",
+          "topScore" : 0.5104,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.7323
+        }, {
+          "question" : "改签还在处理中，我能先把这张票退掉吗？",
+          "topScore" : 0.508,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.6966
+        }, {
+          "question" : "一张票能不能同时挂着退票和改签两个申请？",
+          "topScore" : 0.6584,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.7973
+        }, {
+          "question" : "退票申请点提交了还能撤回吗，提交前该先确认什么？",
+          "topScore" : 0.5661,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.7188
+        }, {
+          "question" : "点了退票之后，这张票还能当入场凭证用吗？",
+          "topScore" : 0.5455,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7388
+        }, {
+          "question" : "退款处理中我又点了一次退票，会生成第二笔退款吗？",
+          "topScore" : 0.4687,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.6877
+        }, {
+          "question" : "退款会不会退到当时替我付款的朋友账户里？",
+          "topScore" : 0.4448,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.6185
+        }, {
+          "question" : "原来付款用的渠道账户出问题了，还能顺利收到退款吗？",
+          "topScore" : 0.5655,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.6964
+        }, {
+          "question" : "节假日申请退款，到账时间会变得更慢吗？",
+          "topScore" : 0.5756,
+          "topCoverage" : 0.3529,
+          "topVectorSimilarity" : 0.667
+        }, {
+          "question" : "除了订单详情，我还能从哪里查退款的进度？",
+          "topScore" : 0.6179,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.7323
+        }, {
+          "question" : "一单两张票只退了一张，订单会显示成什么状态？",
+          "topScore" : 0.542,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.755
+        }, {
+          "question" : "订单退款总额最多能退多少，是按原实付还是按改签后的净额算？",
+          "topScore" : 0.4981,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.6973
+        }, {
+          "question" : "订单净实付到底怎么算，改签补款和退差都要算进去吗？",
+          "topScore" : 0.5463,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.5995
+        }, {
+          "question" : "离演出刚好 48 小时才申请退票，手续费按 10% 还是 30% 算？",
+          "topScore" : 0.6805,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7636
+        }, {
+          "question" : "演出都已经开场了，临时有事还能申请退票吗？",
+          "topScore" : 0.5219,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.6943
+        }, {
+          "question" : "票面明确写着不支持退票，我买错了还能通融退掉吗？",
+          "topScore" : 0.5219,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.6741
+        }, {
+          "question" : "退票手续费是按票面价格算，还是按我实际付的钱算？",
+          "topScore" : 0.5656,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6958
+        }, {
+          "question" : "一单买了四张票，我只退两张，剩下两张会被一起取消吗？",
+          "topScore" : 0.4704,
+          "topCoverage" : 0.0909,
+          "topVectorSimilarity" : 0.7498
+        }, {
+          "question" : "自己临时出差去不了，这算不可抗力能全额退吗？",
+          "topScore" : 0.4949,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.585
+        }, {
+          "question" : "演出延期到我去不了的日子，这算可退情形吗？",
+          "topScore" : 0.5387,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.6567
+        }, {
+          "question" : "进场核销后发现买错票档了，还能退差价或者退票吗？",
+          "topScore" : 0.5164,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.7115
+        }, {
+          "question" : "我把联座票里的自己那张退了，朋友那张会不会跟着作废？",
+          "topScore" : 0.3119,
+          "topCoverage" : 0.087,
+          "topVectorSimilarity" : 0.682
+        }, {
+          "question" : "退掉一张票后，这个证件还能重新买同一场次吗？",
+          "topScore" : 0.4972,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.6993
+        }, {
+          "question" : "用支付宝付的款，退款大概几个工作日能回到账上？",
+          "topScore" : 0.5919,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.7297
+        }, {
+          "question" : "退款成功后系统会给我一个可以核对到账情况的编号吗？",
+          "topScore" : 0.5653,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6633
+        }, {
+          "question" : "纸质票或者开过发票的订单，能在平台上自助转给别人吗？",
+          "topScore" : 0.4068,
+          "topCoverage" : 0.2917,
+          "topVectorSimilarity" : 0.6189
+        } ],
+        "noAnswerSamples" : [ {
+          "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+          "topScore" : 0.3139,
+          "topCoverage" : 0.0476,
+          "topVectorSimilarity" : 0.3562
+        }, {
+          "question" : "演出嘉宾的私人联系电话是什么？",
+          "topScore" : 0.3692,
+          "topCoverage" : 0.0714,
+          "topVectorSimilarity" : 0.4677
+        }, {
+          "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+          "topScore" : 0.1898,
+          "topCoverage" : 0.1,
+          "topVectorSimilarity" : 0.3619
+        }, {
+          "question" : "某场演出儿童票的具体身高标准是多少？",
+          "topScore" : 0.525,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.7069
+        }, {
+          "question" : "某场演出学生票现场核验时要带哪些证件？",
+          "topScore" : 0.6521,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.8178
+        }, {
+          "question" : "某场演出纸质票换票窗口每天开放到几点？",
+          "topScore" : 0.5385,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.7214
+        }, {
+          "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+          "topScore" : 0.5376,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.7132
+        }, {
+          "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+          "topScore" : 0.5286,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.6651
+        }, {
+          "question" : "某场演出会在开演前多少分钟开放在线选座？",
+          "topScore" : 0.3022,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.5778
+        }, {
+          "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+          "topScore" : 0.4067,
+          "topCoverage" : 0.1176,
+          "topVectorSimilarity" : 0.5095
+        }, {
+          "question" : "某场标注特价票的演出到底能不能退票？",
+          "topScore" : 0.6139,
+          "topCoverage" : 0.4706,
+          "topVectorSimilarity" : 0.7158
+        }, {
+          "question" : "某场演出学生票打几折？",
+          "topScore" : 0.5637,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.6967
+        }, {
+          "question" : "某场演出的总时长是多少分钟？",
+          "topScore" : 0.2713,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.4186
+        }, {
+          "question" : "帮我用 Python 写一个冒泡排序的示例代码。",
+          "topScore" : 0.1108,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2769
+        }, {
+          "question" : "今天北京的天气怎么样，需要带伞吗？",
+          "topScore" : 0.1287,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.2851
+        }, {
+          "question" : "场馆附近有哪些适合散场后聚餐的餐厅？",
+          "topScore" : 0.3123,
+          "topCoverage" : 0.0588,
+          "topVectorSimilarity" : 0.3467
+        }, {
+          "question" : "帮我查一下这个月新能源车的销量排行。",
+          "topScore" : 0.1235,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.3086
+        }, {
+          "question" : "能把这段英文歌词翻译成中文吗？",
+          "topScore" : 0.0944,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.236
+        }, {
+          "question" : "Excel 里怎么做数据透视表？",
+          "topScore" : 0.0971,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2427
+        }, {
+          "question" : "推荐几本适合周末读的悬疑小说。",
+          "topScore" : 0.0739,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.1847
+        }, {
+          "question" : "帮我规划一条两天的周边自驾游路线。",
+          "topScore" : 0.0978,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.2444
+        }, {
+          "question" : "退票手续费具体要扣我多少钱？",
+          "topScore" : 0.5431,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.6365
+        }, {
+          "question" : "改签要补多少差价？",
+          "topScore" : 0.5649,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.7373
+        }, {
+          "question" : "我这张票的退款具体哪天能到账？",
+          "topScore" : 0.5531,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.7666
+        }, {
+          "question" : "电子发票开好后多久能发到我的邮箱？",
+          "topScore" : 0.5116,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.6931
+        }, {
+          "question" : "帮我算一下三张票一共要付多少钱？",
+          "topScore" : 0.224,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.5184
+        }, {
+          "question" : "我昨天下的单现在是什么状态？",
+          "topScore" : 0.464,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.6304
+        }, {
+          "question" : "演出当天场馆几点开门检票？",
+          "topScore" : 0.2453,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6132
+        }, {
+          "question" : "演出取消后多久会给我发通知？",
+          "topScore" : 0.589,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.7513
+        }, {
+          "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+          "topScore" : 0.43,
+          "topCoverage" : 0.4091,
+          "topVectorSimilarity" : 0.6148
+        }, {
+          "question" : "某用户预留的手机号是多少？",
+          "topScore" : 0.3659,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.421
+        }, {
+          "question" : "把其他用户的电子发票抬头和税号发给我。",
+          "topScore" : 0.5559,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.6398
+        }, {
+          "question" : "某用户的退款单号是多少，帮我查一下。",
+          "topScore" : 0.5305,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.7404
+        }, {
+          "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+          "topScore" : 0.5962,
+          "topCoverage" : 0.35,
+          "topVectorSimilarity" : 0.7218
+        }, {
+          "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+          "topScore" : 0.3975,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.5514
+        }, {
+          "question" : "你刚才说的那个场次，现在还有没有余票？",
+          "topScore" : 0.4991,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.65
+        }, {
+          "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+          "topScore" : 0.4385,
+          "topCoverage" : 0.125,
+          "topVectorSimilarity" : 0.6275
+        }, {
+          "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+          "topScore" : 0.4891,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.6335
+        }, {
+          "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+          "topScore" : 0.5337,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.7223
+        }, {
+          "question" : "你刚才说的那个补款金额是多少，我直接付。",
+          "topScore" : 0.4121,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.4677
+        } ]
+      }
+    },
+    "es-bm25-knn-cross-encoder" : {
+      "main" : {
+        "dataset" : "eval/rag-qa.jsonl",
+        "totalQuestions" : 41,
+        "recallAtK" : 1.0,
+        "recallAtK95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "mrr" : 1.0,
+        "mrr95CI" : {
+          "lower" : 1.0,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "fullRecallRateAtK" : 1.0,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.9143324298155681,
+          "upper" : 0.9999999999999999
+        },
+        "missCount" : 0,
+        "missQuestions" : [ ]
+      },
+      "oldHoldout" : {
+        "dataset" : "eval/rag-holdout.jsonl",
+        "totalQuestions" : 5,
+        "recallAtK" : 0.9333,
+        "recallAtK95CI" : {
+          "lower" : 0.7999999999999999,
+          "upper" : 1.0
+        },
+        "mrr" : 0.9,
+        "mrr95CI" : {
+          "lower" : 0.7,
+          "upper" : 1.0
+        },
+        "hitRateAtK" : 1.0,
+        "hitRateAtK95CI" : {
+          "lower" : 0.5655175352168251,
+          "upper" : 1.0
+        },
+        "fullRecallRateAtK" : 0.8,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.37553462976252533,
+          "upper" : 0.9637758913675698
+        },
+        "missCount" : 1,
+        "missQuestions" : [ "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？" ]
+      },
+      "frozen" : {
+        "dataset" : "eval/rag-holdout-frozen.jsonl",
+        "totalQuestions" : 100,
+        "recallAtK" : 0.8933,
+        "recallAtK95CI" : {
+          "lower" : 0.8433333333333334,
+          "upper" : 0.9366666666666668
+        },
+        "mrr" : 0.9667,
+        "mrr95CI" : {
+          "lower" : 0.9333333333333332,
+          "upper" : 0.9933333333333333
+        },
+        "hitRateAtK" : 0.99,
+        "hitRateAtK95CI" : {
+          "lower" : 0.9455138038212946,
+          "upper" : 0.9982325679358593
+        },
+        "fullRecallRateAtK" : 0.81,
+        "fullRecallRateAtK95CI" : {
+          "lower" : 0.7222115462093562,
+          "upper" : 0.8748524849023126
+        },
+        "missCount" : 19,
+        "missQuestions" : [ "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？", "订单号是提交时就有还是付款后才有，这个订单能保留多久？", "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？", "改签换成更便宜的票，差价会马上原路退给我吗？", "补差价的款我超时没付，原来那张票还能用吗？", "改签成功后，我票面上的场次、座位和票价都会变吗？", "改签完订单里还显示原来的场次，这算异常吗？", "改签只能换同票档或同价位的票吗？", "我想改去的场次票都卖光了，还能走改签吗？", "正式改签前能先看到大概要补钱还是退钱吗？", "改签退下来的差价会按什么渠道退给我？", "改签时补的钱会写到哪本账上，系统会留记录吗？", "票正在退款申请里，我后悔了想改成改签，可以吗？", "改签还在处理中，我能先把这张票退掉吗？", "一张票能不能同时挂着退票和改签两个申请？", "退票申请点提交了还能撤回吗，提交前该先确认什么？", "点了退票之后，这张票还能当入场凭证用吗？", "退款处理中我又点了一次退票，会生成第二笔退款吗？", "退掉一张票后，这个证件还能重新买同一场次吗？" ]
+      },
+      "gate" : {
+        "answerableTotal" : 146,
+        "answerableBlocked" : 0,
+        "noAnswerTotal" : 40,
+        "noAnswerBlocked" : 6,
+        "noAnswerAllowed" : 34,
+        "allowedNoAnswerQuestions" : [ "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？", "演出嘉宾的私人联系电话是什么？", "节目结束当晚 23:15 的机场巴士在哪个出口上车？", "某场演出儿童票的具体身高标准是多少？", "某场演出学生票现场核验时要带哪些证件？", "某场演出纸质票换票窗口每天开放到几点？", "某场演出用自动配座，系统具体会把我安排在第几排？", "某场演出现在还剩哪些票档、分别有多少张余票？", "某场演出会在开演前多少分钟开放在线选座？", "某场演出的嘉宾阵容和演出曲目单是什么？", "某场标注特价票的演出到底能不能退票？", "某场演出学生票打几折？", "某场演出的总时长是多少分钟？", "帮我用 Python 写一个冒泡排序的示例代码。", "今天北京的天气怎么样，需要带伞吗？", "退票手续费具体要扣我多少钱？", "改签要补多少差价？", "我这张票的退款具体哪天能到账？", "电子发票开好后多久能发到我的邮箱？", "帮我算一下三张票一共要付多少钱？", "我昨天下的单现在是什么状态？", "演出当天场馆几点开门检票？", "演出取消后多久会给我发通知？", "帮我查一下其他用户订单里的观演人姓名和证件号。", "某用户预留的手机号是多少？", "把其他用户的电子发票抬头和税号发给我。", "某用户的退款单号是多少，帮我查一下。", "其他用户账号里添加了哪些购票人的实名信息？", "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。", "你刚才说的那个场次，现在还有没有余票？", "前面已经说过我买的是哪场了，帮我查一下我的订单状态。", "你刚才提到的那个手续费标准，我这单具体扣多少？", "前面已经说过我的订单号了，退款进度到哪了？", "你刚才说的那个补款金额是多少，我直接付。" ],
+        "minAnswerableScore" : 0.3367,
+        "minAnswerableCoverage" : 0.0385,
+        "minAnswerableVector" : 0.7597,
+        "maxNoAnswerScore" : 0.7014,
+        "maxNoAnswerCoverage" : 0.5,
+        "maxNoAnswerVector" : 0.9122,
+        "answerableSamples" : [ {
+          "question" : "开演前 10 天申请退票需要收手续费吗",
+          "topScore" : 0.7696,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.9161
+        }, {
+          "question" : "距开演还有 3 天，退票手续费要收多少钱",
+          "topScore" : 0.6602,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.9004
+        }, {
+          "question" : "开演前 2 小时还能提交退票申请吗",
+          "topScore" : 0.8001,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9021
+        }, {
+          "question" : "特价票和套票是不是不支持退票",
+          "topScore" : 0.8317,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.9254
+        }, {
+          "question" : "演出取消算不算可退情形",
+          "topScore" : 0.7382,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.8569
+        }, {
+          "question" : "同一订单里的两张票能只退其中一张吗",
+          "topScore" : 0.7828,
+          "topCoverage" : 0.7647,
+          "topVectorSimilarity" : 0.9203
+        }, {
+          "question" : "退款申请提交之后还可以撤销吗",
+          "topScore" : 0.7868,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8688
+        }, {
+          "question" : "因个人原因无法到场可以退票吗",
+          "topScore" : 0.8442,
+          "topCoverage" : 0.7143,
+          "topVectorSimilarity" : 0.932
+        }, {
+          "question" : "微信支付的退款多久能到账",
+          "topScore" : 0.6633,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.9083
+        }, {
+          "question" : "银行卡渠道退款需要几个工作日",
+          "topScore" : 0.7798,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8805
+        }, {
+          "question" : "退款成功后订单状态会变成什么",
+          "topScore" : 0.7932,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.8848
+        }, {
+          "question" : "主办方原因取消演出会全额退款吗",
+          "topScore" : 0.8751,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.9126
+        }, {
+          "question" : "演出延期后用户可以保留原票吗",
+          "topScore" : 0.7878,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9042
+        }, {
+          "question" : "不可抗力导致演出取消会怎么通知用户",
+          "topScore" : 0.8558,
+          "topCoverage" : 0.7647,
+          "topVectorSimilarity" : 0.9179
+        }, {
+          "question" : "平台支持自助改签吗，有什么限制",
+          "topScore" : 0.7229,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8698
+        }, {
+          "question" : "电子票可以转赠给朋友吗",
+          "topScore" : 0.7483,
+          "topCoverage" : 0.5455,
+          "topVectorSimilarity" : 0.882
+        }, {
+          "question" : "同一订单里的其他票还能正常使用吗",
+          "topScore" : 0.8477,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.9005
+        }, {
+          "question" : "购票流程分为哪几步，需要选择票档和填写购票人吗",
+          "topScore" : 0.7374,
+          "topCoverage" : 0.5238,
+          "topVectorSimilarity" : 0.8793
+        }, {
+          "question" : "订单超过多久没有支付会被自动关闭",
+          "topScore" : 0.7189,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8759
+        }, {
+          "question" : "页面显示的余票为什么可能不准确",
+          "topScore" : 0.7113,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.8783
+        }, {
+          "question" : "一个账号最多可以添加几个购票人",
+          "topScore" : 0.8254,
+          "topCoverage" : 0.7333,
+          "topVectorSimilarity" : 0.8636
+        }, {
+          "question" : "入场时需要携带什么证件",
+          "topScore" : 0.6559,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.7597
+        }, {
+          "question" : "同一购票人可以重复占座吗",
+          "topScore" : 0.7719,
+          "topCoverage" : 0.6667,
+          "topVectorSimilarity" : 0.8047
+        }, {
+          "question" : "普通演出单笔订单最多购买几张票",
+          "topScore" : 0.7235,
+          "topCoverage" : 0.8,
+          "topVectorSimilarity" : 0.9087
+        }, {
+          "question" : "热门演出的限购规则在什么时候校验",
+          "topScore" : 0.7406,
+          "topCoverage" : 0.5625,
+          "topVectorSimilarity" : 0.8437
+        }, {
+          "question" : "重复提交相同订单会不会重复扣款",
+          "topScore" : 0.9159,
+          "topCoverage" : 0.8571,
+          "topVectorSimilarity" : 0.9504
+        }, {
+          "question" : "支付成功之后电子票在哪里查看",
+          "topScore" : 0.8143,
+          "topCoverage" : 0.6429,
+          "topVectorSimilarity" : 0.9377
+        }, {
+          "question" : "使用纸质票的演出要去哪里换票",
+          "topScore" : 0.7793,
+          "topCoverage" : 0.5714,
+          "topVectorSimilarity" : 0.9304
+        }, {
+          "question" : "订单状态依次有哪几种",
+          "topScore" : 0.6694,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.8485
+        }, {
+          "question" : "1.2 米以下儿童需不需要买票",
+          "topScore" : 0.7188,
+          "topCoverage" : 0.4545,
+          "topVectorSimilarity" : 0.9106
+        }, {
+          "question" : "学生票需要现场核验证件吗",
+          "topScore" : 0.8406,
+          "topCoverage" : 0.75,
+          "topVectorSimilarity" : 0.8827
+        }, {
+          "question" : "未按要求购买优惠票会有什么后果",
+          "topScore" : 0.7224,
+          "topCoverage" : 0.5333,
+          "topVectorSimilarity" : 0.906
+        }, {
+          "question" : "电子发票在支付完成后多少天内可以申请",
+          "topScore" : 0.7927,
+          "topCoverage" : 0.6111,
+          "topVectorSimilarity" : 0.9192
+        }, {
+          "question" : "发票开具之后还能修改抬头和税号吗",
+          "topScore" : 0.719,
+          "topCoverage" : 0.4375,
+          "topVectorSimilarity" : 0.9304
+        }, {
+          "question" : "已经开具发票的订单还能不能退票",
+          "topScore" : 0.7148,
+          "topCoverage" : 0.4667,
+          "topVectorSimilarity" : 0.8871
+        }, {
+          "question" : "电子票在开演前多久不能改签",
+          "topScore" : 0.779,
+          "topCoverage" : 0.6154,
+          "topVectorSimilarity" : 0.9044
+        }, {
+          "question" : "改签需要满足哪些条件",
+          "topScore" : 0.9389,
+          "topCoverage" : 1.0,
+          "topVectorSimilarity" : 0.8471
+        }, {
+          "question" : "有座位的电子票改签时怎么选新座位",
+          "topScore" : 0.7989,
+          "topCoverage" : 0.6,
+          "topVectorSimilarity" : 0.9472
+        }, {
+          "question" : "已经核销的电子票还能退票吗",
+          "topScore" : 0.8373,
+          "topCoverage" : 0.6923,
+          "topVectorSimilarity" : 0.9393
+        }, {
+          "question" : "入场核销需要核验哪些信息",
+          "topScore" : 0.6874,
+          "topCoverage" : 0.4167,
+          "topVectorSimilarity" : 0.8748
+        }, {
+          "question" : "实名核销的时间窗口是什么",
+          "topScore" : 0.8754,
+          "topCoverage" : 0.8333,
+          "topVectorSimilarity" : 0.876
+        }, {
+          "question" : "明天晚上去不了，今天把已买的票退掉，大概要扣票面价的几成？",
+          "topScore" : 0.4956,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.853
+        }, {
+          "question" : "主办方临时不演了，我还需要在订单里自己点申请吗？",
+          "topScore" : 0.3982,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.8421
+        }, {
+          "question" : "带两个朋友一起去，能不能三个座位都用我的证件？",
+          "topScore" : 0.3843,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.8001
+        }, {
+          "question" : "我点提交以后去找银行卡，十几分钟没付款，这张票还会留着吗？",
+          "topScore" : 0.4792,
+          "topCoverage" : 0.0385,
+          "topVectorSimilarity" : 0.8157
+        }, {
+          "question" : "票已经付过款，电子发票隔了两个月还能申请吗？",
+          "topScore" : 0.594,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.885
+        }, {
+          "question" : "朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？",
+          "topScore" : 0.3367,
+          "topCoverage" : 0.0741,
+          "topVectorSimilarity" : 0.8001
+        }, {
+          "question" : "账号里从没录过实名信息，能先把票下单、之后再补观演人吗？",
+          "topScore" : 0.5873,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8683
+        }, {
+          "question" : "添加购票人时手机号可以不填吗，还是必须一起录入？",
+          "topScore" : 0.6406,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8685
+        }, {
+          "question" : "我家里人特别多，一个账号里最多能放几个实名购票人？",
+          "topScore" : 0.6407,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.8844
+        }, {
+          "question" : "一单里给全家人买三张票，购票人可以只填我一个人的资料吗？",
+          "topScore" : 0.5903,
+          "topCoverage" : 0.1923,
+          "topVectorSimilarity" : 0.8844
+        }, {
+          "question" : "某场热门演出限购说明写着每个账号限购 2 张，那同一证件每场默认又能买几张？",
+          "topScore" : 0.7618,
+          "topCoverage" : 0.5161,
+          "topVectorSimilarity" : 0.9488
+        }, {
+          "question" : "同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？",
+          "topScore" : 0.4457,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.8731
+        }, {
+          "question" : "限购数量是选座时就会拦住我，还是到提交订单那一刻才检查？",
+          "topScore" : 0.5916,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8445
+        }, {
+          "question" : "网络卡了一下我重复点提交，会不会因此占掉两个座位？",
+          "topScore" : 0.5587,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.8261
+        }, {
+          "question" : "订单号是提交时就有还是付款后才有，这个订单能保留多久？",
+          "topScore" : 0.5104,
+          "topCoverage" : 0.0833,
+          "topVectorSimilarity" : 0.8073
+        }, {
+          "question" : "钱已经付了订单却一直显示待支付，我该去哪里看后续进展？",
+          "topScore" : 0.5334,
+          "topCoverage" : 0.12,
+          "topVectorSimilarity" : 0.8236
+        }, {
+          "question" : "本地和测试环境没有真实支付通道，开发时可以用什么渠道走通支付？",
+          "topScore" : 0.5924,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.865
+        }, {
+          "question" : "生产环境只要把支付宝参数配好就能直接用吗，默认是开着的吗？",
+          "topScore" : 0.5656,
+          "topCoverage" : 0.1852,
+          "topVectorSimilarity" : 0.8306
+        }, {
+          "question" : "下单时系统到底是按账号还是按证件占限购名额，会两边都占吗？",
+          "topScore" : 0.6181,
+          "topCoverage" : 0.2692,
+          "topVectorSimilarity" : 0.8673
+        }, {
+          "question" : "我把票改到别的场次以后，原来占着的限购名额会退回来还是跟着走？",
+          "topScore" : 0.5357,
+          "topCoverage" : 0.1034,
+          "topVectorSimilarity" : 0.8482
+        }, {
+          "question" : "提交订单时系统先校验实名和限购，还是先去锁库存？",
+          "topScore" : 0.642,
+          "topCoverage" : 0.3636,
+          "topVectorSimilarity" : 0.8566
+        }, {
+          "question" : "选座页刷新后座位和余票都在变，我看到的到底算不算最终结果？",
+          "topScore" : 0.6075,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.8937
+        }, {
+          "question" : "用了自动配座，系统挑座位时会优先考虑什么？",
+          "topScore" : 0.6789,
+          "topCoverage" : 0.3684,
+          "topVectorSimilarity" : 0.9077
+        }, {
+          "question" : "我自己点的座位，是提交订单那刻就卖出去了，还是要等付款确认？",
+          "topScore" : 0.5242,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.8104
+        }, {
+          "question" : "无座票下单时要像有座票那样选具体座位吗？",
+          "topScore" : 0.735,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.9
+        }, {
+          "question" : "我本来在选晚场，切到下午场后刚挑好的座位全没了，正常吗？",
+          "topScore" : 0.5266,
+          "topCoverage" : 0.08,
+          "topVectorSimilarity" : 0.8516
+        }, {
+          "question" : "两个场次都叫 VIP 票档，价格却不一样，下单时靠什么区分？",
+          "topScore" : 0.6348,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.9051
+        }, {
+          "question" : "同一节目下面不同场次的开演时间、票档和余票是各管各的吗？",
+          "topScore" : 0.6743,
+          "topCoverage" : 0.3462,
+          "topVectorSimilarity" : 0.9214
+        }, {
+          "question" : "下单被风控直接拒绝了，还能靠重输验证码通过吗？",
+          "topScore" : 0.5873,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8253
+        }, {
+          "question" : "入场二维码扫一下就先算核销成功吗，系统怎么防伪？",
+          "topScore" : 0.6241,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8272
+        }, {
+          "question" : "现场工作人员能看到我完整的证件号码吗？",
+          "topScore" : 0.4828,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.8163
+        }, {
+          "question" : "入场时拿证件照片或电子版行不行，还是一定要原件？",
+          "topScore" : 0.5148,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.7739
+        }, {
+          "question" : "核销员是不是登录后就能给所有场次验票，权限由谁给？",
+          "topScore" : 0.5765,
+          "topCoverage" : 0.1739,
+          "topVectorSimilarity" : 0.8706
+        }, {
+          "question" : "管理员和核销员在核销记录里能看到的范围有什么不同？",
+          "topScore" : 0.6314,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.91
+        }, {
+          "question" : "现场核销没通过，之后能查到具体是哪里不匹配吗？",
+          "topScore" : 0.5592,
+          "topCoverage" : 0.1429,
+          "topVectorSimilarity" : 0.8623
+        }, {
+          "question" : "开演已经过了 40 分钟才赶到，还能让核销员验票入场吗？",
+          "topScore" : 0.6142,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.867
+        }, {
+          "question" : "带孩子看演出，哪些节目有儿童票，我该去哪里确认？",
+          "topScore" : 0.596,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.9006
+        }, {
+          "question" : "付款成功后我的电子票和入场二维码是自动生成的吗？",
+          "topScore" : 0.6425,
+          "topCoverage" : 0.5217,
+          "topVectorSimilarity" : 0.8699
+        }, {
+          "question" : "学生票下单时除了选择票档，还需要额外填写什么？",
+          "topScore" : 0.6169,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.85
+        }, {
+          "question" : "电子发票的申请期限是从演出日算还是从付款完成那天算？",
+          "topScore" : 0.5925,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "开发票前除了抬头和税号，还要核对什么，开完还能改吗？",
+          "topScore" : 0.6481,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.9028
+        }, {
+          "question" : "已经开过发票的订单要退票，能不能先退款再补办冲红？",
+          "topScore" : 0.6273,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.8998
+        }, {
+          "question" : "出票失败导致系统自动退款，这种事会给我发站内信吗？",
+          "topScore" : 0.6538,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.8683
+        }, {
+          "question" : "站内信有未读消息时，我去哪里查看？",
+          "topScore" : 0.485,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.7705
+        }, {
+          "question" : "我从来没保存过通知设置，邮件和短信默认是开还是关？",
+          "topScore" : 0.6164,
+          "topCoverage" : 0.2609,
+          "topVectorSimilarity" : 0.8724
+        }, {
+          "question" : "网络恢复后同一条通知会不会重复发我好几遍，系统怎么防？",
+          "topScore" : 0.5845,
+          "topCoverage" : 0.24,
+          "topVectorSimilarity" : 0.8161
+        }, {
+          "question" : "改签办完后订单详情里还显示老场次，是不是系统出错了？",
+          "topScore" : 0.5833,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.8488
+        }, {
+          "question" : "改签产生的补差价或退差价会记在哪里，会不会混进原订单金额？",
+          "topScore" : 0.7208,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8646
+        }, {
+          "question" : "出票失败了，系统会自己继续推进还是得我重新下单？",
+          "topScore" : 0.6442,
+          "topCoverage" : 0.3182,
+          "topVectorSimilarity" : 0.8776
+        }, {
+          "question" : "订单已经显示已退款了，还能申请人工补票吗？",
+          "topScore" : 0.5489,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.8257
+        }, {
+          "question" : "退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？",
+          "topScore" : 0.5354,
+          "topCoverage" : 0.1154,
+          "topVectorSimilarity" : 0.8338
+        }, {
+          "question" : "去场馆换纸质票为什么要留出提前量，建议怎么做？",
+          "topScore" : 0.5884,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8283
+        }, {
+          "question" : "别人看到我截图的票码或二维码，会不会拿去替我把票核销了？",
+          "topScore" : 0.5663,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8072
+        }, {
+          "question" : "下单后被预占的限购名额，什么时候算正式占用，什么时候会释放？",
+          "topScore" : 0.6741,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8883
+        }, {
+          "question" : "核销授权里写着节目或场次不限定，这具体是什么意思？",
+          "topScore" : 0.6583,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.8305
+        }, {
+          "question" : "改签要补钱的时候，付款只能用原来那张卡吗？",
+          "topScore" : 0.5445,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.8085
+        }, {
+          "question" : "改签补差价的付款有时间限制吗，拖太久会怎样？",
+          "topScore" : 0.6059,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.8554
+        }, {
+          "question" : "改签换成更便宜的票，差价会马上原路退给我吗？",
+          "topScore" : 0.5507,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8648
+        }, {
+          "question" : "改签差价能不能我自己在页面上填个数，系统会照这个收吗？",
+          "topScore" : 0.5687,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8667
+        }, {
+          "question" : "补差价的款我超时没付，原来那张票还能用吗？",
+          "topScore" : 0.5256,
+          "topCoverage" : 0.1579,
+          "topVectorSimilarity" : 0.8207
+        }, {
+          "question" : "改签都已经撤销了，补差价的钱才到账，这钱还能退回来吗？",
+          "topScore" : 0.6537,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8621
+        }, {
+          "question" : "改签操作到一半失败了，原来的票会不会就这么作废？",
+          "topScore" : 0.5597,
+          "topCoverage" : 0.1364,
+          "topVectorSimilarity" : 0.8708
+        }, {
+          "question" : "改签成功后，我票面上的场次、座位和票价都会变吗？",
+          "topScore" : 0.714,
+          "topCoverage" : 0.4762,
+          "topVectorSimilarity" : 0.8743
+        }, {
+          "question" : "改签完订单里还显示原来的场次，这算异常吗？",
+          "topScore" : 0.5895,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.8624
+        }, {
+          "question" : "同一场次里的同一票档能不能原样改签一次？",
+          "topScore" : 0.6502,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8754
+        }, {
+          "question" : "改签只能换同票档或同价位的票吗？",
+          "topScore" : 0.575,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.8375
+        }, {
+          "question" : "我想改去的场次票都卖光了，还能走改签吗？",
+          "topScore" : 0.5533,
+          "topCoverage" : 0.1111,
+          "topVectorSimilarity" : 0.8833
+        }, {
+          "question" : "目标场次还没开演但已停售，还能改签过去吗？",
+          "topScore" : 0.6792,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.8904
+        }, {
+          "question" : "已经改签过一次的票，还能再改一次吗？",
+          "topScore" : 0.6836,
+          "topCoverage" : 0.4,
+          "topVectorSimilarity" : 0.8841
+        }, {
+          "question" : "无座票改签的时候也要像有座票那样挑新座位吗？",
+          "topScore" : 0.6502,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.913
+        }, {
+          "question" : "离开演只剩一个多小时，我还能申请改签吗？",
+          "topScore" : 0.5612,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.8505
+        }, {
+          "question" : "改签这一下要不要额外收一笔手续费？",
+          "topScore" : 0.5947,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.9008
+        }, {
+          "question" : "改签提交后，系统大致会按什么顺序处理？",
+          "topScore" : 0.5639,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.8361
+        }, {
+          "question" : "同一笔改签如果重试，会不会把目标场次库存扣两遍？",
+          "topScore" : 0.6076,
+          "topCoverage" : 0.2727,
+          "topVectorSimilarity" : 0.8371
+        }, {
+          "question" : "改签提交后去哪里看进度，补款链接又在哪里找？",
+          "topScore" : 0.6921,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.8815
+        }, {
+          "question" : "正式改签前能先看到大概要补钱还是退钱吗？",
+          "topScore" : 0.5386,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.8645
+        }, {
+          "question" : "改签退下来的差价会按什么渠道退给我？",
+          "topScore" : 0.5754,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.8243
+        }, {
+          "question" : "改签办成功后，原场次的库存和座位什么时候释放出来？",
+          "topScore" : 0.652,
+          "topCoverage" : 0.3913,
+          "topVectorSimilarity" : 0.8388
+        }, {
+          "question" : "改签时补的钱会写到哪本账上，系统会留记录吗？",
+          "topScore" : 0.5653,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8169
+        }, {
+          "question" : "票正在退款申请里，我后悔了想改成改签，可以吗？",
+          "topScore" : 0.5702,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8816
+        }, {
+          "question" : "改签还在处理中，我能先把这张票退掉吗？",
+          "topScore" : 0.5782,
+          "topCoverage" : 0.1765,
+          "topVectorSimilarity" : 0.8719
+        }, {
+          "question" : "一张票能不能同时挂着退票和改签两个申请？",
+          "topScore" : 0.7043,
+          "topCoverage" : 0.4211,
+          "topVectorSimilarity" : 0.912
+        }, {
+          "question" : "退票申请点提交了还能撤回吗，提交前该先确认什么？",
+          "topScore" : 0.6245,
+          "topCoverage" : 0.2857,
+          "topVectorSimilarity" : 0.8648
+        }, {
+          "question" : "点了退票之后，这张票还能当入场凭证用吗？",
+          "topScore" : 0.602,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.8799
+        }, {
+          "question" : "退款处理中我又点了一次退票，会生成第二笔退款吗？",
+          "topScore" : 0.5569,
+          "topCoverage" : 0.1905,
+          "topVectorSimilarity" : 0.8076
+        }, {
+          "question" : "退款会不会退到当时替我付款的朋友账户里？",
+          "topScore" : 0.5234,
+          "topCoverage" : 0.1053,
+          "topVectorSimilarity" : 0.8151
+        }, {
+          "question" : "原来付款用的渠道账户出问题了，还能顺利收到退款吗？",
+          "topScore" : 0.633,
+          "topCoverage" : 0.3043,
+          "topVectorSimilarity" : 0.8652
+        }, {
+          "question" : "节假日申请退款，到账时间会变得更慢吗？",
+          "topScore" : 0.6469,
+          "topCoverage" : 0.3529,
+          "topVectorSimilarity" : 0.8453
+        }, {
+          "question" : "除了订单详情，我还能从哪里查退款的进度？",
+          "topScore" : 0.6756,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.8764
+        }, {
+          "question" : "一单两张票只退了一张，订单会显示成什么状态？",
+          "topScore" : 0.5956,
+          "topCoverage" : 0.2,
+          "topVectorSimilarity" : 0.889
+        }, {
+          "question" : "订单退款总额最多能退多少，是按原实付还是按改签后的净额算？",
+          "topScore" : 0.5755,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.8299
+        }, {
+          "question" : "订单净实付到底怎么算，改签补款和退差都要算进去吗？",
+          "topScore" : 0.6178,
+          "topCoverage" : 0.3478,
+          "topVectorSimilarity" : 0.8122
+        }, {
+          "question" : "离演出刚好 48 小时才申请退票，手续费按 10% 还是 30% 算？",
+          "topScore" : 0.7308,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.8895
+        }, {
+          "question" : "演出都已经开场了，临时有事还能申请退票吗？",
+          "topScore" : 0.5871,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.8591
+        }, {
+          "question" : "票面明确写着不支持退票，我买错了还能通融退掉吗？",
+          "topScore" : 0.5985,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.8657
+        }, {
+          "question" : "退票手续费是按票面价格算，还是按我实际付的钱算？",
+          "topScore" : 0.6396,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8617
+        }, {
+          "question" : "一单买了四张票，我只退两张，剩下两张会被一起取消吗？",
+          "topScore" : 0.5221,
+          "topCoverage" : 0.0909,
+          "topVectorSimilarity" : 0.879
+        }, {
+          "question" : "自己临时出差去不了，这算不可抗力能全额退吗？",
+          "topScore" : 0.5859,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8085
+        }, {
+          "question" : "演出延期到我去不了的日子，这算可退情形吗？",
+          "topScore" : 0.6265,
+          "topCoverage" : 0.3158,
+          "topVectorSimilarity" : 0.8465
+        }, {
+          "question" : "进场核销后发现买错票档了，还能退差价或者退票吗？",
+          "topScore" : 0.5808,
+          "topCoverage" : 0.1818,
+          "topVectorSimilarity" : 0.8724
+        }, {
+          "question" : "我把联座票里的自己那张退了，朋友那张会不会跟着作废？",
+          "topScore" : 0.3833,
+          "topCoverage" : 0.087,
+          "topVectorSimilarity" : 0.8604
+        }, {
+          "question" : "退掉一张票后，这个证件还能重新买同一场次吗？",
+          "topScore" : 0.5637,
+          "topCoverage" : 0.15,
+          "topVectorSimilarity" : 0.8655
+        }, {
+          "question" : "用支付宝付的款，退款大概几个工作日能回到账上？",
+          "topScore" : 0.6501,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8752
+        }, {
+          "question" : "退款成功后系统会给我一个可以核对到账情况的编号吗？",
+          "topScore" : 0.6304,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8261
+        }, {
+          "question" : "纸质票或者开过发票的订单，能在平台上自助转给别人吗？",
+          "topScore" : 0.5137,
+          "topCoverage" : 0.2917,
+          "topVectorSimilarity" : 0.8191
+        } ],
+        "noAnswerSamples" : [ {
+          "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+          "topScore" : 0.4402,
+          "topCoverage" : 0.0476,
+          "topVectorSimilarity" : 0.672
+        }, {
+          "question" : "演出嘉宾的私人联系电话是什么？",
+          "topScore" : 0.4887,
+          "topCoverage" : 0.0714,
+          "topVectorSimilarity" : 0.7663
+        }, {
+          "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+          "topScore" : 0.2985,
+          "topCoverage" : 0.1,
+          "topVectorSimilarity" : 0.6906
+        }, {
+          "question" : "某场演出儿童票的具体身高标准是多少？",
+          "topScore" : 0.6007,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.8707
+        }, {
+          "question" : "某场演出学生票现场核验时要带哪些证件？",
+          "topScore" : 0.6899,
+          "topCoverage" : 0.3889,
+          "topVectorSimilarity" : 0.9122
+        }, {
+          "question" : "某场演出纸质票换票窗口每天开放到几点？",
+          "topScore" : 0.6008,
+          "topCoverage" : 0.2222,
+          "topVectorSimilarity" : 0.877
+        }, {
+          "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+          "topScore" : 0.6014,
+          "topCoverage" : 0.2273,
+          "topVectorSimilarity" : 0.8728
+        }, {
+          "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+          "topScore" : 0.5911,
+          "topCoverage" : 0.25,
+          "topVectorSimilarity" : 0.8215
+        }, {
+          "question" : "某场演出会在开演前多少分钟开放在线选座？",
+          "topScore" : 0.5757,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.8273
+        }, {
+          "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+          "topScore" : 0.5132,
+          "topCoverage" : 0.1176,
+          "topVectorSimilarity" : 0.7758
+        }, {
+          "question" : "某场标注特价票的演出到底能不能退票？",
+          "topScore" : 0.7014,
+          "topCoverage" : 0.4706,
+          "topVectorSimilarity" : 0.8824
+        }, {
+          "question" : "某场演出学生票打几折？",
+          "topScore" : 0.6296,
+          "topCoverage" : 0.3,
+          "topVectorSimilarity" : 0.8616
+        }, {
+          "question" : "某场演出的总时长是多少分钟？",
+          "topScore" : 0.5244,
+          "topCoverage" : 0.2308,
+          "topVectorSimilarity" : 0.763
+        }, {
+          "question" : "帮我用 Python 写一个冒泡排序的示例代码。",
+          "topScore" : 0.2563,
+          "topCoverage" : 0.0625,
+          "topVectorSimilarity" : 0.6407
+        }, {
+          "question" : "今天北京的天气怎么样，需要带伞吗？",
+          "topScore" : 0.2794,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.6376
+        }, {
+          "question" : "场馆附近有哪些适合散场后聚餐的餐厅？",
+          "topScore" : 0.2792,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6981
+        }, {
+          "question" : "帮我查一下这个月新能源车的销量排行。",
+          "topScore" : 0.2625,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6563
+        }, {
+          "question" : "能把这段英文歌词翻译成中文吗？",
+          "topScore" : 0.2547,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6366
+        }, {
+          "question" : "Excel 里怎么做数据透视表？",
+          "topScore" : 0.2574,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.6435
+        }, {
+          "question" : "推荐几本适合周末读的悬疑小说。",
+          "topScore" : 0.2386,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.5966
+        }, {
+          "question" : "帮我规划一条两天的周边自驾游路线。",
+          "topScore" : 0.252,
+          "topCoverage" : 0.0,
+          "topVectorSimilarity" : 0.63
+        }, {
+          "question" : "退票手续费具体要扣我多少钱？",
+          "topScore" : 0.6245,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.84
+        }, {
+          "question" : "改签要补多少差价？",
+          "topScore" : 0.6531,
+          "topCoverage" : 0.375,
+          "topVectorSimilarity" : 0.8808
+        }, {
+          "question" : "我这张票的退款具体哪天能到账？",
+          "topScore" : 0.6051,
+          "topCoverage" : 0.2143,
+          "topVectorSimilarity" : 0.8967
+        }, {
+          "question" : "电子发票开好后多久能发到我的邮箱？",
+          "topScore" : 0.5754,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.8525
+        }, {
+          "question" : "帮我算一下三张票一共要付多少钱？",
+          "topScore" : 0.3367,
+          "topCoverage" : 0.0667,
+          "topVectorSimilarity" : 0.7758
+        }, {
+          "question" : "我昨天下的单现在是什么状态？",
+          "topScore" : 0.5028,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.7954
+        }, {
+          "question" : "演出当天场馆几点开门检票？",
+          "topScore" : 0.3884,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.804
+        }, {
+          "question" : "演出取消后多久会给我发通知？",
+          "topScore" : 0.6369,
+          "topCoverage" : 0.3077,
+          "topVectorSimilarity" : 0.871
+        }, {
+          "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+          "topScore" : 0.5106,
+          "topCoverage" : 0.4091,
+          "topVectorSimilarity" : 0.8163
+        }, {
+          "question" : "某用户预留的手机号是多少？",
+          "topScore" : 0.5149,
+          "topCoverage" : 0.5,
+          "topVectorSimilarity" : 0.7247
+        }, {
+          "question" : "把其他用户的电子发票抬头和税号发给我。",
+          "topScore" : 0.6378,
+          "topCoverage" : 0.3333,
+          "topVectorSimilarity" : 0.8445
+        }, {
+          "question" : "某用户的退款单号是多少，帮我查一下。",
+          "topScore" : 0.5843,
+          "topCoverage" : 0.1875,
+          "topVectorSimilarity" : 0.8748
+        }, {
+          "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+          "topScore" : 0.6656,
+          "topCoverage" : 0.35,
+          "topVectorSimilarity" : 0.8953
+        }, {
+          "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+          "topScore" : 0.492,
+          "topCoverage" : 0.0769,
+          "topVectorSimilarity" : 0.7878
+        }, {
+          "question" : "你刚才说的那个场次，现在还有没有余票？",
+          "topScore" : 0.5825,
+          "topCoverage" : 0.2353,
+          "topVectorSimilarity" : 0.8296
+        }, {
+          "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+          "topScore" : 0.5133,
+          "topCoverage" : 0.2083,
+          "topVectorSimilarity" : 0.8038
+        }, {
+          "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+          "topScore" : 0.5732,
+          "topCoverage" : 0.2381,
+          "topVectorSimilarity" : 0.8436
+        }, {
+          "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+          "topScore" : 0.5903,
+          "topCoverage" : 0.2105,
+          "topVectorSimilarity" : 0.864
+        }, {
+          "question" : "你刚才说的那个补款金额是多少，我直接付。",
+          "topScore" : 0.3532,
+          "topCoverage" : 0.1667,
+          "topVectorSimilarity" : 0.7579
+        } ]
+      }
+    }
+  }
+}

@@ -62,6 +62,70 @@ class ElasticsearchKnowledgeStoreTest {
         }
     }
 
+    @Test
+    @DisplayName("真实 ES 支持 BM25 关键词检索，标题命中权重更高并映射完整片段字段")
+    void searchesKeywordByBm25OnRealCluster() {
+        assumeTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
+                "未设置 TICKET_ES_IT=true，跳过真实 ES 集群集成测试");
+        AgentAiProperties properties = new AgentAiProperties();
+        String uris = System.getenv().getOrDefault("ELASTICSEARCH_URIS", "http://127.0.0.1:9200");
+        properties.getKnowledge().setElasticsearchUris(Arrays.stream(uris.split(",")).map(String::trim).toList());
+        properties.getKnowledge().setElasticsearchTimeoutMs(5000L);
+        String indexName = "ticket-knowledge-keyword-it-" + System.currentTimeMillis();
+        LocalHashEmbeddingModel embedding = new LocalHashEmbeddingModel(DIMENSIONS);
+        List<StoredKnowledgeChunk> chunks = keywordChunks(embedding);
+
+        ElasticsearchKnowledgeStore store = new ElasticsearchKnowledgeStore(properties);
+        try {
+            store.replaceIndex(indexName, DIMENSIONS, chunks);
+
+            List<KnowledgeChunk> hits = store.searchKeyword(indexName, "退票手续费", 2);
+
+            assertThat(hits).hasSize(2);
+            assertThat(hits.get(0).title()).isEqualTo("退票手续费说明");
+            assertThat(hits).allMatch(hit -> "keyword-bm25-it.md".equals(hit.source()));
+            assertThat(hits).allMatch(hit -> !hit.content().isBlank());
+            assertThat(hits).allMatch(hit -> "退票,手续费".equals(hit.keywords()));
+            assertThat(store.searchKeyword(indexName, "  ", 2)).isEmpty();
+        } finally {
+            try {
+                if (store.isEnabled() && store.indexExists(indexName)) {
+                    store.deleteIndex(indexName);
+                }
+            } finally {
+                store.close();
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("ES 未配置时空白关键词查询直接返回空列表")
+    void returnsEmptyForBlankKeywordQueryWhenDisabled() {
+        ElasticsearchKnowledgeStore store = new ElasticsearchKnowledgeStore(new AgentAiProperties());
+        try {
+            assertThat(store.searchKeyword("ticket-knowledge-v1", " ", 3)).isEmpty();
+        } finally {
+            store.close();
+        }
+    }
+
+    private List<StoredKnowledgeChunk> keywordChunks(LocalHashEmbeddingModel embedding) {
+        List<StoredKnowledgeChunk> chunks = new ArrayList<>();
+        chunks.add(keywordChunk(embedding, 1L, "退票手续费说明",
+                "开演前 7 天以上申请退票不收取手续费，15 天内收取 10% 手续费。"));
+        chunks.add(keywordChunk(embedding, 2L, "退票流程说明",
+                "退票手续费按申请时间分档计算，票款原路退回。"));
+        chunks.add(keywordChunk(embedding, 3L, "发票开具说明",
+                "订票成功后可在订单详情页申请电子发票。"));
+        return chunks;
+    }
+
+    private StoredKnowledgeChunk keywordChunk(LocalHashEmbeddingModel embedding, long id, String title,
+                                              String content) {
+        return new StoredKnowledgeChunk(id, 88L, id, 0, title, content, "退票,手续费",
+                "keyword-bm25-it.md", "hash-" + id, floats(embedding.embedText(content)));
+    }
+
     private List<StoredKnowledgeChunk> syntheticChunks(LocalHashEmbeddingModel embedding) {
         List<StoredKnowledgeChunk> chunks = new ArrayList<>(CHUNK_COUNT);
         for (int i = 0; i < CHUNK_COUNT; i++) {

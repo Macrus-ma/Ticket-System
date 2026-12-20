@@ -93,6 +93,26 @@ public class AgentAiProperties {
         private double titleWeight = 0.15d;
 
         private double vectorWeight = 0.40d;
+
+        /** cross-encoder 精排是可选能力：未配置模型路径时保持原有启发式重排。 */
+        private CrossEncoderSpec crossEncoder = new CrossEncoderSpec();
+    }
+
+    @Data
+    public static class CrossEncoderSpec {
+
+        private boolean enabled = false;
+
+        private String modelPath = "";
+
+        private String tokenizerPath = "";
+
+        private int maxLength = 512;
+
+        private int threadCount = 1;
+
+        /** 只对启发式排序前 N 个候选做 cross-encoder，控制延迟。 */
+        private int maxCandidates = 10;
     }
 
     @Data
@@ -132,6 +152,9 @@ public class AgentAiProperties {
     public static class ToolCallingSpec {
 
         private int maxRounds = 5;
+
+        /** 统一 AGENT 是否开放写工具（下单/改签/退票），默认关闭，开启后仍必须走两步确认。 */
+        private boolean agentWriteEnabled = false;
     }
 
     /**
@@ -199,10 +222,10 @@ public class AgentAiProperties {
         private double minScore = 0.25d;
 
         /** 查询词覆盖率下限 */
-        private double minCoverage = 0.03d;
+        private double minCoverage = 0.036d;
 
         /** 向量相似度下限，仅混合检索模式下生效，避免关键词降级被误拒 */
-        private double minVectorSimilarity = 0.49d;
+        private double minVectorSimilarity = 0.47d;
 
         /** 关键词降级/本地哈希向量的覆盖率下限：与真实语义 embedding 分布不同，单独校准 */
         private double keywordMinCoverage = 0.2d;

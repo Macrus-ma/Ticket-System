@@ -30,6 +30,8 @@
 - 100 题留出集置信区间（本地哈希，调参后复测）：`docs/eval/rag-holdout-eval-local-hash-2026-12-20.json`
 - 新冻结留出集改造前基线（本地哈希 / 真实 embedding）：`docs/eval/rag-frozen-baseline-local-hash-2026-12-20.json`、`docs/eval/rag-frozen-baseline-ollama-2026-12-20.json`
 - 当前三角色 Agent 基线（真实 DeepSeek）：`docs/eval/agent-baseline-deepseek-2026-12-20.json`
+- ES BM25+kNN / cross-encoder 检索模式对照：`docs/eval/rag-modes-ollama-2026-12-20.json`
+- 含新冻结集的全量门槛校准：`docs/eval/guard-calibration-all-sets-ollama-2026-12-20.json`
 - 门槛校准（41+5+3）：`docs/eval/guard-calibration-ollama-2026-12-20.json`
 - 真实模型答案质量（44 题）：`docs/eval/answer-quality-deepseek-2026-12-20.json`
 - 离线答案质量：`target/answer-quality-baseline.json`
@@ -338,3 +340,51 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
   `createOrder` 进入确认暂停、多轮指代和 OPS 工具调用。
 - 后续统一 AGENT 的验收门槛：离线越权/确认/引用结构断言 100%；真实模型（环境变量门控）工具选择/参数 ≥90%、
   多轮 ≥80%，并输出逐题失败原因。结果文件：`docs/eval/agent-baseline-deepseek-2026-12-20.json`。
+
+## 14. 检索改造：ES BM25+kNN、cross-encoder 与门槛重校准（2026-12-20）
+
+### 14.1 实现与配置
+
+- 新增 `KnowledgeKeywordSearcher`。`RuntimeKnowledgeVectorIndex` 同时实现向量与关键词检索：
+  ES 启用且已有知识版本时关键词路走 **ES BM25**（沿用 `title/content` 的 text 映射，`multi_match` 查询
+  `title^2` + `content`）；ES 未配置、classpath 回退或调用异常时回退进程内 BM25。
+  向量路继续走现有 ES dense_vector kNN / 快照降级；`HybridRetriever` 统一经关键词接口召回。
+- 新增 ONNX Runtime + DJL tokenizer 的本地 cross-encoder 组件（`infrastructure/rag/rerank`），使用
+  `onnx-community/bge-reranker-base-ONNX` 的 `model_quantized.onnx`（266.3 MiB）与 `tokenizer.json`。
+  BAAI `bge-reranker-base` 为 MIT 许可；模型文件放在仓库外未跟踪目录，未提交仓库。
+  依赖为 `com.microsoft.onnxruntime:onnxruntime:1.32.0` 与 `ai.djl.huggingface:tokenizers:0.41.0`。
+  通过 `RAG_CROSS_ENCODER_ENABLED`（默认 false）、`RAG_CROSS_ENCODER_MODEL_PATH`、
+  `RAG_CROSS_ENCODER_TOKENIZER_PATH`、`RAG_CROSS_ENCODER_MAX_LENGTH`、`RAG_CROSS_ENCODER_THREAD_COUNT`、
+  `RAG_CROSS_ENCODER_MAX_CANDIDATES` 配置；模型缺失、加载失败或推理异常均回退启发式重排。
+- cross-encoder 只改变候选顺序；推理分数不替换 `RetrievedChunk.score`，证据门槛仍使用可比较的启发式重排分，
+  避免不同检索模式（有无 CE）出现两套门槛量纲。ES/CE 启用与关闭均经过同一套评测对照。
+- 对照评测：`RagModesEvalTest`（`TICKET_ES_IT=true` 且 embedding 由环境变量选择真实 Ollama 或本地哈希）在临时 ES
+  索引上同时跑内存 BM25+kNN / ES BM25+kNN / 内存+CE / ES BM25+kNN+CE，临时索引测试后删除。
+  真实 Ollama embedding 结果：`docs/eval/rag-modes-ollama-2026-12-20.json`。
+
+### 14.2 对照结果（真实 Ollama embedding，103 片段，k=3）
+
+| 链路 | 主 41 题 Recall@3 | 旧 5 题 | 冻结 100 题 Recall@3（95% CI） | 冻结 FullRecall@3 | hard no-answer 门槛拦截 |
+|---|---:|---:|---|---:|---:|
+| 内存 BM25+kNN | 1.0000 | 0.8667 | 0.8533 [0.7967, 0.9067] | 0.7600 | 15/40 |
+| ES BM25+kNN | 1.0000 | 0.5333 | 0.8700 [0.8133, 0.9200] | 0.7900 | 7/40 |
+| 内存 BM25+kNN + CE | 1.0000 | 0.9333 | 0.9133 [0.8700, 0.9533] | 0.8400 | 16/40 |
+| ES BM25+kNN + CE | 1.0000 | 0.9333 | 0.8933 [0.8433, 0.9367] | 0.8100 | 6/40 |
+
+在现有 text 映射下，ES BM25+kNN 把冻结 100 题 Recall@3 从 0.8533 提到 0.8700；叠加 cross-encoder 后
+内存路为 0.9133、ES 路为 0.8933，均高于改造前基线。旧 5 题样本很小，ES BM25 单路在该子集上低于内存路，
+但两条带 CE 的链路均为 0.9333；不据此单独下结论。本轮未修改 ES analyzer。
+hard no-answer 40 题包含大量缺上下文/个人数据/多轮诱导题，规则检索门槛只能拦截其中一部分（各链路 6~16/40）；
+这是门槛层的覆盖限制，不能把门槛拦截率等同于完整 RAG 链路拒答率，生成后裁判仍是第二道防线。
+
+### 14.3 全量门槛重校准
+
+- 按本轮约定，把新冻结 100 题与旧主集 41 题、旧 5 题一起用于校准（合计 146 道可答题），同时使用
+  hard no-answer 40 题观察拦截率；因此新冻结集不再作为严格盲测集，只能作为校准后对照集。
+- 真实语义口径最终阈值为：`min-score=0.25` 不变、`min-coverage=0.036`（0.03 → 0.036）、
+  `min-vector-similarity=0.47`（0.49 → 0.47）；关键词降级/本地哈希阈值本轮不重校准。
+  在内存 BM25+kNN 真实 embedding 上，`GuardCalibrationTest` 结果 **146/146 可答题通过、误拒 0，
+  hard no-answer 拦截 15/40**；对照中四条链路在最终阈值下可答题误拒均为 0。
+  结果文件：`docs/eval/guard-calibration-all-sets-ollama-2026-12-20.json`。
+- 门槛校准的 146 题包含新冻结集，且 hard no-answer 的未拦截案例说明该门槛不是通用拒答模型；后续若需要继续提高
+  硬负例拦截率，应优先补生成后裁判/工具证据联合判定，而不是只抬高规则门槛把可答题误拒。

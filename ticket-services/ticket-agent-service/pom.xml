@@ -42,6 +42,10 @@
             <artifactId>ticket-user-api</artifactId>
         </dependency>
         <dependency>
+            <groupId>com.ticket</groupId>
+            <artifactId>ticket-ticket-api</artifactId>
+        </dependency>
+        <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-openai</artifactId>
         </dependency>
@@ -61,6 +65,17 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-retry</artifactId>
+        </dependency>
+        <!-- RAG 重排：ONNX Runtime 推理本地 cross-encoder，DJL 加载 HuggingFace tokenizer.json -->
+        <dependency>
+            <groupId>com.microsoft.onnxruntime</groupId>
+            <artifactId>onnxruntime</artifactId>
+            <version>1.32.0</version>
+        </dependency>
+        <dependency>
+            <groupId>ai.djl.huggingface</groupId>
+            <artifactId>tokenizers</artifactId>
+            <version>0.41.0</version>
         </dependency>
         <!-- RAG 向量主索引：3 节点 ES 集群 dense_vector kNN，客户端多节点轮询连接 -->
         <dependency>

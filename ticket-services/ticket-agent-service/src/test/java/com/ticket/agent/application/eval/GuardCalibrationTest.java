@@ -45,11 +45,12 @@ class GuardCalibrationTest {
 
         List<RagEvalCase> mainCases = new RagEvalDataset().cases();
         List<RagEvalCase> holdoutCases = new RagEvalDataset("eval/rag-holdout.jsonl").cases();
-        List<String> noAnswerQuestions = new ClassPathResource("eval/rag-no-answer.txt").
-                getContentAsString(StandardCharsets.UTF_8).lines().filter(line -> !line.isBlank()).toList();
+        List<RagEvalCase> frozenCases = new RagEvalDataset("eval/rag-holdout-frozen.jsonl").cases();
+        List<String> noAnswerQuestions = loadNoAnswerQuestions();
 
         int mainPassed = 0;
         int holdoutPassed = 0;
+        int frozenPassed = 0;
         List<Map<String, Object>> blockedAnswerable = new ArrayList<>();
         double minAnswerableScore = Double.MAX_VALUE;
         double minAnswerableCoverage = Double.MAX_VALUE;
@@ -78,6 +79,18 @@ class GuardCalibrationTest {
                 blockedAnswerable.add(blocked(evalCase.question(), gateResult, result));
             }
         }
+        for (RagEvalCase evalCase : frozenCases) {
+            RagResult result = assembly.retriever().retrieve(evalCase.question(), 3);
+            EvidenceGate.GateResult gateResult = gate.evaluate(result);
+            minAnswerableScore = Math.min(minAnswerableScore, gateResult.topScore());
+            minAnswerableCoverage = Math.min(minAnswerableCoverage, gateResult.topCoverage());
+            minAnswerableVector = Math.min(minAnswerableVector, gateResult.topVectorSimilarity());
+            if (gateResult.allowed()) {
+                frozenPassed++;
+            } else {
+                blockedAnswerable.add(blocked(evalCase.question(), gateResult, result));
+            }
+        }
         int noAnswerBlocked = 0;
         List<Map<String, Object>> passedNoAnswer = new ArrayList<>();
         List<Map<String, Object>> noAnswerSignals = new ArrayList<>();
@@ -98,7 +111,7 @@ class GuardCalibrationTest {
             }
         }
 
-        int answerableTotal = mainCases.size() + holdoutCases.size();
+        int answerableTotal = mainCases.size() + holdoutCases.size() + frozenCases.size();
         EvalReport holdoutRetrieval = new RagEvaluator(new RagEvalDataset("eval/rag-holdout.jsonl"),
                 assembly.retriever()).evaluate(3, 3);
         Map<String, Object> report = new LinkedHashMap<>();
@@ -116,6 +129,7 @@ class GuardCalibrationTest {
         report.put("answerableQuestions", answerableTotal);
         report.put("mainAnswerable", mainCases.size());
         report.put("holdoutQuestions", holdoutCases.size());
+        report.put("frozenQuestions", frozenCases.size());
         Map<String, Object> holdoutMetrics = new LinkedHashMap<>();
         holdoutMetrics.put("recallAt3", holdoutRetrieval.recallAtK());
         holdoutMetrics.put("mrr", holdoutRetrieval.mrr());
@@ -123,8 +137,10 @@ class GuardCalibrationTest {
         report.put("holdoutRetrieval", holdoutMetrics);
         report.put("mainPassed", mainPassed);
         report.put("holdoutPassed", holdoutPassed);
-        report.put("misRefused", answerableTotal - mainPassed - holdoutPassed);
-        report.put("misRefusalRate", round((double) (answerableTotal - mainPassed - holdoutPassed) / answerableTotal));
+        report.put("frozenPassed", frozenPassed);
+        report.put("misRefused", answerableTotal - mainPassed - holdoutPassed - frozenPassed);
+        report.put("misRefusalRate", round((double) (answerableTotal - mainPassed - holdoutPassed - frozenPassed)
+                / answerableTotal));
         report.put("noAnswerQuestions", noAnswerQuestions.size());
         report.put("noAnswerBlocked", noAnswerBlocked);
         report.put("refusalRate", round((double) noAnswerBlocked / noAnswerQuestions.size()));
@@ -138,9 +154,11 @@ class GuardCalibrationTest {
         report.put("passedNoAnswer", passedNoAnswer);
         report.put("noAnswerSignals", noAnswerSignals);
 
-        System.out.printf("Guard calibration: answerable passed %d/%d (main %d/%d, holdout %d/%d), noAnswer blocked %d/%d%n",
-                mainPassed + holdoutPassed, answerableTotal, mainPassed, mainCases.size(),
-                holdoutPassed, holdoutCases.size(), noAnswerBlocked, noAnswerQuestions.size());
+        System.out.printf("Guard calibration: answerable passed %d/%d (main %d/%d, holdout %d/%d, frozen %d/%d),"
+                        + " noAnswer blocked %d/%d%n",
+                mainPassed + holdoutPassed + frozenPassed, answerableTotal, mainPassed, mainCases.size(),
+                holdoutPassed, holdoutCases.size(), frozenPassed, frozenCases.size(),
+                noAnswerBlocked, noAnswerQuestions.size());
         Path output = Path.of("target", "guard-calibration.json");
         Files.createDirectories(output.getParent());
         Files.writeString(output, OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(report),
@@ -148,7 +166,17 @@ class GuardCalibrationTest {
 
         assertThat(mainCases).hasSize(41);
         assertThat(holdoutCases).hasSize(5);
-        assertThat(noAnswerQuestions).hasSize(3);
+        assertThat(frozenCases).hasSize(100);
+        assertThat(noAnswerQuestions).hasSize(40);
+    }
+
+    private List<String> loadNoAnswerQuestions() throws Exception {
+        List<String> questions = new ArrayList<>();
+        for (String line : new ClassPathResource("eval/rag-no-answer-hard.jsonl").
+                getContentAsString(StandardCharsets.UTF_8).lines().filter(item -> !item.isBlank()).toList()) {
+            questions.add(OBJECT_MAPPER.readTree(line).get("question").asText());
+        }
+        return questions;
     }
 
     private Map<String, Object> blocked(String question, EvidenceGate.GateResult gateResult, RagResult result) {

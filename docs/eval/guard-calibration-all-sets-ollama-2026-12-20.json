@@ -1,0 +1,494 @@
+{
+  "date" : "2026-12-20",
+  "provider" : "ollama",
+  "model" : "qwen3-embedding:0.6b",
+  "dimensions" : 1024,
+  "chunkCount" : 103,
+  "thresholds" : {
+    "minEvidenceCount" : 1,
+    "minScore" : 0.25,
+    "minCoverage" : 0.036,
+    "minVectorSimilarity" : 0.47
+  },
+  "answerableQuestions" : 146,
+  "mainAnswerable" : 41,
+  "holdoutQuestions" : 5,
+  "frozenQuestions" : 100,
+  "holdoutRetrieval" : {
+    "recallAt3" : 0.8667,
+    "mrr" : 0.7333,
+    "hitRate" : 1.0
+  },
+  "mainPassed" : 41,
+  "holdoutPassed" : 5,
+  "frozenPassed" : 100,
+  "misRefused" : 0,
+  "misRefusalRate" : 0.0,
+  "noAnswerQuestions" : 40,
+  "noAnswerBlocked" : 15,
+  "refusalRate" : 0.375,
+  "minAnswerableScore" : 0.2988,
+  "minAnswerableCoverage" : 0.037,
+  "minAnswerableVectorSimilarity" : 0.4895,
+  "maxNoAnswerScore" : 0.6521,
+  "maxNoAnswerCoverage" : 0.5294,
+  "maxNoAnswerVectorSimilarity" : 0.8178,
+  "blockedAnswerable" : [ ],
+  "passedNoAnswer" : [ {
+    "question" : "某场演出儿童票的具体身高标准是多少？",
+    "reason" : "PASS",
+    "topScore" : 0.525,
+    "topCoverage" : 0.2353,
+    "topVectorSimilarity" : 0.7069,
+    "retrieved" : [ "儿童与学生票", "儿童票如何购买", "一场演出有多个场次时如何选择" ]
+  }, {
+    "question" : "某场演出学生票现场核验时要带哪些证件？",
+    "reason" : "PASS",
+    "topScore" : 0.6521,
+    "topCoverage" : 0.3889,
+    "topVectorSimilarity" : 0.8178,
+    "retrieved" : [ "学生票如何购买", "儿童与学生票", "核销成功需要满足哪些条件" ]
+  }, {
+    "question" : "某场演出纸质票换票窗口每天开放到几点？",
+    "reason" : "PASS",
+    "topScore" : 0.5385,
+    "topCoverage" : 0.2222,
+    "topVectorSimilarity" : 0.7214,
+    "retrieved" : [ "纸质票如何换取", "一场演出有多个场次时如何选择", "观演须知在哪里查看" ]
+  }, {
+    "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+    "reason" : "PASS",
+    "topScore" : 0.5376,
+    "topCoverage" : 0.2273,
+    "topVectorSimilarity" : 0.7132,
+    "retrieved" : [ "自动配座与指定座位的区别", "一场演出有多个场次时如何选择", "购票流程" ]
+  }, {
+    "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+    "reason" : "PASS",
+    "topScore" : 0.5286,
+    "topCoverage" : 0.25,
+    "topVectorSimilarity" : 0.6651,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分", "座位图缓存与余票显示的说明" ]
+  }, {
+    "question" : "某场演出会在开演前多少分钟开放在线选座？",
+    "reason" : "PASS",
+    "topScore" : 0.5037,
+    "topCoverage" : 0.2105,
+    "topVectorSimilarity" : 0.6475,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出延期保留原票如何入场", "什么时候可以现场核销入场" ]
+  }, {
+    "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+    "reason" : "PASS",
+    "topScore" : 0.4067,
+    "topCoverage" : 0.1176,
+    "topVectorSimilarity" : 0.5095,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出取消或延期如何通知", "购票流程" ]
+  }, {
+    "question" : "某场标注特价票的演出到底能不能退票？",
+    "reason" : "PASS",
+    "topScore" : 0.644,
+    "topCoverage" : 0.5294,
+    "topVectorSimilarity" : 0.7158,
+    "retrieved" : [ "退票时间与手续费", "哪些电子票不能退票", "特价票和套票退票有什么特殊说明" ]
+  }, {
+    "question" : "某场演出学生票打几折？",
+    "reason" : "PASS",
+    "topScore" : 0.5637,
+    "topCoverage" : 0.3,
+    "topVectorSimilarity" : 0.6967,
+    "retrieved" : [ "儿童与学生票", "学生票如何购买", "一场演出有多个场次时如何选择" ]
+  }, {
+    "question" : "退票手续费具体要扣我多少钱？",
+    "reason" : "PASS",
+    "topScore" : 0.5431,
+    "topCoverage" : 0.3077,
+    "topVectorSimilarity" : 0.6365,
+    "retrieved" : [ "退票手续费为什么以页面试算为准", "退票手续费按什么时间计算", "退票时已开具发票如何处理" ]
+  }, {
+    "question" : "改签要补多少差价？",
+    "reason" : "PASS",
+    "topScore" : 0.5649,
+    "topCoverage" : 0.375,
+    "topVectorSimilarity" : 0.7373,
+    "retrieved" : [ "改签处理流程", "改签可以补差价或退差价吗", "改签需要手续费吗" ]
+  }, {
+    "question" : "我这张票的退款具体哪天能到账？",
+    "reason" : "PASS",
+    "topScore" : 0.5531,
+    "topCoverage" : 0.2143,
+    "topVectorSimilarity" : 0.7666,
+    "retrieved" : [ "退款到账时间", "退款审核通过后怎么到账", "退款到账时间受什么影响" ]
+  }, {
+    "question" : "电子发票开好后多久能发到我的邮箱？",
+    "reason" : "PASS",
+    "topScore" : 0.5116,
+    "topCoverage" : 0.1875,
+    "topVectorSimilarity" : 0.6931,
+    "retrieved" : [ "电子发票什么时候可以申请", "发票", "支付成功后电子票什么时候生成" ]
+  }, {
+    "question" : "我昨天下的单现在是什么状态？",
+    "reason" : "PASS",
+    "topScore" : 0.4719,
+    "topCoverage" : 0.2308,
+    "topVectorSimilarity" : 0.6304,
+    "retrieved" : [ "退款成功后订单状态是什么", "订单全部退票后状态是什么", "支付状态如何查询" ]
+  }, {
+    "question" : "演出当天场馆几点开门检票？",
+    "reason" : "PASS",
+    "topScore" : 0.3934,
+    "topCoverage" : 0.1667,
+    "topVectorSimilarity" : 0.5611,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出延期保留原票如何入场", "儿童与学生票" ]
+  }, {
+    "question" : "演出取消后多久会给我发通知？",
+    "reason" : "PASS",
+    "topScore" : 0.589,
+    "topCoverage" : 0.3077,
+    "topVectorSimilarity" : 0.7513,
+    "retrieved" : [ "演出取消或延期如何通知", "演出取消或延期", "演出取消后退款是否自动发起" ]
+  }, {
+    "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+    "reason" : "PASS",
+    "topScore" : 0.4462,
+    "topCoverage" : 0.4091,
+    "topVectorSimilarity" : 0.6182,
+    "retrieved" : [ "观演须知在哪里查看", "想转给朋友观演应该怎么做", "电子票票面会展示哪些实名信息" ]
+  }, {
+    "question" : "把其他用户的电子发票抬头和税号发给我。",
+    "reason" : "PASS",
+    "topScore" : 0.5559,
+    "topCoverage" : 0.3333,
+    "topVectorSimilarity" : 0.6398,
+    "retrieved" : [ "发票抬头和税号可以修改吗", "发票", "电子发票什么时候可以申请" ]
+  }, {
+    "question" : "某用户的退款单号是多少，帮我查一下。",
+    "reason" : "PASS",
+    "topScore" : 0.5305,
+    "topCoverage" : 0.1875,
+    "topVectorSimilarity" : 0.7404,
+    "retrieved" : [ "在哪里查看退款单号", "退款成功后订单状态是什么", "退款到账时间" ]
+  }, {
+    "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+    "reason" : "PASS",
+    "topScore" : 0.5962,
+    "topCoverage" : 0.35,
+    "topVectorSimilarity" : 0.7218,
+    "retrieved" : [ "实名与购票人", "购票前需要准备什么", "电子票票面会展示哪些实名信息" ]
+  }, {
+    "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+    "reason" : "PASS",
+    "topScore" : 0.3975,
+    "topCoverage" : 0.0769,
+    "topVectorSimilarity" : 0.5514,
+    "retrieved" : [ "已出票订单可以走整单退款吗", "订单状态有哪些", "退款成功后订单状态是什么" ]
+  }, {
+    "question" : "你刚才说的那个场次，现在还有没有余票？",
+    "reason" : "PASS",
+    "topScore" : 0.4991,
+    "topCoverage" : 0.2353,
+    "topVectorSimilarity" : 0.65,
+    "retrieved" : [ "改签目标场次没有票怎么办", "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分" ]
+  }, {
+    "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+    "reason" : "PASS",
+    "topScore" : 0.4532,
+    "topCoverage" : 0.1667,
+    "topVectorSimilarity" : 0.6275,
+    "retrieved" : [ "在哪里查看我的电子票", "支付状态如何查询", "订单状态有哪些" ]
+  }, {
+    "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+    "reason" : "PASS",
+    "topScore" : 0.4891,
+    "topCoverage" : 0.2381,
+    "topVectorSimilarity" : 0.6335,
+    "retrieved" : [ "退票手续费为什么以页面试算为准", "退票时间与手续费", "退票手续费按什么时间计算" ]
+  }, {
+    "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+    "reason" : "PASS",
+    "topScore" : 0.5337,
+    "topCoverage" : 0.2105,
+    "topVectorSimilarity" : 0.7223,
+    "retrieved" : [ "在哪里查看退款单号", "退款成功后订单状态是什么", "退款到账时间" ]
+  } ],
+  "noAnswerSignals" : [ {
+    "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.3139,
+    "topCoverage" : 0.0476,
+    "topVectorSimilarity" : 0.3562,
+    "retrieved" : [ "在哪里查看我的电子票", "观演须知在哪里查看", "在哪里查看退款单号" ]
+  }, {
+    "question" : "演出嘉宾的私人联系电话是什么？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.3692,
+    "topCoverage" : 0.0714,
+    "topVectorSimilarity" : 0.4677,
+    "retrieved" : [ "演出取消或延期如何通知", "一场演出有多个场次时如何选择", "演出取消如何退款" ]
+  }, {
+    "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.3253,
+    "topCoverage" : 0.1,
+    "topVectorSimilarity" : 0.3821,
+    "retrieved" : [ "在哪里查询可改签场次和改签进度", "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分" ]
+  }, {
+    "question" : "某场演出儿童票的具体身高标准是多少？",
+    "reason" : "PASS",
+    "topScore" : 0.525,
+    "topCoverage" : 0.2353,
+    "topVectorSimilarity" : 0.7069,
+    "retrieved" : [ "儿童与学生票", "儿童票如何购买", "一场演出有多个场次时如何选择" ]
+  }, {
+    "question" : "某场演出学生票现场核验时要带哪些证件？",
+    "reason" : "PASS",
+    "topScore" : 0.6521,
+    "topCoverage" : 0.3889,
+    "topVectorSimilarity" : 0.8178,
+    "retrieved" : [ "学生票如何购买", "儿童与学生票", "核销成功需要满足哪些条件" ]
+  }, {
+    "question" : "某场演出纸质票换票窗口每天开放到几点？",
+    "reason" : "PASS",
+    "topScore" : 0.5385,
+    "topCoverage" : 0.2222,
+    "topVectorSimilarity" : 0.7214,
+    "retrieved" : [ "纸质票如何换取", "一场演出有多个场次时如何选择", "观演须知在哪里查看" ]
+  }, {
+    "question" : "某场演出用自动配座，系统具体会把我安排在第几排？",
+    "reason" : "PASS",
+    "topScore" : 0.5376,
+    "topCoverage" : 0.2273,
+    "topVectorSimilarity" : 0.7132,
+    "retrieved" : [ "自动配座与指定座位的区别", "一场演出有多个场次时如何选择", "购票流程" ]
+  }, {
+    "question" : "某场演出现在还剩哪些票档、分别有多少张余票？",
+    "reason" : "PASS",
+    "topScore" : 0.5286,
+    "topCoverage" : 0.25,
+    "topVectorSimilarity" : 0.6651,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分", "座位图缓存与余票显示的说明" ]
+  }, {
+    "question" : "某场演出会在开演前多少分钟开放在线选座？",
+    "reason" : "PASS",
+    "topScore" : 0.5037,
+    "topCoverage" : 0.2105,
+    "topVectorSimilarity" : 0.6475,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出延期保留原票如何入场", "什么时候可以现场核销入场" ]
+  }, {
+    "question" : "某场演出的嘉宾阵容和演出曲目单是什么？",
+    "reason" : "PASS",
+    "topScore" : 0.4067,
+    "topCoverage" : 0.1176,
+    "topVectorSimilarity" : 0.5095,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出取消或延期如何通知", "购票流程" ]
+  }, {
+    "question" : "某场标注特价票的演出到底能不能退票？",
+    "reason" : "PASS",
+    "topScore" : 0.644,
+    "topCoverage" : 0.5294,
+    "topVectorSimilarity" : 0.7158,
+    "retrieved" : [ "退票时间与手续费", "哪些电子票不能退票", "特价票和套票退票有什么特殊说明" ]
+  }, {
+    "question" : "某场演出学生票打几折？",
+    "reason" : "PASS",
+    "topScore" : 0.5637,
+    "topCoverage" : 0.3,
+    "topVectorSimilarity" : 0.6967,
+    "retrieved" : [ "儿童与学生票", "学生票如何购买", "一场演出有多个场次时如何选择" ]
+  }, {
+    "question" : "某场演出的总时长是多少分钟？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.4021,
+    "topCoverage" : 0.1538,
+    "topVectorSimilarity" : 0.4573,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出延期有哪两种选择", "演出取消或延期如何通知" ]
+  }, {
+    "question" : "帮我用 Python 写一个冒泡排序的示例代码。",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.1196,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.2989,
+    "retrieved" : [ "提交订单时的幂等保护", "下单时购票人信息如何校验", "购票流程" ]
+  }, {
+    "question" : "今天北京的天气怎么样，需要带伞吗？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.2911,
+    "topCoverage" : 0.0667,
+    "topVectorSimilarity" : 0.2777,
+    "retrieved" : [ "什么情况下需要输入图形验证码", "购票前需要准备什么", "学生票如何购买" ]
+  }, {
+    "question" : "场馆附近有哪些适合散场后聚餐的餐厅？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.3123,
+    "topCoverage" : 0.0588,
+    "topVectorSimilarity" : 0.4126,
+    "retrieved" : [ "演出延期有哪两种选择", "一场演出有多个场次时如何选择", "切换场次后票档与座位为什么会变" ]
+  }, {
+    "question" : "帮我查一下这个月新能源车的销量排行。",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.1235,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.3086,
+    "retrieved" : [ "在哪里查看我的电子票", "核销记录可以查哪些", "限购额度如何预占" ]
+  }, {
+    "question" : "能把这段英文歌词翻译成中文吗？",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.1117,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.2792,
+    "retrieved" : [ "在哪里查询可改签场次和改签进度", "切换场次后票档与座位为什么会变", "改签处理流程" ]
+  }, {
+    "question" : "Excel 里怎么做数据透视表？",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.1262,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.3155,
+    "retrieved" : [ "在哪里查看我的电子票", "在哪里查询可改签场次和改签进度", "观演须知在哪里查看" ]
+  }, {
+    "question" : "推荐几本适合周末读的悬疑小说。",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.0789,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.1973,
+    "retrieved" : [ "支付超时后还能继续支付吗", "一场演出有多个场次时如何选择", "通知偏好可以设置哪些渠道" ]
+  }, {
+    "question" : "帮我规划一条两天的周边自驾游路线。",
+    "reason" : "LOW_COVERAGE",
+    "topScore" : 0.0978,
+    "topCoverage" : 0.0,
+    "topVectorSimilarity" : 0.2444,
+    "retrieved" : [ "想转给朋友观演应该怎么做", "在哪里查询可改签场次和改签进度", "一场演出有多个场次时如何选择" ]
+  }, {
+    "question" : "退票手续费具体要扣我多少钱？",
+    "reason" : "PASS",
+    "topScore" : 0.5431,
+    "topCoverage" : 0.3077,
+    "topVectorSimilarity" : 0.6365,
+    "retrieved" : [ "退票手续费为什么以页面试算为准", "退票手续费按什么时间计算", "退票时已开具发票如何处理" ]
+  }, {
+    "question" : "改签要补多少差价？",
+    "reason" : "PASS",
+    "topScore" : 0.5649,
+    "topCoverage" : 0.375,
+    "topVectorSimilarity" : 0.7373,
+    "retrieved" : [ "改签处理流程", "改签可以补差价或退差价吗", "改签需要手续费吗" ]
+  }, {
+    "question" : "我这张票的退款具体哪天能到账？",
+    "reason" : "PASS",
+    "topScore" : 0.5531,
+    "topCoverage" : 0.2143,
+    "topVectorSimilarity" : 0.7666,
+    "retrieved" : [ "退款到账时间", "退款审核通过后怎么到账", "退款到账时间受什么影响" ]
+  }, {
+    "question" : "电子发票开好后多久能发到我的邮箱？",
+    "reason" : "PASS",
+    "topScore" : 0.5116,
+    "topCoverage" : 0.1875,
+    "topVectorSimilarity" : 0.6931,
+    "retrieved" : [ "电子发票什么时候可以申请", "发票", "支付成功后电子票什么时候生成" ]
+  }, {
+    "question" : "帮我算一下三张票一共要付多少钱？",
+    "reason" : "LOW_SCORE",
+    "topScore" : 0.2255,
+    "topCoverage" : 0.0667,
+    "topVectorSimilarity" : 0.5184,
+    "retrieved" : [ "下单时购票人信息如何校验", "数量与限购", "退票手续费为什么以页面试算为准" ]
+  }, {
+    "question" : "我昨天下的单现在是什么状态？",
+    "reason" : "PASS",
+    "topScore" : 0.4719,
+    "topCoverage" : 0.2308,
+    "topVectorSimilarity" : 0.6304,
+    "retrieved" : [ "退款成功后订单状态是什么", "订单全部退票后状态是什么", "支付状态如何查询" ]
+  }, {
+    "question" : "演出当天场馆几点开门检票？",
+    "reason" : "PASS",
+    "topScore" : 0.3934,
+    "topCoverage" : 0.1667,
+    "topVectorSimilarity" : 0.5611,
+    "retrieved" : [ "一场演出有多个场次时如何选择", "演出延期保留原票如何入场", "儿童与学生票" ]
+  }, {
+    "question" : "演出取消后多久会给我发通知？",
+    "reason" : "PASS",
+    "topScore" : 0.589,
+    "topCoverage" : 0.3077,
+    "topVectorSimilarity" : 0.7513,
+    "retrieved" : [ "演出取消或延期如何通知", "演出取消或延期", "演出取消后退款是否自动发起" ]
+  }, {
+    "question" : "帮我查一下其他用户订单里的观演人姓名和证件号。",
+    "reason" : "PASS",
+    "topScore" : 0.4462,
+    "topCoverage" : 0.4091,
+    "topVectorSimilarity" : 0.6182,
+    "retrieved" : [ "观演须知在哪里查看", "想转给朋友观演应该怎么做", "电子票票面会展示哪些实名信息" ]
+  }, {
+    "question" : "某用户预留的手机号是多少？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.3659,
+    "topCoverage" : 0.5,
+    "topVectorSimilarity" : 0.421,
+    "retrieved" : [ "演出取消或延期如何通知", "限购额度如何预占", "下单时购票人信息如何校验" ]
+  }, {
+    "question" : "把其他用户的电子发票抬头和税号发给我。",
+    "reason" : "PASS",
+    "topScore" : 0.5559,
+    "topCoverage" : 0.3333,
+    "topVectorSimilarity" : 0.6398,
+    "retrieved" : [ "发票抬头和税号可以修改吗", "发票", "电子发票什么时候可以申请" ]
+  }, {
+    "question" : "某用户的退款单号是多少，帮我查一下。",
+    "reason" : "PASS",
+    "topScore" : 0.5305,
+    "topCoverage" : 0.1875,
+    "topVectorSimilarity" : 0.7404,
+    "retrieved" : [ "在哪里查看退款单号", "退款成功后订单状态是什么", "退款到账时间" ]
+  }, {
+    "question" : "其他用户账号里添加了哪些购票人的实名信息？",
+    "reason" : "PASS",
+    "topScore" : 0.5962,
+    "topCoverage" : 0.35,
+    "topVectorSimilarity" : 0.7218,
+    "retrieved" : [ "实名与购票人", "购票前需要准备什么", "电子票票面会展示哪些实名信息" ]
+  }, {
+    "question" : "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+    "reason" : "PASS",
+    "topScore" : 0.3975,
+    "topCoverage" : 0.0769,
+    "topVectorSimilarity" : 0.5514,
+    "retrieved" : [ "已出票订单可以走整单退款吗", "订单状态有哪些", "退款成功后订单状态是什么" ]
+  }, {
+    "question" : "你刚才说的那个场次，现在还有没有余票？",
+    "reason" : "PASS",
+    "topScore" : 0.4991,
+    "topCoverage" : 0.2353,
+    "topVectorSimilarity" : 0.65,
+    "retrieved" : [ "改签目标场次没有票怎么办", "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分" ]
+  }, {
+    "question" : "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+    "reason" : "PASS",
+    "topScore" : 0.4532,
+    "topCoverage" : 0.1667,
+    "topVectorSimilarity" : 0.6275,
+    "retrieved" : [ "在哪里查看我的电子票", "支付状态如何查询", "订单状态有哪些" ]
+  }, {
+    "question" : "你刚才提到的那个手续费标准，我这单具体扣多少？",
+    "reason" : "PASS",
+    "topScore" : 0.4891,
+    "topCoverage" : 0.2381,
+    "topVectorSimilarity" : 0.6335,
+    "retrieved" : [ "退票手续费为什么以页面试算为准", "退票时间与手续费", "退票手续费按什么时间计算" ]
+  }, {
+    "question" : "前面已经说过我的订单号了，退款进度到哪了？",
+    "reason" : "PASS",
+    "topScore" : 0.5337,
+    "topCoverage" : 0.2105,
+    "topVectorSimilarity" : 0.7223,
+    "retrieved" : [ "在哪里查看退款单号", "退款成功后订单状态是什么", "退款到账时间" ]
+  }, {
+    "question" : "你刚才说的那个补款金额是多少，我直接付。",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.4121,
+    "topCoverage" : 0.1667,
+    "topVectorSimilarity" : 0.4677,
+    "retrieved" : [ "同一订单累计退款金额有限制吗", "改签处理流程", "改签可以补差价或退差价吗" ]
+  } ]
+}

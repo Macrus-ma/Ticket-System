@@ -45,6 +45,10 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
 
     private static final String FIELD_EMBEDDING = "embedding";
 
+    private static final String FIELD_TITLE = "title";
+
+    private static final String FIELD_CONTENT = "content";
+
     private final boolean enabled;
 
     private final Rest5Client restClient;
@@ -169,17 +173,45 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
             if (similarity < minSimilarity) {
                 continue;
             }
-            Object title = source.get("title");
-            Object content = source.get("content");
-            Object keywords = source.get("keywords");
-            Object sourceName = source.get("source");
-            hits.add(new KnowledgeVectorSearcher.VectorHit(new KnowledgeChunk(
-                    title == null ? "规则片段" : String.valueOf(title),
-                    content == null ? "" : String.valueOf(content),
-                    keywords == null ? "" : String.valueOf(keywords),
-                    sourceName == null ? "knowledge" : String.valueOf(sourceName)), similarity));
+            hits.add(new KnowledgeVectorSearcher.VectorHit(toKnowledgeChunk(source), similarity));
         }
         return hits;
+    }
+
+    /**
+     * 复用现有 text 映射（title/content）做 BM25 关键词检索；标题权重更高。
+     * IO 异常直接抛给调用方，由运行时检索降级到内存知识库，不伪装成无命中。
+     */
+    public List<KnowledgeChunk> searchKeyword(String index, String query, int topK) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        ensureEnabled();
+        int size = Math.max(1, topK);
+        SearchRequest request = SearchRequest.of(search -> search.
+                index(index).
+                size(size).
+                query(match -> match.multiMatch(multi -> multi.
+                        query(query).
+                        fields(List.of(FIELD_TITLE + "^2", FIELD_CONTENT)))));
+        SearchResponse<Map> response;
+        try {
+            response = client.search(request, Map.class);
+        } catch (IOException e) {
+            throw new UncheckedIOException("ES 关键词检索请求失败 index=" + index, e);
+        }
+        List<KnowledgeChunk> chunks = new ArrayList<>();
+        if (response.hits() == null || response.hits().hits() == null) {
+            return chunks;
+        }
+        for (Hit<Map> hit : response.hits().hits()) {
+            Map<?, ?> source = hit.source();
+            if (source == null) {
+                continue;
+            }
+            chunks.add(toKnowledgeChunk(source));
+        }
+        return chunks;
     }
 
     public void close() {
@@ -208,8 +240,8 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
                             numberOfShards("1").
                             numberOfReplicas("1")).
                     mappings(mappings -> mappings.
-                            properties("title", title).
-                            properties("content", content).
+                            properties(FIELD_TITLE, title).
+                            properties(FIELD_CONTENT, content).
                             properties("keywords", keywords).
                             properties("source", source).
                             properties(FIELD_EMBEDDING, embedding)));
@@ -218,10 +250,25 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
         }
     }
 
+    /**
+     * ES 文档转知识片段，字段缺失沿用检索链路默认值，保证 kNN 与 BM25 两条召回结果结构一致。
+     */
+    private KnowledgeChunk toKnowledgeChunk(Map<?, ?> source) {
+        Object title = source.get(FIELD_TITLE);
+        Object content = source.get(FIELD_CONTENT);
+        Object keywords = source.get("keywords");
+        Object sourceName = source.get("source");
+        return new KnowledgeChunk(
+                title == null ? "规则片段" : String.valueOf(title),
+                content == null ? "" : String.valueOf(content),
+                keywords == null ? "" : String.valueOf(keywords),
+                sourceName == null ? "knowledge" : String.valueOf(sourceName));
+    }
+
     private Map<String, Object> toDocument(StoredKnowledgeChunk chunk) {
         Map<String, Object> document = new LinkedHashMap<>();
-        document.put("title", chunk.title());
-        document.put("content", chunk.content());
+        document.put(FIELD_TITLE, chunk.title());
+        document.put(FIELD_CONTENT, chunk.content());
         document.put("keywords", chunk.keywords());
         document.put("source", chunk.source());
         document.put(FIELD_EMBEDDING, chunk.embedding());

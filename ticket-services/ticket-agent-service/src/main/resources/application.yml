@@ -114,6 +114,14 @@ ticket:
       rrf-k: ${RAG_RRF_K:60}
       rerank: ${RAG_RERANK:true}
       similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
+      # 可选 cross-encoder 精排；模型路径为空或加载失败时回退启发式重排
+      cross-encoder:
+        enabled: ${RAG_CROSS_ENCODER_ENABLED:false}
+        model-path: ${RAG_CROSS_ENCODER_MODEL_PATH:}
+        tokenizer-path: ${RAG_CROSS_ENCODER_TOKENIZER_PATH:}
+        max-length: ${RAG_CROSS_ENCODER_MAX_LENGTH:512}
+        thread-count: ${RAG_CROSS_ENCODER_THREAD_COUNT:1}
+        max-candidates: ${RAG_CROSS_ENCODER_MAX_CANDIDATES:10}
     coverage-weight: 0.45
     title-weight: 0.15
     vector-weight: 0.40
@@ -127,6 +135,7 @@ ticket:
     # 每轮指一次模型响应触发的工具执行；达到上限后下一轮强制不带工具，要求模型基于已有结果收尾。
     tool-calling:
       max-rounds: ${AI_TOOL_MAX_ROUNDS:5}
+      agent-write-enabled: ${AI_AGENT_WRITE_ENABLED:false}
     # 跨轮下单幂等键保留时长，需覆盖订单 5 分钟落单窗口与用户追问间隔。
     order-idempotency:
       ttl-minutes: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:30}
@@ -159,8 +168,8 @@ ticket:
       enabled: ${RAG_GUARD_ENABLED:true}
       min-evidence-count: ${RAG_GUARD_MIN_EVIDENCE_COUNT:1}
       min-score: ${RAG_GUARD_MIN_SCORE:0.25}
-      min-coverage: ${RAG_GUARD_MIN_COVERAGE:0.03}
-      min-vector-similarity: ${RAG_GUARD_MIN_VECTOR_SIMILARITY:0.49}
+      min-coverage: ${RAG_GUARD_MIN_COVERAGE:0.036}
+      min-vector-similarity: ${RAG_GUARD_MIN_VECTOR_SIMILARITY:0.47}
       # 关键词降级/本地哈希向量阈值单独校准，避免与真实语义 embedding 混用口径
       keyword-min-score: ${RAG_GUARD_KEYWORD_MIN_SCORE:0.3}
       keyword-min-coverage: ${RAG_GUARD_KEYWORD_MIN_COVERAGE:0.2}

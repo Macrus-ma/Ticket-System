@@ -2,10 +2,17 @@ package com.ticket.agent.infrastructure.rag;
 
 import com.ticket.agent.domain.model.KnowledgeChunk;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import com.ticket.agent.infrastructure.rag.rerank.CrossEncoderReranker;
+import com.ticket.agent.infrastructure.rag.rerank.OnnxCrossEncoderReranker;
+import com.ticket.agent.infrastructure.rag.rerank.OnnxCrossEncoderSettings;
+import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,13 +40,68 @@ public class HybridRetriever {
 
     private final KnowledgeVectorSearcher vectorIndex;
 
+    private final KnowledgeKeywordSearcher keywordSearcher;
+
     private final AgentAiProperties properties;
 
+    private final CrossEncoderReranker crossEncoder;
+
+    @Autowired
     public HybridRetriever(KnowledgeBase knowledgeBase, KnowledgeVectorSearcher vectorIndex,
                            AgentAiProperties properties) {
+        this(knowledgeBase, keywordSearcherFor(knowledgeBase, vectorIndex), vectorIndex, properties,
+                createCrossEncoder(properties));
+    }
+
+    public HybridRetriever(KnowledgeBase knowledgeBase, KnowledgeKeywordSearcher keywordSearcher,
+                           KnowledgeVectorSearcher vectorIndex, AgentAiProperties properties) {
+        this(knowledgeBase, keywordSearcher, vectorIndex, properties, createCrossEncoder(properties));
+    }
+
+    public HybridRetriever(KnowledgeBase knowledgeBase, KnowledgeKeywordSearcher keywordSearcher,
+                           KnowledgeVectorSearcher vectorIndex, AgentAiProperties properties,
+                           CrossEncoderReranker crossEncoder) {
         this.knowledgeBase = knowledgeBase;
+        this.keywordSearcher = keywordSearcher;
         this.vectorIndex = vectorIndex;
         this.properties = properties;
+        this.crossEncoder = crossEncoder;
+    }
+
+    private static KnowledgeKeywordSearcher keywordSearcherFor(KnowledgeBase knowledgeBase,
+                                                               KnowledgeVectorSearcher vectorIndex) {
+        return vectorIndex instanceof KnowledgeKeywordSearcher keywordSearcher
+                ? keywordSearcher : (query, limit) -> knowledgeBase.retrieve(query, limit);
+    }
+
+    private static CrossEncoderReranker createCrossEncoder(AgentAiProperties properties) {
+        AgentAiProperties.CrossEncoderSpec spec = properties.getRag().getCrossEncoder();
+        if (!spec.isEnabled()) {
+            return null;
+        }
+        if (!StringUtils.hasText(spec.getModelPath()) || !StringUtils.hasText(spec.getTokenizerPath())) {
+            log.warn("cross-encoder 已启用但 model-path/tokenizer-path 为空，回退启发式重排");
+            return null;
+        }
+        try {
+            return new OnnxCrossEncoderReranker(new OnnxCrossEncoderSettings(
+                    Path.of(spec.getModelPath().trim()), Path.of(spec.getTokenizerPath().trim()),
+                    spec.getMaxLength(), spec.getThreadCount()));
+        } catch (RuntimeException e) {
+            log.warn("cross-encoder 加载失败，回退启发式重排: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    @PreDestroy
+    public void close() {
+        if (crossEncoder instanceof AutoCloseable closeable) {
+            try {
+                closeable.close();
+            } catch (Exception e) {
+                log.warn("关闭 cross-encoder 失败: {}", e.getMessage());
+            }
+        }
     }
 
     public RagResult retrieve(String query) {
@@ -58,7 +120,7 @@ public class HybridRetriever {
             return new RagResult(RagResult.RagMode.KEYWORD, List.of());
         }
 
-        List<KnowledgeChunk> keywordChunks = knowledgeBase.retrieve(query, candidates);
+        List<KnowledgeChunk> keywordChunks = keywordSearcher.searchKeyword(query, candidates);
         if (rag.getVersion() < 2 || !vectorIndex.isReady()) {
             return new RagResult(RagResult.RagMode.KEYWORD, keywordOnly(query, keywordChunks, topK));
         }
@@ -88,10 +150,44 @@ public class HybridRetriever {
                     candidate.vectorSimilarity, candidate.rrfScore));
         }
         ranked.sort(Comparator.comparingDouble(RagResult.RetrievedChunk::score).reversed());
-        List<RagResult.RetrievedChunk> result = ranked.size() > topK ? ranked.subList(0, topK) : ranked;
+        List<RagResult.RetrievedChunk> result = crossEncoder == null
+                ? topK(ranked, topK) : rerankWithCrossEncoder(query, ranked, topK, rag);
         log.debug("混合检索完成 query={} keywordHits={} vectorHits={} result={}",
                 query, keywordChunks.size(), vectorHits.size(), result.size());
         return new RagResult(RagResult.RagMode.HYBRID, result);
+    }
+
+    private List<RagResult.RetrievedChunk> rerankWithCrossEncoder(String query,
+                                                                  List<RagResult.RetrievedChunk> ranked,
+                                                                  int topK,
+                                                                  AgentAiProperties.RagSpec rag) {
+        int limit = Math.min(ranked.size(), Math.max(topK, rag.getCrossEncoder().getMaxCandidates()));
+        if (limit <= 0) {
+            return List.of();
+        }
+        List<RagResult.RetrievedChunk> candidates = ranked.subList(0, limit);
+        try {
+            float[] scores = crossEncoder.scoreBatch(query, candidates.stream().
+                    map(chunk -> chunk.chunk().title() + "\n" + chunk.chunk().content()).toList());
+            if (scores.length != candidates.size()) {
+                log.warn("cross-encoder 返回分数数 {} 与候选数 {} 不一致，回退启发式重排",
+                        scores.length, candidates.size());
+                return topK(ranked, topK);
+            }
+            List<CrossRanked> reranked = new ArrayList<>(candidates.size());
+            for (int i = 0; i < candidates.size(); i++) {
+                reranked.add(new CrossRanked(candidates.get(i), scores[i]));
+            }
+            reranked.sort(Comparator.comparingDouble(CrossRanked::score).reversed());
+            return reranked.stream().limit(topK).map(CrossRanked::chunk).toList();
+        } catch (RuntimeException e) {
+            log.warn("cross-encoder 重排失败，回退启发式重排: {}", e.getMessage());
+            return topK(ranked, topK);
+        }
+    }
+
+    private List<RagResult.RetrievedChunk> topK(List<RagResult.RetrievedChunk> ranked, int topK) {
+        return ranked.size() > topK ? ranked.subList(0, topK) : ranked;
     }
 
     private List<RagResult.RetrievedChunk> keywordOnly(String query, List<KnowledgeChunk> chunks, int topK) {
@@ -159,6 +255,10 @@ public class HybridRetriever {
         private Candidate(KnowledgeChunk chunk) {
             this.chunk = chunk;
         }
+    }
+
+    /** cross-encoder 只改变候选顺序，保留启发的重排分供证据门槛与 trace 展示。 */
+    private record CrossRanked(RagResult.RetrievedChunk chunk, float score) {
     }
 
     /** 查询词切分：中文 2-gram + 英文/数字单词，去重后用于覆盖率计算 */

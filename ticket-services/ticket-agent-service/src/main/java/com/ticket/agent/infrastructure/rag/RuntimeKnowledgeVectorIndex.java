@@ -25,12 +25,16 @@ import java.util.concurrent.ConcurrentHashMap;
  * 运行时向量检索：ES dense_vector kNN 为主，ES 不可用时读取 Redis 当前版本快照加载内存
  * {@link SimpleVectorStore} 做语义降级，Redis 也不可用时返回空列表让混合检索退化为关键词。
  * <p>
+ * 关键词检索同样优先走 ES BM25（title^2 + content），ES 未启用、classpath 默认知识库或调用失败时
+ * 回退到 {@link KnowledgeBase} 内存 BM25，保证 ES 故障不会让关键词路失效。
+ * </p>
+ * <p>
  * 尚未发布任何版本时沿用 classpath 知识库的进程内向量索引，保持原有本地开箱即用体验。
  * active 版本由 {@link KnowledgeVersionManager} 轮询决定，多实例无需重启即可在发布/回滚后切换。
  * </p>
  */
 @Component
-public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher {
+public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, KnowledgeKeywordSearcher {
 
     private static final Logger log = LoggerFactory.getLogger(RuntimeKnowledgeVectorIndex.class);
 
@@ -113,6 +117,22 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher {
             }
         }
         return searchSnapshot(active, query, topK);
+    }
+
+    @Override
+    public List<KnowledgeChunk> searchKeyword(String query, int limit) {
+        if (query == null || query.isBlank()) {
+            return List.of();
+        }
+        KnowledgeVersionManager.ActiveKnowledge active = versionManager.current();
+        if (!active.classpathFallback() && elasticsearchStore.isEnabled()) {
+            try {
+                return elasticsearchStore.searchKeyword(active.indexName(), query, limit);
+            } catch (RuntimeException e) {
+                log.warn("ES 关键词检索失败，回退内存 BM25 versionId={}: {}", active.versionId(), e.getMessage());
+            }
+        }
+        return knowledgeBase.retrieve(query, limit);
     }
 
     private List<VectorHit> searchSnapshot(KnowledgeVersionManager.ActiveKnowledge active, String query, int topK) {
