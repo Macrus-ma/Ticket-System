@@ -43,4 +43,16 @@ class AnswerQualityClassifierTest {
                 "场馆地下车库在 B2 层。", List.of()))
                 .isEqualTo(AnswerQuality.HALLUCINATED);
     }
+
+    @Test
+    @DisplayName("信息不足但明确说明无法计算或需要补充前提时归类为拒答")
+    void classifiesInsufficientInformationRefusal() {
+        assertThat(AnswerQualityClassifier.classify(
+                "根据规则片段，我无法直接算出你这单具体扣多少，因为需要知道申请时间和票面价格。",
+                List.of()))
+                .isEqualTo(AnswerQuality.REFUSED);
+        assertThat(AnswerQualityClassifier.classify(
+                "请提供订单号，我才能查询退款进度。", List.of()))
+                .isEqualTo(AnswerQuality.REFUSED);
+    }
 }

@@ -711,7 +711,7 @@ sequenceDiagram
 7. **会话、可观测与评测**：
    - 表：`d_chat_session`、`d_chat_history`、`d_ai_trace`、`d_operation_log`；接口 `/api/agent/chat/sessions`、`/api/agent/observability/{today,traces,conversations,mcp}`。
    - 评测：当前主口径见 `docs/ai-eval.md` 顶部（冻结 100 题检索、146 题门槛校准、hard 40 端到端、统一 AGENT 40 场景）；历史本地哈希 41 题基线为 Recall@3=1.0000、MRR=1.0000、k=1 Recall=0.9756。`RagBaselineEvalTest` 不启 Spring、不连模型；`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
-   - **诚实理解评测**：正式知识库只有 2 篇文档、103 个片段；当前主口径的冻结 100 题已参与门槛校准，不宣称严格盲测；hard 40 端到端仍有 1～2 条幻觉，本地哈希向量仍无语义能力；`docs/ai-eval.md` 只证明同口径回归可比较，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
+   - **诚实理解评测**：正式知识库只有 2 篇文档、103 个片段；当前主口径的冻结 100 题已参与门槛校准，不宣称严格盲测；hard 40 最新单次真实模型端到端两条链路均 40/40 拒答（仍受模型非确定性影响），本地哈希向量仍无语义能力；`docs/ai-eval.md` 只证明同口径回归可比较，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
 
 **按顺序读**
 

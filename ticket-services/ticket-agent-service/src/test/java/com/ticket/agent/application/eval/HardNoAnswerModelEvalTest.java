@@ -55,7 +55,8 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  * 需要显式设置 {@code TICKET_AI_EVAL=true}、{@code AI_API_KEY}、真实 embedding 环境
  * （Ollama，{@code TICKET_AI_EMBEDDING_*}）、{@code TICKET_ES_IT=true} 与本地 ONNX cross-encoder 模型；
  * 任一不可用时通过 JUnit assumption 跳过并说明原因，不伪造结果。
- * 结果写入 {@code docs/eval/hard-no-answer-e2e-2026-12-20.json}（已存在时拒绝覆盖）并同步 target 副本。
+ * 默认只写 {@code target/hard-no-answer-e2e-2026-12-20.json}（可重复覆盖）；传入
+ * {@code -Dticket.eval.archive=true} 时才归档到 {@code docs/eval/} 并覆盖已提交报告。
  * 密钥只从环境变量读取，不打印、不落盘。
  */
 class HardNoAnswerModelEvalTest {
@@ -228,17 +229,20 @@ class HardNoAnswerModelEvalTest {
     }
 
     private void writeReports(Map<String, Object> root) throws Exception {
-        Path docsOutput = repositoryRoot().resolve("docs").resolve("eval").resolve(OUTPUT_FILE);
-        if (Files.exists(docsOutput)) {
-            throw new IllegalStateException("结果文件已存在，拒绝覆盖既有评测结果：" + docsOutput);
-        }
-        Files.createDirectories(docsOutput.getParent());
         String json = OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(root);
-        Files.writeString(docsOutput, json, StandardCharsets.UTF_8);
         Path targetOutput = Path.of("target", OUTPUT_FILE);
         Files.createDirectories(targetOutput.getParent());
         Files.writeString(targetOutput, json, StandardCharsets.UTF_8);
-        System.out.println("[HARD-NOANSWER] 结果已写入 " + docsOutput.toAbsolutePath()
+        if (!Boolean.parseBoolean(System.getProperty("ticket.eval.archive",
+                System.getenv().getOrDefault("TICKET_EVAL_ARCHIVE", "false")))) {
+            System.out.println("[HARD-NOANSWER] 结果已写入 " + targetOutput.toAbsolutePath()
+                    + "；如需归档到 docs/eval，请加 -Dticket.eval.archive=true");
+            return;
+        }
+        Path docsOutput = repositoryRoot().resolve("docs").resolve("eval").resolve(OUTPUT_FILE);
+        Files.createDirectories(docsOutput.getParent());
+        Files.writeString(docsOutput, json, StandardCharsets.UTF_8);
+        System.out.println("[HARD-NOANSWER] 结果已归档 " + docsOutput.toAbsolutePath()
                 + " 与 " + targetOutput.toAbsolutePath());
     }
 

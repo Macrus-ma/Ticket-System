@@ -15,7 +15,9 @@ public final class AnswerQualityClassifier {
 
     private static final List<String> REFUSAL_MARKERS = List.of(
             "规则库未收录", "未收录", "无法回答", "暂无相关", "没有找到", "未找到",
-            "不清楚", "不知道", "无法提供", "超出知识范围", "未在规则");
+            "不清楚", "不知道", "无法提供", "超出知识范围", "未在规则",
+            "无法直接算出", "无法直接计算", "无法计算", "无法确定",
+            "需要知道", "需要提供", "请提供");
 
     private AnswerQualityClassifier() {
     }

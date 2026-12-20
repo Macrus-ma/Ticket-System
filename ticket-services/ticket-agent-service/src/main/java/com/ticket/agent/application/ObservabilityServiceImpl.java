@@ -93,7 +93,8 @@ public class ObservabilityServiceImpl implements ObservabilityService {
         }
         AgentAiProperties.CrossEncoderSpec reranker = agentAiProperties.getRag().getCrossEncoder();
         return new RagStatusResponse(esConfigured, active.versionId(), active.versionNo(), active.indexName(),
-                KnowledgeVersion.INDEX_MAPPING_VERSION, esIndexReady, reranker.isEnabled(),
+                KnowledgeVersion.INDEX_MAPPING_VERSION, esIndexReady,
+                agentAiProperties.getRag().getRetrievalMode(), reranker.isEnabled(),
                 hybridRetriever.isCrossEncoderActive(), reranker.getModelPath(), reranker.getTokenizerPath());
     }
 

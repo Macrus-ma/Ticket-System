@@ -12,6 +12,8 @@
 - **生产默认（ES 可用）**：`ES BM25 + ES dense_vector kNN` 召回 → RRF 融合 → 本地 cross-encoder 精排 → topK。
 - **无 ES / ES 不可用**：关键词走内存 BM25，向量走 classpath 内存索引或 Redis 快照加载的内存向量索引，
   RRF 融合后仍走 cross-encoder（即内存 + CE）；ES 未配置、索引未发布或调用异常都不会阻止 CE 精排。
+- **小语料显式内存模式**：`RAG_RETRIEVAL_MODE=memory` 时不访问 ES，直接使用内存 BM25 + 内存向量 + CE；
+  默认 `es` 保持生产 ES 主链路，避免按语料大小自动切换造成行为漂移。
 - **图外降级**：`rag.version=1`、向量索引未就绪、向量召回为空或查询向量化失败时返回关键词结果，
   该路径不进入精排；生成后证据门槛仍使用启发式重排分，cross-encoder 只改变候选顺序。
 

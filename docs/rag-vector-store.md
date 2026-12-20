@@ -144,6 +144,7 @@ HybridRetriever
 | `ELASTICSEARCH_USERNAME/PASSWORD` | 空 | 开启安全认证时使用 |
 | `ELASTICSEARCH_TIMEOUT_MS` | `3000` | 单次请求超时 |
 | `RAG_ES_INDEX_PREFIX` | `ticket-knowledge` | 索引名 `{prefix}-v{versionNo}-cjk`（旧索引不复用，需 reindex） |
+| `RAG_RETRIEVAL_MODE` | `es` | `es`：ES 可用时优先 ES、异常回退内存/快照；`memory`：小语料/单实例显式走内存 BM25 + 内存向量，不访问 ES |
 | `RAG_KNOWLEDGE_VERSION_POLL_MS` | `2000` | active 版本轮询间隔 |
 | `RAG_SNAPSHOT_TTL_DAYS` | `30` | Redis 快照 TTL |
 | `RAG_GUARD_*` / `ANSWER_JUDGE_*` | 见 `docker/.env.example` | 拒答门槛与裁判配置 |

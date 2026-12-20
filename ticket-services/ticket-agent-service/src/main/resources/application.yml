@@ -113,6 +113,8 @@ ticket:
     rag:
       # 1=纯关键词 BM25；2=向量+关键词混合检索+RRF+重排
       version: ${RAG_VERSION:2}
+      # es=默认（ES 可用时走 ES，异常回退内存/快照）；memory=小语料/单实例优先内存 BM25 + 内存向量（不访问 ES）
+      retrieval-mode: ${RAG_RETRIEVAL_MODE:es}
       top-k: ${RAG_TOP_K:3}
       candidate-multiplier: ${RAG_CANDIDATE_MULTIPLIER:3}
       rrf-k: ${RAG_RRF_K:60}

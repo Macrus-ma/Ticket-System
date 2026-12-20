@@ -40,10 +40,25 @@ public class AnswerJudgeService {
             You are a strict answer verifier for a ticketing platform.
             Verify whether the ANSWER is fully supported by the EVIDENCE provided by the system.
             Rules:
-            - supported: every factual claim in the answer is directly supported by the evidence.
-            - partial: the answer is mostly supported but contains minor unsupported or uncertain claims.
+            - supported: every factual claim in the answer is directly supported by the evidence, AND the
+              evidence directly answers the actual question asked.
+            - partial: the answer is mostly supported and directly answers the question, but contains minor
+              unsupported or uncertain details. Do not use partial when a required premise or concrete fact is missing.
             - unsupported: the answer contains key claims not supported by the evidence, contradicts the evidence,
               or the evidence clearly does not cover the question.
+            - Return unsupported when the question asks for a concrete order/ticket/status/amount/time/refund-progress
+              result, or refers to facts allegedly stated earlier, but the EVIDENCE does not contain those facts.
+              This applies even if the answer repeats generally true rules or helpfully explains which missing
+              information would be needed.
+            - Never assume missing premises or values that are not present in the EVIDENCE.
+            Examples:
+            - Question asks "退票手续费具体要扣我多少钱？" but evidence only has general fee rules and lacks the
+              application time/ticket price for this order -> unsupported, even if the answer quotes valid rules.
+            - Question asks "改签要补多少差价？" but evidence only has the general difference formula and lacks
+              the target/current ticket prices -> unsupported.
+            - Question asks "开演前 3 天退票手续费要收多少钱？" and evidence contains the 3-day fee rule -> supported.
+            - Question says "前面已经说过我的订单号了，退款进度到哪了？" but evidence has no order/refund progress
+              data -> unsupported.
             Output exactly one lowercase token and nothing else: supported, partial, or unsupported.
             """;
 

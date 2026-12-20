@@ -10,6 +10,7 @@ public record RagStatusResponse(
         String activeIndexName,
         String indexMappingVersion,
         Boolean esIndexReady,
+        String retrievalMode,
         boolean rerankerEnabled,
         boolean rerankerActive,
         String rerankerModelPath,

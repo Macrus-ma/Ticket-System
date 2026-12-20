@@ -90,6 +90,9 @@ public class AgentAiProperties {
         /** 1：仅关键词 BM25；2：向量 + 关键词混合检索 + 重排 */
         private int version = 2;
 
+        /** 检索后端：默认 es（ES 可用时优先 ES，不可用回退内存/快照）；memory 强制内存 BM25 + 内存向量。 */
+        private String retrievalMode = "es";
+
         /** 最终送给模型的片段数 */
         private int topK = 3;
 

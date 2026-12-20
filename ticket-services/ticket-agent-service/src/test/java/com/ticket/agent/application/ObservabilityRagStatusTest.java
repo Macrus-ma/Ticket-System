@@ -51,6 +51,7 @@ class ObservabilityRagStatusTest {
         assertThat(status.indexMappingVersion()).isEqualTo("cjk");
         assertThat(status.esConfigured()).isFalse();
         assertThat(status.esIndexReady()).isNull();
+        assertThat(status.retrievalMode()).isEqualTo("es");
         assertThat(status.rerankerEnabled()).isTrue();
         assertThat(status.rerankerActive()).isFalse();
     }

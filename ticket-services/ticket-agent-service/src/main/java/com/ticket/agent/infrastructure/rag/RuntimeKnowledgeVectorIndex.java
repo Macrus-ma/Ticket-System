@@ -60,6 +60,8 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
 
     private final Map<String, SimpleVectorStore> snapshotStores = new ConcurrentHashMap<>();
 
+    private final Map<String, SimpleVectorStore> activeMemoryStores = new ConcurrentHashMap<>();
+
     private volatile SimpleVectorStore classpathStore;
 
     public RuntimeKnowledgeVectorIndex(KnowledgeVersionManager versionManager, KnowledgeBase knowledgeBase,
@@ -107,6 +109,9 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
                     queryVector.size(), active.versionNo(), active.dimensions());
             return List.of();
         }
+        if (memoryPreferred()) {
+            return searchActiveMemory(active, query, topK);
+        }
         if (elasticsearchStore.isEnabled()) {
             try {
                 return elasticsearchStore.search(active.indexName(), queryVector, topK,
@@ -125,7 +130,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
             return List.of();
         }
         KnowledgeVersionManager.ActiveKnowledge active = versionManager.current();
-        if (!active.classpathFallback() && elasticsearchStore.isEnabled()) {
+        if (!memoryPreferred() && !active.classpathFallback() && elasticsearchStore.isEnabled()) {
             try {
                 return elasticsearchStore.searchKeyword(active.indexName(), query, limit);
             } catch (RuntimeException e) {
@@ -133,6 +138,16 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
             }
         }
         return knowledgeBase.retrieve(query, limit);
+    }
+
+    private boolean memoryPreferred() {
+        return "memory".equalsIgnoreCase(properties.getRag().getRetrievalMode());
+    }
+
+    private List<VectorHit> searchActiveMemory(KnowledgeVersionManager.ActiveKnowledge active, String query, int topK) {
+        String cacheKey = "memory:" + active.versionId() + ":" + active.dimensions() + ":" + active.embeddingModel();
+        SimpleVectorStore store = activeMemoryStores.computeIfAbsent(cacheKey, key -> buildMemoryStore());
+        return store == null ? List.of() : searchStore(store, query, topK);
     }
 
     private List<VectorHit> searchSnapshot(KnowledgeVersionManager.ActiveKnowledge active, String query, int topK) {
@@ -195,7 +210,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
             synchronized (this) {
                 store = classpathStore;
                 if (store == null) {
-                    store = buildClasspathStore();
+                    store = buildMemoryStore();
                     if (store == null) {
                         return List.of();
                     }
@@ -206,7 +221,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
         return searchStore(store, query, topK);
     }
 
-    private SimpleVectorStore buildClasspathStore() {
+    private SimpleVectorStore buildMemoryStore() {
         List<KnowledgeChunk> chunks = knowledgeBase.allChunks();
         if (chunks.isEmpty()) {
             return null;
@@ -223,7 +238,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
             }
             SimpleVectorStore store = SimpleVectorStore.builder(embeddingModel).build();
             store.add(documents);
-            log.info("classpath 默认知识库内存向量索引构建完成，片段数 {}", documents.size());
+            log.info("内存向量索引构建完成，片段数 {}", documents.size());
             return store;
         } catch (RuntimeException e) {
             log.warn("classpath 向量索引构建失败，RAG 退化为关键词检索", e);

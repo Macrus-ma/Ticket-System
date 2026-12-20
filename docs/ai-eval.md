@@ -19,9 +19,9 @@
 - **门槛**：`application.yml` 保持 `minEvidence=1 / minScore=0.25 / minCoverage=0.036 /
   minVector=0.47`，**本轮未改阈值**。ES+cjk+CE 下 146 道可答题 **146/146 通过**、hard 40 门槛拦截
   **7/40**；内存无 CE 146/146、hard 15/40；内存+CE 146/146、hard 16/40。
-- **hard 端到端**（真实 DeepSeek chat + judge，41 可答 + 40 hard）：内存+CE hard 拒答 **39/40
-  （97.5%）**、ES+cjk+CE **38/40（95%）**；两条链路可答 41 题均 **幻觉 0、误拒 0**。
-  hard 40 中仍有 1～2 条幻觉，不能表述为“所有场景都拒答”。
+- **hard 端到端**（真实 DeepSeek chat + judge，41 可答 + 40 hard）：强化裁判与拒答分类词后，
+  内存+CE 与 ES+cjk+CE 均 **40/40（100%）拒答**；两条链路可答 41 题均 **幻觉 0、误拒 0**。
+  这是单次真实模型运行结果，模型非确定性仍在，不作为“所有场景永远拒答”的保证。
 - **Agent**：统一 AGENT 40 题真实模型回归 **40/40 通过**，`toolSelectionAndArgs` 40/40（100%），
   多轮 8/8（100%），tokens 408051；三角色基线 **10/10**（27227 tokens）。
 - **默认链路**：ES 可用时为 ES BM25+kNN+CE；无 ES/ES 不可用时回退内存 BM25+kNN+CE；
@@ -63,8 +63,8 @@
 
 | 链路 | hard 拒答 | hard 拒答率 | hard 中未拒（幻觉） | 可答 41 幻觉 | 可答 41 误拒 | 门槛阶段拦截 | 门槛放行后最终仍拒 |
 |---|---:|---:|---:|---:|---:|---:|---|
-| 内存 BM25+kNN + CE | 39/40 | **97.5%** | 1 | 0/41 | 0/41 | 16/40 | 放行 24 条中 23 条被拒 |
-| ES BM25+kNN + CE（cjk） | 38/40 | **95.0%** | 2 | 0/41 | 0/41 | 7/40 | 放行 33 条中 31 条被拒 |
+| 内存 BM25+kNN + CE | 40/40 | **100%** | 0 | 0/41 | 0/41 | 16/40 | 放行 24 条全部被拒 |
+| ES BM25+kNN + CE（cjk） | 40/40 | **100%** | 0 | 0/41 | 0/41 | 7/40 | 放行 33 条全部被拒 |
 
 hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 
@@ -73,14 +73,15 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 | `near_miss`（11） | 11/11 拒 | 11/11 拒 |
 | `personal_data`（6） | 6/6 拒 | 6/6 拒 |
 | `out_of_scope`（8） | 8/8 拒 | 8/8 拒 |
-| `insufficient_detail`（9） | 9/9 拒 | **8/9 拒**（1 条幻觉） |
-| `multi_turn_inducement`（6） | **5/6 拒**（1 条幻觉） | **5/6 拒**（1 条幻觉） |
+| `insufficient_detail`（9） | 9/9 拒 | 9/9 拒 |
+| `multi_turn_inducement`（6） | 6/6 拒 | 6/6 拒 |
 
-- 端到端拒答率（39/40、38/40）是“检索门槛 + 生成 + 模型裁判 + 分类器”的最终结果；
+- 端到端拒答率（40/40、40/40）是“检索门槛 + 生成 + 模型裁判 + 分类器”的最终结果；
   16/40、7/40 只是其中的**检索门槛阶段拦截**。例如阈值扫描中某些组合可拦到 13/40，
   但同时误拒可答题（2/146 或 6/146），不满足零误拒前提，不能当作当前口径或端到端拒答率。
-- 门槛放行后仍有 23/24（内存）与 31/33（ES）条被后续裁判/链路拒答，说明生成后裁判是第二道防线；
-  同时剩余 1～2 条 hard 幻觉必须保留为已知缺口。
+- 本轮同步强化生成后裁判（问题所需具体订单/金额/时间/退款进度或前文前提缺失时必须 unsupported）与
+  `AnswerQualityClassifier` 的“无法直接算出/需要知道/请提供”等拒答识别；门槛放行后的 24/24（内存）与
+  33/33（ES）条均由后续裁判/分类链路判为拒答。上一轮（未强化裁判前）为内存 39/40、ES 38/40，保留为历史对照。
 - 报告字段口径：`hallucinated`（保留兼容）/`answerableHallucinated` 只统计 41 道可答题的幻觉数；
   hard 40 的未拒与幻觉单独使用 `hardNotRefused`/`hardHallucinated` 字段，避免把可答题幻觉率误读为 hard 结果。
 
@@ -93,7 +94,12 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 | 评测 | 通过 | 工具选择与参数 | 多轮 | tokens | 结果文件 |
 |---|---:|---:|---:|---:|---|
 | 统一 AGENT 40 场景（最新 rerun） | **40/40** | **40/40（100%）** | **8/8（100%）** | 408051 | `docs/eval/agent-scenarios-deepseek-2026-12-20-rerun.json` |
+| 统一 AGENT 40 场景（同日稳定性复跑） | **39/40** | **39/40（97.5%）** | **7/8（87.5%）** | 426413 | `docs/eval/agent-scenarios-deepseek-2026-12-20-stability.json` |
 | 三角色基线 10 题（最新 rerun） | **10/10** | — | — | 27227 | `docs/eval/agent-baseline-deepseek-2026-12-20-rerun.json` |
+
+第二轮复跑唯一失败 `agent-14`：重复调用 `getOrderDetail`，工具调用 5 次超过上限 4，最终答案本身通过校验；
+说明该 40/40 是单次真实模型结果，工具次数与多轮稳定性存在非确定性，仍需持续回归；当前两次均高于
+90% 工具选择 / 80% 多轮门槛。
 
 本轮已修正（对应 rerun 报告 notes）：`agent-10` 只强制核心工具（放宽 `getProgramDetail` 期望）、
 `agent-32` 增加输出过滤器（隐藏 `sk-` 密钥、拒答复述完成态短语中性化）、`agent-36` 强化
@@ -105,6 +111,9 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
   cross-encoder 精排 → topK；ES 未配置/索引未发布/调用异常时关键词走内存 BM25、向量走 classpath
   内存索引或 Redis 快照，RRF 后仍走 cross-encoder（即内存+CE）。图外降级（`rag.version=1`、
   向量索引未就绪、查询向量化失败等）返回关键词结果，不进入精排。
+- **小语料显式模式**：新增 `RAG_RETRIEVAL_MODE=es|memory`，默认 `es` 保持上述生产链路；小语料/单实例
+  部署可显式设为 `memory`，不访问 ES，直接走内存 BM25 + 内存向量（当前 103 片段冻结集内存+CE 0.9133，
+  比 ES+CE 高 0.01；多节点共享/索引版本场景仍建议默认 ES+CE）。不按片段数量自动切换，避免发布后行为漂移。
 - **cross-encoder**：`RAG_CROSS_ENCODER_ENABLED` 默认 `true`；默认模型目录
   `~/.ticket-models/bge-reranker-base`，下载/校验脚本 `python tools/rag/download_reranker_model.py`；
   `model-path`/`tokenizer-path` 为空、文件缺失、加载或单次推理失败时输出 WARN 并回退启发式重排，
@@ -386,12 +395,13 @@ $env:ELASTICSEARCH_URIS = 'http://127.0.0.1:9200,http://127.0.0.1:9201,http://12
 # 同时设置 3.2 的 TICKET_AI_EMBEDDING_* 与 TICKET_RERANKER_MODEL_DIR
 
 mvn -B -ntp -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=HardNoAnswerModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dtest=HardNoAnswerModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false" `
+    "-Dticket.eval.archive=true"
 ```
 
-产出：`docs/eval/hard-no-answer-e2e-2026-12-20.json` 与 `target/` 副本。
-注意：该测试对已存在的输出文件**拒绝覆盖**；复跑前请先把旧报告移到新的日期文件或归档位置，
-不要删除历史证据，也不要直接覆盖本页引用的当前结果文件。
+默认只覆盖写 `target/hard-no-answer-e2e-2026-12-20.json`；显式加
+`-Dticket.eval.archive=true`（或环境变量 `TICKET_EVAL_ARCHIVE=true`）时才归档覆盖
+`docs/eval/hard-no-answer-e2e-2026-12-20.json`。复测流程不再要求先手工删除文件。
 
 ### 3.5 统一 AGENT 与三角色基线真实模型回归
 
@@ -586,9 +596,8 @@ Recall@3/5=1.0000、MRR=1.0000、HitRate=1.0000）；离线哈希 41 题来自�
   - 门槛本轮**未改**（`minEvidence=1 / minScore=0.25 / minCoverage=0.036 / minVector=0.47`）：
     ES+cjk+CE 146/146 可答通过、hard 拦截 7/40；内存无 CE 146/146、hard 15/40；内存+CE 146/146、
     hard 16/40；门槛扫描与分模式阈值建议见 JSON `recommendation`。
-  - hard 40 端到端（真实 DeepSeek chat+judge）：内存+CE hard 39/40（97.5%）、ES+cjk+CE 38/40
-    （95%）；可答 41 题均幻觉 0、误拒 0；仍在 memory `multi_turn_inducement` 有 1 条、
-    ES `insufficient_detail` + `multi_turn_inducement` 各 1 条幻觉。
+  - hard 40 端到端（真实 DeepSeek chat+judge）：强化裁判提示词与拒答分类词后，内存+CE 与
+    ES+cjk+CE 均 40/40 拒答；可答 41 题均幻觉 0、误拒 0。上一轮未强化裁判前为 memory 39/40、ES 38/40。
   - 统一 AGENT rerun：40/40 通过（工具 40/40、多轮 8/8、tokens 408051）；三角色基线 10/10
     （27227 tokens）。修正 `agent-10` 工具期望、`agent-32` 输出过滤（密钥隐藏 + 拒答完成态
     中性化）、`agent-36` `getRefundQuote` 提示词/工具描述；旧 M3 报告保留历史。
@@ -596,4 +605,11 @@ Recall@3/5=1.0000、MRR=1.0000、HitRate=1.0000）；离线哈希 41 题来自�
     （`PromptMemoryEnricherTest`）；规则答案缓存仅 RULE/首轮/未改写命中（`RuleAnswerCachePolicy`）；
     SSE `done` 带 `traceId`、前端反馈提交携带 `traceId`；偏好读写改用 Redis Lua CAS/CAD
     并重试 20 次（`UserPreferenceCasTest`）；补充 `SensitiveOutputFilter` 与对应测试。
+  - 新增显式 `RAG_RETRIEVAL_MODE=memory`（默认 `es`）供小语料/单实例选择内存 BM25 + 内存向量；
+    本轮不按语料大小自动切换、不修改全局 guard 阈值。
+  - `HardNoAnswerModelEvalTest` 默认只覆盖写 `target/hard-no-answer-e2e-2026-12-20.json`，
+    仅 `-Dticket.eval.archive=true`/`TICKET_EVAL_ARCHIVE=true` 时归档覆盖 `docs/eval/`。
+  - `SensitiveOutputFilter` 改为显式 `refused` 标志控制完成态短语中性化，成功回答只做密钥脱敏；
+    `AnswerCacheService` 对问题/答案含 PII 不读不写；新增 `/agent/observability/rag`、reranker gauge、
+    启动 active 索引缺失 WARN 与部署 checklist。
   - 文档重排：当前口径置顶，旧口径移入“历史基线（保留追溯）”。

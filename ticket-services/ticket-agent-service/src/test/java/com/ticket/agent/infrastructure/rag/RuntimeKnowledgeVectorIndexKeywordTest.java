@@ -7,8 +7,10 @@ import com.ticket.agent.domain.model.KnowledgeVersionStatus;
 import com.ticket.agent.domain.model.StoredKnowledgeChunk;
 import com.ticket.agent.domain.repository.KnowledgeRepository;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import com.ticket.agent.infrastructure.rag.embedding.LocalHashEmbeddingModel;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.ai.embedding.EmbeddingModel;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
@@ -106,6 +108,33 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
         assertThat(fixture.es.calls).isEmpty();
     }
 
+    @Test
+    @DisplayName("显式 memory 模式即使 ES 启用也不访问 ES 关键词，直接走内存 BM25")
+    void memoryModeBypassesEsKeywordSearch() {
+        Fixture fixture = new Fixture(true, List.of(new StoredKnowledgeChunk(1L, 5L, 10L, 0,
+                "退票时间与手续费", "开演前 7 天以上不收取手续费", "退票", "refund-rules.md", "hash-1",
+                List.of(1f, 0f))), "memory");
+        fixture.es.result = List.of(new KnowledgeChunk("ES 命中", "不应返回", "退票", "es.md"));
+
+        List<KnowledgeChunk> hits = fixture.index.searchKeyword("退票手续费", 3);
+
+        assertThat(fixture.es.calls).isEmpty();
+        assertThat(hits).singleElement().satisfies(chunk -> assertThat(chunk.source()).isEqualTo("refund-rules.md"));
+    }
+
+    @Test
+    @DisplayName("显式 memory 模式使用内存向量索引，不访问 ES 向量搜索")
+    void memoryModeBypassesEsVectorSearch() {
+        Fixture fixture = new Fixture(true, List.of(new StoredKnowledgeChunk(1L, 5L, 10L, 0,
+                "退票时间与手续费", "开演前 7 天以上不收取手续费", "退票", "refund-rules.md", "hash-1",
+                java.util.Collections.nCopies(16, 0f))), "memory");
+
+        List<RuntimeKnowledgeVectorIndex.VectorHit> hits = fixture.index.search("退票手续费", 3);
+
+        assertThat(fixture.es.vectorCalls).isEmpty();
+        assertThat(hits).isNotEmpty();
+    }
+
     private static final class Fixture {
 
         private final FakeElasticsearchStore es;
@@ -113,17 +142,25 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
         private final RuntimeKnowledgeVectorIndex index;
 
         private Fixture(boolean esEnabled, List<StoredKnowledgeChunk> chunks) {
+            this(esEnabled, chunks, "es");
+        }
+
+        private Fixture(boolean esEnabled, List<StoredKnowledgeChunk> chunks, String retrievalMode) {
             AgentAiProperties properties = new AgentAiProperties();
             properties.getKnowledge().setVersionPollIntervalMs(100L);
+            properties.getRag().setRetrievalMode(retrievalMode);
+            properties.getRag().setSimilarityThreshold(0D);
             KnowledgeBase knowledgeBase = new KnowledgeBase();
             knowledgeBase.load();
+            int dimensions = chunks.isEmpty() ? 2 : chunks.get(0).embedding().size();
             KnowledgeVersion version = new KnowledgeVersion(5L, 5, KnowledgeVersionStatus.ACTIVE, "测试",
-                    chunks.size(), "local", "test-model", 2, 1L, LocalDateTime.now(), LocalDateTime.now());
+                    chunks.size(), "local", "test-model", dimensions, 1L, LocalDateTime.now(), LocalDateTime.now());
             KnowledgeVersionManager manager = new KnowledgeVersionManager(
                     new TestRepository(Optional.of(version), chunks), knowledgeBase, properties);
             manager.initialize();
             this.es = new FakeElasticsearchStore(esEnabled);
-            this.index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, null, properties, es, null, null);
+            EmbeddingModel embedding = new LocalHashEmbeddingModel(dimensions);
+            this.index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, embedding, properties, es, null, null);
         }
     }
 
@@ -137,6 +174,8 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
         private List<KnowledgeChunk> result = List.of();
 
         private RuntimeException failure;
+
+        private final List<String> vectorCalls = new ArrayList<>();
 
         private FakeElasticsearchStore(boolean enabled) {
             super(new AgentAiProperties());
@@ -155,6 +194,13 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
                 throw failure;
             }
             return result;
+        }
+
+        @Override
+        public List<KnowledgeVectorSearcher.VectorHit> search(String index, List<Float> queryVector, int topK,
+                                                              double minSimilarity) {
+            vectorCalls.add(index);
+            return List.of();
         }
     }
 
