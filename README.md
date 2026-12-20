@@ -194,7 +194,7 @@ Ticket-System
 ├── ticket-services/    9 个可独立部署的 Spring Boot 应用（Eureka、网关、用户、节目、交易核心、通知中心、支付、AI 助手、运维台）
 ├── sql/                MySQL 初始化脚本（01 用户+基础数据 / 02 节目 / 03 交易订单+票务 / 04 支付 / 05 Agent / 06 运维规则 / 07 授权 / 08 通知）
 ├── docker/             Dockerfile、compose、环境变量、构建脚本、Nacos 默认配置（nacos/config）
-└── docs/               架构、规格、部署、性能、故障、评测与学习指南
+└── docs/               架构、规格、部署、性能、故障、评测
 ```
 
 ## 快速开始
@@ -261,4 +261,3 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ �
 - [支付渠道支付宝沙箱接入与查单补偿（ADR-0006）](docs/adr/0006-alipay-channel.md)
 - [RAG 知识库与向量存储](docs/rag-vector-store.md)
 - [知识库版本、ES 集群与回答校验（ADR-0007）](docs/adr/0007-rag-knowledge-index.md)
-- [从零构建学习指南](docs/learning-guide.md)（学习路线、顺序、源码地图与自测题）

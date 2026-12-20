@@ -115,7 +115,7 @@ Ticket-System
 ├── frontend/                         # Vue 3 + Vite 前端
 ├── sql/                              # 初始化脚本
 ├── docker/                           # Dockerfile 与 docker-compose.yml
-└── docs/                             # 架构、部署、性能、故障演练、评测与学习指南
+└── docs/                             # 架构、部署、性能、故障演练、评测
 ```
 
 ## 5. 分层规范（每个业务服务内部）
