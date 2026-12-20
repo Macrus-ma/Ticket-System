@@ -59,8 +59,13 @@ public class AnswerQualityEvaluator {
     private final AgentAiProperties properties;
 
     public AnswerQualityReport evaluate() {
-        List<RagEvalCase> answerable = new RagEvalDataset().cases();
-        List<String> noAnswer = loadNoAnswer();
+        return evaluate(new RagEvalDataset().cases(), loadNoAnswer());
+    }
+
+    /**
+     * 允许调用方替换题集，用于冻结 hard no-answer 等独立口径的端到端评测。
+     */
+    public AnswerQualityReport evaluate(List<RagEvalCase> answerable, List<String> noAnswer) {
         Optional<ChatClient> client = modelRegistry.defaultClient();
         Optional<String> modelId = modelRegistry.resolve(null);
 

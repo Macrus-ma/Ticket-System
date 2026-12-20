@@ -237,5 +237,18 @@ class UserPreferenceServiceTest {
         public long increment(String key, long delta, Duration ttl) {
             return delegate.increment(key, delta, ttl);
         }
+
+        @Override
+        public boolean compareAndSet(String key, String expectedValue, String newValue, Duration ttl) {
+            lastKey = key;
+            lastTtl = ttl;
+            setTtls.add(ttl);
+            return delegate.compareAndSet(key, expectedValue, newValue, ttl);
+        }
+
+        @Override
+        public boolean compareAndDelete(String key, String expectedValue) {
+            return delegate.compareAndDelete(key, expectedValue);
+        }
     }
 }

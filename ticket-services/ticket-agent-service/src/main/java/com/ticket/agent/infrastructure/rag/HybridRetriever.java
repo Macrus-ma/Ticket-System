@@ -27,7 +27,8 @@ import java.util.Set;
  * <ol>
  *     <li><b>双路召回</b>：向量路按余弦相似度，关键词路按 BM25；两路各取 topK × candidateMultiplier 个候选；</li>
  *     <li><b>RRF 融合</b>：{@code score = Σ 1 / (k + rank)}，只依赖名次、不依赖两路分数量纲，避免手工调权重；</li>
- *     <li><b>重排</b>：用「查询词覆盖率 + 标题命中 + 向量相似度」做加权，惩罚只命中一个泛词的片段；</li>
+ *     <li><b>重排</b>：默认用本地 cross-encoder 对启发式候选精排；模型缺失/加载/推理失败时回退
+ *     「查询词覆盖率 + 标题命中 + 向量相似度」启发式排序；</li>
  *     <li><b>降级</b>：向量索引不可用 / version=1 / embedding 异常时自动退回纯关键词，返回结果结构不变。</li>
  * </ol>
  */
@@ -77,18 +78,24 @@ public class HybridRetriever {
     private static CrossEncoderReranker createCrossEncoder(AgentAiProperties properties) {
         AgentAiProperties.CrossEncoderSpec spec = properties.getRag().getCrossEncoder();
         if (!spec.isEnabled()) {
+            log.debug("cross-encoder 未启用，使用启发式重排");
             return null;
         }
         if (!StringUtils.hasText(spec.getModelPath()) || !StringUtils.hasText(spec.getTokenizerPath())) {
-            log.warn("cross-encoder 已启用但 model-path/tokenizer-path 为空，回退启发式重排");
+            log.warn("cross-encoder 已启用但模型路径为空，已降级为启发式重排（服务可正常启动）："
+                    + "model-path='{}'，tokenizer-path='{}'", spec.getModelPath(), spec.getTokenizerPath());
             return null;
         }
         try {
-            return new OnnxCrossEncoderReranker(new OnnxCrossEncoderSettings(
+            OnnxCrossEncoderReranker reranker = new OnnxCrossEncoderReranker(new OnnxCrossEncoderSettings(
                     Path.of(spec.getModelPath().trim()), Path.of(spec.getTokenizerPath().trim()),
                     spec.getMaxLength(), spec.getThreadCount()));
+            log.info("cross-encoder 模型加载成功，RAG 精排已启用：model={}，tokenizer={}，maxLength={}，threads={}",
+                    spec.getModelPath(), spec.getTokenizerPath(), spec.getMaxLength(), spec.getThreadCount());
+            return reranker;
         } catch (RuntimeException e) {
-            log.warn("cross-encoder 加载失败，回退启发式重排: {}", e.getMessage());
+            log.warn("cross-encoder 加载失败，已降级为启发式重排（服务可正常启动）：model={}，tokenizer={}，原因：{}",
+                    spec.getModelPath(), spec.getTokenizerPath(), e.getMessage());
             return null;
         }
     }
@@ -106,6 +113,11 @@ public class HybridRetriever {
 
     public RagResult retrieve(String query) {
         return retrieve(query, properties.getRag().getTopK());
+    }
+
+    /** 当前运行时是否真正启用了 cross-encoder（模型缺失/加载失败时为 false，走启发式重排）。 */
+    public boolean isCrossEncoderActive() {
+        return crossEncoder != null;
     }
 
     /**

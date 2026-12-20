@@ -182,6 +182,7 @@ function createAssistantMessage({ content = '', streaming = true } = {}) {
     content,
     streaming,
     confirmation: null,
+    traceId: '',
     feedbackRating: null,
     feedbackSubmitted: false,
     feedbackSubmitting: false,
@@ -242,6 +243,9 @@ async function sendMessage() {
       onDone(payload) {
         if (payload?.chatId) {
           session.chatId = payload.chatId
+        }
+        if (payload?.traceId) {
+          reply.traceId = payload.traceId
         }
         if (!reply.content && payload?.answer) {
           reply.content = payload.answer
@@ -341,6 +345,9 @@ async function confirmAction(message, session, type) {
         if (payload?.chatId) {
           session.chatId = payload.chatId
         }
+        if (payload?.traceId) {
+          reply.traceId = payload.traceId
+        }
         if (!reply.content && payload?.answer) {
           reply.content = payload.answer
         }
@@ -418,7 +425,7 @@ async function submitFeedback(message, session, rating) {
   message.feedbackSubmitting = true
   message.feedbackError = ''
   try {
-    await agentApi.submitFeedback({ chatId, rating })
+    await agentApi.submitFeedback({ chatId, traceId: message.traceId || '', rating })
     message.feedbackRating = rating
     message.feedbackSubmitted = true
   } catch (error) {

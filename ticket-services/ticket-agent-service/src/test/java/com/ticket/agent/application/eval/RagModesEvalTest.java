@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.application.eval.RagConfidenceReportSupport.ConfidentReport;
 import com.ticket.agent.application.guard.EvidenceGate;
 import com.ticket.agent.domain.model.KnowledgeChunk;
+import com.ticket.agent.domain.model.KnowledgeVersion;
 import com.ticket.agent.domain.model.StoredKnowledgeChunk;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.rag.ElasticsearchKnowledgeStore;
@@ -58,6 +59,8 @@ class RagModesEvalTest {
 
         AgentAiProperties properties = new AgentAiProperties();
         EvalModelFixtures.configureEmbeddingProvider(properties);
+        // 基础链路固定为启发式重排；带 CE 的链路在下方显式注入 CrossEncoderReranker
+        properties.getRag().getCrossEncoder().setEnabled(false);
         EmbeddingModel embedding = EvalModelFixtures.embeddingFromEnv(properties);
         boolean realEmbedding = System.getenv("TICKET_AI_EMBEDDING_BASE_URL") != null
                 && !System.getenv("TICKET_AI_EMBEDDING_BASE_URL").isBlank();
@@ -110,6 +113,19 @@ class RagModesEvalTest {
             root.put("dimensions", dimensions);
             root.put("chunkCount", knowledgeBase.allChunks().size());
             root.put("crossEncoderEnabled", crossEncoder != null);
+            root.put("analyzer", ElasticsearchKnowledgeStore.ANALYZER_CJK);
+            root.put("indexMappingVersion", KnowledgeVersion.INDEX_MAPPING_VERSION);
+            root.put("keywordSearchFields", List.of("title^2", "content"));
+            root.put("indexName", indexName);
+            root.put("esUri", EvalModelFixtures.envOrDefault("ELASTICSEARCH_URIS", "http://127.0.0.1:9200"));
+            root.put("environment", evalEnvironment());
+            root.put("ragConfig", ragConfig(properties));
+            root.put("guardThresholds", guardThresholds(properties));
+            root.put("command", "mvn -o -B -pl ticket-services/ticket-agent-service -am test "
+                    + "\"-Dtest=RagModesEvalTest\" \"-Dsurefire.failIfNoSpecifiedTests=false\" "
+                    + "(TICKET_ES_IT=true, TICKET_AI_EMBEDDING_API_KEY=<secret>, "
+                    + "TICKET_AI_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1, "
+                    + "TICKET_AI_EMBEDDING_MODEL=qwen3-embedding:0.6b)");
             Map<String, Object> pipelineReports = new LinkedHashMap<>();
             for (Map.Entry<String, HybridRetriever> entry : pipelines.entrySet()) {
                 pipelineReports.put(entry.getKey(), evaluatePipeline(
@@ -178,6 +194,48 @@ class RagModesEvalTest {
 
     private Map<String, Object> reportMap(ConfidentReport report) {
         return RagConfidenceReportSupport.reportMap(report);
+    }
+
+    private Map<String, Object> evalEnvironment() {
+        Map<String, Object> environment = new LinkedHashMap<>();
+        environment.put("TICKET_ES_IT", EvalModelFixtures.envOrDefault("TICKET_ES_IT", ""));
+        environment.put("ELASTICSEARCH_URIS",
+                EvalModelFixtures.envOrDefault("ELASTICSEARCH_URIS", "http://127.0.0.1:9200"));
+        environment.put("TICKET_AI_EMBEDDING_PROVIDER",
+                EvalModelFixtures.envOrDefault("TICKET_AI_EMBEDDING_PROVIDER", ""));
+        environment.put("TICKET_AI_EMBEDDING_BASE_URL",
+                EvalModelFixtures.envOrDefault("TICKET_AI_EMBEDDING_BASE_URL", ""));
+        environment.put("TICKET_AI_EMBEDDING_MODEL",
+                EvalModelFixtures.envOrDefault("TICKET_AI_EMBEDDING_MODEL", ""));
+        environment.put("TICKET_RERANKER_MODEL_DIR", System.getProperty("ticket.reranker.model-dir",
+                EvalModelFixtures.envOrDefault("TICKET_RERANKER_MODEL_DIR", "")));
+        return environment;
+    }
+
+    private Map<String, Object> ragConfig(AgentAiProperties properties) {
+        AgentAiProperties.RagSpec rag = properties.getRag();
+        Map<String, Object> config = new LinkedHashMap<>();
+        config.put("version", rag.getVersion());
+        config.put("topK", rag.getTopK());
+        config.put("candidateMultiplier", rag.getCandidateMultiplier());
+        config.put("rrfK", rag.getRrfK());
+        config.put("rerank", rag.isRerank());
+        config.put("similarityThreshold", rag.getSimilarityThreshold());
+        config.put("coverageWeight", rag.getCoverageWeight());
+        config.put("titleWeight", rag.getTitleWeight());
+        config.put("vectorWeight", rag.getVectorWeight());
+        config.put("crossEncoderMaxCandidates", rag.getCrossEncoder().getMaxCandidates());
+        return config;
+    }
+
+    private Map<String, Object> guardThresholds(AgentAiProperties properties) {
+        AgentAiProperties.GuardSpec guard = properties.getGuard();
+        Map<String, Object> thresholds = new LinkedHashMap<>();
+        thresholds.put("minEvidenceCount", guard.getMinEvidenceCount());
+        thresholds.put("minScore", guard.getMinScore());
+        thresholds.put("minCoverage", guard.getMinCoverage());
+        thresholds.put("minVectorSimilarity", guard.getMinVectorSimilarity());
+        return thresholds;
     }
 
     private Map<String, Object> evaluateGate(HybridRetriever retriever, EvidenceGate gate, RagEvalDataset main,

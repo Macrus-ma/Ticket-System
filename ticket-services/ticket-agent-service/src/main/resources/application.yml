@@ -118,11 +118,12 @@ ticket:
       rrf-k: ${RAG_RRF_K:60}
       rerank: ${RAG_RERANK:true}
       similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
-      # 可选 cross-encoder 精排；模型路径为空或加载失败时回退启发式重排
+      # 默认开启 cross-encoder 精排；模型缺失/加载失败只告警并回退启发式重排，不阻止启动。
+      # 默认路径按用户目录解析，可用 RAG_CROSS_ENCODER_MODEL_PATH/TOKENIZER_PATH 覆盖。
       cross-encoder:
-        enabled: ${RAG_CROSS_ENCODER_ENABLED:false}
-        model-path: ${RAG_CROSS_ENCODER_MODEL_PATH:}
-        tokenizer-path: ${RAG_CROSS_ENCODER_TOKENIZER_PATH:}
+        enabled: ${RAG_CROSS_ENCODER_ENABLED:true}
+        model-path: ${RAG_CROSS_ENCODER_MODEL_PATH:${user.home}/.ticket-models/bge-reranker-base/onnx/model_quantized.onnx}
+        tokenizer-path: ${RAG_CROSS_ENCODER_TOKENIZER_PATH:${user.home}/.ticket-models/bge-reranker-base/tokenizer.json}
         max-length: ${RAG_CROSS_ENCODER_MAX_LENGTH:512}
         thread-count: ${RAG_CROSS_ENCODER_THREAD_COUNT:1}
         max-candidates: ${RAG_CROSS_ENCODER_MAX_CANDIDATES:10}

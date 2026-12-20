@@ -24,4 +24,13 @@ public interface AgentKvStore {
      * 原子自增计数器；键不存在时从 delta 开始并设置 TTL。用于预算/限流，不能退化为 get+set。
      */
     long increment(String key, long delta, Duration ttl);
+
+    /**
+     * 原子比较并设置：expectedValue 为 null 表示键必须不存在；成功返回 true。
+     * 用于偏好等结构化值的乐观并发更新，Redis 侧使用 Lua 保证检查与写入原子。
+     */
+    boolean compareAndSet(String key, String expectedValue, String newValue, Duration ttl);
+
+    /** 原子比较并删除：仅在当前值等于 expectedValue 时删除。 */
+    boolean compareAndDelete(String key, String expectedValue);
 }

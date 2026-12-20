@@ -72,7 +72,7 @@ public class TicketReadTools {
         return recordAudit("getChangeOptions", () -> doGetChangeOptions(ticketCode));
     }
 
-    @Tool(name = "getRefundQuote", description = "计算当前用户的某张票现在退票的手续费率、手续费和预计退款金额；不执行退票")
+    @Tool(name = "getRefundQuote", description = "计算当前用户的某张票现在退票的手续费率、手续费和预计退款金额；用户询问具体票的手续费/退款金额/到账规则时必须先调用；不执行退票")
     public String getRefundQuote(
             @ToolParam(description = "电子票码，可从 getMyTickets 的返回中获取") String ticketCode) {
         return recordAudit("getRefundQuote", () -> doGetRefundQuote(ticketCode));

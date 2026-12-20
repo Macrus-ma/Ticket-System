@@ -4,6 +4,7 @@ import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.math.BigDecimal;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,18 +112,18 @@ public class AgentAiProperties {
 
         private double vectorWeight = 0.40d;
 
-        /** cross-encoder 精排是可选能力：未配置模型路径时保持原有启发式重排。 */
+        /** cross-encoder 精排：默认开启，模型文件缺失或加载失败时告警并回退启发式重排，不阻止启动。 */
         private CrossEncoderSpec crossEncoder = new CrossEncoderSpec();
     }
 
     @Data
     public static class CrossEncoderSpec {
 
-        private boolean enabled = false;
+        private boolean enabled = true;
 
-        private String modelPath = "";
+        private String modelPath = defaultModelFile("onnx/model_quantized.onnx");
 
-        private String tokenizerPath = "";
+        private String tokenizerPath = defaultModelFile("tokenizer.json");
 
         private int maxLength = 512;
 
@@ -130,6 +131,11 @@ public class AgentAiProperties {
 
         /** 只对启发式排序前 N 个候选做 cross-encoder，控制延迟。 */
         private int maxCandidates = 10;
+
+        private static String defaultModelFile(String relativePath) {
+            return Path.of(System.getProperty("user.home"), ".ticket-models", "bge-reranker-base", relativePath)
+                    .toString();
+        }
     }
 
     @Data

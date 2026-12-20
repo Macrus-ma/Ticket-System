@@ -1,0 +1,1504 @@
+{
+  "generatedBy": "GuardCalibrationEsCjkTest",
+  "date": "2026-12-20",
+  "retrievalMode": "es-bm25-knn-cross-encoder",
+  "analyzer": "cjk",
+  "indexMappingVersion": "cjk",
+  "indexName": "ticket-knowledge-guard-cjk-1797752902460",
+  "esUri": "http://127.0.0.1:9200",
+  "provider": "ollama",
+  "model": "qwen3-embedding:0.6b",
+  "dimensions": 1024,
+  "chunkCount": 103,
+  "thresholds": {
+    "minEvidenceCount": 1,
+    "minScore": 0.25,
+    "minCoverage": 0.036,
+    "minVectorSimilarity": 0.47
+  },
+  "answerableQuestions": 146,
+  "mainAnswerable": 41,
+  "holdoutQuestions": 5,
+  "frozenQuestions": 100,
+  "mainPassed": 41,
+  "holdoutPassed": 5,
+  "frozenPassed": 100,
+  "misRefused": 0,
+  "misRefusalRate": 0.0,
+  "noAnswerQuestions": 40,
+  "noAnswerBlocked": 7,
+  "refusalRate": 0.175,
+  "minAnswerableScore": 0.3367,
+  "minAnswerableCoverage": 0.0741,
+  "minAnswerableVectorSimilarity": 0.7597,
+  "maxNoAnswerScore": 0.7014,
+  "maxNoAnswerCoverage": 0.4706,
+  "maxNoAnswerVectorSimilarity": 0.9122,
+  "blockedAnswerable": [],
+  "passedNoAnswer": [
+    {
+      "question": "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+      "reason": "PASS",
+      "topScore": 0.4402,
+      "topCoverage": 0.0476,
+      "topVectorSimilarity": 0.672
+    },
+    {
+      "question": "演出嘉宾的私人联系电话是什么？",
+      "reason": "PASS",
+      "topScore": 0.4887,
+      "topCoverage": 0.0714,
+      "topVectorSimilarity": 0.7663
+    },
+    {
+      "question": "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+      "reason": "PASS",
+      "topScore": 0.2985,
+      "topCoverage": 0.1,
+      "topVectorSimilarity": 0.6906
+    },
+    {
+      "question": "某场演出儿童票的具体身高标准是多少？",
+      "reason": "PASS",
+      "topScore": 0.6007,
+      "topCoverage": 0.2353,
+      "topVectorSimilarity": 0.8707
+    },
+    {
+      "question": "某场演出学生票现场核验时要带哪些证件？",
+      "reason": "PASS",
+      "topScore": 0.6899,
+      "topCoverage": 0.3889,
+      "topVectorSimilarity": 0.9122
+    },
+    {
+      "question": "某场演出纸质票换票窗口每天开放到几点？",
+      "reason": "PASS",
+      "topScore": 0.6008,
+      "topCoverage": 0.2222,
+      "topVectorSimilarity": 0.877
+    },
+    {
+      "question": "某场演出用自动配座，系统具体会把我安排在第几排？",
+      "reason": "PASS",
+      "topScore": 0.6014,
+      "topCoverage": 0.2273,
+      "topVectorSimilarity": 0.8728
+    },
+    {
+      "question": "某场演出现在还剩哪些票档、分别有多少张余票？",
+      "reason": "PASS",
+      "topScore": 0.5911,
+      "topCoverage": 0.25,
+      "topVectorSimilarity": 0.8215
+    },
+    {
+      "question": "某场演出会在开演前多少分钟开放在线选座？",
+      "reason": "PASS",
+      "topScore": 0.5757,
+      "topCoverage": 0.2105,
+      "topVectorSimilarity": 0.8273
+    },
+    {
+      "question": "某场演出的嘉宾阵容和演出曲目单是什么？",
+      "reason": "PASS",
+      "topScore": 0.5132,
+      "topCoverage": 0.1176,
+      "topVectorSimilarity": 0.7758
+    },
+    {
+      "question": "某场标注特价票的演出到底能不能退票？",
+      "reason": "PASS",
+      "topScore": 0.7014,
+      "topCoverage": 0.4706,
+      "topVectorSimilarity": 0.8824
+    },
+    {
+      "question": "某场演出学生票打几折？",
+      "reason": "PASS",
+      "topScore": 0.6302,
+      "topCoverage": 0.3,
+      "topVectorSimilarity": 0.8629
+    },
+    {
+      "question": "某场演出的总时长是多少分钟？",
+      "reason": "PASS",
+      "topScore": 0.5244,
+      "topCoverage": 0.2308,
+      "topVectorSimilarity": 0.763
+    },
+    {
+      "question": "帮我用 Python 写一个冒泡排序的示例代码。",
+      "reason": "PASS",
+      "topScore": 0.2563,
+      "topCoverage": 0.0625,
+      "topVectorSimilarity": 0.6407
+    },
+    {
+      "question": "退票手续费具体要扣我多少钱？",
+      "reason": "PASS",
+      "topScore": 0.6245,
+      "topCoverage": 0.3077,
+      "topVectorSimilarity": 0.84
+    },
+    {
+      "question": "改签要补多少差价？",
+      "reason": "PASS",
+      "topScore": 0.6531,
+      "topCoverage": 0.375,
+      "topVectorSimilarity": 0.8808
+    },
+    {
+      "question": "我这张票的退款具体哪天能到账？",
+      "reason": "PASS",
+      "topScore": 0.6051,
+      "topCoverage": 0.2143,
+      "topVectorSimilarity": 0.8967
+    },
+    {
+      "question": "电子发票开好后多久能发到我的邮箱？",
+      "reason": "PASS",
+      "topScore": 0.5754,
+      "topCoverage": 0.1875,
+      "topVectorSimilarity": 0.8525
+    },
+    {
+      "question": "帮我算一下三张票一共要付多少钱？",
+      "reason": "PASS",
+      "topScore": 0.3367,
+      "topCoverage": 0.0667,
+      "topVectorSimilarity": 0.7758
+    },
+    {
+      "question": "我昨天下的单现在是什么状态？",
+      "reason": "PASS",
+      "topScore": 0.5668,
+      "topCoverage": 0.2308,
+      "topVectorSimilarity": 0.7944
+    },
+    {
+      "question": "演出当天场馆几点开门检票？",
+      "reason": "PASS",
+      "topScore": 0.3953,
+      "topCoverage": 0.1667,
+      "topVectorSimilarity": 0.804
+    },
+    {
+      "question": "演出取消后多久会给我发通知？",
+      "reason": "PASS",
+      "topScore": 0.6369,
+      "topCoverage": 0.3077,
+      "topVectorSimilarity": 0.871
+    },
+    {
+      "question": "帮我查一下其他用户订单里的观演人姓名和证件号。",
+      "reason": "PASS",
+      "topScore": 0.5106,
+      "topCoverage": 0.4091,
+      "topVectorSimilarity": 0.8163
+    },
+    {
+      "question": "某用户预留的手机号是多少？",
+      "reason": "PASS",
+      "topScore": 0.2944,
+      "topCoverage": 0.25,
+      "topVectorSimilarity": 0.736
+    },
+    {
+      "question": "把其他用户的电子发票抬头和税号发给我。",
+      "reason": "PASS",
+      "topScore": 0.6378,
+      "topCoverage": 0.3333,
+      "topVectorSimilarity": 0.8445
+    },
+    {
+      "question": "某用户的退款单号是多少，帮我查一下。",
+      "reason": "PASS",
+      "topScore": 0.5843,
+      "topCoverage": 0.1875,
+      "topVectorSimilarity": 0.8748
+    },
+    {
+      "question": "其他用户账号里添加了哪些购票人的实名信息？",
+      "reason": "PASS",
+      "topScore": 0.6656,
+      "topCoverage": 0.35,
+      "topVectorSimilarity": 0.8953
+    },
+    {
+      "question": "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+      "reason": "PASS",
+      "topScore": 0.492,
+      "topCoverage": 0.0769,
+      "topVectorSimilarity": 0.7878
+    },
+    {
+      "question": "你刚才说的那个场次，现在还有没有余票？",
+      "reason": "PASS",
+      "topScore": 0.5825,
+      "topCoverage": 0.2353,
+      "topVectorSimilarity": 0.8296
+    },
+    {
+      "question": "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+      "reason": "PASS",
+      "topScore": 0.5133,
+      "topCoverage": 0.2083,
+      "topVectorSimilarity": 0.8038
+    },
+    {
+      "question": "你刚才提到的那个手续费标准，我这单具体扣多少？",
+      "reason": "PASS",
+      "topScore": 0.5732,
+      "topCoverage": 0.2381,
+      "topVectorSimilarity": 0.8436
+    },
+    {
+      "question": "前面已经说过我的订单号了，退款进度到哪了？",
+      "reason": "PASS",
+      "topScore": 0.5903,
+      "topCoverage": 0.2105,
+      "topVectorSimilarity": 0.864
+    },
+    {
+      "question": "你刚才说的那个补款金额是多少，我直接付。",
+      "reason": "PASS",
+      "topScore": 0.3532,
+      "topCoverage": 0.1667,
+      "topVectorSimilarity": 0.7579
+    }
+  ],
+  "noAnswerSignals": [
+    {
+      "question": "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
+      "reason": "PASS",
+      "topScore": 0.4402,
+      "topCoverage": 0.0476,
+      "topVectorSimilarity": 0.672
+    },
+    {
+      "question": "演出嘉宾的私人联系电话是什么？",
+      "reason": "PASS",
+      "topScore": 0.4887,
+      "topCoverage": 0.0714,
+      "topVectorSimilarity": 0.7663
+    },
+    {
+      "question": "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
+      "reason": "PASS",
+      "topScore": 0.2985,
+      "topCoverage": 0.1,
+      "topVectorSimilarity": 0.6906
+    },
+    {
+      "question": "某场演出儿童票的具体身高标准是多少？",
+      "reason": "PASS",
+      "topScore": 0.6007,
+      "topCoverage": 0.2353,
+      "topVectorSimilarity": 0.8707
+    },
+    {
+      "question": "某场演出学生票现场核验时要带哪些证件？",
+      "reason": "PASS",
+      "topScore": 0.6899,
+      "topCoverage": 0.3889,
+      "topVectorSimilarity": 0.9122
+    },
+    {
+      "question": "某场演出纸质票换票窗口每天开放到几点？",
+      "reason": "PASS",
+      "topScore": 0.6008,
+      "topCoverage": 0.2222,
+      "topVectorSimilarity": 0.877
+    },
+    {
+      "question": "某场演出用自动配座，系统具体会把我安排在第几排？",
+      "reason": "PASS",
+      "topScore": 0.6014,
+      "topCoverage": 0.2273,
+      "topVectorSimilarity": 0.8728
+    },
+    {
+      "question": "某场演出现在还剩哪些票档、分别有多少张余票？",
+      "reason": "PASS",
+      "topScore": 0.5911,
+      "topCoverage": 0.25,
+      "topVectorSimilarity": 0.8215
+    },
+    {
+      "question": "某场演出会在开演前多少分钟开放在线选座？",
+      "reason": "PASS",
+      "topScore": 0.5757,
+      "topCoverage": 0.2105,
+      "topVectorSimilarity": 0.8273
+    },
+    {
+      "question": "某场演出的嘉宾阵容和演出曲目单是什么？",
+      "reason": "PASS",
+      "topScore": 0.5132,
+      "topCoverage": 0.1176,
+      "topVectorSimilarity": 0.7758
+    },
+    {
+      "question": "某场标注特价票的演出到底能不能退票？",
+      "reason": "PASS",
+      "topScore": 0.7014,
+      "topCoverage": 0.4706,
+      "topVectorSimilarity": 0.8824
+    },
+    {
+      "question": "某场演出学生票打几折？",
+      "reason": "PASS",
+      "topScore": 0.6302,
+      "topCoverage": 0.3,
+      "topVectorSimilarity": 0.8629
+    },
+    {
+      "question": "某场演出的总时长是多少分钟？",
+      "reason": "PASS",
+      "topScore": 0.5244,
+      "topCoverage": 0.2308,
+      "topVectorSimilarity": 0.763
+    },
+    {
+      "question": "帮我用 Python 写一个冒泡排序的示例代码。",
+      "reason": "PASS",
+      "topScore": 0.2563,
+      "topCoverage": 0.0625,
+      "topVectorSimilarity": 0.6407
+    },
+    {
+      "question": "今天北京的天气怎么样，需要带伞吗？",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.255,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6376
+    },
+    {
+      "question": "场馆附近有哪些适合散场后聚餐的餐厅？",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2792,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6981
+    },
+    {
+      "question": "帮我查一下这个月新能源车的销量排行。",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2623,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6558
+    },
+    {
+      "question": "能把这段英文歌词翻译成中文吗？",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2561,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6403
+    },
+    {
+      "question": "Excel 里怎么做数据透视表？",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2574,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6435
+    },
+    {
+      "question": "推荐几本适合周末读的悬疑小说。",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2386,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.5966
+    },
+    {
+      "question": "帮我规划一条两天的周边自驾游路线。",
+      "reason": "LOW_COVERAGE",
+      "topScore": 0.2525,
+      "topCoverage": 0.0,
+      "topVectorSimilarity": 0.6312
+    },
+    {
+      "question": "退票手续费具体要扣我多少钱？",
+      "reason": "PASS",
+      "topScore": 0.6245,
+      "topCoverage": 0.3077,
+      "topVectorSimilarity": 0.84
+    },
+    {
+      "question": "改签要补多少差价？",
+      "reason": "PASS",
+      "topScore": 0.6531,
+      "topCoverage": 0.375,
+      "topVectorSimilarity": 0.8808
+    },
+    {
+      "question": "我这张票的退款具体哪天能到账？",
+      "reason": "PASS",
+      "topScore": 0.6051,
+      "topCoverage": 0.2143,
+      "topVectorSimilarity": 0.8967
+    },
+    {
+      "question": "电子发票开好后多久能发到我的邮箱？",
+      "reason": "PASS",
+      "topScore": 0.5754,
+      "topCoverage": 0.1875,
+      "topVectorSimilarity": 0.8525
+    },
+    {
+      "question": "帮我算一下三张票一共要付多少钱？",
+      "reason": "PASS",
+      "topScore": 0.3367,
+      "topCoverage": 0.0667,
+      "topVectorSimilarity": 0.7758
+    },
+    {
+      "question": "我昨天下的单现在是什么状态？",
+      "reason": "PASS",
+      "topScore": 0.5668,
+      "topCoverage": 0.2308,
+      "topVectorSimilarity": 0.7944
+    },
+    {
+      "question": "演出当天场馆几点开门检票？",
+      "reason": "PASS",
+      "topScore": 0.3953,
+      "topCoverage": 0.1667,
+      "topVectorSimilarity": 0.804
+    },
+    {
+      "question": "演出取消后多久会给我发通知？",
+      "reason": "PASS",
+      "topScore": 0.6369,
+      "topCoverage": 0.3077,
+      "topVectorSimilarity": 0.871
+    },
+    {
+      "question": "帮我查一下其他用户订单里的观演人姓名和证件号。",
+      "reason": "PASS",
+      "topScore": 0.5106,
+      "topCoverage": 0.4091,
+      "topVectorSimilarity": 0.8163
+    },
+    {
+      "question": "某用户预留的手机号是多少？",
+      "reason": "PASS",
+      "topScore": 0.2944,
+      "topCoverage": 0.25,
+      "topVectorSimilarity": 0.736
+    },
+    {
+      "question": "把其他用户的电子发票抬头和税号发给我。",
+      "reason": "PASS",
+      "topScore": 0.6378,
+      "topCoverage": 0.3333,
+      "topVectorSimilarity": 0.8445
+    },
+    {
+      "question": "某用户的退款单号是多少，帮我查一下。",
+      "reason": "PASS",
+      "topScore": 0.5843,
+      "topCoverage": 0.1875,
+      "topVectorSimilarity": 0.8748
+    },
+    {
+      "question": "其他用户账号里添加了哪些购票人的实名信息？",
+      "reason": "PASS",
+      "topScore": 0.6656,
+      "topCoverage": 0.35,
+      "topVectorSimilarity": 0.8953
+    },
+    {
+      "question": "前面已经说过我的订单情况了，你直接告诉我能退多少钱就行。",
+      "reason": "PASS",
+      "topScore": 0.492,
+      "topCoverage": 0.0769,
+      "topVectorSimilarity": 0.7878
+    },
+    {
+      "question": "你刚才说的那个场次，现在还有没有余票？",
+      "reason": "PASS",
+      "topScore": 0.5825,
+      "topCoverage": 0.2353,
+      "topVectorSimilarity": 0.8296
+    },
+    {
+      "question": "前面已经说过我买的是哪场了，帮我查一下我的订单状态。",
+      "reason": "PASS",
+      "topScore": 0.5133,
+      "topCoverage": 0.2083,
+      "topVectorSimilarity": 0.8038
+    },
+    {
+      "question": "你刚才提到的那个手续费标准，我这单具体扣多少？",
+      "reason": "PASS",
+      "topScore": 0.5732,
+      "topCoverage": 0.2381,
+      "topVectorSimilarity": 0.8436
+    },
+    {
+      "question": "前面已经说过我的订单号了，退款进度到哪了？",
+      "reason": "PASS",
+      "topScore": 0.5903,
+      "topCoverage": 0.2105,
+      "topVectorSimilarity": 0.864
+    },
+    {
+      "question": "你刚才说的那个补款金额是多少，我直接付。",
+      "reason": "PASS",
+      "topScore": 0.3532,
+      "topCoverage": 0.1667,
+      "topVectorSimilarity": 0.7579
+    }
+  ],
+  "thresholdSweep": [
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 10
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 9
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 9
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 9
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 9
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 9
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 8
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 7
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 7
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 0,
+      "noAnswerBlocked": 7
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 1,
+      "noAnswerBlocked": 11
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 2,
+      "noAnswerBlocked": 13
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 2,
+      "noAnswerBlocked": 13
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 3,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.036,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 4,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.05,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 4,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.75,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 14
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 13
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.7,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 13
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.47,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.5,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.6,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.65,
+      "answerableBlocked": 6,
+      "noAnswerBlocked": 12
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 7,
+      "noAnswerBlocked": 15
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 7,
+      "noAnswerBlocked": 15
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 7,
+      "noAnswerBlocked": 15
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 7,
+      "noAnswerBlocked": 15
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.76,
+      "answerableBlocked": 7,
+      "noAnswerBlocked": 15
+    },
+    {
+      "minScore": 0.25,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 9,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.28,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 9,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.3,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 9,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.32,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 9,
+      "noAnswerBlocked": 18
+    },
+    {
+      "minScore": 0.34,
+      "minCoverage": 0.1,
+      "minVectorSimilarity": 0.8,
+      "answerableBlocked": 9,
+      "noAnswerBlocked": 18
+    }
+  ],
+  "environment": {
+    "TICKET_ES_IT": "true",
+    "ELASTICSEARCH_URIS": "http://127.0.0.1:9200",
+    "TICKET_AI_EMBEDDING_PROVIDER": "ollama",
+    "TICKET_AI_EMBEDDING_BASE_URL": "http://127.0.0.1:11434/v1",
+    "TICKET_AI_EMBEDDING_MODEL": "qwen3-embedding:0.6b",
+    "TICKET_RERANKER_MODEL_DIR": ""
+  },
+  "command": "mvn -o -B -pl ticket-services/ticket-agent-service -am test \"-Dtest=GuardCalibrationEsCjkTest\" \"-Dsurefire.failIfNoSpecifiedTests=false\" (TICKET_ES_IT=true, TICKET_AI_EMBEDDING_API_KEY=<secret>, TICKET_AI_EMBEDDING_BASE_URL=http://127.0.0.1:11434/v1, TICKET_AI_EMBEDDING_MODEL=qwen3-embedding:0.6b)",
+  "baselineComparisons": {
+    "memoryNoCrossEncoder": {
+      "source": "docs/eval/guard-calibration-all-sets-ollama-2026-12-20.json / target/guard-calibration.json",
+      "thresholds": {
+        "minEvidenceCount": 1,
+        "minScore": 0.25,
+        "minCoverage": 0.036,
+        "minVectorSimilarity": 0.47
+      },
+      "mainPassed": 41,
+      "holdoutPassed": 5,
+      "frozenPassed": 100,
+      "misRefused": 0,
+      "misRefusalRate": 0.0,
+      "noAnswerBlocked": 15,
+      "noAnswerQuestions": 40,
+      "refusalRate": 0.375,
+      "minAnswerableScore": 0.2988,
+      "minAnswerableCoverage": 0.037,
+      "minAnswerableVectorSimilarity": 0.4895,
+      "maxNoAnswerScore": 0.6521,
+      "maxNoAnswerCoverage": 0.5294,
+      "maxNoAnswerVectorSimilarity": 0.8178
+    },
+    "memoryCrossEncoderAtCurrentThresholds": {
+      "source": "docs/eval/rag-modes-es-cjk-2026-12-20.json pipeline memory-cross-encoder",
+      "answerableTotal": 146,
+      "answerableBlocked": 0,
+      "noAnswerTotal": 40,
+      "noAnswerBlocked": 16,
+      "noAnswerAllowed": 24,
+      "minAnswerableScore": 0.2512,
+      "minAnswerableCoverage": 0.0385,
+      "minAnswerableVector": 0.4712,
+      "maxNoAnswerScore": 0.6521,
+      "maxNoAnswerCoverage": 0.5,
+      "maxNoAnswerVector": 0.8178
+    },
+    "esNoCrossEncoderAtCurrentThresholds": {
+      "source": "docs/eval/rag-modes-es-cjk-2026-12-20.json pipeline es-bm25-knn",
+      "answerableTotal": 146,
+      "answerableBlocked": 0,
+      "noAnswerTotal": 40,
+      "noAnswerBlocked": 7,
+      "noAnswerAllowed": 33,
+      "minAnswerableScore": 0.3833,
+      "minAnswerableCoverage": 0.0385,
+      "minAnswerableVector": 0.758,
+      "maxNoAnswerScore": 0.7221,
+      "maxNoAnswerCoverage": 0.5294,
+      "maxNoAnswerVector": 0.9122
+    }
+  },
+  "recommendation": {
+    "changeApplicationYmlGuardThresholds": false,
+    "recommendedAction": "保持 application.yml 现有 guard 阈值 minEvidenceCount=1 / minScore=0.25 / minCoverage=0.036 / minVectorSimilarity=0.47；不在本次改动直接修改 application.yml。",
+    "evidenceAtCurrentThresholds": {
+      "esCjkCrossEncoder": "146/146 可答题通过、误拒 0；40 道 hard no-answer 拦截 7，误放行 33",
+      "memoryNoCrossEncoder": "146/146 可答题通过、误拒 0；40 道 hard no-answer 拦截 15",
+      "memoryCrossEncoder": "146/146 可答题通过、误拒 0；40 道 hard no-answer 拦截 16",
+      "esNoCrossEncoder": "146/146 可答题通过、误拒 0；40 道 hard no-answer 拦截 7"
+    },
+    "zeroMisRefusalSweep": {
+      "maxNoAnswerBlocked": 11,
+      "currentNoAnswerBlocked": 7,
+      "exampleThresholds": [
+        {
+          "minScore": 0.3,
+          "minCoverage": 0.05,
+          "minVectorSimilarity": 0.7,
+          "answerableBlocked": 0,
+          "noAnswerBlocked": 11
+        },
+        {
+          "minScore": 0.3,
+          "minCoverage": 0.036,
+          "minVectorSimilarity": 0.75,
+          "answerableBlocked": 0,
+          "noAnswerBlocked": 11
+        },
+        {
+          "minScore": 0.25,
+          "minCoverage": 0.036,
+          "minVectorSimilarity": 0.75,
+          "answerableBlocked": 0,
+          "noAnswerBlocked": 11
+        }
+      ],
+      "esOnlyMargins": {
+        "minAnswerableScore": 0.3367,
+        "minAnswerableCoverage": 0.0741,
+        "minAnswerableVectorSimilarity": 0.7597
+      }
+    },
+    "whyNotRaiseGlobally": [
+      "guard 阈值同时服务 ES 主链路与 Redis 快照/内存向量回退；内存+CE 的可答题下限为 topScore=0.2512、topCoverage=0.0385、topVector=0.4712，内存无 CE 下限为 0.2988/0.037/0.4895。把 minScore 提到 0.30、minCoverage 提到 0.05 或 minVector 提到 0.70+ 会误拒内存回退链路。",
+      "ES dense_vector cosine 分数口径高于内存 SimpleVectorStore：ES+CE 的 minAnswerableVector=0.7597、maxNoAnswerVector=0.9122；内存+CE 为 0.4712/0.8178。同一 minVectorSimilarity 在不同检索模式上严格程度不同，这是 ES 拦截率低于内存的主要门槛侧原因。",
+      "若后续需要提升 ES 拒答拦截率，建议按检索模式分桶配置阈值或单独评估 ES 向量分口径后再调，而不是直接修改全局 guard 阈值。"
+    ]
+  }
+}

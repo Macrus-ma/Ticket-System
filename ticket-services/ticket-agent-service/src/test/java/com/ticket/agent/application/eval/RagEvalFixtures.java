@@ -20,6 +20,8 @@ final class RagEvalFixtures {
     }
 
     static Assembly assemble(EmbeddingModel embedding, AgentAiProperties properties) {
+        // 基线评测保持启发式重排口径；真实 cross-encoder 对照由 RagModesEvalTest 单独显式加载
+        properties.getRag().getCrossEncoder().setEnabled(false);
         KnowledgeBase knowledgeBase = new KnowledgeBase();
         knowledgeBase.load();
         KnowledgeVectorIndex index = new KnowledgeVectorIndex(knowledgeBase,

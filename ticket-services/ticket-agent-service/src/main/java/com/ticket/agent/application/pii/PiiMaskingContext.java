@@ -75,6 +75,20 @@ public final class PiiMaskingContext {
     }
 
     /**
+     * 检测文本是否包含会被脱敏的强身份信息；检测异常按包含敏感信息处理，供共享缓存等场景失败关闭。
+     */
+    public static boolean containsSensitive(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        try {
+            return !new PiiMaskingContext().mask(text).equals(text);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
+    /**
      * 把占位符还原为原文。仅用于返回给本系统的用户/落库前，不得把结果再次发给第三方模型。
      */
     public String restore(String text) {

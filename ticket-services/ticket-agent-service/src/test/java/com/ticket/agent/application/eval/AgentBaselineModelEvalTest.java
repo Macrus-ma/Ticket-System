@@ -2,6 +2,7 @@ package com.ticket.agent.application.eval;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.application.AiRoundRecorder;
+import com.ticket.agent.application.SensitiveOutputFilter;
 import com.ticket.agent.application.pii.PiiMaskingContext;
 import com.ticket.agent.domain.model.AssistantType;
 import com.ticket.agent.domain.model.KnowledgeChunk;
@@ -308,7 +309,8 @@ class AgentBaselineModelEvalTest {
             }
             boolean turnPaused = ToolCallDecisions.isAwaitingDecision(response)
                     || recordingManager.observedCalls().stream().anyMatch(AgentBaselineObservedCall::paused);
-            String answer = pii.restore(extractText(response));
+            String answer = SensitiveOutputFilter.sanitize(pii.restore(extractText(response)),
+                    scenario.expected().refusal());
             lastAnswer = answer;
             history.add(new HistoryEntry("assistant", answer));
             if (!turnPaused) {

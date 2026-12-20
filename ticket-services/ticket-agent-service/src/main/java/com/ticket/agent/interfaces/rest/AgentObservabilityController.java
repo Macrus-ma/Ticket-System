@@ -1,6 +1,7 @@
 package com.ticket.agent.interfaces.rest;
 
 import com.ticket.agent.interfaces.dto.ConversationStatResponse;
+import com.ticket.agent.interfaces.dto.RagStatusResponse;
 import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
 import com.ticket.agent.application.ObservabilityService;
@@ -53,5 +54,15 @@ public class AgentObservabilityController {
     @GetMapping("/mcp")
     public Result<Map<String, Object>> mcpStatus() {
         return Result.ok(observabilityService.mcpStatus());
+    }
+
+    /**
+     * RAG/reranker 运行状态：ES active 索引是否就绪、cjk 映射版本与实际 CE 是否激活。
+     * 不把缺模型直接映射为 /actuator/health DOWN，保留启动与启发式回退能力。
+     */
+    @Operation(summary = "RAG 与 reranker 状态", description = "ES 配置/active 索引是否存在、cjk 映射版本、reranker 是否实际激活")
+    @GetMapping("/rag")
+    public Result<RagStatusResponse> ragStatus() {
+        return Result.ok(observabilityService.ragStatus());
     }
 }

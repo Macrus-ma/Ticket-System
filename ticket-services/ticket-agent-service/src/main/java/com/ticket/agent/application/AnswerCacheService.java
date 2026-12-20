@@ -3,6 +3,7 @@ package com.ticket.agent.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.application.cache.AgentKvStore;
 import com.ticket.agent.application.cache.AgentKvStoreException;
+import com.ticket.agent.application.pii.PiiMaskingContext;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -42,7 +43,7 @@ public class AnswerCacheService {
     }
 
     public Optional<CachedAnswer> get(String question, String modelId, String knowledgeVersion) {
-        if (!properties.getCache().isEnabled()) {
+        if (!properties.getCache().isEnabled() || PiiMaskingContext.containsSensitive(question)) {
             return Optional.empty();
         }
         try {
@@ -55,7 +56,9 @@ public class AnswerCacheService {
     }
 
     public void put(String question, String modelId, String knowledgeVersion, String answer, List<String> sources) {
-        if (!properties.getCache().isEnabled() || answer == null || answer.isBlank()) {
+        if (!properties.getCache().isEnabled() || answer == null || answer.isBlank()
+                || PiiMaskingContext.containsSensitive(question)
+                || PiiMaskingContext.containsSensitive(answer)) {
             return;
         }
         try {

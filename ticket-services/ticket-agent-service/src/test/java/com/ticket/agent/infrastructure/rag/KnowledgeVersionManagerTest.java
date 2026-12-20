@@ -59,7 +59,7 @@ class KnowledgeVersionManagerTest {
         sleep(250L);
 
         assertThat(manager.current().versionId()).isEqualTo(2L);
-        assertThat(manager.current().indexName()).isEqualTo("ticket-knowledge-v2");
+        assertThat(manager.current().indexName()).isEqualTo("ticket-knowledge-v2-cjk");
         assertThat(knowledgeBase.allChunks()).extracting(KnowledgeChunk::title).containsExactly("版本二规则");
 
         // DB 抖动时保留上一次有效版本，不让线上检索整体失效

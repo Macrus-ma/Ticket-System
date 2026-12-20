@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * 单测用内存键值存储：支持过期语义与“模拟 Redis 故障”，不依赖真实中间件。
@@ -79,6 +80,39 @@ public class InMemoryAgentKvStore implements AgentKvStore {
             return new Entry(Long.toString(value), expiresAt);
         });
         return Long.parseLong(updated.value);
+    }
+
+    @Override
+    public boolean compareAndSet(String key, String expectedValue, String newValue, Duration ttl) {
+        ensureAvailable();
+        long now = System.currentTimeMillis();
+        AtomicBoolean updated = new AtomicBoolean(false);
+        entries.compute(key, (ignored, current) -> {
+            boolean present = current != null && current.expiresAt > now;
+            boolean matches = expectedValue == null ? !present : present && expectedValue.equals(current.value);
+            if (!matches) {
+                return current;
+            }
+            updated.set(true);
+            return new Entry(newValue, now + ttl.toMillis());
+        });
+        return updated.get();
+    }
+
+    @Override
+    public boolean compareAndDelete(String key, String expectedValue) {
+        ensureAvailable();
+        long now = System.currentTimeMillis();
+        AtomicBoolean removed = new AtomicBoolean(false);
+        entries.compute(key, (ignored, current) -> {
+            boolean present = current != null && current.expiresAt > now;
+            if (present && expectedValue != null && expectedValue.equals(current.value)) {
+                removed.set(true);
+                return null;
+            }
+            return current;
+        });
+        return removed.get();
     }
 
     private void ensureAvailable() {

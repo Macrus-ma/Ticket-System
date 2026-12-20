@@ -1,8 +1,8 @@
 # Ticket-System
 
-**演出票务后端 + AI Agent。提供可复现的压测/故障演练工具与 41 题 RAG 检索 + 44 题答案质量真实评测基线。**
+**演出票务后端 + AI Agent。提供可复现的压测/故障演练工具与当前口径的 AI 评测基线：ES BM25+kNN（cjk）+ cross-encoder、冻结 100 题检索、146 题门槛校准、hard 40 端到端与统一 AGENT 40 场景真实模型回归。**
 
-[快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
+[快速开始](#快速开始) · [压测实测](docs/performance.md) · [故障演练](docs/chaos.md) · [AI 评测基线](docs/ai-eval.md) · [RAG 精排](docs/rag-reranker.md) · [CI 检查](https://github.com/Macrus-ma/Ticket-System/actions/workflows/ci.yml)
 
 > 架构演进：2026-12-19 先把 12 个部署单元收敛为 8 个（交易核心合并、外围服务归并、移除了只服务内部桥接的 Kafka/Outbox），
 > 决策与取舍见 [ADR-0003](docs/adr/0003-service-consolidation.md)；随后新增独立通知中心 `ticket-notification-service`，当前为 **9 个部署单元**。
@@ -137,8 +137,8 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
 - **统一 AGENT**：默认智能入口，每轮 RAG + 只读票务工具（票夹/票详情/订单/改签选项/退票试算），证据由 RAG 与工具结果联合判定；`createOrder/changeTicket/refundTicket` 写工具由 `AI_AGENT_WRITE_ENABLED`（默认关闭）开启并经确认卡片执行，保留 assistant/rule/ops 兼容
-- **规则助手**：RAG v2 —— 向量 + 关键词双路召回、RRF 融合、覆盖率重排；主检索走 ES 3 节点 kNN（dense_vector，多节点客户端轮询/故障摘除），ES 不可用时加载 Redis 快照做内存语义降级，Redis 也不可用时退回关键词；Embedding 默认本机 Ollama `qwen3-embedding:0.6b`（1024 维），远程不可用时回退本地哈希；未发布知识版本时退回 classpath 知识库
-- **检索增强**：ES BM25+kNN 混合检索（text 映射 + 标题加权，异常回退内存 BM25+kNN），可用本地 ONNX `bge-reranker-base` cross-encoder 精排（模型仓库外存放，默认关闭，失败回退启发式）；含 100 题冻结集、40 题 hard no-answer 与 146 题全量门槛校准
+- **规则助手**：RAG v2 —— 向量 + 关键词双路召回、RRF 融合、覆盖率重排；主检索走 ES 3 节点 BM25+kNN（dense_vector，`cjk` analyzer，多节点客户端轮询/故障摘除），ES 不可用时加载 Redis 快照做内存语义降级，Redis 也不可用时退回关键词；叠加 cross-encoder 精排（默认开启，模型缺失回退启发式）；Embedding 默认本机 Ollama `qwen3-embedding:0.6b`（1024 维），远程不可用时回退本地哈希；未发布知识版本时退回 classpath 知识库
+- **检索增强**：ES BM25+kNN 混合检索（`title^2` + `content` 的 `cjk` 映射，异常回退内存 BM25+kNN）；默认开启本地 ONNX `bge-reranker-base` cross-encoder 精排（模型放 `~/.ticket-models/bge-reranker-base`，缺失/加载失败只告警并回退启发式，不阻止启动）；含 100 题冻结集、40 题 hard no-answer 与 146 题全量门槛校准；当前口径见 [AI 评测基线](docs/ai-eval.md)，模型下载与真实模型回归见 [RAG 精排](docs/rag-reranker.md)
 - **知识库版本管理**：MySQL 不可变版本/文档/片段表；ADMIN 接口列出、从 classpath 或上传 Markdown 创建草稿、发布、回滚、重建索引；发布原子切换 active 版本并同步 ES/Redis，回滚复用已持久化向量/索引，多实例短轮询自动生效；前端 `/admin/knowledge` 管理页
 - **拒答门槛与二次校验**：检索证据门槛不足直接拒答不调生成模型；有检索片段/工具结果的回答生成后经模型裁判二次校验（`supported/partial/unsupported`，仅 `unsupported` 拒答，`partial` 保留提示；裁判超时/异常 fail-closed）；流式回答缓冲完整答案后校验再输出；指标 `ticket.ai.answer.guard`、`ticket.ai.chat{result=refused}` 与 `d_ai_trace` 记录
 - **运维助手**：通过内置 MCP 工具服务（`/mcp` Streamable HTTP，随 agent 进程暴露）提供工具：服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询；MCP 客户端不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
@@ -147,10 +147,10 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **跨轮下单幂等**：下单幂等键提升到会话级（Redis，userId+chatId+购票参数，TTL 30 分钟），跨轮追问/重试复用同一 token；只有 `newOrder=true` 才轮换；结果未知时保留 token 并自动查一次最新订单；Redis 故障普通下单退化为确定性哈希，`newOrder` fail-closed
 - **写操作两步确认**：`createOrder` 标记 `requiresConfirmation` 后模型请求只暂停不执行；服务端预校验订单摘要并写一次性确认单（Redis，5 分钟、绑定用户/会话/工具/参数指纹），前端聊天流内卡片确认；确认接口返回 SSE 续跑，同步接口直接拒绝写工具
 - **工具轮次预算与轨迹**：最多 5 轮工具调用（可配），超限后下一轮强制不带工具收尾；每轮模型/工具/耗时/token 写 `d_operation_log`（`AiRound`），不迁移 `d_ai_trace`
-- **模型链路 PII 脱敏**：手机号/身份证/邮箱/银行卡在发给模型前替换为稳定占位符，回答流式/同步还原，工具参数还原、工具结果回传模型前再脱敏；脱敏链路异常 fail-closed 拒绝本次模型调用
+- **模型链路 PII 脱敏**：手机号/身份证/邮箱/银行卡在发给模型前替换为稳定占位符，回答流式/同步还原，工具参数还原、工具结果回传模型前再脱敏；偏好与会话摘要注入 system prompt 前同样经共享脱敏上下文；脱敏链路异常 fail-closed 拒绝本次模型调用
 - **成本与预算**：主回答 + 工具多轮 + 裁判 token 合并落 `d_ai_trace`，按模型单价估算成本；默认每用户每日 20 万 token、每会话 5 万 token，80% 告警、100% 降级规则离线回答，支持按任务模型/fallback 路由与用户分钟级 AI 限流
-- **规则缓存与记忆**：公共规则 RAG 答案缓存按知识库版本/模型/prompt 版本隔离；会话摘要（确定性截断）与用户显式偏好（查看/新增/删除、TTL、最多 20 条）优先从 KV 读取；不做模型推断画像
-- **反馈闭环**：`d_ai_feedback` 记录有用/没用、traceId、知识版本与工具轨迹，`/agent/feedback` 提供提交/列表/评测候选导出，前端助手消息底部提供反馈按钮
+- **规则缓存与记忆**：公共规则 RAG 答案缓存仅 RULE、首轮且未发生查询改写时命中，按知识库版本/模型/prompt 版本隔离；会话摘要（确定性截断）与用户显式偏好（查看/新增/删除、TTL、最多 20 条）优先从 KV 读取，偏好读写使用 Redis Lua CAS 避免并发丢更新；不做模型推断画像
+- **反馈闭环**：`d_ai_feedback` 记录有用/没用、traceId、知识版本与工具轨迹，`/agent/feedback` 提供提交/列表/评测候选导出，前端助手消息底部提供反馈按钮；SSE `done` 携带 traceId，前端反馈提交携带 traceId（后端保留 chatId 回填兜底）
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（embedding 不可用时回退本地哈希）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
 
@@ -169,7 +169,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **压测与故障注入**：`tools/loadtest/LoadTest.java`（零依赖，read-programs / order-create / mixed，p50/p95/p99 + 业务码分类）、`tools/jmeter/`（JMeter 5.6.3 读写计划，`HighConcurrencyContentionIT` 自动复用其 `order-create.jmx`）、`tools/loadtest/start-chain.ps1`（全量/降级两种启动形态）与 `tools/chaos/` 故障脚本（Redis 故障、重复支付回调）；`tools/chaos/assert-consistency.ps1` 可单独跑一致性断言（不依赖 Docker）。2026-12-20 补测热点库存争抢：64~256 买家抢 8~32 张共 12 轮，成功数精确等于库存、0 超卖/0 其他失败，全部请求 p95 中位 2.5~4.9s；JMeter 128/256 线程持续下单 0 错误，成功 QPS 64.48/83.39，p95 3.04/5.11s。历史实测数字、口径及限制以 [性能实测](docs/performance.md)、[故障演练](docs/chaos.md) 为准（按日期标注，不作为当前版本验收；Kafka 相关历史场景已随架构收敛移除）
 - **通知可靠性**：Testcontainers RabbitMQ 集成覆盖出票/退款/自动退款通知、重复投递幂等、消费失败重试与死信落库、管理端重放、失败投递人工重试、发送前偏好取消、管理审计、保留清理、SSE 未读与新通知推送；`NotificationOutageIT` 暂停/恢复 broker，验证支付出票不回滚且 Outbox 恢复后补发。设计见 [ADR-0004](docs/adr/0004-notification-center.md)
 - **监控深化**：指标历史环形缓冲（每实例 720 点）、`/api/admin/monitor/history`、`/api/admin/monitor/business`、`/api/admin/monitor/alerts`；告警状态机（DOWN 只发一次、恢复通知、持续异常不刷屏、实例消失不误报），仪表盘含内存/CPU 走势、告警表与业务指标折线
-- **AI 深度**：2026-12-20 实跑基线（103 个正式知识片段）：Ollama `qwen3-embedding:0.6b` 真实 embedding 41 题 Recall@1/3/5=0.9919/1.0000/1.0000、MRR=1.0000；门槛校准 41+5 可答题 46/46 通过、误拒 0/46，无答案 3/3 拦截；DeepSeek `deepseek-chat` 44 题端到端拒答率 3/3、幻觉率 0/41、误拒率 0/41；离线哈希 41 题 Recall@1=0.9756 / Recall@3=1.0000 / MRR=1.0000；**100 题留出集（权重调参后复测）**真实 embedding Recall@3=0.9600（95% CI 0.9333–0.9833）、HitRate@3=1.0000（CI 0.9630–1.0000）、FullRecall@3=0.9100（CI 0.8377–0.9519）。覆盖检索评测（`RagBaselineEvalTest`、`RagEmbeddingEvalTest`、`RagHoldoutConfidenceEvalTest`）、答案质量评测（`AnswerQualityEvalTest`、`AnswerQualityModelEvalTest`）、门槛/裁判校准（`GuardCalibrationTest`）、1500 条合成片段容量与 ES/Redis 降级测试、知识库版本管理测试；复现命令、口径与限制见 [AI 评测基线](docs/ai-eval.md) 与 [RAG 知识库与向量存储](docs/rag-vector-store.md)，并补充多轮查询改写、引用来源、prompt 注入防护、全链路 PII 脱敏、工具审计、模型熔断与 fallback、跨轮下单幂等、写操作两步确认、工具轮次上限与每轮轨迹（`PiiMaskingContextTest`、`OrderIdempotencyServiceTest`、`ToolRoundAdvisorTest`、`ModelErrorClassifierTest`、`ConfirmationStoreTest`）
+- **AI 深度**：当前口径（2026-12-20 最新一轮，103 个正式知识片段）：真实 Ollama `qwen3-embedding:0.6b`（1024 维）+ ES 9.4.9 `cjk` analyzer + cross-encoder 默认开启。检索主对照（冻结 100 题）ES BM25+kNN+CE Recall@3=0.9033、FullRecall@3=0.8300、MRR=0.9617；无 ES 回退内存+CE 为 0.9133/0.8400/0.9767（ES+CE 低 1 题源于候选排序与 ES cosine 分数量纲，不是 cjk 未生效）；主 41 题四条链路 Recall@3=1.0000。门槛保持 `minEvidence=1 / minScore=0.25 / minCoverage=0.036 / minVector=0.47`（本轮未改阈值）：ES+cjk+CE 146/146 可答题通过、hard 40 门槛拦截 7/40；内存无 CE 15/40、内存+CE 16/40。hard 40 端到端（真实 DeepSeek chat+judge）：内存+CE 拒答 39/40（97.5%）、ES+cjk+CE 38/40（95%），可答 41 题幻觉 0、误拒 0，但 hard 仍有 1～2 条幻觉。统一 AGENT 40/40（工具 40/40、多轮 8/8、408051 tokens），三角色基线 10/10（27227 tokens）。覆盖检索评测（`RagBaselineEvalTest`、`RagEmbeddingEvalTest`、`RagHoldoutConfidenceEvalTest`、`RagModesEvalTest`、`GuardCalibrationEsCjkTest`）、答案质量评测（`AnswerQualityEvalTest`、`AnswerQualityModelEvalTest`、`HardNoAnswerModelEvalTest`）、Agent 回归（`AgentBaselineModelEvalTest`）、reranker 回归（`OnnxCrossEncoderRerankerRealModelTest`、`CrossEncoderDefaultsTest`）、1500 条合成片段容量与 ES/Redis 降级测试、知识库版本管理测试；复现命令、口径与限制见 [AI 评测基线](docs/ai-eval.md)，reranker 见 [RAG 精排](docs/rag-reranker.md)；旧 41 题/44 题与旧 M3 Agent 报告仅作历史追溯（见 ai-eval.md 历史基线章节）。并补充多轮查询改写、引用来源、prompt 注入防护、全链路 PII 脱敏（含记忆注入）、工具审计、模型熔断与 fallback、跨轮下单幂等、写操作两步确认、工具轮次上限与每轮轨迹、偏好 CAS 并发（`PromptMemoryEnricherTest`、`UserPreferenceCasTest`、`SensitiveOutputFilterTest`、`PiiMaskingContextTest`、`OrderIdempotencyServiceTest`、`ToolRoundAdvisorTest`、`ModelErrorClassifierTest`、`ConfirmationStoreTest`）
 - **业务指标**：`ticket.order.create{result}`、`ticket.stock.deduct{result}`、`ticket.stock.release{result}`、`ticket.ai.chat{result}`、`ticket.ai.tokens`、`ticket.ai.circuit{model}`、`ticket.ai.model.fallback{from,to,result}`；通知中心计数器含 `ticket.trade.notification.outbox.publish{event_type,outcome}`、`ticket.notification.consume{event_type,outcome}`、`ticket.notification.delivery{channel,outcome}`、`ticket.notification.dead_letter{reason}`，Gauge 含 `ticket.trade.notification.outbox.backlog`、`ticket.trade.notification.outbox.oldest_pending_age_seconds`、`ticket.notification.delivery.backlog{status}`、`ticket.notification.dead_letter.backlog{status}`
 
 ## 安全说明

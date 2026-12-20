@@ -1,6 +1,7 @@
 package com.ticket.agent.application;
 
 import com.ticket.agent.interfaces.dto.ConversationStatResponse;
+import com.ticket.agent.interfaces.dto.RagStatusResponse;
 import com.ticket.agent.interfaces.dto.TodayStatsResponse;
 import com.ticket.agent.interfaces.dto.TraceResponse;
 
@@ -16,4 +17,6 @@ public interface ObservabilityService {
     List<ConversationStatResponse> conversations();
 
     Map<String, Object> mcpStatus();
+
+    RagStatusResponse ragStatus();
 }

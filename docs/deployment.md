@@ -91,6 +91,14 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 > 在交易库/单库补 `d_trade_notification_outbox`；发布 `docker/nacos/config/ticket-notification-service.yml`；
 > 启动 `rabbitmq` 与 `notification-service`（以及重新构建 trade 以写入通知 Outbox）。
 
+> AI RAG/reranker 升级（2026-12-20）：
+> - 已发布知识版本需重建到新的 `-cjk` ES 索引：`POST /api/agent/admin/knowledge/versions/{versionId}/reindex?reembed=false`；
+>   否则应用启动后会出现 active 索引缺失 WARN，ES 检索会按既有链路降级。
+> - 安装并校验 reranker 模型（`python tools/rag/download_reranker_model.py`），或显式关闭 CE 接受启发式回退。
+> - 发布后检查 `GET /api/agent/observability/rag` 的 `rerankerActive`、`esIndexReady`、`indexMappingVersion`，
+>   以及 Micrometer `rag.reranker.active` gauge；`/actuator/health` 默认不因 CE 缺模型置 DOWN。
+> - 完整 checklist 见 [rag-reranker.md](rag-reranker.md) 第 9 节。
+
 ### 1. 数据库处理（演示/本地环境可直接重建）
 
 本仓库允许重建开发数据库，推荐直接重新初始化，避免旧表/旧库残留：

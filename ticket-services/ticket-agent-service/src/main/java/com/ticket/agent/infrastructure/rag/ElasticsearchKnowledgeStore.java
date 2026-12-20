@@ -8,6 +8,7 @@ import co.elastic.clients.elasticsearch.core.SearchRequest;
 import co.elastic.clients.elasticsearch.core.SearchResponse;
 import co.elastic.clients.elasticsearch.core.bulk.BulkOperation;
 import co.elastic.clients.elasticsearch.core.search.Hit;
+import co.elastic.clients.elasticsearch.indices.CreateIndexRequest;
 import co.elastic.clients.json.jackson.JacksonJsonpMapper;
 import co.elastic.clients.transport.rest5_client.Rest5ClientTransport;
 import co.elastic.clients.transport.rest5_client.low_level.Rest5Client;
@@ -48,6 +49,13 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
     private static final String FIELD_TITLE = "title";
 
     private static final String FIELD_CONTENT = "content";
+
+    /**
+     * 内置 cjk analyzer（中文按 bigram 分词），title/content 共用，保证索引与查询分词口径一致。
+     * 变更 analyzer 时必须同步修改 {@link com.ticket.agent.domain.model.KnowledgeVersion#INDEX_MAPPING_VERSION}，
+     * 让新索引名与旧 mapping 索引隔离，避免旧索引被静默复用。
+     */
+    public static final String ANALYZER_CJK = "cjk";
 
     private final boolean enabled;
 
@@ -179,7 +187,7 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
     }
 
     /**
-     * 复用现有 text 映射（title/content）做 BM25 关键词检索；标题权重更高。
+     * 复用现有 text 映射（title/content，cjk analyzer）做 BM25 关键词检索；标题权重更高。
      * IO 异常直接抛给调用方，由运行时检索降级到内存知识库，不伪装成无命中。
      */
     public List<KnowledgeChunk> searchKeyword(String index, String query, int topK) {
@@ -187,13 +195,7 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
             return List.of();
         }
         ensureEnabled();
-        int size = Math.max(1, topK);
-        SearchRequest request = SearchRequest.of(search -> search.
-                index(index).
-                size(size).
-                query(match -> match.multiMatch(multi -> multi.
-                        query(query).
-                        fields(List.of(FIELD_TITLE + "^2", FIELD_CONTENT)))));
+        SearchRequest request = keywordSearchRequest(index, query, topK);
         SearchResponse<Map> response;
         try {
             response = client.search(request, Map.class);
@@ -225,29 +227,46 @@ public class ElasticsearchKnowledgeStore implements AutoCloseable {
     }
 
     private void createIndex(String index, int dimensions) {
-        Property title = Property.of(property -> property.text(text -> text));
-        Property content = Property.of(property -> property.text(text -> text));
+        CreateIndexRequest request = createIndexRequest(index, dimensions);
+        try {
+            client.indices().create(request);
+        } catch (IOException e) {
+            throw new UncheckedIOException("创建 ES 知识索引失败 index=" + index, e);
+        }
+    }
+
+    /** 包级可见以便离线单测校验 mapping JSON 与查询字段，无需连接真实 ES。 */
+    CreateIndexRequest createIndexRequest(String index, int dimensions) {
+        Property title = Property.of(property -> property.text(text -> text.analyzer(ANALYZER_CJK)));
+        Property content = Property.of(property -> property.text(text -> text.analyzer(ANALYZER_CJK)));
         Property keywords = Property.of(property -> property.keyword(keyword -> keyword));
         Property source = Property.of(property -> property.keyword(keyword -> keyword));
         Property embedding = Property.of(property -> property.denseVector(vector -> vector.
                 dims(dimensions).
                 index(true).
                 similarity(DenseVectorSimilarity.Cosine)));
-        try {
-            client.indices().create(request -> request.
-                    index(index).
-                    settings(settings -> settings.
-                            numberOfShards("1").
-                            numberOfReplicas("1")).
-                    mappings(mappings -> mappings.
-                            properties(FIELD_TITLE, title).
-                            properties(FIELD_CONTENT, content).
-                            properties("keywords", keywords).
-                            properties("source", source).
-                            properties(FIELD_EMBEDDING, embedding)));
-        } catch (IOException e) {
-            throw new UncheckedIOException("创建 ES 知识索引失败 index=" + index, e);
-        }
+        return CreateIndexRequest.of(request -> request.
+                index(index).
+                settings(settings -> settings.
+                        numberOfShards("1").
+                        numberOfReplicas("1")).
+                mappings(mappings -> mappings.
+                        properties(FIELD_TITLE, title).
+                        properties(FIELD_CONTENT, content).
+                        properties("keywords", keywords).
+                        properties("source", source).
+                        properties(FIELD_EMBEDDING, embedding)));
+    }
+
+    /** 包级可见以便离线单测校验关键词查询 JSON，无需连接真实 ES。 */
+    SearchRequest keywordSearchRequest(String index, String query, int topK) {
+        int size = Math.max(1, topK);
+        return SearchRequest.of(search -> search.
+                index(index).
+                size(size).
+                query(match -> match.multiMatch(multi -> multi.
+                        query(query).
+                        fields(List.of(FIELD_TITLE + "^2", FIELD_CONTENT)))));
     }
 
     /**

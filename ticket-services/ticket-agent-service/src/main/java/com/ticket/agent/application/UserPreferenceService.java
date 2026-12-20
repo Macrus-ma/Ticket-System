@@ -37,6 +37,8 @@ public class UserPreferenceService {
 
     private static final String KEY_PREFIX = "ticket:agent:preference:";
 
+    private static final int MAX_CAS_ATTEMPTS = 20;
+
     private static final TypeReference<List<UserPreference>> PREFERENCE_LIST_TYPE = new TypeReference<>() {
     };
 
@@ -52,44 +54,56 @@ public class UserPreferenceService {
 
     public PreferenceResponse add(Long userId, String content) {
         String normalized = normalizeContent(content);
-        List<UserPreference> current = new ArrayList<>(loadActive(userId));
-        if (current.size() >= maxPreferences()) {
-            throw new BusinessException(ResultCode.CONFLICT,
-                    "最多保留 " + maxPreferences() + " 条偏好，请先删除部分后再添加");
-        }
         UserPreference created = new UserPreference(
                 UUID.randomUUID().toString().replace("-", ""),
                 normalized,
                 System.currentTimeMillis() + ttl().toMillis());
-        current.add(created);
-        save(userId, current);
-        return toResponse(created);
+        for (int attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+            String raw = readStored(userId);
+            List<UserPreference> current = new ArrayList<>(parseActive(raw, userId));
+            if (current.size() >= maxPreferences()) {
+                throw new BusinessException(ResultCode.CONFLICT,
+                        "最多保留 " + maxPreferences() + " 条偏好，请先删除部分后再添加");
+            }
+            current.add(created);
+            if (replace(userId, raw, current)) {
+                return toResponse(created);
+            }
+        }
+        throw new BusinessException(ResultCode.CONFLICT, "偏好并发更新冲突，请稍后重试");
     }
 
     public void delete(Long userId, String preferenceId) {
         if (preferenceId == null || preferenceId.isBlank()) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "偏好编号不能为空");
         }
-        List<UserPreference> current = new ArrayList<>(loadActive(userId));
-        boolean removed = current.removeIf(item -> preferenceId.equals(item.id()));
-        if (!removed) {
-            throw new BusinessException(ResultCode.NOT_FOUND, "偏好不存在或已过期");
+        for (int attempt = 0; attempt < MAX_CAS_ATTEMPTS; attempt++) {
+            String raw = readStored(userId);
+            List<UserPreference> current = new ArrayList<>(parseActive(raw, userId));
+            if (!current.removeIf(item -> preferenceId.equals(item.id()))) {
+                throw new BusinessException(ResultCode.NOT_FOUND, "偏好不存在或已过期");
+            }
+            if (current.isEmpty() ? deleteStored(userId, raw) : replace(userId, raw, current)) {
+                return;
+            }
         }
-        if (current.isEmpty()) {
-            deleteKey(userId);
-            return;
-        }
-        save(userId, current);
+        throw new BusinessException(ResultCode.CONFLICT, "偏好并发更新冲突，请稍后重试");
     }
 
     private List<UserPreference> loadActive(Long userId) {
-        String raw;
+        return parseActive(readStored(userId), userId);
+    }
+
+    private String readStored(Long userId) {
         try {
-            raw = agentKvStore.get(key(userId)).orElse("");
+            return agentKvStore.get(key(userId)).orElse(null);
         } catch (AgentKvStoreException e) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "偏好存储暂时不可用，请稍后重试");
         }
-        if (raw.isBlank()) {
+    }
+
+    private List<UserPreference> parseActive(String raw, Long userId) {
+        if (raw == null || raw.isBlank()) {
             return List.of();
         }
         List<UserPreference> stored;
@@ -112,10 +126,10 @@ public class UserPreferenceService {
                 toList();
     }
 
-    private void save(Long userId, List<UserPreference> preferences) {
+    private boolean replace(Long userId, String expectedRaw, List<UserPreference> preferences) {
         try {
             String json = objectMapper.writeValueAsString(preferences);
-            agentKvStore.set(key(userId), json, ttl());
+            return agentKvStore.compareAndSet(key(userId), expectedRaw, json, ttl());
         } catch (JsonProcessingException e) {
             throw new BusinessException(ResultCode.BUSINESS_ERROR, "偏好保存失败，请稍后重试");
         } catch (AgentKvStoreException e) {
@@ -123,9 +137,9 @@ public class UserPreferenceService {
         }
     }
 
-    private void deleteKey(Long userId) {
+    private boolean deleteStored(Long userId, String expectedRaw) {
         try {
-            agentKvStore.delete(key(userId));
+            return agentKvStore.compareAndDelete(key(userId), expectedRaw);
         } catch (AgentKvStoreException e) {
             throw new BusinessException(ResultCode.SERVICE_UNAVAILABLE, "偏好存储暂时不可用，请稍后重试");
         }

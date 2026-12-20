@@ -35,7 +35,7 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
         List<KnowledgeChunk> hits = fixture.index.searchKeyword("退票手续费", 3);
 
         assertThat(hits).isEqualTo(esHits);
-        assertThat(fixture.es.calls).containsExactly("ticket-knowledge-v5|退票手续费|3");
+        assertThat(fixture.es.calls).containsExactly("ticket-knowledge-v5-cjk|退票手续费|3");
     }
 
     @Test
@@ -91,7 +91,7 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
             assertThat(chunk.title()).isEqualTo("退票时间与手续费");
             assertThat(chunk.source()).isEqualTo("refund-rules.md");
         });
-        assertThat(fixture.es.calls).containsExactly("ticket-knowledge-v5|退票手续费|3");
+        assertThat(fixture.es.calls).containsExactly("ticket-knowledge-v5-cjk|退票手续费|3");
         // 再查一次仍然回退成功，说明异常没有被吞成空命中
         assertThat(fixture.index.searchKeyword("退票手续费", 3)).hasSize(1);
     }

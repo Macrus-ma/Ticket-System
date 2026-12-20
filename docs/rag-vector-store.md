@@ -16,7 +16,7 @@
   规则助手仍可离线回答。
 - **事实源**：MySQL 保存不可变版本（`d_knowledge_version`）、文档原文（`d_knowledge_document`）与
   片段及持久化向量（`d_knowledge_chunk`）。发布、回滚、重建索引都以 MySQL 为准。
-- **规模**：正式知识库 103 个真实片段；合成测试片段 1500 条仅在测试代码中生成，不进入正式知识库、41 题主评测与 100 题留出集指标。
+- **规模**：正式知识库 103 个真实片段；合成测试片段 1500 条仅在测试代码中生成，不进入正式知识库与当前冻结 100 题/hard 40/AGENT 评测；历史 41 题基线见 `docs/ai-eval.md` 历史章节。
 
 ## 2. 表结构
 
@@ -53,7 +53,7 @@
 
 1. 校验目标为 `DRAFT` 且片段非空；
 2. 调 `EmbeddingModel.embed(List<String>)` 向量化全部片段，维度以实际返回为准；
-3. 先按版本元数据写 ES 索引（`{prefix}-v{versionNo}`）与 Redis 快照（best-effort，返回降级警告）；
+3. 先按版本元数据写 ES 索引（`{prefix}-v{versionNo}-cjk`，映射版本 `cjk`）与 Redis 快照（best-effort，返回降级警告）；
 4. 在 `KnowledgeActivationService.activate` 事务内回填片段向量与版本元数据、将旧 ACTIVE 置 RETIRED、目标置 ACTIVE；
 5. 本实例立即 `forceRefresh()`；其他实例靠短轮询自动切换。
 
@@ -143,7 +143,7 @@ HybridRetriever
 | `ELASTICSEARCH_URIS` | 空（本机） | 逗号分隔多节点；Compose 内默认 3 节点 |
 | `ELASTICSEARCH_USERNAME/PASSWORD` | 空 | 开启安全认证时使用 |
 | `ELASTICSEARCH_TIMEOUT_MS` | `3000` | 单次请求超时 |
-| `RAG_ES_INDEX_PREFIX` | `ticket-knowledge` | 索引名 `{prefix}-v{versionNo}` |
+| `RAG_ES_INDEX_PREFIX` | `ticket-knowledge` | 索引名 `{prefix}-v{versionNo}-cjk`（旧索引不复用，需 reindex） |
 | `RAG_KNOWLEDGE_VERSION_POLL_MS` | `2000` | active 版本轮询间隔 |
 | `RAG_SNAPSHOT_TTL_DAYS` | `30` | Redis 快照 TTL |
 | `RAG_GUARD_*` / `ANSWER_JUDGE_*` | 见 `docker/.env.example` | 拒答门槛与裁判配置 |

@@ -77,6 +77,25 @@ class M4CostGovernanceTest {
     }
 
     @Test
+    @DisplayName("问题或最终答案含手机号时不读写共享规则缓存")
+    void doesNotCachePii() {
+        AgentAiProperties properties = new AgentAiProperties();
+        InMemoryAgentKvStore store = new InMemoryAgentKvStore();
+        AnswerCacheService service = new AnswerCacheService(store, properties, new ObjectMapper());
+        String phone = "13800138000";
+        String questionWithPhone = "我的手机号" + phone + "退票手续费怎么算？";
+
+        service.put(questionWithPhone, "deepseek-chat", "v1", "按票面 10%", List.of());
+        assertThat(store.get(service.key(questionWithPhone, "deepseek-chat", "v1"))).isEmpty();
+
+        service.put("正常问题", "deepseek-chat", "v1", "联系人 " + phone, List.of());
+        assertThat(store.get(service.key("正常问题", "deepseek-chat", "v1"))).isEmpty();
+
+        service.put("正常问题", "deepseek-chat", "v1", "按票面 10%", List.of());
+        assertThat(service.get("正常问题", "deepseek-chat", "v1")).isPresent();
+    }
+
+    @Test
     @DisplayName("按模型单价估算成本，未配置价格时为零")
     void estimatesCostFromModelPricing() {
         AgentAiProperties properties = new AgentAiProperties();

@@ -65,6 +65,48 @@ jobs:
           path: 'ticket-integration/target/failsafe-reports/**'
           if-no-files-found: ignore
 
+  reranker:
+    name: reranker-real-model
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+
+      - name: 安装 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 缓存本地 reranker 模型
+        uses: actions/cache@v4
+        with:
+          path: ~/.ticket-models
+          key: ${{ runner.os }}-ticket-reranker-bge-base-v1-${{ hashFiles('tools/rag/download_reranker_model.py') }}
+          restore-keys: |
+            ${{ runner.os }}-ticket-reranker-bge-base-v1-
+
+      - name: 下载并校验真实 reranker 模型
+        run: python tools/rag/download_reranker_model.py
+
+      - name: 真实 reranker 模型回归
+        run: mvn -B -ntp -pl ticket-services/ticket-agent-service -am test -Dtest=OnnxCrossEncoderRerankerRealModelTest -Dsurefire.failIfNoSpecifiedTests=false
+
+      - name: 上传 reranker 测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reranker-surefire-reports
+          path: 'ticket-services/ticket-agent-service/target/surefire-reports/**'
+          if-no-files-found: ignore
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10
