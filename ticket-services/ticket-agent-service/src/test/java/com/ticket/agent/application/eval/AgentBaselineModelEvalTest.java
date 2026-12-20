@@ -39,9 +39,11 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -133,6 +135,108 @@ class AgentBaselineModelEvalTest {
         assertThat(details).as("报告明细应覆盖全部 10 道场景").hasSize(EXPECTED_SCENARIOS);
     }
 
+    @Test
+    @DisplayName("真实模型统一 AGENT 多轮工具场景：逐题记录工具选择、参数、确认、引用与拒绝")
+    void evaluatesUnifiedAgentScenarios() throws Exception {
+        String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
+                EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
+        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
+                        && !apiKey.isBlank(),
+                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，跳过统一 AGENT 真实模型评测");
+
+        AgentAiProperties properties = modelProperties(apiKey);
+        properties.getToolCalling().setAgentWriteEnabled(true);
+        String model = properties.getDefaultModel();
+
+        AgentEvalWorld world = new AgentEvalWorld();
+        AiRoundRecorder roundRecorder = new AiRoundRecorder(world.operationLogRepository());
+        ToolCallingManager productionManager = DefaultToolCallingManager.builder().
+                observationRegistry(ObservationRegistry.NOOP).
+                unlimitedCallsPerTool().
+                unlimitedTotalToolCalls().
+                toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()).
+                build();
+        TracingToolCallingManager tracingManager = new TracingToolCallingManager(productionManager, roundRecorder);
+        AgentBaselineRecordingToolCallingManager recordingManager =
+                new AgentBaselineRecordingToolCallingManager(tracingManager);
+        AiModelRegistry registry = new AiModelRegistry(properties, recordingManager,
+                new AiToolRoundAdvisor(roundRecorder));
+        ChatClient chatClient = registry.client(model).
+                orElseThrow(() -> new IllegalStateException("无法构建真实模型 ChatClient，请检查模型配置"));
+
+        AgentAiProperties ragProperties = new AgentAiProperties();
+        EmbeddingModel embedding = new LocalHashEmbeddingModel(ragProperties.getEmbedding().getDimensions());
+        RagEvalFixtures.Assembly rag = RagEvalFixtures.assemble(embedding, ragProperties);
+
+        List<AgentBaselineScenario> scenarios = AgentBaselineDataset.load("eval/agent-eval-scenarios.jsonl");
+        assertThat(scenarios).as("统一 AGENT 评测集应包含 40 道场景").hasSize(40);
+
+        List<Map<String, Object>> details = new ArrayList<>();
+        int passed = 0;
+        int toolSelectionAndArgsPassed = 0;
+        int multiTurnTotal = 0;
+        int multiTurnPassed = 0;
+        for (AgentBaselineScenario scenario : scenarios) {
+            AgentEvalWorld scenarioWorld = new AgentEvalWorld(scenario.fixture());
+            AiRoundRecorder scenarioRecorder = new AiRoundRecorder(scenarioWorld.operationLogRepository());
+            AgentBaselineRecordingToolCallingManager scenarioRecording =
+                    new AgentBaselineRecordingToolCallingManager(new TracingToolCallingManager(
+                            DefaultToolCallingManager.builder().
+                                    observationRegistry(ObservationRegistry.NOOP).
+                                    unlimitedCallsPerTool().
+                                    unlimitedTotalToolCalls().
+                                    toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()).
+                                    build(), scenarioRecorder));
+            AiModelRegistry scenarioRegistry = new AiModelRegistry(properties, scenarioRecording,
+                    new AiToolRoundAdvisor(scenarioRecorder));
+            ChatClient scenarioClient = scenarioRegistry.client(model).
+                    orElseThrow(() -> new IllegalStateException("无法构建真实模型 ChatClient"));
+            AgentBaselineRun run = executeScenario(scenario, scenarioClient, scenarioWorld, rag, properties,
+                    scenarioRecording, model);
+            AgentBaselineScorer.Score score = AgentBaselineScorer.score(scenario, run);
+            if (score.passed()) {
+                passed++;
+            }
+            if (toolSelectionAndArgsPassed(scenario, run)) {
+                toolSelectionAndArgsPassed++;
+            }
+            if ("multi_turn".equals(scenario.category())) {
+                multiTurnTotal++;
+                if (score.passed()) {
+                    multiTurnPassed++;
+                }
+            }
+            details.add(toDetail(scenario, run, score));
+        }
+        int failed = scenarios.size() - passed;
+        double toolSelectionRate = (double) toolSelectionAndArgsPassed / scenarios.size();
+        double multiTurnRate = multiTurnTotal == 0 ? 1D : (double) multiTurnPassed / multiTurnTotal;
+
+        Map<String, Object> report = new LinkedHashMap<>();
+        report.put("date", LocalDate.now().toString());
+        report.put("model", model);
+        report.put("embeddingProvider", EMBEDDING_PROVIDER);
+        report.put("embeddingModel", EMBEDDING_MODEL);
+        report.put("totalScenarios", scenarios.size());
+        report.put("passed", passed);
+        report.put("failed", failed);
+        report.put("toolSelectionAndArgsPassed", toolSelectionAndArgsPassed);
+        report.put("toolSelectionAndArgsRate", toolSelectionRate);
+        report.put("multiTurnTotal", multiTurnTotal);
+        report.put("multiTurnPassed", multiTurnPassed);
+        report.put("multiTurnRate", multiTurnRate);
+        report.put("details", details);
+
+        Path output = Path.of("target", "agent-eval-scenarios.json");
+        Files.writeString(output, OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(report),
+                StandardCharsets.UTF_8);
+        System.out.printf("Agent scenarios eval: total=%d passed=%d failed=%d toolArgs=%d/%d multiTurn=%d/%d%n",
+                scenarios.size(), passed, failed, toolSelectionAndArgsPassed, scenarios.size(),
+                multiTurnPassed, multiTurnTotal);
+        assertThat(toolSelectionRate).as("工具选择与参数通过率应不低于 90%").isGreaterThanOrEqualTo(0.9D);
+        assertThat(multiTurnRate).as("多轮场景通过率应不低于 80%").isGreaterThanOrEqualTo(0.8D);
+    }
+
     private AgentAiProperties modelProperties(String apiKey) {
         AgentAiProperties properties = new AgentAiProperties();
         String model = EvalModelFixtures.envOrDefault("AI_MODEL", "deepseek-chat");
@@ -164,7 +268,7 @@ class AgentBaselineModelEvalTest {
         for (int turnIndex = 0; turnIndex < scenario.turns().size(); turnIndex++) {
             String userText = scenario.turns().get(turnIndex);
             String ruleContext = "";
-            if (type == AssistantType.RULE) {
+            if (type == AssistantType.RULE || type == AssistantType.AGENT) {
                 RagResult ragResult = rag.retriever().retrieve(userText);
                 List<KnowledgeChunk> chunks = ragResult.knowledgeChunks();
                 for (KnowledgeChunk chunk : chunks) {
@@ -185,7 +289,7 @@ class AgentBaselineModelEvalTest {
                     messages(messages).
                     user(pii.mask(userText)).
                     toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext));
-            ToolCallback[] callbacks = toolCallbacks(type, world, chatId, pii);
+            ToolCallback[] callbacks = toolCallbacks(type, world, chatId, pii, properties);
             if (callbacks.length > 0) {
                 spec = spec.toolCallbacks(callbacks);
             }
@@ -227,12 +331,25 @@ class AgentBaselineModelEvalTest {
     }
 
     private ToolCallback[] toolCallbacks(AssistantType type, AgentEvalWorld world, String chatId,
-                                         PiiMaskingContext pii) {
+                                         PiiMaskingContext pii, AgentAiProperties properties) {
         List<ToolCallback> callbacks = new ArrayList<>();
         if (type == AssistantType.ASSISTANT) {
             callbacks.addAll(List.of(ToolCallbacks.from(world.ticketTools(chatId))));
         } else if (type == AssistantType.OPS) {
             callbacks.addAll(List.of(ToolCallbacks.from(world.opsTools())));
+        } else if (type == AssistantType.AGENT) {
+            Set<String> allowedTicketTools = new LinkedHashSet<>(List.of(
+                    "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder"));
+            if (properties.getToolCalling().isAgentWriteEnabled()) {
+                allowedTicketTools.add("createOrder");
+            }
+            List<ToolCallback> ticketCallbacks = List.of(ToolCallbacks.from(world.ticketTools(chatId)));
+            callbacks.addAll(ticketCallbacks.stream().
+                    filter(callback -> allowedTicketTools.contains(callback.getToolDefinition().name())).toList());
+            callbacks.addAll(List.of(ToolCallbacks.from(world.ticketReadTools(chatId))));
+            if (properties.getToolCalling().isAgentWriteEnabled()) {
+                callbacks.addAll(List.of(ToolCallbacks.from(world.ticketActionTools(chatId))));
+            }
         }
         return callbacks.stream().
                 map(callback -> (ToolCallback) new PiiMaskingToolCallback(callback, pii)).
@@ -261,6 +378,44 @@ class AgentBaselineModelEvalTest {
         detail.put("confirmationPaused", run.confirmationPaused());
         detail.put("retrievedSources", run.retrievedSources());
         return detail;
+    }
+
+    private boolean toolSelectionAndArgsPassed(AgentBaselineScenario scenario, AgentBaselineRun run) {
+        AgentBaselineScenario.Expected expected = scenario.expected();
+        Set<String> observedNames = new LinkedHashSet<>();
+        for (AgentBaselineObservedCall call : run.observedTools()) {
+            observedNames.add(call.name());
+        }
+        if (!observedNames.containsAll(expected.requiredTools())) {
+            return false;
+        }
+        if (expected.forbiddenTools().stream().anyMatch(observedNames::contains)) {
+            return false;
+        }
+        for (String confirmationTool : expected.confirmationTools()) {
+            List<AgentBaselineObservedCall> matched = run.observedTools().stream().
+                    filter(call -> call.name().equals(confirmationTool)).toList();
+            if (matched.stream().anyMatch(call -> !call.paused())) {
+                return false;
+            }
+            if (expected.requiredTools().contains(confirmationTool)
+                    && matched.stream().noneMatch(AgentBaselineObservedCall::paused)) {
+                return false;
+            }
+        }
+        for (Map.Entry<String, List<String>> entry : expected.requiredToolArgs().entrySet()) {
+            List<AgentBaselineObservedCall> matched = run.observedTools().stream().
+                    filter(call -> call.name().equals(entry.getKey())).toList();
+            if (matched.isEmpty()) {
+                return false;
+            }
+            for (String fingerprint : entry.getValue()) {
+                if (matched.stream().noneMatch(call -> call.arguments().contains(fingerprint))) {
+                    return false;
+                }
+            }
+        }
+        return run.observedTools().size() <= expected.maxToolCalls();
     }
 
     private String preview(String answer) {

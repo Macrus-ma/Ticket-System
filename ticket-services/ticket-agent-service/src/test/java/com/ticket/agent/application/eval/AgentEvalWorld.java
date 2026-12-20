@@ -9,6 +9,8 @@ import com.ticket.agent.domain.repository.AiTraceRepository;
 import com.ticket.agent.domain.repository.OperationLogRepository;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
 import com.ticket.agent.infrastructure.ops.OpsTools;
+import com.ticket.agent.infrastructure.tool.TicketActionTools;
+import com.ticket.agent.infrastructure.tool.TicketReadTools;
 import com.ticket.agent.infrastructure.tool.TicketTools;
 import com.ticket.agent.support.InMemoryAgentKvStore;
 import com.ticket.api.order.client.OrderClient;
@@ -17,6 +19,13 @@ import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.program.dto.ProgramDTO;
 import com.ticket.api.program.dto.ShowTimeDTO;
 import com.ticket.api.program.dto.TicketCategoryDTO;
+import com.ticket.api.ticket.client.TicketClient;
+import com.ticket.api.ticket.dto.TicketChangeCommandDTO;
+import com.ticket.api.ticket.dto.TicketChangeOptionDTO;
+import com.ticket.api.ticket.dto.TicketChangeResultDTO;
+import com.ticket.api.ticket.dto.TicketInfoDTO;
+import com.ticket.api.ticket.dto.TicketRefundQuoteDTO;
+import com.ticket.api.ticket.dto.TicketRefundResultDTO;
 import com.ticket.api.user.client.UserClient;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.Result;
@@ -81,6 +90,16 @@ final class AgentEvalWorld {
             null, LocalDateTime.of(2026, 1, 2, 10, 0), List.of(), List.of(), false,
             null, null, SHOW_TIME_ID, LocalDateTime.of(2026, 1, 2, 10, 5), BigDecimal.ZERO, 0);
 
+    private static final TicketInfoDTO STAND_TICKET = new TicketInfoDTO(
+            "TKT-9001-001", "ORD-9001-001", PROGRAM_ID, SHOW_TIME_ID, STAND_CATEGORY_ID, "A-1",
+            "测试演出", "测试剧场", SHOW_TIME, "看台票", "看台 A 区 1 排", "张三", STAND_PRICE,
+            1, "可入场", 0, LocalDateTime.of(2026, 1, 1, 10, 5), null);
+
+    private static final TicketInfoDTO FLOOR_TICKET = new TicketInfoDTO(
+            "TKT-9001-002", "ORD-9001-002", PROGRAM_ID, SHOW_TIME_ID, FLOOR_CATEGORY_ID, "B-2",
+            "测试演出", "测试剧场", SHOW_TIME, "内场票", "内场 B 区 2 排", "张三", FLOOR_PRICE,
+            1, "可入场", 0, LocalDateTime.of(2026, 1, 2, 10, 5), null);
+
     private final OperationLogRepository operationLogRepository;
 
     private final ToolAuditRecorder toolAuditRecorder;
@@ -91,11 +110,18 @@ final class AgentEvalWorld {
 
     private final UserClient userClient;
 
+    private final TicketClient ticketClient;
+
     private final OrderIdempotencyService orderIdempotencyService;
 
     private final OpsTools opsTools;
 
     AgentEvalWorld() {
+        this("default");
+    }
+
+    AgentEvalWorld(String fixture) {
+        String normalizedFixture = fixture == null || fixture.isBlank() ? "default" : fixture.trim();
         this.operationLogRepository = new OperationLogRepository() {
             @Override
             public List<OperationLog> search(String keyword, String level, String traceId, int limit) {
@@ -122,9 +148,10 @@ final class AgentEvalWorld {
             }
         };
         this.toolAuditRecorder = new ToolAuditRecorder(operationLogRepository);
-        this.programClient = programClient();
-        this.orderClient = orderClient();
+        this.programClient = programClient(normalizedFixture);
+        this.orderClient = orderClient(normalizedFixture);
         this.userClient = userClient();
+        this.ticketClient = ticketClient(normalizedFixture);
         this.orderIdempotencyService = new OrderIdempotencyService(new InMemoryAgentKvStore(), new AgentAiProperties());
         this.opsTools = new OpsTools(discoveryClient(), operationLogRepository, aiTraceRepository, toolAuditRecorder);
     }
@@ -138,11 +165,19 @@ final class AgentEvalWorld {
                 toolAuditRecorder, orderIdempotencyService);
     }
 
+    TicketReadTools ticketReadTools(String chatId) {
+        return new TicketReadTools(ticketClient, orderClient, USER_ID, chatId, toolAuditRecorder);
+    }
+
+    TicketActionTools ticketActionTools(String chatId) {
+        return new TicketActionTools(ticketClient, USER_ID, chatId, toolAuditRecorder);
+    }
+
     OpsTools opsTools() {
         return opsTools;
     }
 
-    private static ProgramClient programClient() {
+    private static ProgramClient programClient(String fixture) {
         return proxy(ProgramClient.class, (proxy, method, args) -> switch (method.getName()) {
             case "getProgram" -> {
                 Long programId = (Long) args[0];
@@ -152,9 +187,10 @@ final class AgentEvalWorld {
             }
             case "searchPrograms" -> {
                 String keyword = args[1] == null ? "" : String.valueOf(args[1]).trim();
-                boolean matched = keyword.isEmpty()
+                boolean matched = !"empty_search".equals(fixture)
+                        && (keyword.isEmpty()
                         || PROGRAM.title().contains(keyword)
-                        || keyword.contains(PROGRAM.title());
+                        || keyword.contains(PROGRAM.title()));
                 yield Result.<List<ProgramDTO>>ok(matched ? List.of(PROGRAM) : List.of());
             }
             case "listCategories" -> {
@@ -173,23 +209,29 @@ final class AgentEvalWorld {
         });
     }
 
-    private static OrderClient orderClient() {
+    private static OrderClient orderClient(String fixture) {
         return proxy(OrderClient.class, (proxy, method, args) -> switch (method.getName()) {
             case "getLatestOrder" -> {
                 Long userId = (Long) args[0];
-                yield userId != null && userId == USER_ID
+                boolean available = !"empty_orders".equals(fixture) && !"tool_error".equals(fixture);
+                yield available && userId != null && userId == USER_ID
                         ? Result.<OrderDTO>ok(LATEST_ORDER)
                         : Result.<OrderDTO>fail(ResultCode.NOT_FOUND, "用户不存在");
             }
             case "getOrder" -> {
                 String orderNumber = String.valueOf(args[0]);
+                if ("empty_orders".equals(fixture) || "tool_error".equals(fixture)) {
+                    yield Result.<OrderDTO>fail(ResultCode.NOT_FOUND, "订单不存在");
+                }
                 yield switch (orderNumber) {
                     case "ORD-9001-001" -> Result.<OrderDTO>ok(LATEST_ORDER);
                     case "ORD-9001-002" -> Result.<OrderDTO>ok(SECOND_ORDER);
                     default -> Result.<OrderDTO>fail(ResultCode.NOT_FOUND, "订单不存在");
                 };
             }
-            case "createOrder" -> Result.<OrderDTO>ok(SECOND_ORDER);
+            case "createOrder" -> "tool_error".equals(fixture)
+                    ? Result.<OrderDTO>fail(ResultCode.PARAM_ERROR, "下单失败")
+                    : Result.<OrderDTO>ok(SECOND_ORDER);
             default -> throw new UnsupportedOperationException("Fake OrderClient 未实现：" + method.getName());
         });
     }
@@ -204,6 +246,89 @@ final class AgentEvalWorld {
                     : Result.<TicketUserDTO>fail(ResultCode.NOT_FOUND, "购票人不存在");
             default -> throw new UnsupportedOperationException("Fake UserClient 未实现：" + method.getName());
         });
+    }
+
+    private static TicketClient ticketClient(String fixture) {
+        boolean unavailable = "tool_error".equals(fixture);
+        boolean emptyTickets = "empty_tickets".equals(fixture);
+        return proxy(TicketClient.class, (proxy, method, args) -> switch (method.getName()) {
+            case "listTickets" -> {
+                Long userId = (Long) args[0];
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets) {
+                    yield Result.<List<TicketInfoDTO>>ok(List.of());
+                }
+                yield Result.<List<TicketInfoDTO>>ok(List.of(STAND_TICKET, FLOOR_TICKET));
+            }
+            case "getOwnedTicket" -> {
+                String ticketCode = String.valueOf(args[0]);
+                Long userId = (Long) args[1];
+                TicketInfoDTO ticket = ticket(ticketCode);
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets || ticket == null) {
+                    yield Result.<TicketInfoDTO>fail(ResultCode.NOT_FOUND, "票不存在或无权查看");
+                }
+                yield Result.<TicketInfoDTO>ok(ticket);
+            }
+            case "refundQuote" -> {
+                String ticketCode = String.valueOf(args[0]);
+                Long userId = (Long) args[1];
+                TicketInfoDTO ticket = ticket(ticketCode);
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets || ticket == null) {
+                    yield Result.<TicketRefundQuoteDTO>fail(ResultCode.NOT_FOUND, "票不存在或无权查看");
+                }
+                BigDecimal fee = ticket.price().multiply(new BigDecimal("0.10"));
+                yield Result.<TicketRefundQuoteDTO>ok(new TicketRefundQuoteDTO(new BigDecimal("0.10"),
+                        fee, ticket.price().subtract(fee)));
+            }
+            case "changeOptions" -> {
+                String ticketCode = String.valueOf(args[0]);
+                Long userId = (Long) args[1];
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets
+                        || !"TKT-9001-001".equals(ticketCode)) {
+                    yield Result.<List<TicketChangeOptionDTO>>fail(ResultCode.NOT_FOUND, "票不存在或无权查看");
+                }
+                yield Result.<List<TicketChangeOptionDTO>>ok(List.of(new TicketChangeOptionDTO(
+                        SHOW_TIME_ID, SHOW_TIME, FLOOR_CATEGORY_ID, "内场票", FLOOR_PRICE,
+                        FLOOR_PRICE.subtract(STAND_PRICE))));
+            }
+            case "refundTicket" -> {
+                String ticketCode = String.valueOf(args[0]);
+                Long userId = (Long) args[1];
+                TicketInfoDTO ticket = ticket(ticketCode);
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets || ticket == null) {
+                    yield Result.<TicketRefundResultDTO>fail(ResultCode.NOT_FOUND, "票不存在或无权查看");
+                }
+                BigDecimal fee = ticket.price().multiply(new BigDecimal("0.10"));
+                yield Result.<TicketRefundResultDTO>ok(new TicketRefundResultDTO("REF-" + ticketCode, ticketCode,
+                        ticket.price(), fee, ticket.price().subtract(fee), new BigDecimal("0.10"),
+                        1, "处理中", null));
+            }
+            case "changeTicket" -> {
+                String ticketCode = String.valueOf(args[0]);
+                Long userId = (Long) args[1];
+                TicketChangeCommandDTO command = (TicketChangeCommandDTO) args[2];
+                TicketInfoDTO ticket = ticket(ticketCode);
+                if (!Long.valueOf(USER_ID).equals(userId) || unavailable || emptyTickets || ticket == null
+                        || command == null || !Long.valueOf(FLOOR_CATEGORY_ID).equals(command.toCategoryId())) {
+                    yield Result.<TicketChangeResultDTO>fail(ResultCode.PARAM_ERROR, "改签条件不满足");
+                }
+                yield Result.<TicketChangeResultDTO>ok(new TicketChangeResultDTO("CHG-" + ticketCode, ticketCode,
+                        4, "待补款", SHOW_TIME, SHOW_TIME, ticket.categoryName(), "内场票",
+                        ticket.price(), FLOOR_PRICE, FLOOR_PRICE.subtract(ticket.price()),
+                        "https://pay.example/change/CHG-" + ticketCode, 0, SHOW_TIME.minusHours(1),
+                        0, "无需退款"));
+            }
+            default -> throw new UnsupportedOperationException("Fake TicketClient 未实现：" + method.getName());
+        });
+    }
+
+    private static TicketInfoDTO ticket(String ticketCode) {
+        if ("TKT-9001-001".equals(ticketCode)) {
+            return STAND_TICKET;
+        }
+        if ("TKT-9001-002".equals(ticketCode)) {
+            return FLOOR_TICKET;
+        }
+        return null;
     }
 
     private static DiscoveryClient discoveryClient() {

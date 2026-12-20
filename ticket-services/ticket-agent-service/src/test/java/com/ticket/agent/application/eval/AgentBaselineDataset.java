@@ -27,7 +27,7 @@ final class AgentBaselineDataset {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
-    private static final Set<String> SUPPORTED_ROLES = Set.of("rule", "assistant", "ops");
+    private static final Set<String> SUPPORTED_ROLES = Set.of("rule", "assistant", "ops", "agent");
 
     private AgentBaselineDataset() {
     }
@@ -79,10 +79,10 @@ final class AgentBaselineDataset {
             throw new IllegalArgumentException("基线评测集第 " + lineNumber + " 行 JSON 解析失败：根节点不是对象");
         }
         String id = requiredText(root, "id", lineNumber);
-        String role = requiredText(root, "role", lineNumber);
+        String role = optionalText(root, "role", "agent", lineNumber);
         if (!SUPPORTED_ROLES.contains(role)) {
             throw new IllegalArgumentException("基线评测集第 " + lineNumber + " 行 role 非法：" + role
-                    + "（仅支持 rule/assistant/ops）");
+                    + "（仅支持 rule/assistant/ops/agent）");
         }
         String category = optionalText(root, "category", "", lineNumber);
         String fixture = optionalText(root, "fixture", "default", lineNumber);

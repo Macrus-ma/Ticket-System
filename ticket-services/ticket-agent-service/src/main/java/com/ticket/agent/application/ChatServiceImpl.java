@@ -38,10 +38,13 @@ import com.ticket.agent.infrastructure.rag.HybridRetriever;
 import com.ticket.agent.infrastructure.rag.KnowledgeBase;
 import com.ticket.agent.infrastructure.rag.RagResult;
 import com.ticket.agent.infrastructure.tool.TicketTools;
+import com.ticket.agent.infrastructure.tool.TicketActionTools;
+import com.ticket.agent.infrastructure.tool.TicketReadTools;
 import com.ticket.agent.interfaces.dto.ChatRequest;
 import com.ticket.agent.interfaces.dto.ChatSyncResponse;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.program.client.ProgramClient;
+import com.ticket.api.ticket.client.TicketClient;
 import com.ticket.api.user.client.UserClient;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
@@ -80,6 +83,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicReference;
@@ -112,6 +116,9 @@ public class ChatServiceImpl implements ChatService {
 
     private static final int TITLE_MAX_LENGTH = 30;
 
+    private static final Set<String> AGENT_READ_TOOL_NAMES = Set.of(
+            "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder");
+
     private static final String EMPTY_ANSWER = "（模型没有返回内容，请换个问法再试）";
 
     private static final String CIRCUIT_OPEN_ANSWER =
@@ -121,7 +128,7 @@ public class ChatServiceImpl implements ChatService {
 
     private static final String CONFIRMATION_EXPIRED_MESSAGE = "确认单不存在、已过期或已被处理，请重新发起操作。";
 
-    private static final String CONFIRMATION_PREVIEW_FAILED = "无法发起下单确认：%s。请补充或修正信息后重试。";
+    private static final String CONFIRMATION_PREVIEW_FAILED = "无法发起操作确认：%s。请补充或修正信息后重试。";
 
     private final ChatSessionRepository chatSessionRepository;
 
@@ -144,6 +151,8 @@ public class ChatServiceImpl implements ChatService {
     private final OrderClient orderClient;
 
     private final UserClient userClient;
+
+    private final TicketClient ticketClient;
 
     private final OpsTools opsTools;
 
@@ -184,6 +193,7 @@ public class ChatServiceImpl implements ChatService {
                            ProgramClient programClient,
                            OrderClient orderClient,
                            UserClient userClient,
+                           TicketClient ticketClient,
                            OpsTools opsTools,
                            McpToolCatalog mcpToolCatalog,
                            GuardrailService guardrailService,
@@ -209,6 +219,7 @@ public class ChatServiceImpl implements ChatService {
         this.programClient = programClient;
         this.orderClient = orderClient;
         this.userClient = userClient;
+        this.ticketClient = ticketClient;
         this.opsTools = opsTools;
         this.mcpToolCatalog = mcpToolCatalog;
         this.guardrailService = guardrailService;
@@ -255,17 +266,19 @@ public class ChatServiceImpl implements ChatService {
         ResolvedModel resolved = resolveModel(request.model());
         List<KnowledgeChunk> citationChunks = List.of();
         String ruleContext = null;
-        if (type == AssistantType.RULE) {
+        boolean ragGateAllowed = true;
+        if (type == AssistantType.RULE || type == AssistantType.AGENT) {
             RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
             citationChunks = ragResult.knowledgeChunks();
             EvidenceGate.GateResult gate = evidenceGate.evaluate(ragResult);
-            if (!gate.allowed()) {
+            ragGateAllowed = gate.allowed();
+            if (type == AssistantType.RULE && !gate.allowed()) {
                 aiMetrics.answerGuard(type, "retrieval", "refused");
                 return refuseSync(chatId, userId, traceId, type, "rag-guard", TokenUsage.EMPTY, start,
                         "RAG_EVIDENCE_" + gate.reason());
             }
-            aiMetrics.answerGuard(type, "retrieval", "pass");
-            if (resolved.chatClient().isEmpty()) {
+            aiMetrics.answerGuard(type, "retrieval", gate.allowed() ? "pass" : "agent-defer");
+            if (type == AssistantType.RULE && resolved.chatClient().isEmpty()) {
                 // 规则助手未配置模型时仍可离线回答：直接返回检索原文，不视为失败
                 String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), citationChunks);
                 String answer = CitationFormatter.appendSources(offlineAnswer, citationChunks);
@@ -275,7 +288,10 @@ public class ChatServiceImpl implements ChatService {
                 aiMetrics.chatResult("success");
                 return new ChatSyncResponse(chatId, answer, CitationFormatter.sources(citationChunks));
             }
-            ruleContext = knowledgeBase.formatContext(citationChunks);
+            // agent 的纯规则回答仍需证据门槛；门槛未过时先不把弱证据交给模型，
+            // 后续若模型调用了工具，则以工具证据救援。
+            ruleContext = type == AssistantType.RULE || gate.allowed()
+                    ? knowledgeBase.formatContext(citationChunks) : null;
         }
 
         if (resolved.chatClient().isEmpty()) {
@@ -349,7 +365,7 @@ public class ChatServiceImpl implements ChatService {
                     return handleSyncConfirmationPaused(chatId, userId, traceId, type, modelId, response, start);
                 }
                 return finishSyncAnswer(chatId, userId, traceId, type, modelId, response, citationChunks, pii,
-                        start, maskedMessage, callContext);
+                        start, maskedMessage, callContext, ragGateAllowed);
             } catch (PiiMaskingException e) {
                 throw failSyncPii(chatId, userId, traceId, type, start, e);
             }
@@ -368,7 +384,8 @@ public class ChatServiceImpl implements ChatService {
     private ChatSyncResponse finishSyncAnswer(String chatId, Long userId, String traceId, AssistantType type,
                                               String modelId, ChatResponse response,
                                               List<KnowledgeChunk> citationChunks, PiiMaskingContext pii,
-                                              long start, String maskedMessage, AiCallContext callContext) {
+                                              long start, String maskedMessage, AiCallContext callContext,
+                                              boolean ragGateAllowed) {
         String rawAnswer = extractText(response);
         String answer = pii.restore(rawAnswer);
         if (answer.isBlank()) {
@@ -379,7 +396,13 @@ public class ChatServiceImpl implements ChatService {
         boolean refused = false;
         String traceError = "";
         List<String> evidence = evidenceFor(type, citationChunks, callContext);
-        if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
+        if (type == AssistantType.AGENT && !ragGateAllowed && callContext.toolEvidence().isEmpty()) {
+            // 纯规则问答仍未过检索门槛：没有工具证据可救援时按 fail-closed 拒答。
+            answer = agentAiProperties.getGuard().getRefusalReply();
+            sources = List.of();
+            refused = true;
+            traceError = "RAG_EVIDENCE_AGENT_NO_TOOL";
+        } else if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
             JudgeOutcome outcome = answerJudgeService.judge(maskedMessage,
                     rawAnswer.isBlank() ? answer : rawAnswer, evidence, modelId);
             aiMetrics.answerGuard(type, "judge", judgeMetricResult(outcome));
@@ -404,7 +427,7 @@ public class ChatServiceImpl implements ChatService {
                                                           AssistantType type, String modelId,
                                                           ChatResponse response, long start) {
         // 同步接口没有 SSE 确认通道：不执行写工具，只告知用户去流式聊天里确认
-        String message = "该操作需要你的确认后才能执行。请在前端聊天窗口中使用助手，确认订单摘要后再继续；本次不会下单或占用库存。";
+        String message = "该操作需要你的确认后才能执行。请在前端聊天窗口中使用助手，在确认卡片中确认操作摘要后再继续；本次不会执行任何写操作。";
         TokenUsage usage = extractUsage(response);
         chatMessageRepository.save(newMessage(chatId, "assistant", message, usage.totalTokens()));
         aiTraceRecorder.record(traceId, chatId, userId, modelId, type, usage, cost(start), true, "");
@@ -507,12 +530,13 @@ public class ChatServiceImpl implements ChatService {
             AssistantMessage assistantMessage = rebuildAssistantMessage(record);
             ChatResponse pausedResponse = ChatResponse.builder().
                     generations(List.of(new Generation(assistantMessage))).build();
-            ToolCallback[] callbacks = toolCallbacksFor(type, record.userId(), record.chatId(), pii);
+            ToolCallback[] callbacks = toolCallbacksFor(type, record.userId(), record.chatId(), pii, true);
             ChatOptions options = DefaultToolCallingChatOptions.builder().
                     toolCallbacks(callbacks).
                     toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext)).
                     build();
             Prompt toolPrompt = new Prompt(messages, options);
+            revalidateApprovedWriteTools(record);
             ToolCallDecision[] decisions = record.items().stream().
                     map(item -> ToolCallDecision.allow(item.toolCallKey())).
                     toArray(ToolCallDecision[]::new);
@@ -654,7 +678,7 @@ public class ChatServiceImpl implements ChatService {
                                           AssistantType type, String modelId, long start, Throwable error) {
         aiMetrics.chatResult("fail");
         log.warn("确认续跑回答生成失败 conversationId={} model={}", record.chatId(), modelId, error);
-        String message = "操作已提交，但 AI 回复生成失败。请到「我的订单」核对订单结果，不要重复下单。";
+            String message = "操作已提交，但 AI 回复生成失败。请到「我的订单」核对操作结果，不要重复操作。";
         try {
             chatMessageRepository.save(newMessage(record.chatId(), "assistant", message, 0));
         } catch (RuntimeException e) {
@@ -703,18 +727,20 @@ public class ChatServiceImpl implements ChatService {
 
             List<KnowledgeChunk> chunks = List.of();
             String ruleContext = null;
-            if (type == AssistantType.RULE) {
+            boolean ragGateAllowed = true;
+            if (type == AssistantType.RULE || type == AssistantType.AGENT) {
                 RagResult ragResult = hybridRetriever.retrieve(rewriteRuleQuery(request.message(), history, chatId, traceId));
                 chunks = ragResult.knowledgeChunks();
                 EvidenceGate.GateResult gate = evidenceGate.evaluate(ragResult);
-                if (!gate.allowed()) {
+                ragGateAllowed = gate.allowed();
+                if (type == AssistantType.RULE && !gate.allowed()) {
                     aiMetrics.answerGuard(type, "retrieval", "refused");
                     refuseStreamChat(emitter, chatId, userId, traceId, type, "rag-guard",
                             "RAG_EVIDENCE_" + gate.reason(), start);
                     return;
                 }
-                aiMetrics.answerGuard(type, "retrieval", "pass");
-                if (resolved.chatClient().isEmpty()) {
+                aiMetrics.answerGuard(type, "retrieval", gate.allowed() ? "pass" : "agent-defer");
+                if (type == AssistantType.RULE && resolved.chatClient().isEmpty()) {
                     // 规则助手未配置模型时仍可离线回答：直接返回检索原文，不视为失败
                     String offlineAnswer = knowledgeBase.formatOfflineAnswer(request.message(), chunks);
                     chatMessageRepository.save(newMessage(chatId, "assistant",
@@ -727,7 +753,8 @@ public class ChatServiceImpl implements ChatService {
                     sendDone(emitter, chatId);
                     return;
                 }
-                ruleContext = knowledgeBase.formatContext(chunks);
+                ruleContext = type == AssistantType.RULE || gate.allowed()
+                        ? knowledgeBase.formatContext(chunks) : null;
             }
             final List<KnowledgeChunk> citationChunks = chunks;
 
@@ -755,7 +782,7 @@ public class ChatServiceImpl implements ChatService {
 
             StreamData data = new StreamData(type, userId, chatId, traceId, request.message(), ruleContext,
                     citationChunks, maskedHistory, maskedMessage, pii,
-                    aiModelRegistry.fallbackCandidates(resolved.modelId()), start);
+                    aiModelRegistry.fallbackCandidates(resolved.modelId()), start, ragGateAllowed);
             streamNext(emitter, data, 0, false, null, null);
         } catch (BusinessException e) {
             // 会话校验等业务失败：把可展示的中文提示原样推给客户端，不计入模型熔断
@@ -891,7 +918,13 @@ public class ChatServiceImpl implements ChatService {
         boolean refused = false;
         String traceError = "";
         List<String> evidence = evidenceFor(data.type(), data.citationChunks(), attempt.callContext);
-        if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
+        if (data.type() == AssistantType.AGENT && !data.ragGateAllowed()
+                && attempt.callContext.toolEvidence().isEmpty()) {
+            answer = agentAiProperties.getGuard().getRefusalReply();
+            sources = List.of();
+            refused = true;
+            traceError = "RAG_EVIDENCE_AGENT_NO_TOOL";
+        } else if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
             JudgeOutcome outcome = answerJudgeService.judge(data.maskedMessage(),
                     attempt.rawAnswer.toString().isBlank() ? answer : attempt.rawAnswer.toString(),
                     evidence, attempt.modelId);
@@ -1018,7 +1051,7 @@ public class ChatServiceImpl implements ChatService {
             confirmationStore.save(record);
         } catch (ConfirmationUnavailableException e) {
             log.warn("保存确认单失败 conversationId={}", data.chatId(), e);
-            String message = "写操作确认暂时不可用，请稍后重试；本次不会执行下单。";
+            String message = "写操作确认暂时不可用，请稍后重试；本次不会执行任何写操作。";
             try {
                 chatMessageRepository.save(newMessage(data.chatId(), "assistant", message, 0));
             } catch (RuntimeException ignored) {
@@ -1049,29 +1082,91 @@ public class ChatServiceImpl implements ChatService {
 
     private ConfirmationItem buildConfirmationItem(String key, AssistantMessage.ToolCall call,
                                                    Long userId, String chatId) {
-        if (!"createOrder".equals(call.name())) {
+        if (!"createOrder".equals(call.name()) && !"changeTicket".equals(call.name())
+                && !"refundTicket".equals(call.name())) {
             return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null, null,
                     List.of(), null, null, null);
         }
         try {
             JsonNode args = objectMapper.readTree(call.arguments() == null ? "{}" : call.arguments());
-            Long programId = longValue(args, "programId");
-            Long categoryId = longValue(args, "categoryId");
-            Integer quantity = intValue(args, "quantity");
-            String ticketUserName = textValue(args, "ticketUserName");
-            TicketTools.OrderPreview preview = ticketTools(userId, chatId).
-                    previewCreateOrder(programId, categoryId, quantity, ticketUserName);
+            if ("createOrder".equals(call.name())) {
+                Long programId = longValue(args, "programId");
+                Long categoryId = longValue(args, "categoryId");
+                Integer quantity = intValue(args, "quantity");
+                String ticketUserName = textValue(args, "ticketUserName");
+                TicketTools.OrderPreview preview = ticketTools(userId, chatId).
+                        previewCreateOrder(programId, categoryId, quantity, ticketUserName);
+                if (!preview.ok()) {
+                    return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null,
+                            quantity == null ? 1 : quantity, List.of(), null, null, preview.error());
+                }
+                return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), preview.programTitle(),
+                        preview.categoryName(), preview.quantity(), preview.buyerNames(), preview.unitPrice(),
+                        preview.totalAmount(), null);
+            }
+            String ticketCode = textValue(args, "ticketCode");
+            if ("changeTicket".equals(call.name())) {
+                TicketActionTools.ActionPreview preview = ticketActionTools(userId, chatId).previewChangeTicket(
+                        ticketCode, longValue(args, "toCategoryId"), longValue(args, "toShowTimeId"));
+                if (!preview.ok()) {
+                    return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null,
+                            1, List.of(), null, null, preview.error());
+                }
+                return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), preview.programTitle(),
+                        preview.categoryName(), preview.quantity(), preview.buyerNames(), preview.unitPrice(),
+                        preview.totalAmount(), null);
+            }
+            TicketActionTools.ActionPreview preview = ticketActionTools(userId, chatId)
+                    .previewRefundTicket(ticketCode);
             if (!preview.ok()) {
                 return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null,
-                        quantity == null ? 1 : quantity, List.of(), null, null, preview.error());
+                        1, List.of(), null, null, preview.error());
             }
             return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), preview.programTitle(),
                     preview.categoryName(), preview.quantity(), preview.buyerNames(), preview.unitPrice(),
                     preview.totalAmount(), null);
         } catch (JsonProcessingException | RuntimeException e) {
             return new ConfirmationItem(key, call.id(), call.name(), call.arguments(), null, null, null,
-                    List.of(), null, null, "下单参数格式错误");
+                    List.of(), null, null, "操作参数格式错误");
         }
+    }
+
+    /**
+     * 用户批准后、真正执行写工具前重新做一次只读预校验：改签/退票的价格、状态或目标票档
+     * 若在确认单有效期内发生变化，则 fail-closed，要求用户重新发起确认，避免按过期摘要执行。
+     */
+    private void revalidateApprovedWriteTools(ConfirmationRecord record) {
+        if (record.items() == null || record.assistantToolCalls() == null) {
+            return;
+        }
+        for (ConfirmationItem item : record.items()) {
+            if (!"changeTicket".equals(item.toolName()) && !"refundTicket".equals(item.toolName())) {
+                continue;
+            }
+            ConfirmationToolCall storedCall = record.assistantToolCalls().stream().
+                    filter(candidate -> Objects.equals(candidate.id(), item.toolCallId())).findFirst().
+                    orElseThrow(() -> new BusinessException(ResultCode.PARAM_INVALID, "确认单工具调用缺失，请重新发起操作"));
+            AssistantMessage.ToolCall call = new AssistantMessage.ToolCall(storedCall.id(), storedCall.type(),
+                    storedCall.name(), storedCall.arguments());
+            ConfirmationItem fresh = buildConfirmationItem(item.toolCallKey(), call, record.userId(), record.chatId());
+            boolean changed = !fresh.ok()
+                    || !Objects.equals(item.programTitle(), fresh.programTitle())
+                    || !Objects.equals(item.categoryName(), fresh.categoryName())
+                    || !Objects.equals(item.quantity(), fresh.quantity())
+                    || !sameAmount(item.unitPrice(), fresh.unitPrice())
+                    || !sameAmount(item.totalAmount(), fresh.totalAmount());
+            if (changed) {
+                String reason = fresh.ok() ? "操作内容已变化，请重新发起确认" : fresh.error();
+                throw new BusinessException(ResultCode.PARAM_INVALID, reason);
+            }
+        }
+    }
+
+    private boolean sameAmount(BigDecimal left, BigDecimal right) {
+        if (left == null || right == null) {
+            return left == right;
+        }
+        return left.compareTo(right) == 0;
     }
 
     private String summarizeConfirmation(List<ConfirmationItem> items, long expiresAt) {
@@ -1084,11 +1179,20 @@ public class ChatServiceImpl implements ChatService {
                         append("」，数量 ").append(item.quantity()).
                         append(" 张，购票人：").append(String.join("、", item.buyerNames())).
                         append("，预估金额 ").append(formatAmount(item.totalAmount())).append(" 元\n");
+            } else if ("changeTicket".equals(item.toolName())) {
+                summary.append("● 改签：节目《").append(item.programTitle()).
+                        append("》，目标票档「").append(item.categoryName()).
+                        append("」，价差 ").append(formatAmount(item.totalAmount())).append(" 元\n");
+            } else if ("refundTicket".equals(item.toolName())) {
+                summary.append("● 退票：节目《").append(item.programTitle()).
+                        append("》，票档「").append(item.categoryName()).
+                        append("」，票面 ").append(formatAmount(item.unitPrice())).
+                        append(" 元，预计退款 ").append(formatAmount(item.totalAmount())).append(" 元\n");
             } else {
                 summary.append("● 操作：").append(item.toolName()).append("\n");
             }
         }
-        return summary.append("点击下方确认后才会真正执行；价格或库存以下单结果为准。").toString();
+        return summary.append("点击下方确认后才会真正执行；价格或库存以实际结果为准。").toString();
     }
 
     private Map<String, Object> confirmationEventPayload(String confirmationId, long expiresAt,
@@ -1249,6 +1353,17 @@ public class ChatServiceImpl implements ChatService {
         if (type == AssistantType.RULE) {
             return chunks.stream().map(chunk -> "【" + chunk.title() + "】\n" + chunk.content()).toList();
         }
+        if (type == AssistantType.AGENT) {
+            List<String> evidence = new ArrayList<>();
+            if (chunks != null) {
+                evidence.addAll(chunks.stream().
+                        map(chunk -> "【规则：" + chunk.title() + "】\n" + chunk.content()).toList());
+            }
+            if (context != null) {
+                evidence.addAll(context.toolEvidence());
+            }
+            return List.copyOf(evidence);
+        }
         return context == null ? List.of() : context.toolEvidence();
     }
 
@@ -1289,18 +1404,30 @@ public class ChatServiceImpl implements ChatService {
                 messages(toSpringAiMessages(maskedHistory)).
                 user(maskedMessage).
                 toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext));
-        ToolCallback[] callbacks = toolCallbacksFor(type, userId, chatId, pii);
+        ToolCallback[] callbacks = toolCallbacksFor(type, userId, chatId, pii,
+                agentAiProperties.getToolCalling().isAgentWriteEnabled() && agentWriteIntent(maskedMessage));
         if (callbacks.length > 0) {
             spec = spec.toolCallbacks(callbacks);
         }
         return spec;
     }
 
-    private ToolCallback[] toolCallbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii) {
+    private ToolCallback[] toolCallbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii,
+                                            boolean allowAgentWrites) {
         List<ToolCallback> callbacks = new ArrayList<>();
         if (type == AssistantType.ASSISTANT) {
             // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
             callbacks.addAll(List.of(ToolCallbacks.from(ticketTools(userId, chatId))));
+        } else if (type == AssistantType.AGENT) {
+            // 统一入口默认只挂只读工具；写工具由独立开关控制，后续在确认机制下接入。
+            List<ToolCallback> ticketCallbacks = List.of(ToolCallbacks.from(ticketTools(userId, chatId)));
+            callbacks.addAll(filterToolCallbacks(ticketCallbacks, AGENT_READ_TOOL_NAMES));
+            callbacks.addAll(List.of(ToolCallbacks.from(new TicketReadTools(
+                    ticketClient, orderClient, userId, chatId, toolAuditRecorder))));
+            if (agentAiProperties.getToolCalling().isAgentWriteEnabled() && allowAgentWrites) {
+                callbacks.addAll(filterToolCallbacks(ticketCallbacks, Set.of("createOrder")));
+                callbacks.addAll(List.of(ToolCallbacks.from(ticketActionTools(userId, chatId))));
+            }
         } else if (type == AssistantType.OPS) {
             callbacks.addAll(List.of(ToolCallbacks.from(opsTools)));
             callbacks.addAll(List.of(mcpToolCatalog.toolCallbacks()));
@@ -1313,6 +1440,29 @@ public class ChatServiceImpl implements ChatService {
     private TicketTools ticketTools(Long userId, String chatId) {
         return new TicketTools(programClient, orderClient, userClient, userId, chatId, toolAuditRecorder,
                 orderIdempotencyService);
+    }
+
+    private TicketActionTools ticketActionTools(Long userId, String chatId) {
+        return new TicketActionTools(ticketClient, userId, chatId, toolAuditRecorder);
+    }
+
+    private List<ToolCallback> filterToolCallbacks(List<ToolCallback> callbacks, Set<String> allowedNames) {
+        return callbacks.stream().
+                filter(callback -> allowedNames.contains(callback.getToolDefinition().name())).
+                toList();
+    }
+
+    /**
+     * 统一 AGENT 的写工具额外按意图裁剪：只有当前用户消息明确在发起买票/改签/退票动作时才暴露，
+     * 避免规则问答或只读查询把高风险写工具交给模型；确认续跑时始终允许已批准工具的写回调。
+     */
+    private boolean agentWriteIntent(String message) {
+        if (message == null || message.isBlank()) {
+            return false;
+        }
+        return message.contains("下单") || message.contains("购买") || message.contains("买票")
+                || message.contains("购票") || message.contains("改签") || message.contains("退票")
+                || message.contains("退掉") || message.contains("退款") || message.contains("提交订单");
     }
 
     private List<ChatMessage> maskHistory(List<ChatMessage> history, PiiMaskingContext pii) {
@@ -1373,7 +1523,7 @@ public class ChatServiceImpl implements ChatService {
     private record StreamData(AssistantType type, Long userId, String chatId, String traceId,
                               String originalMessage, String ruleContext, List<KnowledgeChunk> citationChunks,
                               List<ChatMessage> maskedHistory, String maskedMessage, PiiMaskingContext pii,
-                              List<String> candidates, long startedAt) {
+                              List<String> candidates, long startedAt, boolean ragGateAllowed) {
     }
 
     private static final class StreamAttempt {

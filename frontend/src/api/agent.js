@@ -9,7 +9,8 @@ import {
 const ASSISTANT_TYPE_NAMES = {
   1: 'assistant',
   2: 'rule',
-  3: 'ops'
+  3: 'ops',
+  4: 'agent'
 }
 
 function parseJsonSafe(text) {
@@ -215,7 +216,7 @@ async function handleJsonInsteadOfStream(response, handlers) {
 
 /**
  * Agent 服务只提供 POST /agent/chat 的 SSE 流（text/event-stream），没有 GET 版本。
- * 这里直接用 POST + fetch 流式读取：请求体 type 用后端枚举的 code（assistant/rule/ops）。
+ * 这里直接用 POST + fetch 流式读取：请求体 type 用后端枚举的 code（assistant/rule/ops/agent）。
  */
 export async function streamAgentChat({
   type = 1,

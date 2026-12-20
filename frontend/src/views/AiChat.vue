@@ -10,6 +10,14 @@ const { isLoggedIn } = useAuth()
 
 const assistants = [
   {
+    type: 4,
+    icon: Sparkles,
+    name: '智能助手',
+    tagline: '规则问答 · 票务查询 · 订单操作',
+    description: '统一入口：先查规则和你的票务信息；下单、改签、退票会在你确认后执行。',
+    suggestions: ['帮我查一下我的票夹', '退票手续费怎么算？', '帮我看看最近一笔订单']
+  },
+  {
     type: 1,
     icon: Ticket,
     name: '贴心助手',
@@ -35,13 +43,14 @@ const assistants = [
   }
 ]
 
-const activeType = ref(1)
+const activeType = ref(4)
 const sessions = reactive({
+  4: { chatId: '', messages: [] },
   1: { chatId: '', messages: [] },
   2: { chatId: '', messages: [] },
   3: { chatId: '', messages: [] }
 })
-const errors = reactive({ 1: '', 2: '', 3: '' })
+const errors = reactive({ 1: '', 2: '', 3: '', 4: '' })
 const draft = ref('')
 const streamingType = ref(null)
 const abortController = ref(null)

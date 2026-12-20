@@ -6,13 +6,15 @@ import com.ticket.common.core.exception.BusinessException;
 import java.util.Locale;
 
 /**
- * 助手类型决定系统提示词、可用工具与降级策略：assistant 走 Function Calling，rule 走 RAG，ops 走运维工具。
+ * 助手类型决定系统提示词、可用工具与降级策略：assistant 走 Function Calling，rule 走 RAG，ops 走运维工具，
+ * agent 走统一入口（只读工具 + RAG，可选写工具需确认）。
  */
 public enum AssistantType {
 
     ASSISTANT("assistant"),
     RULE("rule"),
-    OPS("ops");
+    OPS("ops"),
+    AGENT("agent");
 
     private final String code;
 
@@ -37,6 +39,7 @@ public enum AssistantType {
                 return type;
             }
         }
-        throw new BusinessException(ResultCode.PARAM_INVALID, "不支持的助手类型：" + code + "，仅支持 assistant/rule/ops");
+        throw new BusinessException(ResultCode.PARAM_INVALID,
+                "不支持的助手类型：" + code + "，仅支持 assistant/rule/ops/agent");
     }
 }
