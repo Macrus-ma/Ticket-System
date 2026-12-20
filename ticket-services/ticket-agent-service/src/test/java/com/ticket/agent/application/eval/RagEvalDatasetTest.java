@@ -68,6 +68,21 @@ class RagEvalDatasetTest {
         assertGrounded(cases);
     }
 
+    @Test
+    @DisplayName("冻结留出集 100 题且关键词可溯源")
+    void frozenHoldoutShouldBeLargeAndGrounded() {
+        List<RagEvalCase> cases = new RagEvalDataset("eval/rag-holdout-frozen.jsonl").cases();
+
+        assertThat(cases).hasSize(100);
+        for (RagEvalCase evalCase : cases) {
+            assertThat(evalCase.question()).isNotBlank();
+            assertThat(evalCase.expectedKeywords()).hasSizeGreaterThanOrEqualTo(2);
+            assertThat(evalCase.expectedKeywords()).allMatch(keyword -> keyword != null && !keyword.isBlank());
+            assertThat(KNOWLEDGE_SOURCES).contains(evalCase.sourceHint());
+        }
+        assertGrounded(cases);
+    }
+
     private void assertGrounded(List<RagEvalCase> cases) {
         for (RagEvalCase evalCase : cases) {
             for (String keyword : evalCase.expectedKeywords()) {

@@ -1,0 +1,100 @@
+{"question":"朋友问我从挑演出到付完款一共要操作哪些环节，我该怎么概括？","expectedKeywords":["选择节目与场次","填写购票人实名信息"],"sourceHint":"ticketing-rules.md"}
+{"question":"账号里从没录过实名信息，能先把票下单、之后再补观演人吗？","expectedKeywords":["未添加购票人实名信息","无法选择购票人"],"sourceHint":"ticketing-rules.md"}
+{"question":"添加购票人时手机号可以不填吗，还是必须一起录入？","expectedKeywords":["姓名、证件类型、证件号码和手机号","每位购票人需要填写"],"sourceHint":"ticketing-rules.md"}
+{"question":"我家里人特别多，一个账号里最多能放几个实名购票人？","expectedKeywords":["每个账号最多可添加 10 个购票人","实名信息"],"sourceHint":"ticketing-rules.md"}
+{"question":"一单里给全家人买三张票，购票人可以只填我一个人的资料吗？","expectedKeywords":["每张票都必须对应一个独立的购票人","禁止用同一购票人重复占座"],"sourceHint":"ticketing-rules.md"}
+{"question":"某场热门演出限购说明写着每个账号限购 2 张，那同一证件每场默认又能买几张？","expectedKeywords":["每个账号每场限购 2 张","每证件每场 1 张"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一个证件同一场次默认是不是只能买一张，节目能自己改这个数吗？","expectedKeywords":["同一证件每场默认限购 1 张","节目还可以单独覆盖限购数量"],"sourceHint":"ticketing-rules.md"}
+{"question":"限购数量是选座时就会拦住我，还是到提交订单那一刻才检查？","expectedKeywords":["限购规则在提交订单时校验","具体以节目详情页的限购说明为准"],"sourceHint":"ticketing-rules.md"}
+{"question":"网络卡了一下我重复点提交，会不会因此占掉两个座位？","expectedKeywords":["客户端幂等标识","请求状态机"],"sourceHint":"ticketing-rules.md"}
+{"question":"订单号是提交时就有还是付款后才有，这个订单能保留多久？","expectedKeywords":["提交订单时会生成订单号","订单有效期为 10 分钟"],"sourceHint":"ticketing-rules.md"}
+{"question":"钱已经付了订单却一直显示待支付，我该去哪里看后续进展？","expectedKeywords":["订单列表与订单详情","支付渠道回写或查询补偿"],"sourceHint":"ticketing-rules.md"}
+{"question":"本地和测试环境没有真实支付通道，开发时可以用什么渠道走通支付？","expectedKeywords":["Mock 支付渠道","本地与测试环境"],"sourceHint":"ticketing-rules.md"}
+{"question":"生产环境只要把支付宝参数配好就能直接用吗，默认是开着的吗？","expectedKeywords":["支付宝渠道默认关闭","部署配置中开启"],"sourceHint":"ticketing-rules.md"}
+{"question":"下单时系统到底是按账号还是按证件占限购名额，会两边都占吗？","expectedKeywords":["按账号与证件分别预占本场限购额度","默认每账号每场 6 张"],"sourceHint":"ticketing-rules.md"}
+{"question":"我把票改到别的场次以后，原来占着的限购名额会退回来还是跟着走？","expectedKeywords":["改签会把额度迁移到目标场次","支付成功出票后额度会被确认占用"],"sourceHint":"ticketing-rules.md"}
+{"question":"提交订单时系统先校验实名和限购，还是先去锁库存？","expectedKeywords":["先完成实名限购与风控准入","再向节目服务预占库存并落单"],"sourceHint":"ticketing-rules.md"}
+{"question":"选座页刷新后座位和余票都在变，我看到的到底算不算最终结果？","expectedKeywords":["座位图与余票展示可能来自缓存","数据库库存事务"],"sourceHint":"ticketing-rules.md"}
+{"question":"用了自动配座，系统挑座位时会优先考虑什么？","expectedKeywords":["优先选择同排连续座位","按订单号锁定座位"],"sourceHint":"ticketing-rules.md"}
+{"question":"我自己点的座位，是提交订单那刻就卖出去了，还是要等付款确认？","expectedKeywords":["支付确认后才转为已售","按订单号锁定座位"],"sourceHint":"ticketing-rules.md"}
+{"question":"无座票下单时要像有座票那样选具体座位吗？","expectedKeywords":["无座票只校验票档与数量","页面会按节目配置的选座方式展示座位图或直接选票档"],"sourceHint":"ticketing-rules.md"}
+{"question":"我本来在选晚场，切到下午场后刚挑好的座位全没了，正常吗？","expectedKeywords":["清空上一个场次已选的座位","重新读取该场次的票档和座位图"],"sourceHint":"ticketing-rules.md"}
+{"question":"两个场次都叫 VIP 票档，价格却不一样，下单时靠什么区分？","expectedKeywords":["系统按场次与票档的组合区分余票与价格","不能只凭票档名称区分"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一节目下面不同场次的开演时间、票档和余票是各管各的吗？","expectedKeywords":["每个场次有独立的开演时间、票档与余票","选座与下单都按场次隔离"],"sourceHint":"ticketing-rules.md"}
+{"question":"下单被风控直接拒绝了，还能靠重输验证码通过吗？","expectedKeywords":["命中拒绝规则时无法提交订单","命中挑战规则时需要输入图形验证码"],"sourceHint":"ticketing-rules.md"}
+{"question":"入场二维码扫一下就先算核销成功吗，系统怎么防伪？","expectedKeywords":["入场二维码由服务端签名生成","核销时先验签再查询票状态"],"sourceHint":"ticketing-rules.md"}
+{"question":"现场工作人员能看到我完整的证件号码吗？","expectedKeywords":["脱敏证件号","核对姓名和证件后 4 位"],"sourceHint":"ticketing-rules.md"}
+{"question":"入场时拿证件照片或电子版行不行，还是一定要原件？","expectedKeywords":["入场时须持与订单一致的证件原件","观演人姓名与证件后 4 位"],"sourceHint":"ticketing-rules.md"}
+{"question":"核销员是不是登录后就能给所有场次验票，权限由谁给？","expectedKeywords":["被授予对应节目或场次的核销权限","CHECKER 或 ADMIN"],"sourceHint":"ticketing-rules.md"}
+{"question":"管理员和核销员在核销记录里能看到的范围有什么不同？","expectedKeywords":["管理员可以查看核销记录","核销员只能查看自己名下的核销记录"],"sourceHint":"ticketing-rules.md"}
+{"question":"现场核销没通过，之后能查到具体是哪里不匹配吗？","expectedKeywords":["重复核销、信息不匹配或超过核销窗口","失败原因可在核销记录中查看"],"sourceHint":"ticketing-rules.md"}
+{"question":"开演已经过了 40 分钟才赶到，还能让核销员验票入场吗？","expectedKeywords":["开演后 30 分钟","无法完成核销"],"sourceHint":"ticketing-rules.md"}
+{"question":"带孩子看演出，哪些节目有儿童票，我该去哪里确认？","expectedKeywords":["部分演出提供儿童票","以节目详情页的观演须知为准"],"sourceHint":"ticketing-rules.md"}
+{"question":"付款成功后我的电子票和入场二维码是自动生成的吗？","expectedKeywords":["支付成功后电子票会自动生成","带签名的入场二维码"],"sourceHint":"ticketing-rules.md"}
+{"question":"学生票下单时除了选择票档，还需要额外填写什么？","expectedKeywords":["选择学生票档并按要求填写学生信息","学生票是否需要现场核验证件"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子发票的申请期限是从演出日算还是从付款完成那天算？","expectedKeywords":["订单支付完成后的 90 天","超过 90 天未申请的订单无法再通过平台申请电子发票"],"sourceHint":"ticketing-rules.md"}
+{"question":"开发票前除了抬头和税号，还要核对什么，开完还能改吗？","expectedKeywords":["抬头、税号与邮箱信息","发票一经开具不支持修改"],"sourceHint":"ticketing-rules.md"}
+{"question":"已经开过发票的订单要退票，能不能先退款再补办冲红？","expectedKeywords":["需要先将已开具的发票冲红","再按退票规则办理退票"],"sourceHint":"ticketing-rules.md"}
+{"question":"出票失败导致系统自动退款，这种事会给我发站内信吗？","expectedKeywords":["出票失败自动退款","站内信通知"],"sourceHint":"ticketing-rules.md"}
+{"question":"站内信有未读消息时，我去哪里查看？","expectedKeywords":["通知中心查看未读消息","通知由通知中心异步发送"],"sourceHint":"ticketing-rules.md"}
+{"question":"我从来没保存过通知设置，邮件和短信默认是开还是关？","expectedKeywords":["未保存时两项默认开启","邮件与短信通知偏好"],"sourceHint":"ticketing-rules.md"}
+{"question":"网络恢复后同一条通知会不会重复发我好几遍，系统怎么防？","expectedKeywords":["避免重复发送时按事件标识幂等处理","交易发件箱异步投递"],"sourceHint":"ticketing-rules.md"}
+{"question":"改签办完后订单详情里还显示老场次，是不是系统出错了？","expectedKeywords":["原订单仍保留原始购买场次记录","属于正常现象"],"sourceHint":"ticketing-rules.md"}
+{"question":"改签产生的补差价或退差价会记在哪里，会不会混进原订单金额？","expectedKeywords":["单独记入订单改签台账","改签产生的补差价或退差价"],"sourceHint":"ticketing-rules.md"}
+{"question":"出票失败了，系统会自己继续推进还是得我重新下单？","expectedKeywords":["由支付通知重试继续推进","回滚订单状态"],"sourceHint":"ticketing-rules.md"}
+{"question":"订单已经显示已退款了，还能申请人工补票吗？","expectedKeywords":["不在退款处理中或已退款的订单","人工补票只针对历史缺失票"],"sourceHint":"ticketing-rules.md"}
+{"question":"退款或改签还在处理时，票夹页面会自己变吗，最终以哪儿为准？","expectedKeywords":["页面会自动刷新最终状态","状态以票夹展示为准"],"sourceHint":"ticketing-rules.md"}
+{"question":"去场馆换纸质票为什么要留出提前量，建议怎么做？","expectedKeywords":["建议提前到场换票","排队影响入场"],"sourceHint":"ticketing-rules.md"}
+{"question":"别人看到我截图的票码或二维码，会不会拿去替我把票核销了？","expectedKeywords":["请勿向他人泄露票码或二维码","被冒用核销"],"sourceHint":"ticketing-rules.md"}
+{"question":"下单后被预占的限购名额，什么时候算正式占用，什么时候会释放？","expectedKeywords":["支付成功出票后额度会被确认占用","取消订单、超时关单或订单补偿会释放仍处于预占状态的额度"],"sourceHint":"ticketing-rules.md"}
+{"question":"核销授权里写着节目或场次不限定，这具体是什么意思？","expectedKeywords":["授权中节目或场次不限定","该核销员可核销该范围内的场次"],"sourceHint":"ticketing-rules.md"}
+{"question":"改签要补钱的时候，付款只能用原来那张卡吗？","expectedKeywords":["默认沿用原支付渠道","也可以选择其他渠道"],"sourceHint":"refund-rules.md"}
+{"question":"改签补差价的付款有时间限制吗，拖太久会怎样？","expectedKeywords":["一般需在 10 分钟内完成","改签进入待补款状态"],"sourceHint":"refund-rules.md"}
+{"question":"改签换成更便宜的票，差价会马上原路退给我吗？","expectedKeywords":["换票成功后系统按原支付渠道自动发起退差","改签成功不等待退差完成"],"sourceHint":"refund-rules.md"}
+{"question":"改签差价能不能我自己在页面上填个数，系统会照这个收吗？","expectedKeywords":["按目标票档价格与当前票面价格重新计算差价","不信任前端传入的金额"],"sourceHint":"refund-rules.md"}
+{"question":"补差价的款我超时没付，原来那张票还能用吗？","expectedKeywords":["超过补款时限会自动撤销","恢复原票"],"sourceHint":"refund-rules.md"}
+{"question":"改签都已经撤销了，补差价的钱才到账，这钱还能退回来吗？","expectedKeywords":["若补款在撤销后才到账","系统会自动发起退款"],"sourceHint":"refund-rules.md"}
+{"question":"改签操作到一半失败了，原来的票会不会就这么作废？","expectedKeywords":["退回目标库存并恢复电子票为可入场状态","幂等步骤可以安全重试"],"sourceHint":"refund-rules.md"}
+{"question":"改签成功后，我票面上的场次、座位和票价都会变吗？","expectedKeywords":["更新电子票票面","改签次数加 1"],"sourceHint":"refund-rules.md"}
+{"question":"改签完订单里还显示原来的场次，这算异常吗？","expectedKeywords":["原订单保留原始购买场次记录","原始订单记录与电子票最新票面可以不同"],"sourceHint":"refund-rules.md"}
+{"question":"同一场次里的同一票档能不能原样改签一次？","expectedKeywords":["目标场次与票档不能与当前票完全相同","可在同节目任意可售场次、票档之间改签"],"sourceHint":"refund-rules.md"}
+{"question":"改签只能换同票档或同价位的票吗？","expectedKeywords":["不要求同票档名或同价格","同节目任意可售票档都可以选择"],"sourceHint":"refund-rules.md"}
+{"question":"我想改去的场次票都卖光了，还能走改签吗？","expectedKeywords":["目标场次或票档售罄、停售时无法改签","目标场次存在未停售且有余票的目标票档"],"sourceHint":"refund-rules.md"}
+{"question":"目标场次还没开演但已停售，还能改签过去吗？","expectedKeywords":["目标场次未开演且未停售","目标票档有可售库存"],"sourceHint":"refund-rules.md"}
+{"question":"已经改签过一次的票，还能再改一次吗？","expectedKeywords":["每张电子票仅可改签一次","已经改签过的电子票不能再次改签"],"sourceHint":"refund-rules.md"}
+{"question":"无座票改签的时候也要像有座票那样挑新座位吗？","expectedKeywords":["无座票改签时只需确认目标场次和票档","有座位的电子票改签时需要选择目标场次的座位"],"sourceHint":"refund-rules.md"}
+{"question":"离开演只剩一个多小时，我还能申请改签吗？","expectedKeywords":["开演前 2 小时截止改签","每张电子票仅可改签一次"],"sourceHint":"refund-rules.md"}
+{"question":"改签这一下要不要额外收一笔手续费？","expectedKeywords":["改签不收取手续费","多退少补"],"sourceHint":"refund-rules.md"}
+{"question":"改签提交后，系统大致会按什么顺序处理？","expectedKeywords":["改签会先校验目标场次、票档与限购额度","冻结电子票后按服务端计算的差价进入结算"],"sourceHint":"refund-rules.md"}
+{"question":"同一笔改签如果重试，会不会把目标场次库存扣两遍？","expectedKeywords":["按改签单号幂等扣减目标库存与座位","并迁移限购额度"],"sourceHint":"refund-rules.md"}
+{"question":"改签提交后去哪里看进度，补款链接又在哪里找？","expectedKeywords":["改签申请查询入口","补款链接与退差状态"],"sourceHint":"refund-rules.md"}
+{"question":"正式改签前能先看到大概要补钱还是退钱吗？","expectedKeywords":["预计补退差价","在电子票详情或改签入口查询"],"sourceHint":"refund-rules.md"}
+{"question":"改签退下来的差价会按什么渠道退给我？","expectedKeywords":["退差价按原支付渠道自动退回","补差价默认沿用原支付渠道"],"sourceHint":"refund-rules.md"}
+{"question":"改签办成功后，原场次的库存和座位什么时候释放出来？","expectedKeywords":["补款成功或无需补款后释放原场次库存与座位","改签次数加 1"],"sourceHint":"refund-rules.md"}
+{"question":"改签时补的钱会写到哪本账上，系统会留记录吗？","expectedKeywords":["写订单补款台账","改签次数加 1"],"sourceHint":"refund-rules.md"}
+{"question":"票正在退款申请里，我后悔了想改成改签，可以吗？","expectedKeywords":["退款中的电子票不能改签","同一张票不能同时办理两项售后"],"sourceHint":"refund-rules.md"}
+{"question":"改签还在处理中，我能先把这张票退掉吗？","expectedKeywords":["改签中的电子票不能退票","同一张电子票不能同时处于退款中与改签处理中"],"sourceHint":"refund-rules.md"}
+{"question":"一张票能不能同时挂着退票和改签两个申请？","expectedKeywords":["同一张票不能同时办理两项售后","需等当前流程结束"],"sourceHint":"refund-rules.md"}
+{"question":"退票申请点提交了还能撤回吗，提交前该先确认什么？","expectedKeywords":["退票申请提交后不可撤销","提交前请确认退票的票张与试算手续费"],"sourceHint":"refund-rules.md"}
+{"question":"点了退票之后，这张票还能当入场凭证用吗？","expectedKeywords":["冻结该电子票","票状态变为退款中"],"sourceHint":"refund-rules.md"}
+{"question":"退款处理中我又点了一次退票，会生成第二笔退款吗？","expectedKeywords":["不能重复提交退票申请","退款中的电子票不能改签"],"sourceHint":"refund-rules.md"}
+{"question":"退款会不会退到当时替我付款的朋友账户里？","expectedKeywords":["按原支付渠道退回","原路返回至用户支付时使用的渠道账户"],"sourceHint":"refund-rules.md"}
+{"question":"原来付款用的渠道账户出问题了，还能顺利收到退款吗？","expectedKeywords":["原支付渠道账户状态正常","按原支付渠道退回"],"sourceHint":"refund-rules.md"}
+{"question":"节假日申请退款，到账时间会变得更慢吗？","expectedKeywords":["节假日可能略有延迟","以银行与支付渠道处理时间为准"],"sourceHint":"refund-rules.md"}
+{"question":"除了订单详情，我还能从哪里查退款的进度？","expectedKeywords":["退款申请查询入口查看处理进度","订单详情查看退款单号"],"sourceHint":"refund-rules.md"}
+{"question":"一单两张票只退了一张，订单会显示成什么状态？","expectedKeywords":["只退部分票时订单状态为部分退款","未退的电子票仍可正常使用"],"sourceHint":"refund-rules.md"}
+{"question":"订单退款总额最多能退多少，是按原实付还是按改签后的净额算？","expectedKeywords":["累计退款金额不得超过订单净实付金额","支付侧按订单累计处理中与成功的退款金额进行控制"],"sourceHint":"refund-rules.md"}
+{"question":"订单净实付到底怎么算，改签补款和退差都要算进去吗？","expectedKeywords":["原订单实付金额 + 改签补款成功金额 - 改签退差成功金额","全部退完与退款上限按净实付金额判定"],"sourceHint":"refund-rules.md"}
+{"question":"离演出刚好 48 小时才申请退票，手续费按 10% 还是 30% 算？","expectedKeywords":["48 小时至 7 天（含 48 小时）","票面价格 10%"],"sourceHint":"refund-rules.md"}
+{"question":"演出都已经开场了，临时有事还能申请退票吗？","expectedKeywords":["已开场","已超过截止时间"],"sourceHint":"refund-rules.md"}
+{"question":"票面明确写着不支持退票，我买错了还能通融退掉吗？","expectedKeywords":["明确标注不支持退票的票品","具体以节目退票说明为准"],"sourceHint":"refund-rules.md"}
+{"question":"退票手续费是按票面价格算，还是按我实际付的钱算？","expectedKeywords":["票面价格为基数","按当前申请时间距离开演时间的间隔计算"],"sourceHint":"refund-rules.md"}
+{"question":"一单买了四张票，我只退两张，剩下两张会被一起取消吗？","expectedKeywords":["未申请退票的其他电子票仍然有效","也可以退其中多张中的部分票"],"sourceHint":"refund-rules.md"}
+{"question":"自己临时出差去不了，这算不可抗力能全额退吗？","expectedKeywords":["因个人原因无法到场","因不可抗力导致演出取消"],"sourceHint":"refund-rules.md"}
+{"question":"演出延期到我去不了的日子，这算可退情形吗？","expectedKeywords":["演出延期且用户不接受新场次","可退情形"],"sourceHint":"refund-rules.md"}
+{"question":"进场核销后发现买错票档了，还能退差价或者退票吗？","expectedKeywords":["已核销使用","不能退票"],"sourceHint":"refund-rules.md"}
+{"question":"我把联座票里的自己那张退了，朋友那张会不会跟着作废？","expectedKeywords":["同一订单里其他票仍可正常使用","按票退票只影响被退的那张电子票"],"sourceHint":"refund-rules.md"}
+{"question":"退掉一张票后，这个证件还能重新买同一场次吗？","expectedKeywords":["释放对应票的库存与限购额度","同一订单里其他未退的票仍保持原有占用与使用状态"],"sourceHint":"refund-rules.md"}
+{"question":"用支付宝付的款，退款大概几个工作日能回到账上？","expectedKeywords":["微信/支付宝渠道一般 1~3 个工作日到账","按原支付渠道退回"],"sourceHint":"refund-rules.md"}
+{"question":"退款成功后系统会给我一个可以核对到账情况的编号吗？","expectedKeywords":["退款成功后可在订单详情查看退款单号","退款单号可用于核对退款到账情况"],"sourceHint":"refund-rules.md"}
+{"question":"纸质票或者开过发票的订单，能在平台上自助转给别人吗？","expectedKeywords":["纸票以及已开具发票的订单同样不能通过平台转赠","不支持转赠"],"sourceHint":"refund-rules.md"}

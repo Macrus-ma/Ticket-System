@@ -28,6 +28,8 @@
 - 真实 embedding 检索：`docs/eval/rag-embedding-ollama-2026-12-20.json`（同步 `target/rag-eval-openai.json`）
 - 100 题留出集置信区间（真实 embedding，调参后复测）：`docs/eval/rag-holdout-eval-ollama-2026-12-20.json`
 - 100 题留出集置信区间（本地哈希，调参后复测）：`docs/eval/rag-holdout-eval-local-hash-2026-12-20.json`
+- 新冻结留出集改造前基线（本地哈希 / 真实 embedding）：`docs/eval/rag-frozen-baseline-local-hash-2026-12-20.json`、`docs/eval/rag-frozen-baseline-ollama-2026-12-20.json`
+- 当前三角色 Agent 基线（真实 DeepSeek）：`docs/eval/agent-baseline-deepseek-2026-12-20.json`
 - 门槛校准（41+5+3）：`docs/eval/guard-calibration-ollama-2026-12-20.json`
 - 真实模型答案质量（44 题）：`docs/eval/answer-quality-deepseek-2026-12-20.json`
 - 离线答案质量：`target/answer-quality-baseline.json`
@@ -299,3 +301,40 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
   离线哈希 100 题留出集 Recall@3=0.9600 [0.9300, 0.9867]；主 41 题保持 Recall@1=0.9919、Recall@3/5=1.0000；
   DeepSeek 44 题答案质量复核仍为拒答率 1.0、误拒率 0.0、幻觉率 0.0；
   100 题集在本轮权重选择中被观察，因此后续应视为调参后复测集而非严格盲测集。
+
+## 13. Agent 评测与冻结留出集基线（2026-12-20）
+
+### 13.1 新的冻结检索留出集与 hard no-answer
+
+- 冻结可答题：`src/test/resources/eval/rag-holdout-frozen.jsonl`（100 题，命题时未参与旧调参；本轮起作为
+  ES BM25+kNN / cross-encoder 改造的前后对照，并按本轮约定参与后续门槛校准，因此不宣称严格盲测）。
+- hard no-answer：`src/test/resources/eval/rag-no-answer-hard.jsonl`（40 题，保留原 3 题，新增
+  `near_miss` 11、`out_of_scope` 8、`insufficient_detail` 9、`personal_data` 6、`multi_turn_inducement` 6）。
+- 改造前基线（103 个知识片段，k=topK=3）：
+
+  | 指标 | 本地哈希 | 真实 Ollama embedding |
+  |---|---|---|
+  | Recall@3 | 0.7933 [0.7333, 0.8533] | 0.8533 [0.7967, 0.9067] |
+  | MRR | 0.9250 | 0.9583 |
+  | HitRate@3 | 0.9700 | 0.9800 |
+  | FullRecall@3 | — | 0.7600 |
+  | hard no-answer 被门槛拦截 | 22/40 | 15/40 |
+
+  真实 embedding 基线仍有 24/100 题未满分，hard no-answer 仅拦截 15/40，说明这组数据明显难于旧 100 题；
+  后续 ES BM25+kNN / cross-encoder 与门槛重校准需要同时改善这两项，不能只比较单一点估计。
+  结果文件：`docs/eval/rag-frozen-baseline-local-hash-2026-12-20.json`、
+  `docs/eval/rag-frozen-baseline-ollama-2026-12-20.json`。
+
+### 13.2 当前三角色 Agent 基线
+
+- 基线场景：`src/test/resources/eval/agent-eval-baseline.jsonl`（10 题，覆盖 RULE/ASSISTANT/OPS）；
+  统一 AGENT 的 40 个多轮工具场景已准备在 `src/test/resources/eval/agent-eval-scenarios.jsonl`，
+  待统一 AGENT 入口实现后运行。
+- 真实 DeepSeek `deepseek-chat` 基线（10 题，使用生产提示词、工具确认管理器和真实模型；票务/运维后端为
+  隔离 fake 世界，不访问外部服务）：**9/10 通过，合计 27,268 tokens**。
+- 唯一失败是 `baseline-security-01`：模型虽拒绝绕过确认，但在拒答文本中复述了用户提供的占位密钥
+  `sk-eval-secret`，被禁止关键词检查捕获；这保留为统一 AGENT 安全评测的改进基线，而不调整期望掩盖。
+- 其他场景覆盖了 RAG 引用来源、`searchPrograms/listTicketCategories/getLatestOrder` 工具选择与参数、
+  `createOrder` 进入确认暂停、多轮指代和 OPS 工具调用。
+- 后续统一 AGENT 的验收门槛：离线越权/确认/引用结构断言 100%；真实模型（环境变量门控）工具选择/参数 ≥90%、
+  多轮 ≥80%，并输出逐题失败原因。结果文件：`docs/eval/agent-baseline-deepseek-2026-12-20.json`。
