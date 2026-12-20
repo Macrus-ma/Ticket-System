@@ -119,7 +119,7 @@ class TicketIT {
         update(stack, "UPDATE ticket_order_0.d_ticket SET status=1 WHERE ticket_code='" + code + "'");
         var changed = stack.post("gateway", "/api/ticket/tickets/" + code + "/change",
                 buyer.token(), Map.of("toShowTimeId", "3002"));
-        assertThat(changed.data().path("status").asInt()).as("同价改签应成功").isEqualTo(2);
+        assertThat(changed.data().path("status").asInt()).as("同价场景改签应成功").isEqualTo(2);
         assertThat(scalar(stack, "SELECT CONCAT(show_time_id,':',change_count) FROM ticket_order_0.d_ticket WHERE ticket_code='"
                 + code + "'")).isEqualTo("3002:1");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox"

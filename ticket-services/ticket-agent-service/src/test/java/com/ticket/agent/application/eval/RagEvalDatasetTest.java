@@ -50,7 +50,26 @@ class RagEvalDatasetTest {
     @Test
     @DisplayName("期望关键词必须真实出现在对应知识文件的片段里")
     void shouldGroundKeywordsInKnowledgeFiles() {
-        for (RagEvalCase evalCase : new RagEvalDataset().cases()) {
+        assertGrounded(new RagEvalDataset().cases());
+    }
+
+    @Test
+    @DisplayName("独立报告留出集至少 100 题且关键词可溯源")
+    void independentHoldoutEvalShouldBeLargeAndGrounded() {
+        List<RagEvalCase> cases = new RagEvalDataset("eval/rag-holdout-eval.jsonl").cases();
+
+        assertThat(cases).hasSizeGreaterThanOrEqualTo(100);
+        for (RagEvalCase evalCase : cases) {
+            assertThat(evalCase.question()).isNotBlank();
+            assertThat(evalCase.expectedKeywords()).hasSizeGreaterThanOrEqualTo(2);
+            assertThat(evalCase.expectedKeywords()).allMatch(keyword -> keyword != null && !keyword.isBlank());
+            assertThat(KNOWLEDGE_SOURCES).contains(evalCase.sourceHint());
+        }
+        assertGrounded(cases);
+    }
+
+    private void assertGrounded(List<RagEvalCase> cases) {
+        for (RagEvalCase evalCase : cases) {
             for (String keyword : evalCase.expectedKeywords()) {
                 boolean found = chunks.stream().
                         filter(chunk -> evalCase.sourceHint().equals(chunk.source())).

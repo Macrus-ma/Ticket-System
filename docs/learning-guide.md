@@ -702,7 +702,7 @@ sequenceDiagram
 2. **无 Key 降级**（`AiModelRegistry` + `ChatServiceImpl`）：Key 为空或 `dummy` 视为不可用；规则助手仍走混合检索并返回命中原文+引用（只有 `rag.version<2`、索引未就绪或向量异常才退回纯关键词）；其它助手返回明确的中文提示（`AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。`），不 500。`/api/agent/models` 能看可用状态。**先在没有 AI Key 的状态下把服务跑起来**，这是最容易被忽略的验收点。
 3. **工具调用**（`TicketTools`、`TicketUserSelection`、`ToolAuditRecorder`）：5 个 `@Tool`：`searchPrograms`、`getProgramDetail`、`listTicketCategories`、`createOrder`、`getLatestOrder`；通过 `ticket-api` Feign 访问业务服务；多人购票要把姓名匹配到当前用户的购票人；`createOrder` 复用下单幂等 key；所有工具调用写 `d_operation_log` 审计。注意：这是**模型能触发的最有副作用的动作**，重点看入参校验、用户归属、幂等和审计，而不是看 prompt 文采。
 4. **RAG 检索**（`KnowledgeBase`、`KnowledgeVectorIndex`、`HybridRetriever`、`LocalHashEmbeddingModel`、`AiRagConfig`、`RagResult`）：
-   - 知识库：2 篇 Markdown 规则（`src/main/resources/knowledge/`）切块；当前约 13 个片段；关键词用 BM25/同义词，向量用 `SimpleVectorStore`（内存，重启重建）。
+- 知识库：2 篇 Markdown 规则（`src/main/resources/knowledge/`）切块；当前约 103 个片段；关键词用 BM25/同义词，向量用 `SimpleVectorStore`（内存，重启重建）。
    - Embedding：默认本地哈希（512 维、确定性、离线、**无语义泛化**）；可切 OpenAI 兼容 `text-embedding-v3`；远程初始化失败回退本地。
    - 混合检索（v2 默认）：向量召回 + 关键词召回 → RRF 融合（`k=60`）→ 按覆盖率 0.55 / 标题 0.25 / 向量 0.20 加权重排；`rag.version=1`、索引未就绪或向量异常时退回纯关键词。参数在 `application.yml` 与 `HybridRetriever`。
    - 回答要求"片段未覆盖就说规则库未收录"；`CitationFormatter` 去重后附加最多 3 条来源；前端/测试都会用到引用。
@@ -710,8 +710,8 @@ sequenceDiagram
 6. **MCP 运维助手**：`ticket-agent-service` 用 Streamable HTTP 暴露指标/日志工具（Eureka 服务列表、健康、JVM/GC/线程/CPU、日志/trace 查询等）；agent 通过 `McpToolCatalog` 懒加载，失败冷却（约 30 秒）并降级到本地 `OpsTools`（服务列表/健康/JVM/日志/AI 调用链路，和 MCP 工具部分重叠、能力互补）；`/api/agent/observability/mcp` 可看连接状态/最近错误。先读 `McpToolCatalog` 与 `OpsTools`，再看 server 的工具实现。
 7. **会话、可观测与评测**：
    - 表：`d_chat_session`、`d_chat_history`、`d_ai_trace`、`d_operation_log`；接口 `/api/agent/chat/sessions`、`/api/agent/observability/{today,traces,conversations,mcp}`。
-   - 评测：41 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=0.9837、MRR=0.9878、k=1 Recall=0.9268（见 `docs/ai-eval.md`）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
-   - **诚实理解评测**：只有 2 篇文档、13 个片段、41 道自拟题，且本地哈希无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
+   - 评测：41 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=1.0000、MRR=1.0000、k=1 Recall=0.9756（见 `docs/ai-eval.md`）；另有 100 题独立报告留出集（真实 embedding Recall@3=0.9533，95% CI [0.9233, 0.9800]）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
+   - **诚实理解评测**：正式知识库只有 2 篇文档、103 个片段；41 道主评测题之外还有 100 道独立报告留出题，但本地哈希向量仍无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
 
 **按顺序读**
 
@@ -1001,8 +1001,8 @@ sequenceDiagram
     知识文档切块入内存向量库；向量召回（或本地哈希向量）+ 关键词 BM25 召回 → RRF 融合（k=60）→ 按覆盖率 0.55/标题 0.25/向量 0.20 重排；纯关键词是降级路径；引用去重后附加来源。默认本地哈希 512 维是确定性的，但无语义泛化；生产应换真实 embedding 并用同题重跑。
 30. **MCP 不可用时运维助手为什么还能回答？**
     MCP 工具目录懒加载、失败冷却约 30 秒并返回空；运维助手同时挂了本地 `OpsTools`，不可用时退到本地 actuator/Eureka 查询；`/api/agent/observability/mcp` 记录连接/最近错误。没有 agent-service 不是整个运维能力不可用。
-31. **41 题 RAG 评测的 Recall@3=0.9837 能说明什么、不能说明什么？**
-    说明在固定 41 题/2 篇文档/13 片段、固定检索参数与本机哈希 embedding 下，top-3 召回接近全部期望证据项（仅 1 题未完全召回），且回归下限能拦住改坏；不能说明真实用户问法、生产语料、真实 embedding 下效果同样好，也不能证明生成答案无幻觉（那是拒答/幻觉评测与人工评估的范畴）。
+31. **41 题 RAG 评测的 Recall@3=1.0000（本地哈希）、k=1 Recall=0.9756 能说明什么、不能说明什么？**
+    说明在固定 41 题/2 篇文档/103 片段、固定检索参数与本机哈希 embedding 下，top-3 召回全部期望证据项（k=1 有 2 题未满分），回归下限能拦住改坏；不能说明真实用户问法、生产语料、真实 embedding 下效果同样好，也不能证明生成答案无幻觉（那是拒答/幻觉评测与人工评估的范畴）。
 32. **前端为什么要处理 19 位 ID？如何证明"没有超卖"而不是只报 QPS？**
     JS Number 超过 `2^53-1` 会丢精度；`http.js` 在 `JSON.parse` 前把超安全范围的整数字面量转成字符串，页面统一按字符串比较/传参。证明不超卖要靠并发/容量测试与数据断言：逐笔核对订单、扣减/释放流水、余票、座位、电子票与支付单（A1–A4 断言与对账 finding），并复跑同一口径；QPS 只说明吞吐，不说明正确性。
 

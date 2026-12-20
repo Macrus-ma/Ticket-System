@@ -8,7 +8,7 @@
   "dataset": "src/main/resources/eval/rag-qa.jsonl",
   "totalQuestions": 41,
   "metrics": [
-    {"k": 1, "topK": 3, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000},
+    {"k": 1, "topK": 3, "recallAtK": 0.9919, "mrr": 1.0000, "hitRate": 1.0000},
     {"k": 3, "topK": 3, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000},
     {"k": 5, "topK": 5, "recallAtK": 1.0000, "mrr": 1.0000, "hitRate": 1.0000}
   ]

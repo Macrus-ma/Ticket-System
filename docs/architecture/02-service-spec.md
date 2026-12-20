@@ -481,7 +481,7 @@ public interface PaymentChannel {
 4. **混合召回**：向量路 + 关键词路（BM25）各取 `topK × candidate-multiplier` 个候选；
    RRF 融合，再按 `coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度` 重排。
 5. **证据门槛**：`EvidenceGate` 校验证据数量、覆盖度、重排分、向量相似度（真实 embedding 与关键词/本地哈希阈值分开）；
-   不足时固定拒答，不调用生成模型；阈值用 41 主 + 留出 + 无答案集校准（见 `docs/ai-eval.md`）。
+   不足时固定拒答，不调用生成模型；阈值用 41 主题 + 5 校准留出题 + 3 无答案题校准（见 `docs/ai-eval.md`）。
 6. **生成后裁判**：本轮有检索片段或工具/MCP 结果时，回答生成后经 `AnswerJudgeService` 校验；
    `supported/partial/unsupported` 三态，仅 `unsupported` 拒答，`partial` 保留提示；裁判默认复用回答模型、可独立配置，
    超时/异常 fail-closed；流式回答先缓冲完整答案再输出。

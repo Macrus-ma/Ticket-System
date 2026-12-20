@@ -38,3 +38,20 @@ jmeter -n -t tools\jmeter\order-create.jmx -l order-300.jtl `
 
 JTL 的 `success` 和 `failureMessage` 已包含 HTTP 200 与业务 `code=0` 的断言结果；
 `tools/jmeter` 只保存计划，不保存令牌、JTL 或压测账号数据。
+
+## 自动化高并发基准
+
+`HighConcurrencyContentionIT` 会自动启动隔离的 `TicketStack`（关闭网关限流、关闭风控规则、
+临时调高实名额度），先做 64~256 买家抢 8~32 张票的突发争抢，再用本目录的
+`order-create.jmx` 以 128/256 线程持续下单 30 秒，并核对库存流水与订单落库一致性：
+
+```powershell
+mvn -B -ntp -Pintegration verify "-Dtest=NoUnitTests" `
+    "-Dsurefire.failIfNoSpecifiedTests=false" `
+    "-Dit.test=HighConcurrencyContentionIT" "-Dfailsafe.failIfNoSpecifiedTests=false" `
+    "-Dticket.benchmark.highConcurrency=true" "-Dticket.benchmark.label=hc-20261220"
+```
+
+JMeter 默认路径 `E:/jmeter/apache-jmeter-5.6.3/bin/jmeter.bat`，可用
+`-Dticket.benchmark.jmeter=<path>` 覆盖。本轮结果见
+[`docs/performance.md`](../../docs/performance.md) 的“热点库存高并发争抢（2026-12-20 补测）”一节。

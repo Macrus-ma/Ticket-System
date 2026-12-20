@@ -26,6 +26,8 @@
 
 - 离线哈希基线：`target/rag-eval-baseline.json`
 - 真实 embedding 检索：`docs/eval/rag-embedding-ollama-2026-12-20.json`（同步 `target/rag-eval-openai.json`）
+- 100 题独立留出集置信区间（真实 embedding）：`docs/eval/rag-holdout-eval-ollama-2026-12-20.json`
+- 100 题独立留出集置信区间（本地哈希）：`docs/eval/rag-holdout-eval-local-hash-2026-12-20.json`
 - 门槛校准（41+5+3）：`docs/eval/guard-calibration-ollama-2026-12-20.json`
 - 真实模型答案质量（44 题）：`docs/eval/answer-quality-deepseek-2026-12-20.json`
 - 离线答案质量：`target/answer-quality-baseline.json`
@@ -37,16 +39,17 @@
 
 | 指标 | k=1 | k=3 | k=5 |
 |---|---|---|---|
-| Recall@k | **0.9837** | **1.0000** | **1.0000** |
+| Recall@k | **0.9756** | **1.0000** | **1.0000** |
 | MRR | 1.0000 | 1.0000 | 1.0000 |
 | HitRate@k | 1.0000 | 1.0000 | 1.0000 |
-| 未完全召回题数 | 1 | 0 | 0 |
+| 未完全召回题数 | 2 | 0 | 0 |
 
-k=1 唯一未满分题：
+k=1 未满分题：
 
 | 问题 | 期望证据词 | 实际 top-3（首条即 top-1） |
 |---|---|---|
 | 已经开具发票的订单还能不能退票 | 冲红、退票 | 哪些电子票不能退票（refund-rules.md）、退票时已开具发票如何处理（ticketing-rules.md）、退票时间与手续费（refund-rules.md） |
+| 电子票在开演前多久不能改签 | 2 小时、截止改签 | 改签需要满足哪些条件（refund-rules.md）、改签规则（refund-rules.md）、改签失败后票会怎样（refund-rules.md） |
 
 - 评测集：41 题（`src/main/resources/eval/rag-qa.jsonl`）
 - 检索链路：关键词 BM25 召回 + 向量余弦召回 → RRF 融合（k=60）→
@@ -59,33 +62,47 @@ k=1 唯一未满分题：
 
 | 指标 | k=1 | k=3 | k=5 |
 |---|---|---|---|
-| Recall@k | **1.0000** | **1.0000** | **1.0000** |
+| Recall@k | **0.9919** | **1.0000** | **1.0000** |
 | MRR | 1.0000 | 1.0000 | 1.0000 |
 | HitRate@k | 1.0000 | 1.0000 | 1.0000 |
 
 > 复现注意：Spring AI 2.1 使用 OpenAI Java SDK，连接本机 Ollama 的 `base-url` 必须写到 `/v1`
 > （如 `http://127.0.0.1:11434/v1`），否则会访问 `/embeddings` 返回 404。服务配置默认值已按此设置。
 
-## 5. 独立留出集与无答案题
+## 5. 独立留出集、样本量与置信区间
 
-- 留出集：`src/test/resources/eval/rag-holdout.jsonl`（5 道口语化规则题，未参与基线调参）
-- 无答案题：`src/main/resources/eval/rag-no-answer.txt`（3 题）
+- 阈值校准留出集：`src/test/resources/eval/rag-holdout.jsonl`（5 道口语化校准题，只参与阈值校准；
+  **不再用它作为独立留出集的主统计口径**）
+- 独立报告留出集：`src/test/resources/eval/rag-holdout-eval.jsonl`（100 题，覆盖订票/退票/核销/发票/通知等；
+  在阈值与检索参数冻结后编写并一次跑完，不参与本次阈值或参数调优）
+- 无答案题：`src/main/resources/eval/rag-no-answer.txt`（3 题，由证据门槛拦截）
 
-| 指标 | 本地哈希 | 真实 embedding（Ollama） |
+100 题报告（k=topK=3，真实知识库 103 片段）：
+
+| 指标 | 本地哈希（N=100） | 真实 embedding（N=100，Ollama 1024 维） |
 |---|---|---|
-| 留出集 Recall@3 | 0.6000 | 0.6000 |
-| 留出集 MRR | — | 0.6333 |
-| 留出集 HitRate@3 | — | 1.0000 |
-| 引用命中 | 5/5 | — |
-| 无答案题仍召回片段 | 3/3 | 3/3（由门槛拦截，见 §6） |
+| Recall@3（均值） | 0.9500，95% CI [0.9167, 0.9800] | 0.9533，95% CI [0.9233, 0.9800] |
+| MRR | 0.9800，95% CI [0.9600, 0.9950] | 0.9783，95% CI [0.9550, 0.9950] |
+| HitRate@3（至少命中一个证据） | 1.0000，95% CI [0.9630, 1.0000] | 1.0000，95% CI [0.9630, 1.0000] |
+| FullRecall@3（期望证据全部在 top-3） | 0.9000，95% CI [0.8256, 0.9448] | 0.9000，95% CI [0.8256, 0.9448] |
+| 未满分题数 | 10 / 100 | 10 / 100 |
 
-留出集口语化问法（如「明天晚上去不了，今天把票退掉扣几成」）在 103 个片段下 Recall@3 为 0.6000，
-说明召回有提升空间；但 5 题均能命中至少一个证据项（HitRate=1.0），且门槛校准后全部放行。
+置信区间口径：二值指标（HitRate@3、FullRecall@3）用 **Wilson 95% 置信区间**；
+均值指标（Recall@3、MRR）用固定随机种子 `20261220`、10,000 次重抽样的 **bootstrap 百分位 95% 区间**。
+同一留出集在本地哈希与真实 embedding 下结果接近，说明这些规则题的召回主要受关键词/来源匹配上限影响；
+100 题的 Recall@3 仍保留约 ±3 个百分点的区间，比 5 题样本的宽区间更适合对外汇报。
 
-## 6. 拒答门槛校准（41+5 可答 vs 3 无答案）
+口径说明：原 5 题集曾参与门槛校准，不再用于本节的置信区间结论；100 题集是阈值冻结后新建的留出集，
+不是预先注册的盲测集；后续如调整检索参数或阈值，应另建新的留出集，避免在同一样本上反复调参。
+知识库同步改签补差价/退差价与净实付口径后，只同步了留出集中 1 道题涉及净实付的期望关键词，
+未据此调整阈值或检索参数。
+结果文件：`docs/eval/rag-holdout-eval-ollama-2026-12-20.json` 与
+`docs/eval/rag-holdout-eval-local-hash-2026-12-20.json`。
+
+## 6. 拒答门槛校准（41 主题 + 5 校准题 vs 3 无答案）
 
 流程：规则助手检索 top-k=3 后先经过 `EvidenceGate`，不足直接固定拒答、不调用生成模型。
-阈值来自 41 道主评测题 + 5 道留出题 + 3 道无答案题的校准：
+阈值来自 41 道主评测题 + 5 道校准留出题 + 3 道无答案题的校准：
 
 | 参数 | 真实语义 embedding 口径 | 关键词降级 / 本地哈希口径 |
 |---|---|---|
@@ -99,11 +116,15 @@ k=1 唯一未满分题：
 
 校准结果（Ollama 1024 维）：
 
-- 可答题：主评测 **41/41 通过**，留出集 **5/5 通过**，误拒 **0/46**
+- 可答题：主评测 **41/41 通过**，5 题校准留出集 **4/5 通过**，误拒 **1/46**（2.17%）
 - 无答案题：**3/3 拦截**（全部为 `LOW_VECTOR_SIMILARITY`）
-- 可分性观测：可答题最高向量相似度最小值 **0.5180**；无答案题最大向量相似度 **0.4677**
+- 可分性观测：可答题向量相似度最小值 **0.0**（即下面被误拒的口语化题）；无答案题最大向量相似度 **0.4677**
 - 覆盖率/重排分在两组间重叠（可答最小覆盖率 0.0385 vs 无答案最大 0.1000），
   所以真实语义口径下由向量相似度承担主要区分，覆盖度/重排分只做兜底下限。
+- 误拒题是校准留出集的「主办方临时不演了，我还需要在订单里自己点申请吗？」：
+  检索 top-3 为关键词路径候选、没有带向量分的候选，`topVectorSimilarity=0.0` 被
+  `LOW_VECTOR_SIMILARITY` 拦截；该题检索本身 Recall@3 为 0.6，说明口语化取消场景仍有召回缺口。
+  本轮未改动门槛，主 41 题和无答案集仍满足原有校准结论。
 
 结果文件：`docs/eval/guard-calibration-ollama-2026-12-20.json`。
 
@@ -183,10 +204,11 @@ $env:TICKET_AI_EMBEDDING_MODEL = 'qwen3-embedding:0.6b'
 $env:TICKET_AI_EMBEDDING_PROVIDER = 'ollama'
 
 mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=RagEmbeddingEvalTest,GuardCalibrationTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dtest=RagEmbeddingEvalTest,GuardCalibrationTest,RagHoldoutConfidenceEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
-产出：`target/rag-eval-openai.json`、`target/guard-calibration.json`。
+产出：`target/rag-eval-openai.json`、`target/guard-calibration.json`、
+`target/rag-holdout-eval-openai.json`（100 题独立留出集点估计与 95% 置信区间）。
 
 ### 9.3 真实 chat 端到端答案质量评测
 
@@ -244,13 +266,24 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 新增单测（全部 JUnit5 + AssertJ，中文 `@DisplayName`，纯单测不连真实模型/ES/Redis）：
 `EvidenceGateTest`、`AnswerJudgeServiceTest`、`KnowledgeSnapshotStoreTest`、
 `KnowledgeVersionManagerTest`、`RuntimeKnowledgeVectorIndexDegradationTest`、
-`SyntheticKnowledgeCapacityTest`，以及默认跳过的真实 ES 集成测试 `ElasticsearchKnowledgeStoreTest`。
+`SyntheticKnowledgeCapacityTest`、`RetrievalConfidenceTest`，以及默认跳过的真实 ES 集成测试
+`ElasticsearchKnowledgeStoreTest`；`RagHoldoutConfidenceEvalTest` 本地哈希用例始终运行、真实 embedding 用例按环境变量门控。
 
 ## 12. 变更记录
 
 - **2026-12-09**：首次实跑离线基线并落盘。
 - **2026-12-12**：接入真实 embedding 评测（Key 门控）与拒答率/幻觉率三分类评测。
-- **2026-12-18**：同步按票退票、同价改签、转赠限制与实名核销规则；评测集 35→41 题。
+- **2026-12-18**：同步按票退票、当时的改签规则、转赠限制与实名核销规则；评测集 35→41 题。
 - **2026-12-20**：知识库扩充到 103 个真实片段；真实 embedding 切换为 Ollama `qwen3-embedding:0.6b`（1024 维）；
   新增检索门槛 + 生成后三态模型裁判（流式先缓冲后校验、fail-closed）；门槛在 41+5+3 题上校准；
   真实 DeepSeek 44 题端到端复跑：拒答率 1.0、误拒率 0.0、幻觉率 0.0；补齐 ES/Redis 降级与 1500 条合成容量测试。
+- **2026-12-20（补测）**：原 5 题留出集降级为阈值校准集；新增 100 题独立报告留出集
+  （`rag-holdout-eval.jsonl`，阈值冻结后编写并一次运行，不参与调参），补 Wilson/bootstrap 95% 置信区间：
+  Recall@3=0.9533 [0.9233, 0.9800]、HitRate@3=1.0000 [0.9630, 1.0000]、
+  FullRecall@3=0.9000 [0.8256, 0.9448]（真实 Ollama embedding，N=100）。
+- **2026-12-20（知识同步重跑）**：知识库改签规则同步为同节目跨场次/跨票档补差价/退差价，退款上限改为订单净实付
+  （原实付 + 改签补款成功 - 改签退差成功）；主集 41 题中 2 道改签题的期望关键词、100 题留出集中 1 道净实付题的关键词同步更新。
+  真实 embedding 主集 Recall@1=0.9919、Recall@3/5=1.0000、MRR=1.0000；100 题留出集 Recall@3=0.9533 [0.9233, 0.9800]；
+  门槛校准主 41/41、5 题校准留出 4/5（1 题口语化问题因 top-3 无向量命中被 LOW_VECTOR_SIMILARITY 误拒，
+  合计误拒 1/46）、
+  无答案 3/3 拦截；DeepSeek `deepseek-chat` 44 题端到端复核拒答率 1.0、误拒率 0.0、幻觉率 0.0。

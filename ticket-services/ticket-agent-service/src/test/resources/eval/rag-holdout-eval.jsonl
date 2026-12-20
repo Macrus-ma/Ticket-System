@@ -1,0 +1,100 @@
+{"question":"在 Ticket-System 购票一共分为哪几步？","expectedKeywords":["选择节目与场次","填写购票人实名信息"],"sourceHint":"ticketing-rules.md"}
+{"question":"提交订单后订单有效期是多久？","expectedKeywords":["订单有效期为 10 分钟","自动关闭订单并释放库存"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一场次余票显示为什么可能和实际不一致？","expectedKeywords":["页面显示的余票可能因并发下单而略有延迟","实际扣减结果"],"sourceHint":"ticketing-rules.md"}
+{"question":"提交订单需要输入图形验证码时，验证码错误怎么办？","expectedKeywords":["图形验证码","重新获取后提交"],"sourceHint":"ticketing-rules.md"}
+{"question":"购票前需要先准备哪些信息？","expectedKeywords":["我的购票人","姓名、证件类型、证件号码和手机号"],"sourceHint":"ticketing-rules.md"}
+{"question":"一个账号最多可以添加多少个购票人？","expectedKeywords":["10 个购票人","证件号码和手机号"],"sourceHint":"ticketing-rules.md"}
+{"question":"入场时票面需要和订单保持什么一致？","expectedKeywords":["与订单一致的证件原件","姓名和证件后 4 位"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一张票可以让同一个人重复占座吗？","expectedKeywords":["独立的购票人","禁止用同一购票人重复占座"],"sourceHint":"ticketing-rules.md"}
+{"question":"普通演出单笔订单最多能买几张票？","expectedKeywords":["单笔订单最多购买 6 张票","限购说明"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一账号重复提交相同订单会返回新订单吗？","expectedKeywords":["返回已存在的订单","不会重复扣款"],"sourceHint":"ticketing-rules.md"}
+{"question":"订单状态依次包括哪些？","expectedKeywords":["订单状态依次为","部分退款"],"sourceHint":"ticketing-rules.md"}
+{"question":"支付成功后电子票可以在哪里查看？","expectedKeywords":["我的票夹","我的订单"],"sourceHint":"ticketing-rules.md"}
+{"question":"纸质票演出需要去哪里换票？","expectedKeywords":["场馆指定地点","订单与有效证件"],"sourceHint":"ticketing-rules.md"}
+{"question":"核销失败会被记录吗？","expectedKeywords":["核销审计日志","失败原因"],"sourceHint":"ticketing-rules.md"}
+{"question":"管理员撤销核销的时间限制是什么？","expectedKeywords":["距原核销不超过 30 分钟","开演前"],"sourceHint":"ticketing-rules.md"}
+{"question":"撤销核销后电子票状态和限购额度分别怎样？","expectedKeywords":["恢复为可入场","不会恢复限购额度"],"sourceHint":"ticketing-rules.md"}
+{"question":"哪些角色可以执行现场核销？","expectedKeywords":["CHECKER 或 ADMIN","核销权限"],"sourceHint":"ticketing-rules.md"}
+{"question":"核销员可以查看其他人的核销记录吗？","expectedKeywords":["核销员只能查看自己名下","核销记录"],"sourceHint":"ticketing-rules.md"}
+{"question":"儿童票对身高有什么要求？","expectedKeywords":["1.2 米以下儿童","观演须知"],"sourceHint":"ticketing-rules.md"}
+{"question":"学生票需要现场核验证件吗？","expectedKeywords":["学生票","现场核验证件"],"sourceHint":"ticketing-rules.md"}
+{"question":"使用学生票或儿童票不符合要求会怎样？","expectedKeywords":["补差价或拒绝入场","优惠票"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子发票可以在支付完成后多少天内申请？","expectedKeywords":["订单支付完成后的 90 天","电子发票"],"sourceHint":"ticketing-rules.md"}
+{"question":"发票开具后抬头和税号还可以改吗？","expectedKeywords":["不支持修改","发票一经开具"],"sourceHint":"ticketing-rules.md"}
+{"question":"已开具发票的订单退票前要先做什么？","expectedKeywords":["冲红","按退票规则办理退票"],"sourceHint":"ticketing-rules.md"}
+{"question":"出票、退款、改签成功后会不会有站内信通知？","expectedKeywords":["站内信通知","通知中心异步发送"],"sourceHint":"ticketing-rules.md"}
+{"question":"通知偏好可以选择关闭哪些渠道？","expectedKeywords":["邮件与短信通知偏好","站内信不受渠道偏好影响"],"sourceHint":"ticketing-rules.md"}
+{"question":"通知发送失败会影响交易的回滚吗？","expectedKeywords":["不会回滚出票、退款与改签交易","继续补发"],"sourceHint":"ticketing-rules.md"}
+{"question":"儿童票要求、学生票核验和纸质票换票地点在哪里查看？","expectedKeywords":["节目详情页的观演须知","票档说明"],"sourceHint":"ticketing-rules.md"}
+{"question":"参与实名限购时默认每个账号每场能买几张？","expectedKeywords":["每账号每场 6 张","每证件每场 1 张"],"sourceHint":"ticketing-rules.md"}
+{"question":"取消订单或超时关单后，限购额度会怎样？","expectedKeywords":["释放仍处于预占状态的额度","支付成功出票后额度会被确认占用"],"sourceHint":"ticketing-rules.md"}
+{"question":"按票退票成功后，该票的限购额度会释放吗？","expectedKeywords":["按票退票成功后","限购额度会释放"],"sourceHint":"ticketing-rules.md"}
+{"question":"库存预占失败或超时时系统如何补偿？","expectedKeywords":["库存预占失败或超时","补偿释放已占用的额度"],"sourceHint":"ticketing-rules.md"}
+{"question":"平台如何防止关单消息丢失导致库存被长期占用？","expectedKeywords":["延迟队列加数据库到期扫描兜底","避免关单消息丢失"],"sourceHint":"ticketing-rules.md"}
+{"question":"同一订单重复发起支付会生成多张支付单吗？","expectedKeywords":["按订单号幂等创建支付单","不会生成多笔重复的支付单"],"sourceHint":"ticketing-rules.md"}
+{"question":"支付金额和支付结果以什么为准？","expectedKeywords":["支付金额与订单应付金额一致","支付渠道回写或查询结果为准"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子票状态包括哪些？","expectedKeywords":["可入场","改签处理中"],"sourceHint":"ticketing-rules.md"}
+{"question":"支付回调确认订单已支付后，电子票在什么时候生成？","expectedKeywords":["支付回调确认订单已支付后","同一本地事务内"],"sourceHint":"ticketing-rules.md"}
+{"question":"出票失败会怎样处理？","expectedKeywords":["回滚订单状态","支付通知重试"],"sourceHint":"ticketing-rules.md"}
+{"question":"支付超过多久仍无票会自动整单退款？","expectedKeywords":["15 分钟","自动发起整单退款"],"sourceHint":"ticketing-rules.md"}
+{"question":"人工补票只针对哪些历史订单？","expectedKeywords":["历史缺失票","退款处理中或已退款"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子票票码和入场二维码是什么格式？","expectedKeywords":["16 位随机串","服务端签名生成"],"sourceHint":"ticketing-rules.md"}
+{"question":"为什么不能把电子票二维码随意泄露给他人？","expectedKeywords":["请勿向他人泄露票码或二维码","被冒用核销"],"sourceHint":"ticketing-rules.md"}
+{"question":"票夹可以按状态筛选电子票吗，谁能看票面详情？","expectedKeywords":["按电子票状态筛选","仅票主本人可查看"],"sourceHint":"ticketing-rules.md"}
+{"question":"电子票票面上展示的证件信息是完整的吗？","expectedKeywords":["脱敏证件号","证件后 4 位"],"sourceHint":"ticketing-rules.md"}
+{"question":"去现场换取纸质票建议提前多长时间？","expectedKeywords":["提前到场换票","排队影响入场"],"sourceHint":"ticketing-rules.md"}
+{"question":"现场核销的完整时间窗口是什么？","expectedKeywords":["开演前 2 小时至开演后 30 分钟","无法完成核销"],"sourceHint":"ticketing-rules.md"}
+{"question":"现场核销需要核对观演人的哪些信息？","expectedKeywords":["观演人姓名与证件后 4 位","有效票码或签名二维码"],"sourceHint":"ticketing-rules.md"}
+{"question":"为什么同一张电子票重复核销会失败？","expectedKeywords":["条件更新保证同一张票只核销一次","尚未被核销"],"sourceHint":"ticketing-rules.md"}
+{"question":"下单时系统如何校验购票人与票数的关系？","expectedKeywords":["购票人是否属于当前账号","票数是否与购票人一一对应"],"sourceHint":"ticketing-rules.md"}
+{"question":"待支付订单超时被关闭后还能继续支付吗？","expectedKeywords":["关闭后的订单不能继续支付","重新下单"],"sourceHint":"ticketing-rules.md"}
+{"question":"距开演 7 天以上申请退票手续费是多少？","expectedKeywords":["7 天以上","不收取手续费"],"sourceHint":"refund-rules.md"}
+{"question":"距开演 48 小时至 7 天退票收多少手续费？","expectedKeywords":["48 小时至 7 天","票面价格 10%"],"sourceHint":"refund-rules.md"}
+{"question":"距开演不足 48 小时退票手续费比例是多少？","expectedKeywords":["48 小时以内","票面价格 30%"],"sourceHint":"refund-rules.md"}
+{"question":"退票申请最晚什么时候提交？","expectedKeywords":["开演前 2 小时","停止受理退票申请"],"sourceHint":"refund-rules.md"}
+{"question":"哪些票品可能不适用通用退票规则？","expectedKeywords":["特价票、套票","退票说明"],"sourceHint":"refund-rules.md"}
+{"question":"退票申请和退款申请提交后可以撤销吗？","expectedKeywords":["退票申请提交后不可撤销","退款申请提交后不可撤销"],"sourceHint":"refund-rules.md"}
+{"question":"退款中的电子票可以改签吗？","expectedKeywords":["退款中的电子票不能改签","不能同时办理两项售后"],"sourceHint":"refund-rules.md"}
+{"question":"改签中的电子票可以退票吗？","expectedKeywords":["改签中的电子票不能退票","不能同时办理两项售后"],"sourceHint":"refund-rules.md"}
+{"question":"同一订单的两张票可以只退其中一张吗？","expectedKeywords":["同一订单里的两张票可以只退其中一张","其他票仍可正常使用"],"sourceHint":"refund-rules.md"}
+{"question":"按票退票成功后库存和限购额度会释放吗？","expectedKeywords":["释放对应票的库存与限购额度","其他票仍可正常使用"],"sourceHint":"refund-rules.md"}
+{"question":"用户主动在规则允许时间内退票属于可退情形吗？","expectedKeywords":["用户主动在规则允许时间内退票","可退情形"],"sourceHint":"refund-rules.md"}
+{"question":"支付成功但出票失败属于可退情形吗？","expectedKeywords":["支付成功但出票失败","可退情形"],"sourceHint":"refund-rules.md"}
+{"question":"因个人原因无法到场能退票吗？","expectedKeywords":["因个人原因无法到场","不可退情形"],"sourceHint":"refund-rules.md"}
+{"question":"已开场、已核销使用或超过截止时间的票能退吗？","expectedKeywords":["已开场","已核销使用"],"sourceHint":"refund-rules.md"}
+{"question":"演出取消或延期时按什么执行？","expectedKeywords":["演出公告执行","按票退票时其他票不影响使用"],"sourceHint":"refund-rules.md"}
+{"question":"微信或支付宝渠道退款一般多久到账？","expectedKeywords":["微信/支付宝渠道一般 1~3 个工作日到账","原支付渠道"],"sourceHint":"refund-rules.md"}
+{"question":"银行卡渠道退款一般多久到账？","expectedKeywords":["银行卡渠道一般 3~7 个工作日到账","银行处理时间"],"sourceHint":"refund-rules.md"}
+{"question":"退款成功后在哪里查看退款单号？","expectedKeywords":["订单详情查看退款单号","退款申请查询入口"],"sourceHint":"refund-rules.md"}
+{"question":"订单全部电子票退完后状态是什么？","expectedKeywords":["全部电子票退完","已退款"],"sourceHint":"refund-rules.md"}
+{"question":"主办方取消演出时退款由谁发起？","expectedKeywords":["演出因主办方原因取消时","退款自动发起，无需用户申请"],"sourceHint":"refund-rules.md"}
+{"question":"演出延期时用户可以选择什么？","expectedKeywords":["保留原票或申请全额退款","按新场次与座位安排入场"],"sourceHint":"refund-rules.md"}
+{"question":"不可抗力导致演出取消会如何通知用户？","expectedKeywords":["短信与站内消息通知","保持手机号可用"],"sourceHint":"refund-rules.md"}
+{"question":"退票手续费按什么时间间隔计算？","expectedKeywords":["当前申请时间距离开演时间的间隔","票面价格"],"sourceHint":"refund-rules.md"}
+{"question":"通用退票手续费标准是什么？","expectedKeywords":["7 天以上不收取手续费","48 小时以内收取票面价格 30%"],"sourceHint":"refund-rules.md"}
+{"question":"为什么退票手续费要以页面试算为准？","expectedKeywords":["不同节目的退票说明可能覆盖通用手续费标准","提交退票申请时系统按开演时间重新计算"],"sourceHint":"refund-rules.md"}
+{"question":"退票前可以先用试算功能查看手续费吗？","expectedKeywords":["退票试算","接近截止时间时请尽快决定"],"sourceHint":"refund-rules.md"}
+{"question":"同一订单多张票可以只退其中部分票吗？","expectedKeywords":["也可以退其中多张中的部分票","未申请退票的其他电子票仍然有效"],"sourceHint":"refund-rules.md"}
+{"question":"退票申请有截止时间吗？","expectedKeywords":["开演前 2 小时停止受理退票申请","已超过截止时间"],"sourceHint":"refund-rules.md"}
+{"question":"提交退票申请后电子票状态是什么？","expectedKeywords":["冻结该电子票","票状态变为退款中"],"sourceHint":"refund-rules.md"}
+{"question":"提交退票申请后还可以重复申请吗？","expectedKeywords":["不能重复提交退票申请","不能改签"],"sourceHint":"refund-rules.md"}
+{"question":"按票退票包含哪些处理步骤？","expectedKeywords":["先冻结电子票并写入退款任务","支付部分退款"],"sourceHint":"refund-rules.md"}
+{"question":"退款失败后系统会如何处理？","expectedKeywords":["保持退款中","同一退款请求号幂等重试"],"sourceHint":"refund-rules.md"}
+{"question":"什么情况下才会把票恢复为可入场？","expectedKeywords":["只有支付服务明确返回失败时","恢复票为可入场"],"sourceHint":"refund-rules.md"}
+{"question":"按票退票进入部分退款状态时，订单如何变化？","expectedKeywords":["订单只退部分票时进入部分退款状态","订单全部电子票都退完时进入已退款状态"],"sourceHint":"refund-rules.md"}
+{"question":"订单累计退款金额有限制吗？","expectedKeywords":["累计退款金额不得超过订单净实付金额","幂等"],"sourceHint":"refund-rules.md"}
+{"question":"同一退款请求号重复调用会不会重复退款？","expectedKeywords":["同一退款请求号重复调用是幂等的","不会重复退款"],"sourceHint":"refund-rules.md"}
+{"question":"退款按什么渠道退回？","expectedKeywords":["按原支付渠道退回","原路返回"],"sourceHint":"refund-rules.md"}
+{"question":"退款到账时间会受哪些因素影响？","expectedKeywords":["银行与支付渠道处理时间","节假日可能略有延迟"],"sourceHint":"refund-rules.md"}
+{"question":"退款单号有什么用途？","expectedKeywords":["核对退款到账情况","退款单号"],"sourceHint":"refund-rules.md"}
+{"question":"已出票的订单可以直接走历史整单退款吗？","expectedKeywords":["必须走票务按票退票流程","历史整单退款接口"],"sourceHint":"refund-rules.md"}
+{"question":"历史整单退款入口适用于什么订单？","expectedKeywords":["仅管理员可用于无票历史订单","已出票的订单"],"sourceHint":"refund-rules.md"}
+{"question":"支付成功但出票失败或超过 15 分钟仍无票怎么处理？","expectedKeywords":["自动发起整单退款","订单进入已退款"],"sourceHint":"refund-rules.md"}
+{"question":"主办方取消演出后需要用户申请退款吗？","expectedKeywords":["平台会全额退款且不收取手续费","退款自动发起，无需用户申请"],"sourceHint":"refund-rules.md"}
+{"question":"演出延期选择保留原票后怎么入场？","expectedKeywords":["按新场次与座位安排入场","无需重新购票"],"sourceHint":"refund-rules.md"}
+{"question":"演出取消或延期的通知会发到哪里？","expectedKeywords":["短信与站内消息通知用户","购票时预留的手机号"],"sourceHint":"refund-rules.md"}
+{"question":"不可抗力取消演出如何退款？","expectedKeywords":["按全额退款处理","不收取退票手续费"],"sourceHint":"refund-rules.md"}
+{"question":"电子票目前支持自助转赠吗？","expectedKeywords":["当前平台不支持自助转赠电子票","实名绑定"],"sourceHint":"refund-rules.md"}
+{"question":"想把票转给朋友观演，正确做法是什么？","expectedKeywords":["先退票","重新购票"],"sourceHint":"refund-rules.md"}
+{"question":"已核销的电子票还能退票吗？","expectedKeywords":["已核销使用的电子票不能退票","不能重复入场"],"sourceHint":"refund-rules.md"}
+{"question":"演出取消时其他未取消场次的票怎么处理？","expectedKeywords":["其他未取消场次的票仍按对应场次规则处理","演出取消"],"sourceHint":"refund-rules.md"}

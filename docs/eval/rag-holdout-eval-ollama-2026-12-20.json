@@ -1,0 +1,66 @@
+{
+  "generatedBy" : "RagHoldoutConfidenceEvalTest",
+  "date" : "2026-12-20",
+  "provider" : "ollama",
+  "model" : "qwen3-embedding:0.6b",
+  "dimensions" : 1024,
+  "chunkCount" : 103,
+  "k" : 3,
+  "topK" : 3,
+  "confidence" : {
+    "binaryMetric" : "Wilson score interval, 95%",
+    "meanMetric" : "bootstrap percentile interval, 95%, 10000 resamples, fixed seed 20261220"
+  },
+  "holdout" : {
+    "dataset" : "eval/rag-holdout-eval.jsonl",
+    "totalQuestions" : 100,
+    "recallAtK" : 0.9533,
+    "recallAtK95CI" : {
+      "lower" : 0.9233333333333333,
+      "upper" : 0.98
+    },
+    "mrr" : 0.9783,
+    "mrr95CI" : {
+      "lower" : 0.955,
+      "upper" : 0.995
+    },
+    "hitRateAtK" : 1.0,
+    "hitRateAtK95CI" : {
+      "lower" : 0.9630065017930143,
+      "upper" : 1.0
+    },
+    "fullRecallRateAtK" : 0.9,
+    "fullRecallRateAtK95CI" : {
+      "lower" : 0.8256343384950865,
+      "upper" : 0.9447708629393249
+    },
+    "missCount" : 10,
+    "missQuestions" : [ "提交订单后订单有效期是多久？", "同一场次余票显示为什么可能和实际不一致？", "订单状态依次包括哪些？", "退票申请和退款申请提交后可以撤销吗？", "退款中的电子票可以改签吗？", "改签中的电子票可以退票吗？", "同一订单的两张票可以只退其中一张吗？", "按票退票成功后库存和限购额度会释放吗？", "演出取消或延期时按什么执行？", "什么情况下才会把票恢复为可入场？" ]
+  },
+  "main" : {
+    "dataset" : "eval/rag-qa.jsonl",
+    "totalQuestions" : 41,
+    "recallAtK" : 1.0,
+    "recallAtK95CI" : {
+      "lower" : 1.0,
+      "upper" : 1.0
+    },
+    "mrr" : 1.0,
+    "mrr95CI" : {
+      "lower" : 1.0,
+      "upper" : 1.0
+    },
+    "hitRateAtK" : 1.0,
+    "hitRateAtK95CI" : {
+      "lower" : 0.9143324298155681,
+      "upper" : 0.9999999999999999
+    },
+    "fullRecallRateAtK" : 1.0,
+    "fullRecallRateAtK95CI" : {
+      "lower" : 0.9143324298155681,
+      "upper" : 0.9999999999999999
+    },
+    "missCount" : 0,
+    "missQuestions" : [ ]
+  }
+}

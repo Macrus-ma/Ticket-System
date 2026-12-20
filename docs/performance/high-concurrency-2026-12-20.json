@@ -1,0 +1,616 @@
+{
+    "generatedAt":  "2026-12-20T03:37:18.471221500",
+    "maxBuyers":  256,
+    "repeats":  3,
+    "scope":  "关闭网关限流与风控规则、临时调高实名额度；仅测库存热点与交易主链路",
+    "bursts":  [
+                   {
+                       "stage":  "burst-64-buyers-8-tickets-r1",
+                       "buyers":  64,
+                       "stock":  8,
+                       "repeat":  1,
+                       "attempts":  64,
+                       "accepted":  8,
+                       "stockExhausted":  56,
+                       "otherFailures":  0,
+                       "elapsedMillis":  5172.64,
+                       "acceptedQps":  1.55,
+                       "allLatencyMs":  {
+                                            "min":  4210.9,
+                                            "p50":  4992.01,
+                                            "p95":  5123.28,
+                                            "p99":  5125.32,
+                                            "max":  5125.32,
+                                            "avg":  4886.04
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  4210.9,
+                                                "p50":  4216.23,
+                                                "p95":  4245.56,
+                                                "p99":  4245.56,
+                                                "max":  4245.56,
+                                                "avg":  4221.1
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  56
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  64
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-64-buyers-8-tickets-r2",
+                       "buyers":  64,
+                       "stock":  8,
+                       "repeat":  2,
+                       "attempts":  64,
+                       "accepted":  8,
+                       "stockExhausted":  56,
+                       "otherFailures":  0,
+                       "elapsedMillis":  2594.14,
+                       "acceptedQps":  3.08,
+                       "allLatencyMs":  {
+                                            "min":  767.86,
+                                            "p50":  2205.52,
+                                            "p95":  2530.79,
+                                            "p99":  2587.25,
+                                            "max":  2587.25,
+                                            "avg":  2092.33
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  767.86,
+                                                "p50":  1059.53,
+                                                "p95":  1264.89,
+                                                "p99":  1264.89,
+                                                "max":  1264.89,
+                                                "avg":  1091.54
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  56
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  64
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-64-buyers-8-tickets-r3",
+                       "buyers":  64,
+                       "stock":  8,
+                       "repeat":  3,
+                       "attempts":  64,
+                       "accepted":  8,
+                       "stockExhausted":  56,
+                       "otherFailures":  0,
+                       "elapsedMillis":  2216.65,
+                       "acceptedQps":  3.61,
+                       "allLatencyMs":  {
+                                            "min":  996.89,
+                                            "p50":  1949.47,
+                                            "p95":  2174.28,
+                                            "p99":  2211.53,
+                                            "max":  2211.53,
+                                            "avg":  1875.75
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  996.89,
+                                                "p50":  1096.37,
+                                                "p95":  1350.86,
+                                                "p99":  1350.86,
+                                                "max":  1350.86,
+                                                "avg":  1157.57
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  56
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  64
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-128-buyers-16-tickets-r1",
+                       "buyers":  128,
+                       "stock":  16,
+                       "repeat":  1,
+                       "attempts":  128,
+                       "accepted":  16,
+                       "stockExhausted":  112,
+                       "otherFailures":  0,
+                       "elapsedMillis":  3983.22,
+                       "acceptedQps":  4.02,
+                       "allLatencyMs":  {
+                                            "min":  718.61,
+                                            "p50":  3363.94,
+                                            "p95":  3944.12,
+                                            "p99":  3964.94,
+                                            "max":  3980.51,
+                                            "avg":  3007.4
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  718.61,
+                                                "p50":  1018.1,
+                                                "p95":  1544.51,
+                                                "p99":  1544.51,
+                                                "max":  1544.51,
+                                                "avg":  1089.58
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  16,
+                                                  "40903":  112
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  128
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  16,
+                                           "distinctOrders":  16,
+                                           "deducted":  16,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-128-buyers-16-tickets-r2",
+                       "buyers":  128,
+                       "stock":  16,
+                       "repeat":  2,
+                       "attempts":  128,
+                       "accepted":  16,
+                       "stockExhausted":  112,
+                       "otherFailures":  0,
+                       "elapsedMillis":  3372.06,
+                       "acceptedQps":  4.74,
+                       "allLatencyMs":  {
+                                            "min":  920.78,
+                                            "p50":  2898.5,
+                                            "p95":  3319.3,
+                                            "p99":  3358.87,
+                                            "max":  3368.68,
+                                            "avg":  2704.32
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  920.78,
+                                                "p50":  1099.92,
+                                                "p95":  1542.73,
+                                                "p99":  1542.73,
+                                                "max":  1542.73,
+                                                "avg":  1149.51
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  16,
+                                                  "40903":  112
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  128
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  16,
+                                           "distinctOrders":  16,
+                                           "deducted":  16,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-128-buyers-16-tickets-r3",
+                       "buyers":  128,
+                       "stock":  16,
+                       "repeat":  3,
+                       "attempts":  128,
+                       "accepted":  16,
+                       "stockExhausted":  112,
+                       "otherFailures":  0,
+                       "elapsedMillis":  3498.6,
+                       "acceptedQps":  4.57,
+                       "allLatencyMs":  {
+                                            "min":  449.41,
+                                            "p50":  2920.44,
+                                            "p95":  3434.53,
+                                            "p99":  3474.38,
+                                            "max":  3490.7,
+                                            "avg":  2607.93
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  449.41,
+                                                "p50":  887.85,
+                                                "p95":  1434.25,
+                                                "p99":  1434.25,
+                                                "max":  1434.25,
+                                                "avg":  878.76
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  16,
+                                                  "40903":  112
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  128
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  16,
+                                           "distinctOrders":  16,
+                                           "deducted":  16,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-32-tickets-r1",
+                       "buyers":  256,
+                       "stock":  32,
+                       "repeat":  1,
+                       "attempts":  256,
+                       "accepted":  32,
+                       "stockExhausted":  224,
+                       "otherFailures":  0,
+                       "elapsedMillis":  6091.08,
+                       "acceptedQps":  5.25,
+                       "allLatencyMs":  {
+                                            "min":  712.43,
+                                            "p50":  5120.86,
+                                            "p95":  6020.32,
+                                            "p99":  6083.7,
+                                            "max":  6086.71,
+                                            "avg":  4582.84
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  712.43,
+                                                "p50":  1265.09,
+                                                "p95":  2034.48,
+                                                "p99":  2161.16,
+                                                "max":  2161.16,
+                                                "avg":  1339.13
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  32,
+                                                  "40903":  224
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  32,
+                                           "distinctOrders":  32,
+                                           "deducted":  32,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-32-tickets-r2",
+                       "buyers":  256,
+                       "stock":  32,
+                       "repeat":  2,
+                       "attempts":  256,
+                       "accepted":  32,
+                       "stockExhausted":  224,
+                       "otherFailures":  0,
+                       "elapsedMillis":  4907.41,
+                       "acceptedQps":  6.52,
+                       "allLatencyMs":  {
+                                            "min":  535.35,
+                                            "p50":  3823.19,
+                                            "p95":  4819.55,
+                                            "p99":  4880.63,
+                                            "max":  4905.71,
+                                            "avg":  3431.97
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  535.35,
+                                                "p50":  925.87,
+                                                "p95":  1080.96,
+                                                "p99":  1364.87,
+                                                "max":  1364.87,
+                                                "avg":  872.57
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  32,
+                                                  "40903":  224
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  32,
+                                           "distinctOrders":  32,
+                                           "deducted":  32,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-32-tickets-r3",
+                       "buyers":  256,
+                       "stock":  32,
+                       "repeat":  3,
+                       "attempts":  256,
+                       "accepted":  32,
+                       "stockExhausted":  224,
+                       "otherFailures":  0,
+                       "elapsedMillis":  4939.94,
+                       "acceptedQps":  6.48,
+                       "allLatencyMs":  {
+                                            "min":  596.84,
+                                            "p50":  3932.44,
+                                            "p95":  4848.42,
+                                            "p99":  4913.48,
+                                            "max":  4930.43,
+                                            "avg":  3590.61
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  596.84,
+                                                "p50":  1190.78,
+                                                "p95":  1703.05,
+                                                "p99":  1710.39,
+                                                "max":  1710.39,
+                                                "avg":  1198.46
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  32,
+                                                  "40903":  224
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  32,
+                                           "distinctOrders":  32,
+                                           "deducted":  32,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-8-tickets-r1",
+                       "buyers":  256,
+                       "stock":  8,
+                       "repeat":  1,
+                       "attempts":  256,
+                       "accepted":  8,
+                       "stockExhausted":  248,
+                       "otherFailures":  0,
+                       "elapsedMillis":  4065.81,
+                       "acceptedQps":  1.97,
+                       "allLatencyMs":  {
+                                            "min":  603.59,
+                                            "p50":  3291.71,
+                                            "p95":  3980.34,
+                                            "p99":  4019.54,
+                                            "max":  4039.24,
+                                            "avg":  2959.13
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  603.59,
+                                                "p50":  760.26,
+                                                "p95":  925.64,
+                                                "p99":  925.64,
+                                                "max":  925.64,
+                                                "avg":  773.22
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  248
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-8-tickets-r2",
+                       "buyers":  256,
+                       "stock":  8,
+                       "repeat":  2,
+                       "attempts":  256,
+                       "accepted":  8,
+                       "stockExhausted":  248,
+                       "otherFailures":  0,
+                       "elapsedMillis":  4412.59,
+                       "acceptedQps":  1.81,
+                       "allLatencyMs":  {
+                                            "min":  517.79,
+                                            "p50":  3489.1,
+                                            "p95":  4344.8,
+                                            "p99":  4379.88,
+                                            "max":  4405.83,
+                                            "avg":  3208.03
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  517.79,
+                                                "p50":  628.82,
+                                                "p95":  801.78,
+                                                "p99":  801.78,
+                                                "max":  801.78,
+                                                "avg":  668.74
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  248
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   },
+                   {
+                       "stage":  "burst-256-buyers-8-tickets-r3",
+                       "buyers":  256,
+                       "stock":  8,
+                       "repeat":  3,
+                       "attempts":  256,
+                       "accepted":  8,
+                       "stockExhausted":  248,
+                       "otherFailures":  0,
+                       "elapsedMillis":  4289.23,
+                       "acceptedQps":  1.87,
+                       "allLatencyMs":  {
+                                            "min":  424.38,
+                                            "p50":  3556.18,
+                                            "p95":  4232.55,
+                                            "p99":  4274.07,
+                                            "max":  4287.8,
+                                            "avg":  3147.6
+                                        },
+                       "successLatencyMs":  {
+                                                "min":  424.38,
+                                                "p50":  501.51,
+                                                "p95":  851.46,
+                                                "p99":  851.46,
+                                                "max":  851.46,
+                                                "avg":  566.8
+                                            },
+                       "businessCodeCounts":  {
+                                                  "0":  8,
+                                                  "40903":  248
+                                              },
+                       "httpStatusCounts":  {
+                                                "200":  256
+                                            },
+                       "errorSamples":  [
+
+                                        ],
+                       "consistency":  {
+                                           "orders":  8,
+                                           "distinctOrders":  8,
+                                           "deducted":  8,
+                                           "released":  0,
+                                           "remaining":  0,
+                                           "oversold":  0
+                                       }
+                   }
+               ],
+    "sustained":  [
+                      {
+                          "stage":  "jmeter-order-create-128",
+                          "threads":  128,
+                          "durationSeconds":  30,
+                          "accepted":  1968,
+                          "sampleCount":  1968,
+                          "okCount":  1968,
+                          "koCount":  0,
+                          "successRate":  1.0,
+                          "successQps":  64.47596894145398,
+                          "latencyMs":  {
+                                            "avg":  1959.3069105691052,
+                                            "p50":  1819.5,
+                                            "p95":  3038.95,
+                                            "p99":  3620.31,
+                                            "max":  4368.0
+                                        },
+                          "consistency":  {
+                                              "orders":  1968,
+                                              "distinctOrders":  1968,
+                                              "deducted":  1968,
+                                              "released":  0,
+                                              "remaining":  498032,
+                                              "oversold":  0
+                                          },
+                          "jmeterExitCode":  0
+                      },
+                      {
+                          "stage":  "jmeter-order-create-256",
+                          "threads":  256,
+                          "durationSeconds":  30,
+                          "accepted":  2621,
+                          "sampleCount":  2621,
+                          "okCount":  2621,
+                          "koCount":  0,
+                          "successRate":  1.0,
+                          "successQps":  83.38635785187071,
+                          "latencyMs":  {
+                                            "avg":  2997.6970621899977,
+                                            "p50":  2780.0,
+                                            "p95":  5106.500000000002,
+                                            "p99":  6003.56000000001,
+                                            "max":  7760.0
+                                        },
+                          "consistency":  {
+                                              "orders":  2621,
+                                              "distinctOrders":  2621,
+                                              "deducted":  2621,
+                                              "released":  0,
+                                              "remaining":  497379,
+                                              "oversold":  0
+                                          },
+                          "jmeterExitCode":  0
+                      }
+                  ]
+}

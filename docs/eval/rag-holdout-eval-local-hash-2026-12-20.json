@@ -1,0 +1,66 @@
+{
+  "generatedBy" : "RagHoldoutConfidenceEvalTest",
+  "date" : "2026-12-20",
+  "provider" : "local-hash",
+  "model" : "local-hash",
+  "dimensions" : 512,
+  "chunkCount" : 103,
+  "k" : 3,
+  "topK" : 3,
+  "confidence" : {
+    "binaryMetric" : "Wilson score interval, 95%",
+    "meanMetric" : "bootstrap percentile interval, 95%, 10000 resamples, fixed seed 20261220"
+  },
+  "holdout" : {
+    "dataset" : "eval/rag-holdout-eval.jsonl",
+    "totalQuestions" : 100,
+    "recallAtK" : 0.95,
+    "recallAtK95CI" : {
+      "lower" : 0.9166666666666665,
+      "upper" : 0.9799999999999999
+    },
+    "mrr" : 0.98,
+    "mrr95CI" : {
+      "lower" : 0.96,
+      "upper" : 0.995
+    },
+    "hitRateAtK" : 1.0,
+    "hitRateAtK95CI" : {
+      "lower" : 0.9630065017930143,
+      "upper" : 1.0
+    },
+    "fullRecallRateAtK" : 0.9,
+    "fullRecallRateAtK95CI" : {
+      "lower" : 0.8256343384950865,
+      "upper" : 0.9447708629393249
+    },
+    "missCount" : 10,
+    "missQuestions" : [ "提交订单后订单有效期是多久？", "同一场次余票显示为什么可能和实际不一致？", "入场时票面需要和订单保持什么一致？", "同一张票可以让同一个人重复占座吗？", "订单状态依次包括哪些？", "为什么同一张电子票重复核销会失败？", "退票申请最晚什么时候提交？", "退款中的电子票可以改签吗？", "演出取消或延期时按什么执行？", "什么情况下才会把票恢复为可入场？" ]
+  },
+  "main" : {
+    "dataset" : "eval/rag-qa.jsonl",
+    "totalQuestions" : 41,
+    "recallAtK" : 1.0,
+    "recallAtK95CI" : {
+      "lower" : 1.0,
+      "upper" : 1.0
+    },
+    "mrr" : 1.0,
+    "mrr95CI" : {
+      "lower" : 1.0,
+      "upper" : 1.0
+    },
+    "hitRateAtK" : 1.0,
+    "hitRateAtK95CI" : {
+      "lower" : 0.9143324298155681,
+      "upper" : 0.9999999999999999
+    },
+    "fullRecallRateAtK" : 1.0,
+    "fullRecallRateAtK95CI" : {
+      "lower" : 0.9143324298155681,
+      "upper" : 0.9999999999999999
+    },
+    "missCount" : 0,
+    "missQuestions" : [ ]
+  }
+}

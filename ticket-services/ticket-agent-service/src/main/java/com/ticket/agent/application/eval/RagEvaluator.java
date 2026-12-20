@@ -46,19 +46,50 @@ public class RagEvaluator {
     public EvalReport evaluate(int k, int topK) {
         int safeK = clamp(k);
         int safeTopK = clamp(topK);
-        int retrievalDepth = Math.max(safeK, safeTopK);
-        List<RagEvalCase> cases = dataset.cases();
-        if (cases.isEmpty()) {
+        List<CaseScore> scores = scoreCases(safeK, safeTopK);
+        if (scores.isEmpty()) {
             return new EvalReport(dataset.resourcePath(), 0, safeK, safeTopK, 0D, 0D, 0D, List.of());
         }
-        List<Double> recalls = new ArrayList<>(cases.size());
-        List<Double> reciprocalRanks = new ArrayList<>(cases.size());
+        List<Double> recalls = new ArrayList<>(scores.size());
+        List<Double> reciprocalRanks = new ArrayList<>(scores.size());
         List<EvalReport.CaseFailure> failures = new ArrayList<>();
         int hitCount = 0;
+        for (CaseScore score : scores) {
+            recalls.add(score.recallAtK());
+            reciprocalRanks.add(score.reciprocalRank());
+            if (score.hitAtK()) {
+                hitCount++;
+            }
+            if (score.recallAtK() < 1D) {
+                RagEvalCase evalCase = score.evalCase();
+                failures.add(new EvalReport.CaseFailure(evalCase.question(), evalCase.expectedKeywords(),
+                        evalCase.sourceHint(), score.sourceRank(), score.keywordRanks(),
+                        formatRetrieved(score.chunks())));
+            }
+        }
+        EvalReport report = new EvalReport(dataset.resourcePath(), scores.size(), safeK, safeTopK,
+                round(RetrievalMetrics.mean(recalls)), round(RetrievalMetrics.mean(reciprocalRanks)),
+                round((double) hitCount / scores.size()), failures);
+        log.info("RAG 评测完成 questions={} k={} topK={} recall@k={} mrr={} hitRate={} failures={}",
+                report.totalQuestions(), report.k(), report.topK(), report.recallAtK(), report.mrr(),
+                report.hitRate(), report.failures().size());
+        return report;
+    }
+
+    /**
+     * 返回每道题的逐题分数，供置信区间/误差分析使用；evaluate 只消费聚合值，不复制匹配逻辑。
+     */
+    public List<CaseScore> scoreCases(int k, int topK) {
+        int safeK = clamp(k);
+        int retrievalDepth = Math.max(safeK, clamp(topK));
+        List<RagEvalCase> cases = dataset.cases();
+        if (cases.isEmpty()) {
+            return List.of();
+        }
+        List<CaseScore> scores = new ArrayList<>(cases.size());
         for (RagEvalCase evalCase : cases) {
             RagResult result = hybridRetriever.retrieve(evalCase.question(), retrievalDepth);
             List<KnowledgeChunk> chunks = result.knowledgeChunks();
-
             List<Integer> keywordRanks = new ArrayList<>(evalCase.expectedKeywords().size());
             List<Integer> ranks = new ArrayList<>(evalCase.expectedKeywords().size() + 1);
             for (String keyword : evalCase.expectedKeywords()) {
@@ -71,25 +102,22 @@ public class RagEvaluator {
                 // 来源也算一个期望项：只关键词命中但来源跑偏，同样说明检索质量有问题
                 ranks.add(sourceRank);
             }
-
-            double recall = RetrievalMetrics.recallAtK(ranks, safeK);
-            recalls.add(recall);
-            reciprocalRanks.add(RetrievalMetrics.reciprocalRank(ranks));
-            if (RetrievalMetrics.hitAtK(ranks, safeK)) {
-                hitCount++;
-            }
-            if (recall < 1D) {
-                failures.add(new EvalReport.CaseFailure(evalCase.question(), evalCase.expectedKeywords(),
-                        evalCase.sourceHint(), sourceRank, keywordRanks, formatRetrieved(chunks)));
-            }
+            scores.add(new CaseScore(evalCase, RetrievalMetrics.recallAtK(ranks, safeK),
+                    RetrievalMetrics.reciprocalRank(ranks), RetrievalMetrics.hitAtK(ranks, safeK),
+                    sourceRank, List.copyOf(keywordRanks), List.copyOf(chunks)));
         }
-        EvalReport report = new EvalReport(dataset.resourcePath(), cases.size(), safeK, safeTopK,
-                round(RetrievalMetrics.mean(recalls)), round(RetrievalMetrics.mean(reciprocalRanks)),
-                round((double) hitCount / cases.size()), failures);
-        log.info("RAG 评测完成 questions={} k={} topK={} recall@k={} mrr={} hitRate={} failures={}",
-                report.totalQuestions(), report.k(), report.topK(), report.recallAtK(), report.mrr(),
-                report.hitRate(), report.failures().size());
-        return report;
+        return List.copyOf(scores);
+    }
+
+    public record CaseScore(
+            RagEvalCase evalCase,
+            double recallAtK,
+            double reciprocalRank,
+            boolean hitAtK,
+            int sourceRank,
+            List<Integer> keywordRanks,
+            List<KnowledgeChunk> chunks
+    ) {
     }
 
     /**

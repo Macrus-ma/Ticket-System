@@ -15,23 +15,30 @@
   "holdoutQuestions" : 5,
   "holdoutRetrieval" : {
     "recallAt3" : 0.6,
-    "mrr" : 0.6333,
+    "mrr" : 0.7333,
     "hitRate" : 1.0
   },
   "mainPassed" : 41,
-  "holdoutPassed" : 5,
-  "misRefused" : 0,
-  "misRefusalRate" : 0.0,
+  "holdoutPassed" : 4,
+  "misRefused" : 1,
+  "misRefusalRate" : 0.0217,
   "noAnswerQuestions" : 3,
   "noAnswerBlocked" : 3,
   "refusalRate" : 1.0,
-  "minAnswerableScore" : 0.3798,
+  "minAnswerableScore" : 0.325,
   "minAnswerableCoverage" : 0.0385,
-  "minAnswerableVectorSimilarity" : 0.518,
+  "minAnswerableVectorSimilarity" : 0.0,
   "maxNoAnswerScore" : 0.3828,
   "maxNoAnswerCoverage" : 0.1,
   "maxNoAnswerVectorSimilarity" : 0.4677,
-  "blockedAnswerable" : [ ],
+  "blockedAnswerable" : [ {
+    "question" : "主办方临时不演了，我还需要在订单里自己点申请吗？",
+    "reason" : "LOW_VECTOR_SIMILARITY",
+    "topScore" : 0.325,
+    "topCoverage" : 0.1364,
+    "topVectorSimilarity" : 0.0,
+    "retrieved" : [ "同一订单可以只退部分票吗", "订单为什么会在超时后自动关闭", "退款成功后订单状态是什么" ]
+  } ],
   "passedNoAnswer" : [ ],
   "noAnswerSignals" : [ {
     "question" : "场馆地下车库 B2 电动车充电桩具体在哪个柱子旁？",
@@ -50,9 +57,9 @@
   }, {
     "question" : "节目结束当晚 23:15 的机场巴士在哪个出口上车？",
     "reason" : "LOW_VECTOR_SIMILARITY",
-    "topScore" : 0.3537,
+    "topScore" : 0.3539,
     "topCoverage" : 0.1,
-    "topVectorSimilarity" : 0.3996,
-    "retrieved" : [ "在哪里查询可改签场次和改签进度", "一场演出有多个场次时如何选择", "什么时候可以现场核销入场" ]
+    "topVectorSimilarity" : 0.3821,
+    "retrieved" : [ "在哪里查询可改签场次和改签进度", "一场演出有多个场次时如何选择", "同名票档在不同场次如何区分" ]
   } ]
 }

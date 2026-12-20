@@ -12,7 +12,7 @@
 {"question":"主办方原因取消演出会全额退款吗","expectedKeywords":["全额退款","不收取手续费"],"sourceHint":"refund-rules.md"}
 {"question":"演出延期后用户可以保留原票吗","expectedKeywords":["保留原票","新场次"],"sourceHint":"refund-rules.md"}
 {"question":"不可抗力导致演出取消会怎么通知用户","expectedKeywords":["短信","站内消息"],"sourceHint":"refund-rules.md"}
-{"question":"平台支持自助改签吗，有什么限制","expectedKeywords":["同价改签","每张电子票仅可改签一次"],"sourceHint":"refund-rules.md"}
+{"question":"平台支持自助改签吗，有什么限制","expectedKeywords":["同节目","每张电子票仅可改签一次"],"sourceHint":"refund-rules.md"}
 {"question":"电子票可以转赠给朋友吗","expectedKeywords":["不支持自助转赠","退票后重新购买"],"sourceHint":"refund-rules.md"}
 {"question":"同一订单里的其他票还能正常使用吗","expectedKeywords":["按票退票","其他票仍可正常使用"],"sourceHint":"refund-rules.md"}
 {"question":"购票流程分为哪几步，需要选择票档和填写购票人吗","expectedKeywords":["选择节目与场次","提交订单并支付"],"sourceHint":"ticketing-rules.md"}
@@ -34,7 +34,7 @@
 {"question":"发票开具之后还能修改抬头和税号吗","expectedKeywords":["不支持修改","税号"],"sourceHint":"ticketing-rules.md"}
 {"question":"已经开具发票的订单还能不能退票","expectedKeywords":["冲红","退票"],"sourceHint":"ticketing-rules.md"}
 {"question":"电子票在开演前多久不能改签","expectedKeywords":["2 小时","截止改签"],"sourceHint":"refund-rules.md"}
-{"question":"改签需要满足哪些条件","expectedKeywords":["同节目","同票档名","同价格"],"sourceHint":"refund-rules.md"}
+{"question":"改签需要满足哪些条件","expectedKeywords":["可入场且未改签过","开演前 2 小时"],"sourceHint":"refund-rules.md"}
 {"question":"有座位的电子票改签时怎么选新座位","expectedKeywords":["目标场次","选择目标场次的座位"],"sourceHint":"refund-rules.md"}
 {"question":"已经核销的电子票还能退票吗","expectedKeywords":["已核销","不能退票"],"sourceHint":"refund-rules.md"}
 {"question":"入场核销需要核验哪些信息","expectedKeywords":["姓名","证件后 4 位"],"sourceHint":"ticketing-rules.md"}
