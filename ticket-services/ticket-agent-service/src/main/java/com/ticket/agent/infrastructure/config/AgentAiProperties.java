@@ -88,11 +88,11 @@ public class AgentAiProperties {
         private double similarityThreshold = 0.1d;
 
         /** 重排权重：查询词覆盖率 / 标题命中 / 向量相似度 */
-        private double coverageWeight = 0.55d;
+        private double coverageWeight = 0.45d;
 
-        private double titleWeight = 0.25d;
+        private double titleWeight = 0.15d;
 
-        private double vectorWeight = 0.20d;
+        private double vectorWeight = 0.40d;
     }
 
     @Data

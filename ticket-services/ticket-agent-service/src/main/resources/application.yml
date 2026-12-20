@@ -114,9 +114,9 @@ ticket:
       rrf-k: ${RAG_RRF_K:60}
       rerank: ${RAG_RERANK:true}
       similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
-      coverage-weight: 0.55
-      title-weight: 0.25
-      vector-weight: 0.20
+    coverage-weight: 0.45
+    title-weight: 0.15
+    vector-weight: 0.40
     # ---------- 模型熔断 ----------
     # 连续失败达到阈值就打开熔断，冷却期内直接走降级回答，避免每个请求都等模型超时；
     # 冷却结束进入半开，只放一个探测请求，成功即关闭。

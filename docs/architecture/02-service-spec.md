@@ -479,7 +479,8 @@ public interface PaymentChannel {
 3. **向量库与降级**：主检索走 ES 3 节点 dense_vector kNN（多节点客户端轮询/故障摘除，每版本独立索引）；
    ES 不可用时从 Redis 快照加载内存 `SimpleVectorStore` 做语义降级；Redis 也不可用时退回关键词。发布/回滚同步 ES/Redis。
 4. **混合召回**：向量路 + 关键词路（BM25）各取 `topK × candidate-multiplier` 个候选；
-   RRF 融合，再按 `coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度` 重排。
+   RRF 融合，再按 `coverage-weight × 查询词覆盖率 + title-weight × 标题命中 + vector-weight × 向量相似度` 重排
+   （默认权重 0.45 / 0.15 / 0.40）。
 5. **证据门槛**：`EvidenceGate` 校验证据数量、覆盖度、重排分、向量相似度（真实 embedding 与关键词/本地哈希阈值分开）；
    不足时固定拒答，不调用生成模型；阈值用 41 主题 + 5 校准留出题 + 3 无答案题校准（见 `docs/ai-eval.md`）。
 6. **生成后裁判**：本轮有检索片段或工具/MCP 结果时，回答生成后经 `AnswerJudgeService` 校验；

@@ -704,14 +704,14 @@ sequenceDiagram
 4. **RAG 检索**（`KnowledgeBase`、`KnowledgeVectorIndex`、`HybridRetriever`、`LocalHashEmbeddingModel`、`AiRagConfig`、`RagResult`）：
 - 知识库：2 篇 Markdown 规则（`src/main/resources/knowledge/`）切块；当前约 103 个片段；关键词用 BM25/同义词，向量用 `SimpleVectorStore`（内存，重启重建）。
    - Embedding：默认本地哈希（512 维、确定性、离线、**无语义泛化**）；可切 OpenAI 兼容 `text-embedding-v3`；远程初始化失败回退本地。
-   - 混合检索（v2 默认）：向量召回 + 关键词召回 → RRF 融合（`k=60`）→ 按覆盖率 0.55 / 标题 0.25 / 向量 0.20 加权重排；`rag.version=1`、索引未就绪或向量异常时退回纯关键词。参数在 `application.yml` 与 `HybridRetriever`。
+- 混合检索（v2 默认）：向量召回 + 关键词召回 → RRF 融合（`k=60`）→ 按覆盖率 0.45 / 标题 0.15 / 向量 0.40 加权重排；`rag.version=1`、索引未就绪或向量异常时退回纯关键词。参数在 `application.yml` 与 `HybridRetriever`。
    - 回答要求"片段未覆盖就说规则库未收录"；`CitationFormatter` 去重后附加最多 3 条来源；前端/测试都会用到引用。
 5. **安全与稳定**（`GuardrailService`、`QueryRewriter`、`ModelCircuitBreaker`、`AiModelRegistry`、`AssistantPrompts`）：Prompt 注入/PII 脱敏、回答约束、查询改写；模型失败熔断（连续 3 次失败/30 秒冷却/半开探测），运行期自动回退可用模型。
 6. **MCP 运维助手**：`ticket-agent-service` 用 Streamable HTTP 暴露指标/日志工具（Eureka 服务列表、健康、JVM/GC/线程/CPU、日志/trace 查询等）；agent 通过 `McpToolCatalog` 懒加载，失败冷却（约 30 秒）并降级到本地 `OpsTools`（服务列表/健康/JVM/日志/AI 调用链路，和 MCP 工具部分重叠、能力互补）；`/api/agent/observability/mcp` 可看连接状态/最近错误。先读 `McpToolCatalog` 与 `OpsTools`，再看 server 的工具实现。
 7. **会话、可观测与评测**：
    - 表：`d_chat_session`、`d_chat_history`、`d_ai_trace`、`d_operation_log`；接口 `/api/agent/chat/sessions`、`/api/agent/observability/{today,traces,conversations,mcp}`。
-   - 评测：41 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=1.0000、MRR=1.0000、k=1 Recall=0.9756（见 `docs/ai-eval.md`）；另有 100 题独立报告留出集（真实 embedding Recall@3=0.9533，95% CI [0.9233, 0.9800]）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
-   - **诚实理解评测**：正式知识库只有 2 篇文档、103 个片段；41 道主评测题之外还有 100 道独立报告留出题，但本地哈希向量仍无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
+   - 评测：41 题 `src/main/resources/eval/rag-qa.jsonl`；`RagBaselineEvalTest` 不启 Spring、不连模型；当前本地哈希基线 Recall@3=1.0000、MRR=1.0000、k=1 Recall=0.9756（见 `docs/ai-eval.md`）；另有 100 题报告留出集（权重调参后复测，真实 embedding Recall@3=0.9600，95% CI [0.9333, 0.9833]）。`RagEmbeddingEvalTest` 需真实 embedding key；`AnswerQuality` 看拒答率/幻觉率；`POST /api/agent/admin/rag/eval`、`/api/agent/admin/rag/answer-quality` 是管理端入口（ADMIN）。
+   - **诚实理解评测**：正式知识库只有 2 篇文档、103 个片段；41 道主评测题之外还有 100 道报告留出题（其指标已被本轮权重选择观察，不再视为严格盲测），本地哈希向量仍无语义能力；它只证明"同口径回归可比较"，不能证明生产 RAG 效果。写出这句话，比背指标更重要。
 
 **按顺序读**
 
@@ -998,7 +998,7 @@ sequenceDiagram
 28. **没有配置 AI Key 时，三个助手分别会怎样？**
     模型注册表没有可用模型；规则助手仍可走混合检索并返回命中原文+引用；贴心/运维助手返回"AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。"之类的提示；服务正常启动，不抛 500。`/api/agent/models` 可看状态。
 29. **RAG 的召回/融合/重排流程是什么？默认 embedding 有什么局限？**
-    知识文档切块入内存向量库；向量召回（或本地哈希向量）+ 关键词 BM25 召回 → RRF 融合（k=60）→ 按覆盖率 0.55/标题 0.25/向量 0.20 重排；纯关键词是降级路径；引用去重后附加来源。默认本地哈希 512 维是确定性的，但无语义泛化；生产应换真实 embedding 并用同题重跑。
+    知识文档切块入内存向量库；向量召回（或本地哈希向量）+ 关键词 BM25 召回 → RRF 融合（k=60）→ 按覆盖率 0.45/标题 0.15/向量 0.40 重排；纯关键词是降级路径；引用去重后附加来源。默认本地哈希 512 维是确定性的，但无语义泛化；生产应换真实 embedding 并用同题重跑。
 30. **MCP 不可用时运维助手为什么还能回答？**
     MCP 工具目录懒加载、失败冷却约 30 秒并返回空；运维助手同时挂了本地 `OpsTools`，不可用时退到本地 actuator/Eureka 查询；`/api/agent/observability/mcp` 记录连接/最近错误。没有 agent-service 不是整个运维能力不可用。
 31. **41 题 RAG 评测的 Recall@3=1.0000（本地哈希）、k=1 Recall=0.9756 能说明什么、不能说明什么？**
