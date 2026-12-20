@@ -37,6 +37,7 @@ import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * 真实模型基线评测的离线假世界：ID 与题面一致，客户端用 JDK 动态代理返回确定性数据，
@@ -145,6 +146,11 @@ final class AgentEvalWorld {
             @Override
             public AiTraceTodayStats todayStats(LocalDateTime begin) {
                 return new AiTraceTodayStats(0, 0, 0, 0);
+            }
+
+            @Override
+            public Optional<AiTrace> findLatestByConversationId(String chatId, Long userId) {
+                return Optional.empty();
             }
         };
         this.toolAuditRecorder = new ToolAuditRecorder(operationLogRepository);

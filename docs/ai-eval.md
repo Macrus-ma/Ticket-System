@@ -422,3 +422,50 @@ hard no-answer 40 题包含大量缺上下文/个人数据/多轮诱导题，规
   `agent-36` 本轮漏调 `getRefundQuote`（工具选择偶发失败）。这三项保留在报告，不用手工改分掩盖。
 - 当前三角色 10 题基线同批复跑 10/10（此前一轮 9/10 为安全场景复述占位密钥），共 27,378 tokens；
   报告已更新为 `docs/eval/agent-baseline-deepseek-2026-12-20.json`。
+
+## 16. 成本治理、缓存、记忆与反馈闭环（2026-12-20）
+
+### 16.1 成本治理与任务路由
+
+- 主回答 token、工具多轮 token（`AiCallContext` 汇总 `TracingToolCallingManager` 每轮 usage）与裁判模型 token
+  合并后写入 `d_ai_trace` 的 prompt/completion/total_tokens；`d_ai_trace.estimated_cost` 按模型配置的
+  `input-price-per-million-tokens` / `output-price-per-million-tokens` 计算（默认 0，配置后生效；
+  embedding 与离线评测 token 不混入聊天预算）。
+- 预算默认 `AI_BUDGET_USER_DAILY_TOKENS=200000`、`AI_BUDGET_SESSION_TOKENS=50000`，达到 80% 记录告警
+  metric/日志，达到 100% 在调用模型前降级为规则库离线回答；所有阈值与禁用开关可通过环境变量配置。
+- 模型按任务路由：`ticket.ai.task-routing.{agent,rule,assistant,ops}` 支持指定 model 与 fallbacks，
+  未配置或不可用时继续走现有 default-model；fallback 只接受已配置 Key 的模型。测试用 stub 验证路由顺序，
+  额外便宜模型未配置 Key 时不会启用。
+- AI 请求按用户分钟窗口限流（默认 30 次/分钟，`AI_RATE_LIMIT_ENABLED`/`AI_RATE_LIMIT_MAX_REQUESTS_PER_MINUTE`）；
+  预算/限流缓存故障时 fail-open，不阻断正常对话；`AiMetrics` 暴露预算告警/耗尽事件。
+
+### 16.2 规则答案缓存
+
+- 只缓存公共规则 RAG（RULE）的最终回答与引用来源，key 由知识库版本、模型 id、prompt 版本
+  （默认 `rule-v1`）和归一化问题（去空白/标点、小写）共同决定；工具、订单、个性化/AGENT 回答不进入缓存。
+- 缓存命中时不调用生成模型，直接在回答与 trace 中标注 `cache-rule`/`ANSWER_CACHE_HIT`；缓存 TTL 默认 30 分钟，
+  可用 `AI_ANSWER_CACHE_ENABLED`、`AI_ANSWER_CACHE_TTL_MINUTES`、`AI_ANSWER_CACHE_PROMPT_VERSION` 配置。
+  知识库版本变化或模型变化会使旧缓存自然失效。
+
+### 16.3 记忆
+
+- 会话摘要 `SessionSummaryService` 使用 KV 按 chatId 存最近若干条 user/assistant 文本的确定性截断摘要
+  （默认 6 条、600 字、24 小时 TTL，不额外调用模型）；在模型系统提示词中作为“本会话此前摘要”注入。
+- 用户显式偏好 `UserPreferenceService` 按 userId 整键存 JSON 列表（id/content/expiresAt），默认 7 天 TTL、
+  最多 20 条、单条 200 字；支持查看/新增/删除，写入刷新整键 TTL；偏好内容只来自用户主动填写，不包含模型推断画像。
+  API：`GET /agent/preferences`、`POST /agent/preferences`、`DELETE /agent/preferences/{id}`；前端 AI 聊天侧栏提供
+  最小可用的查看/添加/删除/到期时间。
+- 已知限制：偏好整键读改写（现有 KV 接口无 CAS），跨实例并发添加可能丢更新；单条 expiresAt 在添加时计算，
+  其他条目写入只刷新整键 TTL；偏好与摘要注入会占用少量 prompt token（计入预算）。
+
+### 16.4 反馈闭环
+
+- 新表 `d_ai_feedback`（迁移 `sql/migrations/20261220-agent-feedback.sql`，并同步 `sql/05_ticket_agent.sql`
+  全新安装定义），记录 traceId/chatId/userId/rating/知识版本/工具轨迹/comment；`FeedbackService` 校验会话归属与
+  rating 仅 1/-1，traceId 缺省时按 chatId+userId 回填最近 trace，知识版本取当前 active 版本，
+  工具轨迹从操作日志按 traceId 提取（查询失败降级为空，不阻断反馈）。
+- API：`POST /agent/feedback`、`GET /agent/feedback`、`GET /agent/feedback/candidates`（管理员可导出全量候选，
+  普通用户仅自己的数据，返回反馈 + 最近消息 + 知识版本 + 工具轨迹；不直接落盘导出文件）。
+- 前端每条助手消息（确认卡片外）提供“有用/没用”按钮，独立提交态与失败提示；无 chatId 时不显示。
+  当前前端未传 traceId/comment（后端保留可选字段并回填最近 trace），如后续需要精确关联某一轮回答，
+  需在 SSE done 事件补 traceId 或由前端额外携带。

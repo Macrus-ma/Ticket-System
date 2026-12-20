@@ -1,5 +1,6 @@
 package com.ticket.agent.infrastructure.ai;
 
+import com.ticket.agent.application.TokenUsage;
 import com.ticket.agent.domain.model.AssistantType;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.prompt.Prompt;
@@ -47,6 +48,12 @@ public final class AiCallContext {
     private final Set<String> toolEvidence = Collections.synchronizedSet(new LinkedHashSet<>());
 
     private volatile boolean toolsExecuted;
+
+    private final AtomicInteger promptTokens = new AtomicInteger();
+
+    private final AtomicInteger completionTokens = new AtomicInteger();
+
+    private final AtomicInteger totalTokens = new AtomicInteger();
 
     public AiCallContext(Long userId, String chatId, String traceId, AssistantType type, String modelId, int maxRounds) {
         this.userId = userId;
@@ -101,6 +108,21 @@ public final class AiCallContext {
 
     public int toolRounds() {
         return toolRounds.get();
+    }
+
+    /** 汇总工具轮/裁判等非最终回答轮次的 token，最终回答由调用方另行合并。 */
+    public void observeUsage(TokenUsage usage) {
+        if (usage == null) {
+            return;
+        }
+        promptTokens.addAndGet(Math.max(0, usage.promptTokens()));
+        completionTokens.addAndGet(Math.max(0, usage.completionTokens()));
+        totalTokens.addAndGet(Math.max(0, usage.totalTokens() > 0
+                ? usage.totalTokens() : usage.promptTokens() + usage.completionTokens()));
+    }
+
+    public TokenUsage accumulatedUsage() {
+        return new TokenUsage(promptTokens.get(), completionTokens.get(), totalTokens.get());
     }
 
     public java.util.Set<String> allToolNames() {

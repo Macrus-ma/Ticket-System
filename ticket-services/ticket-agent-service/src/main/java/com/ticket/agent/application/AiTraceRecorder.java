@@ -9,7 +9,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.util.Objects;
 
 /**
@@ -24,6 +23,8 @@ public class AiTraceRecorder {
     private static final int MAX_ERROR_LENGTH = 500;
 
     private final AiTraceRepository aiTraceRepository;
+
+    private final AiCostCalculator aiCostCalculator;
 
     public void record(String traceId, String conversationId, Long userId, String model, AssistantType type,
                        TokenUsage usage, long latencyMs, boolean success, String errorMessage) {
@@ -40,7 +41,7 @@ public class AiTraceRecorder {
                     usage.completionTokens(),
                     usage.totalTokens(),
                     latency,
-                    BigDecimal.ZERO,
+                    aiCostCalculator.estimate(model, usage),
                     success ? 1 : 0,
                     truncate(errorMessage),
                     null);

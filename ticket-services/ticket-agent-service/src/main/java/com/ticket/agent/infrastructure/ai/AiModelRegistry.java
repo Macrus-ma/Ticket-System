@@ -95,6 +95,23 @@ public class AiModelRegistry {
     }
 
     /**
+     * 按任务路由解析模型：用户显式请求优先；否则任务配置模型可用时使用；最后回退现有 default-model。
+     */
+    public Optional<String> resolveForTask(String task, String requestedModel) {
+        if (StringUtils.hasText(requestedModel)) {
+            return resolve(requestedModel);
+        }
+        AgentAiProperties.TaskRoutingSpec spec = taskSpec(task);
+        if (spec != null && StringUtils.hasText(spec.getModel())) {
+            String model = spec.getModel().trim();
+            if (configuredModels().containsKey(model)) {
+                return Optional.of(model);
+            }
+        }
+        return resolve(null);
+    }
+
+    /**
      * 获取指定模型的 ChatClient。模型未配置、构建失败时返回空 Optional，
      * 调用方统一走降级路径，而不是在业务里判 null。
      */
@@ -136,6 +153,33 @@ public class AiModelRegistry {
         }
         ids.addAll(configuredModels().keySet());
         return List.copyOf(ids);
+    }
+
+    /**
+     * 任务级 fallback 顺序：当前模型优先，其次任务配置的 fallback（只取已配置 Key 的模型），最后其余可用模型。
+     */
+    public List<String> fallbackCandidates(String preferredModelId, String task) {
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        if (StringUtils.hasText(preferredModelId)) {
+            ids.add(preferredModelId.trim());
+        }
+        AgentAiProperties.TaskRoutingSpec spec = taskSpec(task);
+        if (spec != null && spec.getFallbacks() != null) {
+            for (String fallback : spec.getFallbacks()) {
+                if (StringUtils.hasText(fallback) && configuredModels().containsKey(fallback.trim())) {
+                    ids.add(fallback.trim());
+                }
+            }
+        }
+        ids.addAll(configuredModels().keySet());
+        return List.copyOf(ids);
+    }
+
+    private AgentAiProperties.TaskRoutingSpec taskSpec(String task) {
+        if (!StringUtils.hasText(task) || properties.getTaskRouting() == null) {
+            return null;
+        }
+        return properties.getTaskRouting().get(task.trim());
     }
 
     private ChatClient build(AgentAiProperties.ModelSpec spec) {

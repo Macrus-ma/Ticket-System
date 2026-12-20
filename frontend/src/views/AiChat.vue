@@ -67,6 +67,13 @@ const mcpLoading = ref(false)
 const mcpError = ref('')
 const mcpLoaded = ref(false)
 
+const preferences = ref([])
+const preferencesLoading = ref(false)
+const preferencesError = ref('')
+const preferenceDraft = ref('')
+const preferenceSubmitting = ref(false)
+const preferenceDeletingId = ref('')
+
 let messageSeed = 0
 
 const currentAssistant = computed(
@@ -98,6 +105,9 @@ const mcpFacts = computed(() => {
 
 onMounted(() => {
   loadModels()
+  if (isLoggedIn.value) {
+    loadPreferences()
+  }
 })
 
 onBeforeUnmount(() => {
@@ -165,6 +175,20 @@ function messageId(role) {
   return `${role}-${Date.now()}-${messageSeed}`
 }
 
+function createAssistantMessage({ content = '', streaming = true } = {}) {
+  return reactive({
+    id: messageId('assistant'),
+    role: 'assistant',
+    content,
+    streaming,
+    confirmation: null,
+    feedbackRating: null,
+    feedbackSubmitted: false,
+    feedbackSubmitting: false,
+    feedbackError: ''
+  })
+}
+
 async function sendMessage() {
   if (!isLoggedIn.value || streamingType.value !== null) {
     return
@@ -184,13 +208,7 @@ async function sendMessage() {
     role: 'user',
     content: text
   })
-  const reply = reactive({
-    id: messageId('assistant'),
-    role: 'assistant',
-    content: '',
-    streaming: true,
-    confirmation: null
-  })
+  const reply = createAssistantMessage()
   session.messages.push(reply)
   draft.value = ''
   streamingType.value = type
@@ -305,13 +323,7 @@ async function confirmAction(message, session, type) {
     role: 'user',
     content: '已确认'
   })
-  const reply = reactive({
-    id: messageId('assistant'),
-    role: 'assistant',
-    content: '',
-    streaming: true,
-    confirmation: null
-  })
+  const reply = createAssistantMessage()
   session.messages.push(reply)
   streamingType.value = type
   scrollIfActive(type)
@@ -383,17 +395,91 @@ async function cancelAction(message, session, type) {
       role: 'user',
       content: '已取消'
     })
-    session.messages.push({
-      id: messageId('assistant'),
-      role: 'assistant',
-      content: '已取消本次操作，不会执行下单或占用库存。'
-    })
+    session.messages.push(
+      createAssistantMessage({ content: '已取消本次操作，不会执行下单或占用库存。', streaming: false })
+    )
   } catch (error) {
     confirmation.status = 'pending'
     errors[type] = describeRequestError(error, '取消操作失败，请稍后重试。')
   } finally {
     confirmation.submitting = false
     scrollIfActive(type)
+  }
+}
+
+async function submitFeedback(message, session, rating) {
+  if (!message || message.feedbackSubmitting || message.feedbackSubmitted) {
+    return
+  }
+  const chatId = session.chatId
+  if (!chatId) {
+    return
+  }
+  message.feedbackSubmitting = true
+  message.feedbackError = ''
+  try {
+    await agentApi.submitFeedback({ chatId, rating })
+    message.feedbackRating = rating
+    message.feedbackSubmitted = true
+  } catch (error) {
+    message.feedbackError = describeRequestError(error, '反馈提交失败，请稍后重试。')
+  } finally {
+    message.feedbackSubmitting = false
+  }
+}
+
+async function loadPreferences() {
+  if (!isLoggedIn.value || preferencesLoading.value) {
+    return
+  }
+  preferencesLoading.value = true
+  preferencesError.value = ''
+  try {
+    const data = await agentApi.listPreferences()
+    preferences.value = Array.isArray(data) ? data : []
+  } catch (error) {
+    preferencesError.value = describeRequestError(error, '偏好加载失败，请稍后重试。')
+  } finally {
+    preferencesLoading.value = false
+  }
+}
+
+async function addPreference() {
+  if (!isLoggedIn.value || preferenceSubmitting.value) {
+    return
+  }
+  const content = preferenceDraft.value.trim()
+  if (!content) {
+    return
+  }
+  preferenceSubmitting.value = true
+  preferencesError.value = ''
+  try {
+    const created = await agentApi.addPreference(content)
+    if (created?.id) {
+      preferences.value = [...preferences.value.filter(item => item.id !== created.id), created]
+    }
+    preferenceDraft.value = ''
+  } catch (error) {
+    preferencesError.value = describeRequestError(error, '偏好保存失败，请稍后重试。')
+  } finally {
+    preferenceSubmitting.value = false
+  }
+}
+
+async function deletePreference(id) {
+  if (!id || preferenceDeletingId.value) {
+    return
+  }
+  preferenceDeletingId.value = id
+  preferencesError.value = ''
+  try {
+    await agentApi.deletePreference(id)
+    preferences.value = preferences.value.filter(item => item.id !== id)
+  } catch (error) {
+    preferencesError.value = describeRequestError(error, '偏好删除失败，请稍后重试。')
+  } finally {
+    preferenceDeletingId.value = ''
   }
 }
 
@@ -578,6 +664,38 @@ function modelOptionLabel(model) {
                   <span></span><span></span><span></span>
                 </div>
               </template>
+              <div
+                v-if="message.role === 'assistant' && !message.streaming && currentSession.chatId"
+                class="feedback-row"
+              >
+                <template v-if="message.feedbackSubmitted">
+                  <span class="feedback-done">
+                    已反馈：{{ message.feedbackRating === 1 ? '有用' : '没用' }}
+                  </span>
+                </template>
+                <template v-else>
+                  <span>这个回答有帮助吗？</span>
+                  <button
+                    type="button"
+                    class="feedback-btn"
+                    :disabled="message.feedbackSubmitting"
+                    @click="submitFeedback(message, currentSession, 1)"
+                  >
+                    有用
+                  </button>
+                  <button
+                    type="button"
+                    class="feedback-btn"
+                    :disabled="message.feedbackSubmitting"
+                    @click="submitFeedback(message, currentSession, -1)"
+                  >
+                    没用
+                  </button>
+                  <span v-if="message.feedbackError" class="feedback-error">
+                    {{ message.feedbackError }}
+                  </span>
+                </template>
+              </div>
             </div>
           </div>
         </div>
@@ -678,6 +796,53 @@ function modelOptionLabel(model) {
           <p class="sidebar-note">切换助手不会丢掉各自会话，chatId 会随下一次消息继续提交。</p>
         </div>
 
+        <div v-if="isLoggedIn" class="sidebar-card">
+          <div class="sidebar-card-head">
+            <h2>我的偏好</h2>
+            <button type="button" class="text-action" :disabled="preferencesLoading" @click="loadPreferences">
+              {{ preferencesLoading ? '读取中…' : '刷新' }}
+            </button>
+          </div>
+          <form class="preference-form" @submit.prevent="addPreference">
+            <label class="sr-only" for="preference-input">新增偏好</label>
+            <textarea
+              id="preference-input"
+              v-model="preferenceDraft"
+              rows="2"
+              maxlength="200"
+              placeholder="例如：优先靠中排座位，避免周末场次"
+            ></textarea>
+            <button
+              type="submit"
+              class="btn btn-primary btn-sm"
+              :disabled="preferenceSubmitting || !preferenceDraft.trim()"
+            >
+              {{ preferenceSubmitting ? '保存中…' : '添加' }}
+            </button>
+          </form>
+          <p v-if="preferencesError" class="sidebar-note text-warning">{{ preferencesError }}</p>
+          <p v-else-if="!preferencesLoading && preferences.length === 0" class="sidebar-note">
+            暂无保存的偏好。可在这里填写你希望助手记住的偏好。
+          </p>
+          <ul v-else class="preference-list">
+            <li v-for="item in preferences" :key="item.id" class="preference-item">
+              <div>
+                <span>{{ item.content }}</span>
+                <small>到期：{{ formatDateTime(item.expiresAt) }}</small>
+              </div>
+              <button
+                type="button"
+                class="text-action text-danger"
+                :disabled="preferenceDeletingId === item.id"
+                @click="deletePreference(item.id)"
+              >
+                {{ preferenceDeletingId === item.id ? '删除中…' : '删除' }}
+              </button>
+            </li>
+          </ul>
+          <p class="sidebar-note">偏好仅当前账号可见，默认 7 天有效；添加或删除会刷新整体有效期。</p>
+        </div>
+
         <div v-if="activeType === 3" class="sidebar-card">
           <div class="sidebar-card-head">
             <h2>MCP 连接</h2>
@@ -756,5 +921,106 @@ function modelOptionLabel(model) {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.feedback-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.feedback-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.feedback-btn:hover:not(:disabled) {
+  border-color: var(--line-strong);
+  background: var(--surface-alt);
+}
+
+.feedback-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.feedback-done {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.feedback-error {
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.preference-form {
+  display: grid;
+  gap: 8px;
+}
+
+.preference-form textarea {
+  width: 100%;
+  min-height: 64px;
+  padding: 9px 11px;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 1.5;
+  resize: vertical;
+}
+
+.preference-form textarea:focus {
+  outline: 0;
+  border-color: var(--primary);
+  box-shadow: 0 0 0 2px var(--primary-soft);
+}
+
+.preference-list {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.preference-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+}
+
+.preference-item > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.preference-item span {
+  color: var(--ink);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.preference-item small {
+  color: var(--muted);
+  font-size: 10px;
 }
 </style>

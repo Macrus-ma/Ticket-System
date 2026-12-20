@@ -136,7 +136,9 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 ### AI Agent（Spring AI 2.1）
 
 - **贴心助手**：Function Calling 查询节目/票档、创建订单、查询最新订单
+- **统一 AGENT**：默认智能入口，每轮 RAG + 只读票务工具（票夹/票详情/订单/改签选项/退票试算），证据由 RAG 与工具结果联合判定；`createOrder/changeTicket/refundTicket` 写工具由 `AI_AGENT_WRITE_ENABLED`（默认关闭）开启并经确认卡片执行，保留 assistant/rule/ops 兼容
 - **规则助手**：RAG v2 —— 向量 + 关键词双路召回、RRF 融合、覆盖率重排；主检索走 ES 3 节点 kNN（dense_vector，多节点客户端轮询/故障摘除），ES 不可用时加载 Redis 快照做内存语义降级，Redis 也不可用时退回关键词；Embedding 默认本机 Ollama `qwen3-embedding:0.6b`（1024 维），远程不可用时回退本地哈希；未发布知识版本时退回 classpath 知识库
+- **检索增强**：ES BM25+kNN 混合检索（text 映射 + 标题加权，异常回退内存 BM25+kNN），可用本地 ONNX `bge-reranker-base` cross-encoder 精排（模型仓库外存放，默认关闭，失败回退启发式）；含 100 题冻结集、40 题 hard no-answer 与 146 题全量门槛校准
 - **知识库版本管理**：MySQL 不可变版本/文档/片段表；ADMIN 接口列出、从 classpath 或上传 Markdown 创建草稿、发布、回滚、重建索引；发布原子切换 active 版本并同步 ES/Redis，回滚复用已持久化向量/索引，多实例短轮询自动生效；前端 `/admin/knowledge` 管理页
 - **拒答门槛与二次校验**：检索证据门槛不足直接拒答不调生成模型；有检索片段/工具结果的回答生成后经模型裁判二次校验（`supported/partial/unsupported`，仅 `unsupported` 拒答，`partial` 保留提示；裁判超时/异常 fail-closed）；流式回答缓冲完整答案后校验再输出；指标 `ticket.ai.answer.guard`、`ticket.ai.chat{result=refused}` 与 `d_ai_trace` 记录
 - **运维助手**：通过内置 MCP 工具服务（`/mcp` Streamable HTTP，随 agent 进程暴露）提供工具：服务列表、健康、JVM/GC/线程/CPU 指标、日志检索含按 traceId 查询；MCP 客户端不可用时降级为本地 OpsTools（服务列表、服务健康、JVM 内存、业务操作日志、AI 调用链路）；`/api/agent/observability/mcp` 可查连接状态
@@ -146,6 +148,9 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **写操作两步确认**：`createOrder` 标记 `requiresConfirmation` 后模型请求只暂停不执行；服务端预校验订单摘要并写一次性确认单（Redis，5 分钟、绑定用户/会话/工具/参数指纹），前端聊天流内卡片确认；确认接口返回 SSE 续跑，同步接口直接拒绝写工具
 - **工具轮次预算与轨迹**：最多 5 轮工具调用（可配），超限后下一轮强制不带工具收尾；每轮模型/工具/耗时/token 写 `d_operation_log`（`AiRound`），不迁移 `d_ai_trace`
 - **模型链路 PII 脱敏**：手机号/身份证/邮箱/银行卡在发给模型前替换为稳定占位符，回答流式/同步还原，工具参数还原、工具结果回传模型前再脱敏；脱敏链路异常 fail-closed 拒绝本次模型调用
+- **成本与预算**：主回答 + 工具多轮 + 裁判 token 合并落 `d_ai_trace`，按模型单价估算成本；默认每用户每日 20 万 token、每会话 5 万 token，80% 告警、100% 降级规则离线回答，支持按任务模型/fallback 路由与用户分钟级 AI 限流
+- **规则缓存与记忆**：公共规则 RAG 答案缓存按知识库版本/模型/prompt 版本隔离；会话摘要（确定性截断）与用户显式偏好（查看/新增/删除、TTL、最多 20 条）优先从 KV 读取；不做模型推断画像
+- **反馈闭环**：`d_ai_feedback` 记录有用/没用、traceId、知识版本与工具轨迹，`/agent/feedback` 提供提交/列表/评测候选导出，前端助手消息底部提供反馈按钮
 - 会话历史、调用链路（tokens/耗时/成功率）持久化与统计接口
 - 未配置 AI Key 时服务可正常启动：规则助手仍走 RAG v2（embedding 不可用时回退本地哈希）返回命中原文与引用；贴心/运维助手返回「AI 模型未配置：请设置环境变量 AI_API_KEY 后重试。」
 
@@ -154,7 +159,7 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - **配置中心**：Nacos（`ticket-framework/ticket-common-config` 自定义 ConfigData 客户端）；`ticket-common.yml` + `<服务名>.yml` 两级 dataId，启动拉取、运行期热更新（`@ConfigurationProperties` 自动重绑、`@RefreshScope` 刷新），Nacos 不可用时自动降级本地配置；默认配置在 `docker/nacos/config/` 版本化，`tools/nacos/seed-config.ps1` 一键发布
 - **限流规则管理**：`ticket-admin-service` 维护规则（路径/维度/限额/窗口/优先级），写库后同步 Redis Hash 并递增版本号；网关轮询版本热加载，无动态规则时回退 yml 静态规则
 - **监控中心**：`ticket-admin-service`（:10082，自研）从 Eureka 拉服务实例并聚合 `/actuator/health`、内存/CPU 指标，内嵌仪表盘自动刷新，异常实例可推送钉钉/企业微信 webhook
-- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/改签补差退差与支付轮询）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 三助手 SSE（含写操作确认卡片）、知识库管理页、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
+- **前端**：`frontend/`（Vue 3 + Vite）覆盖登录注册、节目/场次/选座下单（含风控图形验证码挑战）、订单与 Mock/支付宝支付、我的票夹（二维码/按票退票/改签补差退差与支付轮询）、通知铃铛与通知列表（SSE 实时未读、邮件/短信偏好）、核销扫码台、票务管理页（限购/风控/黑名单/补票/核销员授权/用户角色）、AI 统一 AGENT 默认入口（兼容三助手 SSE、含写操作确认卡片/反馈按钮/我的偏好）、知识库管理页、原管理端（节目/ES/限流规则/渠道）、监控中心入口、通知运维入口与支付渠道对账只读页
 
 ### 深度验证（可测量、可故障、可演进）
 

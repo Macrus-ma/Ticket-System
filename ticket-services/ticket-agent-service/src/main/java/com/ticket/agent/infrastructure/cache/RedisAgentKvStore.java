@@ -65,4 +65,20 @@ public class RedisAgentKvStore implements AgentKvStore {
             throw new AgentKvStoreException("删除 Agent 缓存失败", e);
         }
     }
+
+    @Override
+    public long increment(String key, long delta, Duration ttl) {
+        try {
+            Long value = redis.opsForValue().increment(key, delta);
+            if (value == null) {
+                throw new AgentKvStoreException("Agent 缓存计数失败", null);
+            }
+            if (value == delta) {
+                redis.expire(key, ttl);
+            }
+            return value;
+        } catch (RuntimeException e) {
+            throw new AgentKvStoreException("Agent 缓存计数失败", e);
+        }
+    }
 }

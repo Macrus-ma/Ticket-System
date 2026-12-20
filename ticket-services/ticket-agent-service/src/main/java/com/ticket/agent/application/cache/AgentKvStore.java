@@ -19,4 +19,9 @@ public interface AgentKvStore {
     Optional<String> take(String key);
 
     void delete(String key);
+
+    /**
+     * 原子自增计数器；键不存在时从 delta 开始并设置 TTL。用于预算/限流，不能退化为 get+set。
+     */
+    long increment(String key, long delta, Duration ttl);
 }

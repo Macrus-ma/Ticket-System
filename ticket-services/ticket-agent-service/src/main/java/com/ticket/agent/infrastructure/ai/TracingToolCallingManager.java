@@ -59,14 +59,18 @@ public class TracingToolCallingManager implements ToolCallingManager {
             if (context != null) {
                 context.observeToolsExecuted(tools);
                 context.observeToolEvidence(toolResponses(result));
+                TokenUsage usage = usage(chatResponse);
+                context.observeUsage(usage);
                 recorder.recordToolRound(context, round, System.currentTimeMillis() - start,
-                        tokens(chatResponse), tools, "成功");
+                        usage.totalTokens(), tools, "成功");
             }
             return result;
         } catch (ToolCallConfirmationRequiredException e) {
             if (context != null) {
+                TokenUsage usage = usage(chatResponse);
+                context.observeUsage(usage);
                 recorder.recordToolRound(context, round, System.currentTimeMillis() - start,
-                        0, tools, "等待用户确认");
+                        usage.totalTokens(), tools, "等待用户确认");
             }
             throw e;
         } catch (ToolCallLimitExceededException e) {
@@ -115,15 +119,15 @@ public class TracingToolCallingManager implements ToolCallingManager {
         return evidence;
     }
 
-    private int tokens(ChatResponse response) {
+    private TokenUsage usage(ChatResponse response) {
         if (response == null || response.getMetadata() == null
                 || response.getMetadata().getUsage() == null) {
-            return 0;
+            return TokenUsage.EMPTY;
         }
         Usage usage = response.getMetadata().getUsage();
         int prompt = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
         int completion = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
         Integer total = usage.getTotalTokens();
-        return total == null ? prompt + completion : total;
+        return new TokenUsage(prompt, completion, total == null ? prompt + completion : total);
     }
 }

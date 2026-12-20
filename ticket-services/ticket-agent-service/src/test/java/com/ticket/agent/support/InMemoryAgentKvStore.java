@@ -67,6 +67,20 @@ public class InMemoryAgentKvStore implements AgentKvStore {
         entries.remove(key);
     }
 
+    @Override
+    public long increment(String key, long delta, Duration ttl) {
+        ensureAvailable();
+        long now = System.currentTimeMillis();
+        Entry updated = entries.compute(key, (ignored, current) -> {
+            long value = current == null || current.expiresAt <= now
+                    ? delta : Long.parseLong(current.value) + delta;
+            long expiresAt = current == null || current.expiresAt <= now
+                    ? now + ttl.toMillis() : current.expiresAt;
+            return new Entry(Long.toString(value), expiresAt);
+        });
+        return Long.parseLong(updated.value);
+    }
+
     private void ensureAvailable() {
         if (!available) {
             throw new AgentKvStoreException("模拟缓存不可用", new IllegalStateException("unavailable"));

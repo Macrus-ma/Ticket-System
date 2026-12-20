@@ -318,6 +318,40 @@ export async function streamAgentConfirmation({
   await consumeEventStream(response, handlers)
 }
 
+/**
+ * 提交单条助手回答的有用/没用反馈。traceId 可选，缺省时由后端按 chatId + userId 解析最近调用链路。
+ */
+export function submitFeedback({ chatId, traceId = '', rating, comment = '' } = {}) {
+  if (!chatId) {
+    return Promise.reject(new ApiRequestError('会话编号缺失，无法提交反馈。'))
+  }
+  if (rating !== 1 && rating !== -1) {
+    return Promise.reject(new ApiRequestError('反馈评分只能为有用或没用。'))
+  }
+  return http.post('/agent/feedback', {
+    chatId,
+    traceId: traceId || null,
+    rating,
+    comment: comment || ''
+  })
+}
+
+export function feedbackCandidates(limit) {
+  return http.get('/agent/feedback/candidates', { query: { limit } })
+}
+
+export function listPreferences() {
+  return http.get('/agent/preferences')
+}
+
+export function addPreference(content) {
+  return http.post('/agent/preferences', { content })
+}
+
+export function deletePreference(id) {
+  return http.delete(`/agent/preferences/${encodeURIComponent(id)}`)
+}
+
 export const agentApi = {
   listModels() {
     return http.get('/agent/models')
@@ -339,5 +373,25 @@ export const agentApi = {
     return http.post(
       `/agent/chat/confirmations/${encodeURIComponent(confirmationId)}/reject`
     )
+  },
+
+  submitFeedback(options) {
+    return submitFeedback(options)
+  },
+
+  feedbackCandidates(limit) {
+    return feedbackCandidates(limit)
+  },
+
+  listPreferences() {
+    return listPreferences()
+  },
+
+  addPreference(content) {
+    return addPreference(content)
+  },
+
+  deletePreference(id) {
+    return deletePreference(id)
   }
 }

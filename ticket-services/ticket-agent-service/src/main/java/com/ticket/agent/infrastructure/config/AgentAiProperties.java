@@ -3,8 +3,11 @@ package com.ticket.agent.infrastructure.config;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * AI 助手自有配置。
@@ -44,6 +47,14 @@ public class AgentAiProperties {
 
     private GuardSpec guard = new GuardSpec();
 
+    private BudgetSpec budget = new BudgetSpec();
+
+    private CacheSpec cache = new CacheSpec();
+
+    private RateLimitSpec rateLimit = new RateLimitSpec();
+
+    private Map<String, TaskRoutingSpec> taskRouting = new LinkedHashMap<>();
+
     @Data
     public static class ModelSpec {
 
@@ -60,6 +71,12 @@ public class AgentAiProperties {
         private Double temperature = 0.7d;
 
         private Integer maxTokens;
+
+        /** 每百万输入 token 价格（元）；0 表示未配置，只记录 token 不计成本。 */
+        private BigDecimal inputPricePerMillionTokens = BigDecimal.ZERO;
+
+        /** 每百万输出 token 价格（元）。 */
+        private BigDecimal outputPricePerMillionTokens = BigDecimal.ZERO;
 
         public String idOrModel() {
             return id == null || id.isBlank() ? model : id;
@@ -155,6 +172,54 @@ public class AgentAiProperties {
 
         /** 统一 AGENT 是否开放写工具（下单/改签/退票），默认关闭，开启后仍必须走两步确认。 */
         private boolean agentWriteEnabled = false;
+    }
+
+    /**
+     * AI 用量预算：按用户自然日和会话累计 token。达到 80% 告警，达到 100% 降级为规则离线回答。
+     */
+    @Data
+    public static class BudgetSpec {
+
+        private boolean enabled = true;
+
+        private long userDailyTokens = 200_000L;
+
+        private long sessionTokens = 50_000L;
+
+        private double warningRatio = 0.8D;
+
+        private long sessionTtlMinutes = 1440L;
+
+        private String exhaustedReply = "当前 AI 用量已达到上限，已降级为规则库离线回答。";
+    }
+
+    /** 精确/归一化规则 RAG 答案缓存；只允许公共规则问答使用。 */
+    @Data
+    public static class CacheSpec {
+
+        private boolean enabled = true;
+
+        private long ttlMinutes = 30L;
+
+        private String promptVersion = "rule-v1";
+    }
+
+    /** AI 请求按用户限流（每分钟）。 */
+    @Data
+    public static class RateLimitSpec {
+
+        private boolean enabled = true;
+
+        private int maxRequestsPerMinute = 30;
+    }
+
+    /** 任务到模型与 fallback 的配置；默认模型为空时继续走现有 default-model。 */
+    @Data
+    public static class TaskRoutingSpec {
+
+        private String model = "";
+
+        private List<String> fallbacks = new ArrayList<>();
     }
 
     /**

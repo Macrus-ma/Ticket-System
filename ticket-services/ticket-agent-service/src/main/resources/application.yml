@@ -100,11 +100,15 @@ ticket:
         api-key: ${AI_API_KEY:}
         model: ${AI_MODEL:deepseek-chat}
         temperature: 0.7
+        input-price-per-million-tokens: ${DEEPSEEK_INPUT_PRICE_PER_MILLION:0}
+        output-price-per-million-tokens: ${DEEPSEEK_OUTPUT_PRICE_PER_MILLION:0}
       - id: qwen-max
         base-url: ${QWEN_BASE_URL:https://dashscope.aliyuncs.com/compatible-mode}
         api-key: ${QWEN_API_KEY:}
         model: ${QWEN_MODEL:qwen-max}
         temperature: 0.5
+        input-price-per-million-tokens: ${QWEN_INPUT_PRICE_PER_MILLION:0}
+        output-price-per-million-tokens: ${QWEN_OUTPUT_PRICE_PER_MILLION:0}
     # ---------- RAG（向量 + 关键词混合检索 + 重排）----------
     rag:
       # 1=纯关键词 BM25；2=向量+关键词混合检索+RRF+重排
@@ -178,6 +182,42 @@ ticket:
       # 留空复用当前回答模型；配置后使用独立裁判模型
       judge-model: ${ANSWER_JUDGE_MODEL:}
       judge-timeout-ms: ${ANSWER_JUDGE_TIMEOUT_MS:15000}
+    # ---------- 成本治理、答案缓存与 AI 限流 ----------
+    budget:
+      enabled: ${AI_BUDGET_ENABLED:true}
+      user-daily-tokens: ${AI_BUDGET_USER_DAILY_TOKENS:200000}
+      session-tokens: ${AI_BUDGET_SESSION_TOKENS:50000}
+      warning-ratio: ${AI_BUDGET_WARNING_RATIO:0.8}
+      session-ttl-minutes: ${AI_BUDGET_SESSION_TTL_MINUTES:1440}
+      exhausted-reply: "当前 AI 用量已达到上限，已降级为规则库离线回答。"
+    cache:
+      enabled: ${AI_ANSWER_CACHE_ENABLED:true}
+      ttl-minutes: ${AI_ANSWER_CACHE_TTL_MINUTES:30}
+      prompt-version: ${AI_ANSWER_CACHE_PROMPT_VERSION:rule-v1}
+    rate-limit:
+      enabled: ${AI_RATE_LIMIT_ENABLED:true}
+      max-requests-per-minute: ${AI_RATE_LIMIT_MAX_REQUESTS_PER_MINUTE:30}
+    memory:
+      preference-ttl-days: ${AI_MEMORY_PREFERENCE_TTL_DAYS:7}
+      max-preferences: ${AI_MEMORY_MAX_PREFERENCES:20}
+      max-preference-length: ${AI_MEMORY_MAX_PREFERENCE_LENGTH:200}
+      summary-ttl-hours: ${AI_MEMORY_SUMMARY_TTL_HOURS:24}
+      summary-max-chars: ${AI_MEMORY_SUMMARY_MAX_CHARS:600}
+      summary-recent-messages: ${AI_MEMORY_SUMMARY_RECENT_MESSAGES:6}
+    # 任务到模型/fallback 路由；留空时继续使用 default-model，且只接受已配置 Key 的模型
+    task-routing:
+      agent:
+        model: ${AI_TASK_AGENT_MODEL:}
+        fallbacks: ${AI_TASK_AGENT_FALLBACKS:}
+      rule:
+        model: ${AI_TASK_RULE_MODEL:}
+        fallbacks: ${AI_TASK_RULE_FALLBACKS:}
+      assistant:
+        model: ${AI_TASK_ASSISTANT_MODEL:}
+        fallbacks: ${AI_TASK_ASSISTANT_FALLBACKS:}
+      ops:
+        model: ${AI_TASK_OPS_MODEL:}
+        fallbacks: ${AI_TASK_OPS_FALLBACKS:}
 
 eureka:
   client:

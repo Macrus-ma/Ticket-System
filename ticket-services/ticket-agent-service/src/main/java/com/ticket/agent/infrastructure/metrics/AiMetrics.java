@@ -100,6 +100,27 @@ public class AiMetrics {
         }
     }
 
+    /** 预算告警/耗尽与答案缓存事件，便于运营看板观察降级。 */
+    public void budgetEvent(String dimension, String result) {
+        try {
+            meterRegistry.counter("ticket.ai.budget", "dimension", dimension, "result", result).increment();
+        } catch (RuntimeException e) {
+            log.debug("上报预算指标失败 dimension={} result={}", dimension, result, e);
+        }
+    }
+
+    /** 累计估算成本（按模型配置价格计算，未配置价格为 0）。 */
+    public void recordCost(java.math.BigDecimal cost) {
+        if (cost == null || cost.signum() <= 0) {
+            return;
+        }
+        try {
+            meterRegistry.counter("ticket.ai.cost").increment(cost.doubleValue());
+        } catch (RuntimeException e) {
+            log.debug("上报 AI 成本指标失败 cost={}", cost, e);
+        }
+    }
+
     private static double stateValue(ModelCircuitBreaker.State state) {
         return switch (state) {
             case CLOSED -> 0D;

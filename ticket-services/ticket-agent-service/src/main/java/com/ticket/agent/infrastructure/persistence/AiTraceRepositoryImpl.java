@@ -13,6 +13,7 @@ import org.springframework.stereotype.Repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * AI 链路仓储实现。写链路不抛业务异常，避免因为观测失败影响主流程（调用方仍会兜底）。
@@ -45,5 +46,15 @@ public class AiTraceRepositoryImpl implements AiTraceRepository {
         // 聚合 SQL 必定返回一行，且各列已用 COALESCE 兜底为 0，无需再逐列判空
         return new AiTraceTodayStats(row.getTotalCount(), row.getSuccessCount(),
                 row.getAvgLatencyMs().doubleValue(), row.getTotalTokens());
+    }
+
+    @Override
+    public Optional<AiTrace> findLatestByConversationId(String chatId, Long userId) {
+        AiTracePO po = aiTraceMapper.selectOne(new LambdaQueryWrapper<AiTracePO>().
+                eq(AiTracePO::getConversationId, chatId).
+                eq(AiTracePO::getUserId, userId).
+                orderByDesc(AiTracePO::getCreateTime, AiTracePO::getId).
+                last("LIMIT 1"));
+        return Optional.ofNullable(aiTraceConverter.toDomain(po));
     }
 }

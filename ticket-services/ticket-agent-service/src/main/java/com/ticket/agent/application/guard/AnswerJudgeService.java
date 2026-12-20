@@ -2,9 +2,14 @@ package com.ticket.agent.application.guard;
 
 import com.ticket.agent.infrastructure.ai.AiModelRegistry;
 import com.ticket.agent.infrastructure.config.AgentAiProperties;
+import com.ticket.agent.application.TokenUsage;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.metadata.Usage;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
@@ -83,19 +88,22 @@ public class AnswerJudgeService {
                     StringUtils.hasText(judgeModelId) ? judgeModelId : "", "JUDGE_MODEL_UNAVAILABLE");
         }
         String prompt = userPrompt(question, answer, usableEvidence);
-        Future<String> future = judgeExecutor.submit(() -> client.get().prompt().
+        Future<ChatResponse> future = judgeExecutor.submit(() -> client.get().prompt().
                 system(JUDGE_SYSTEM).
                 user(prompt).
                 call().
-                content());
+                chatResponse());
         try {
-            String raw = future.get(Math.max(100L, guard.getJudgeTimeoutMs()), TimeUnit.MILLISECONDS);
+            ChatResponse response = future.get(Math.max(100L, guard.getJudgeTimeoutMs()), TimeUnit.MILLISECONDS);
+            String raw = extractText(response);
             Optional<JudgeVerdict> verdict = parseVerdict(raw);
             if (verdict.isEmpty()) {
                 log.warn("回答裁判返回无法解析的结果 model={}", judgeModelId);
-                return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_UNPARSEABLE");
+                return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_UNPARSEABLE",
+                        extractUsage(response));
             }
-            return new JudgeOutcome(verdict.get(), true, judgeModelId, "JUDGE_" + verdict.get().name());
+            return new JudgeOutcome(verdict.get(), true, judgeModelId, "JUDGE_" + verdict.get().name(),
+                    extractUsage(response));
         } catch (TimeoutException e) {
             future.cancel(true);
             log.warn("回答裁判超时 model={} timeoutMs={}", judgeModelId, guard.getJudgeTimeoutMs());
@@ -112,6 +120,26 @@ public class AnswerJudgeService {
             log.warn("回答裁判处理失败 model={}", judgeModelId, e);
             return new JudgeOutcome(JudgeVerdict.UNSUPPORTED, true, judgeModelId, "JUDGE_FAILED");
         }
+    }
+
+    private String extractText(ChatResponse response) {
+        return java.util.Optional.ofNullable(response).
+                map(ChatResponse::getResult).
+                map(Generation::getOutput).
+                map(AssistantMessage::getText).
+                orElse("");
+    }
+
+    private TokenUsage extractUsage(ChatResponse response) {
+        if (response == null || response.getMetadata() == null
+                || response.getMetadata().getUsage() == null) {
+            return TokenUsage.EMPTY;
+        }
+        Usage usage = response.getMetadata().getUsage();
+        int prompt = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
+        int completion = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
+        Integer total = usage.getTotalTokens();
+        return new TokenUsage(prompt, completion, total == null ? prompt + completion : total);
     }
 
     /**
