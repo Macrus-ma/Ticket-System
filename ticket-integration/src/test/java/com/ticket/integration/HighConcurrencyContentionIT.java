@@ -111,13 +111,20 @@ class HighConcurrencyContentionIT {
                 int sustainedCategory = nextCategory++;
                 int sustainedStock = 500_000;
                 insertCategory(stack, sustainedCategory, "hc-sustained-" + threads, sustainedStock);
-                JmeterRun jmeter = runJmeter(stack, reports, users, gateway, sustainedCategory,
-                        threads, sustainedSeconds);
+                var diagnostics = stack.json.createObjectNode();
+                String countSql = "SELECT COUNT(*) FROM (" + orderItemsQuery(sustainedCategory) + ") orders";
+                JmeterRun jmeter;
+                try (var probe = new CapacityProbe(stack, countSql, diagnostics)) {
+                    jmeter = runJmeter(stack, reports, users, gateway, sustainedCategory, threads, sustainedSeconds);
+                }
+                // 原始等待 SQL 可能包含业务参数，报告仅保留聚合数据。
+                diagnostics.remove("lockWaitQueries");
                 long accepted = jmeter.okCount();
                 Consistency consistency = awaitConsistency(stack, sustainedCategory, accepted, sustainedStock);
                 Map<String, Object> sustained = new LinkedHashMap<>();
                 sustained.put("stage", "jmeter-order-create-" + threads);
                 sustained.put("threads", threads);
+                sustained.put("diagnostics", diagnostics);
                 sustained.put("durationSeconds", sustainedSeconds);
                 sustained.put("accepted", accepted);
                 sustained.put("sampleCount", jmeter.sampleCount());

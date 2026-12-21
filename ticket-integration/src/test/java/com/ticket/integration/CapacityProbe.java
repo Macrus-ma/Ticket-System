@@ -32,6 +32,8 @@ final class CapacityProbe implements AutoCloseable {
             "ticket.order.create.reserve",
             "ticket.order.create.read",
             "ticket.order.create.save");
+    private final long tradeQueriesAtStart;
+    private final long mysqlCrudAtStart;
     private final long lockWaitsAtStart;
     private final long lockTimeAtStart;
     private long programPoolPending = -1;
@@ -43,6 +45,8 @@ final class CapacityProbe implements AutoCloseable {
         this.stack = stack;
         this.report = report;
         this.database = stack.database();
+        this.tradeQueriesAtStart = tradeStatements();
+        this.mysqlCrudAtStart = crudStatements();
         this.lockWaitsAtStart = mysqlStatus("Innodb_row_lock_waits");
         this.lockTimeAtStart = mysqlStatus("Innodb_row_lock_time");
         sampler.scheduleAtFixedRate(() -> sampleCommits(orderCountQuery), 0, 1, TimeUnit.SECONDS);
@@ -150,6 +154,36 @@ final class CapacityProbe implements AutoCloseable {
         }
     }
 
+    // 按默认库统计语句增量，包含定时任务。采样连接的默认库是 ticket_user。
+    private long tradeStatements() {
+        try (var statement = database.createStatement();
+             var rows = statement.executeQuery("""
+                     SELECT SUM(COUNT_STAR) FROM performance_schema.events_statements_summary_by_digest
+                     WHERE SCHEMA_NAME IN ('ticket_order_0', 'ticket_order_1')
+                     AND DIGEST_TEXT REGEXP '^(SELECT|UPDATE|DELETE|INSERT)'
+                     """)) {
+            if (rows.next()) {
+                long value = rows.getLong(1);
+                return rows.wasNull() ? -1 : value;
+            }
+        } catch (SQLException ignored) {
+            // 未开启 performance_schema 时保留不可用标记。
+        }
+        return -1;
+    }
+
+    private long crudStatements() throws SQLException {
+        long total = 0;
+        for (String counter : List.of("Com_select", "Com_insert", "Com_update", "Com_delete")) {
+            long current = mysqlStatus(counter);
+            if (current < 0) {
+                return -1;
+            }
+            total += current;
+        }
+        return total;
+    }
+
     private long mysqlStatus(String name) throws SQLException {
         try (var statement = database.createStatement(); var rows = statement.executeQuery("SHOW GLOBAL STATUS LIKE '" + name + "'")) {
             return rows.next() ? rows.getLong(2) : -1;
@@ -177,6 +211,12 @@ final class CapacityProbe implements AutoCloseable {
             if (!sampler.awaitTermination(15, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("容量采样器未停止");
             }
+            long endQueries = tradeStatements();
+            long mysqlCrud = crudStatements();
+            report.put("mysqlGlobalCrudStatements", mysqlCrudAtStart < 0 || mysqlCrud < mysqlCrudAtStart
+                    ? -1 : mysqlCrud - mysqlCrudAtStart);
+            report.put("tradeSqlStatements", tradeQueriesAtStart < 0 || endQueries <= tradeQueriesAtStart
+                    ? -1 : endQueries - tradeQueriesAtStart);
             report.put("mysqlGlobalRowLockWaits", mysqlStatus("Innodb_row_lock_waits") - lockWaitsAtStart).
                     put("mysqlGlobalRowLockWaitMillis", mysqlStatus("Innodb_row_lock_time") - lockTimeAtStart).
                     put("programPoolPeakPending", programPoolPending).
