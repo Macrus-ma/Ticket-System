@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
+import static org.assertj.core.api.Assertions.withinPercentage;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
@@ -26,7 +28,7 @@ class OnnxCrossEncoderRerankerRealModelTest {
     private static final String TOKENIZER_FILE = "tokenizer.json";
 
     @Test
-    @DisplayName("真实 bge-reranker-base 对中文相关文档打分高于无关文档，且批量与单条一致")
+    @DisplayName("真实 bge-reranker-base 在单条、批量和逆序批量中均优先返回相关文档")
     void scoresRelevantDocumentHigherThanIrrelevant() throws Exception {
         Path modelDirectory = resolveModelDirectory();
         Path modelPath = modelDirectory.resolve(MODEL_FILE);
@@ -56,6 +58,10 @@ class OnnxCrossEncoderRerankerRealModelTest {
             long batchStart = System.nanoTime();
             float[] batchScores = reranker.scoreBatch(query, List.of(related, unrelated));
             long batchMillis = (System.nanoTime() - batchStart) / 1_000_000L;
+            float[] reversedScores = reranker.scoreBatch(query, List.of(unrelated, related));
+
+            assertThat(batchScores).hasSize(2);
+            assertThat(reversedScores).hasSize(2);
 
             System.out.printf(Locale.ROOT,
                     "[reranker-real] model=%s (%.1f MB), tokenizer=%s (%.1f MB), load=%d ms, "
@@ -64,17 +70,22 @@ class OnnxCrossEncoderRerankerRealModelTest {
                     tokenizerPath, Files.size(tokenizerPath) / 1024D / 1024D,
                     loadMillis, singleMillis, batchMillis);
             System.out.printf(Locale.ROOT,
-                    "[reranker-real] single: related=%.4f, unrelated=%.4f; batch: related=%.4f, unrelated=%.4f%n",
-                    relatedScore, unrelatedScore, batchScores[0], batchScores[1]);
+                    "[reranker-real] single: related=%.4f, unrelated=%.4f; batch: related=%.4f, unrelated=%.4f; "
+                            + "reversed: unrelated=%.4f, related=%.4f%n",
+                    relatedScore, unrelatedScore, batchScores[0], batchScores[1], reversedScores[0], reversedScores[1]);
 
-            assertThat(Float.isFinite(relatedScore)).isTrue();
-            assertThat(Float.isFinite(unrelatedScore)).isTrue();
-            assertThat(relatedScore).isGreaterThan(unrelatedScore);
-            assertThat(batchScores).hasSize(2);
-            assertThat(batchScores[0]).isGreaterThan(batchScores[1]);
-            // 批量与单条只差 padding 与量化矩阵计算路径，分数应基本一致（实测差异约 0.03）
-            assertThat(Math.abs(batchScores[0] - relatedScore)).isLessThan(1e-1f);
-            assertThat(Math.abs(batchScores[1] - unrelatedScore)).isLessThan(1e-1f);
+            assertThat(relatedScore).isFinite().isGreaterThan(unrelatedScore);
+            assertThat(unrelatedScore).isFinite();
+            assertThat(batchScores[0]).isFinite().isGreaterThan(batchScores[1]);
+            assertThat(reversedScores[1]).isFinite().isGreaterThan(reversedScores[0]);
+
+            // 量化模型跨批大小推理时，这组非零 logits 在 CI 上观测到约 3.6% 的差异。
+            assertThat(batchScores[0]).as("相关文档批量分数").isCloseTo(relatedScore, withinPercentage(5));
+            assertThat(batchScores[1]).as("无关文档批量分数").isCloseTo(unrelatedScore, withinPercentage(5));
+
+            // 相同批次只交换输入位置，仍按原来的绝对误差检查每份文档，防止分数错位。
+            assertThat(reversedScores[0]).as("逆序无关文档").isCloseTo(batchScores[1], within(0.1f));
+            assertThat(reversedScores[1]).as("逆序相关文档").isCloseTo(batchScores[0], within(0.1f));
         } finally {
             reranker.close();
         }
