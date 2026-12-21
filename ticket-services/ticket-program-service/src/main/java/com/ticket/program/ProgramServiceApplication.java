@@ -11,7 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * @EnableScheduling 用于每天 03:00 的库存对账任务。
  */
 @SpringBootApplication(scanBasePackages = {"com.ticket.program", "com.ticket.common"})
-@MapperScan("com.ticket.program.infrastructure.persistence.mapper")
+@MapperScan("com.ticket.program.mapper")
 @EnableScheduling
 public class ProgramServiceApplication {
 

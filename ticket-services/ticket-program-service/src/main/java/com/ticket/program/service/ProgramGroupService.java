@@ -1,0 +1,19 @@
+package com.ticket.program.service;
+
+import com.ticket.api.program.dto.ProgramGroupDTO;
+import com.ticket.program.dto.command.ProgramGroupSaveCommand;
+
+import java.util.List;
+
+public interface ProgramGroupService {
+
+    List<ProgramGroupDTO> listEnabledGroups();
+
+    Long create(ProgramGroupSaveCommand command);
+
+    void update(Long groupId, ProgramGroupSaveCommand command);
+
+    void changeStatus(Long groupId, Integer status);
+
+    void delete(Long groupId);
+}

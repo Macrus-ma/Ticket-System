@@ -1,0 +1,63 @@
+package com.ticket.program.repository.impl;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticket.program.converter.ProgramShowTimeConverter;
+import com.ticket.program.entity.ProgramShowTime;
+import com.ticket.program.entity.po.ProgramShowTimePO;
+import com.ticket.program.mapper.ProgramShowTimeMapper;
+import com.ticket.program.repository.ProgramShowTimeRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+/**
+ * 演出场次仓储实现。场次按开演时间升序返回，与前台“近期场次”的展示顺序一致。
+ */
+@Repository
+@RequiredArgsConstructor
+public class ProgramShowTimeRepositoryImpl implements ProgramShowTimeRepository {
+
+    private final ProgramShowTimeMapper programShowTimeMapper;
+    private final ProgramShowTimeConverter programShowTimeConverter;
+
+    @Override
+    public Optional<ProgramShowTime> findById(Long id) {
+        return Optional.ofNullable(programShowTimeMapper.selectById(id)).map(programShowTimeConverter::toDomain);
+    }
+
+    @Override
+    public List<ProgramShowTime> findByProgramId(Long programId) {
+        LambdaQueryWrapper<ProgramShowTimePO> wrapper = Wrappers.lambdaQuery();
+        wrapper.eq(ProgramShowTimePO::getProgramId, programId).
+                orderByAsc(ProgramShowTimePO::getShowTime).
+                orderByAsc(ProgramShowTimePO::getId);
+        return programShowTimeMapper.selectList(wrapper).stream().map(programShowTimeConverter::toDomain).toList();
+    }
+
+    @Override
+    public void insert(ProgramShowTime showTime) {
+        programShowTimeMapper.insert(programShowTimeConverter.toPO(showTime));
+    }
+
+    @Override
+    public void update(ProgramShowTime showTime) {
+        programShowTimeMapper.updateById(programShowTimeConverter.toPO(showTime));
+    }
+
+    @Override
+    public boolean updateStatus(Long id, Integer status) {
+        LambdaUpdateWrapper<ProgramShowTimePO> wrapper = Wrappers.lambdaUpdate();
+        wrapper.eq(ProgramShowTimePO::getId, id).set(ProgramShowTimePO::getStatus, status);
+        return programShowTimeMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public boolean deleteById(Long id) {
+        // @TableLogic 生效，逻辑删除保留历史场次供订单/对账回溯
+        return programShowTimeMapper.deleteById(id) > 0;
+    }
+}
