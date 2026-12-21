@@ -13,7 +13,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @SpringBootApplication(scanBasePackages = {"com.ticket.pay", "com.ticket.common"})
 @EnableScheduling
 @EnableFeignClients(basePackages = "com.ticket.api")
-@MapperScan("com.ticket.pay.infrastructure.persistence.mapper")
+@MapperScan("com.ticket.pay.mapper")
 public class PayServiceApplication {
 
     public static void main(String[] args) {
