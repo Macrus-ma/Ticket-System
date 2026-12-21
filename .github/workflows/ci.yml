@@ -104,6 +104,17 @@ jobs:
       - name: 真实 reranker 模型回归
         run: mvn -B -ntp -pl ticket-services/ticket-agent-service -am test -Dtest=OnnxCrossEncoderRerankerRealModelTest -Dsurefire.failIfNoSpecifiedTests=false
 
+      - name: 确认真实模型用例已执行
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          report, = Path("ticket-services/ticket-agent-service/target/surefire-reports").glob("TEST-*OnnxCrossEncoderRerankerRealModelTest.xml")
+          suite = ET.parse(report).getroot()
+          if not int(suite.get("tests")) or int(suite.get("skipped")):
+              raise SystemExit("Real reranker did not run")
+          PY
+
       - name: 上传 reranker 测试报告
         if: always()
         uses: actions/upload-artifact@v4

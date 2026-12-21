@@ -46,7 +46,7 @@ import java.util.Optional;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 三角色真实模型工具调用基线评测：显式设置 TICKET_AI_EVAL=true 且 TICKET_AI_EVAL_API_KEY / AI_API_KEY
@@ -67,14 +67,15 @@ class AgentBaselineModelEvalTest {
 
     private static final String EMBEDDING_MODEL = "local-hash";
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实模型三角色工具调用基线：逐题记录工具轨迹、失败原因与 token")
     void evaluatesRealModelToolCallingBaseline() throws Exception {
         String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
                 EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
+        assertTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
                         && !apiKey.isBlank(),
-                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，跳过真实模型工具调用基线评测");
+                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，无法执行真实模型工具调用基线评测");
 
         AgentAiProperties properties = modelProperties(apiKey);
         String model = properties.getDefaultModel();
@@ -137,6 +138,7 @@ class AgentBaselineModelEvalTest {
         assertThat(details).as("报告明细应覆盖全部 10 道场景").hasSize(EXPECTED_SCENARIOS);
     }
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实模型统一 AGENT 多轮工具场景：逐题记录工具选择、参数、确认、引用与拒绝")
     void evaluatesUnifiedAgentScenarios() throws Exception {
@@ -162,6 +164,7 @@ class AgentBaselineModelEvalTest {
         }
     }
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("独立盲测，使用合成票务数据和真实模型")
     void evaluatesFrozenHoldout() throws Exception {
@@ -172,7 +175,7 @@ class AgentBaselineModelEvalTest {
     private void evaluateScenarios(String optIn, String dataset, int expectedSize) throws Exception {
         String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
                 EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault(optIn, "false"))
+        assertTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault(optIn, "false"))
                         && !apiKey.isBlank(),
                 "未开启 " + optIn + " 或未配置评测密钥");
 

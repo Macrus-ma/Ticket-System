@@ -23,7 +23,7 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 端到端真实模型答案质量评测：显式设置 TICKET_AI_EVAL=true 与 AI_API_KEY 后才运行，
@@ -35,14 +35,15 @@ class AnswerQualityModelEvalTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 chat 模型 44 题端到端评测：检索门槛 + 生成 + 裁判 + 三分类")
     void evaluatesRealModelAnswerQuality() throws Exception {
         String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
                 EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
+        assertTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
                         && !apiKey.isBlank(),
-                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，跳过真实模型答案质量评测");
+                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，无法执行真实模型答案质量评测");
 
         AgentAiProperties properties = new AgentAiProperties();
         AgentAiProperties modelProperties = new AgentAiProperties();

@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 真实 embedding 基线：用 OpenAI 兼容接口（如阿里百炼 text-embedding-v3）重跑与 {@link RagBaselineEvalTest}
@@ -26,11 +26,12 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
  */
 class RagEmbeddingEvalTest {
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 embedding 基线与离线评测集指标口径一致")
     void realEmbeddingBaselineIsComparable() throws Exception {
         String apiKey = System.getenv("TICKET_AI_EMBEDDING_API_KEY");
-        assumeTrue(apiKey != null && !apiKey.isBlank(), "未设置 TICKET_AI_EMBEDDING_API_KEY，跳过真实 embedding 评测");
+        assertTrue(apiKey != null && !apiKey.isBlank(), "未设置 TICKET_AI_EMBEDDING_API_KEY，无法执行真实 embedding 评测");
 
         AgentAiProperties properties = new AgentAiProperties();
         EmbeddingModel embedding = realEmbedding(apiKey);

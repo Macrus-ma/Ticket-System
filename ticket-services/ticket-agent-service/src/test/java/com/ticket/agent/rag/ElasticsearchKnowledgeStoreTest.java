@@ -12,7 +12,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 真实 ES 集群集成测试（显式开启，普通 CI 跳过）：向多节点 ES 写入 1500 条合成片段并做 dense_vector kNN 检索。
@@ -25,11 +25,12 @@ class ElasticsearchKnowledgeStoreTest {
 
     private static final int DIMENSIONS = 128;
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("多节点 ES 集群支持 1500 条合成片段建索引与 kNN 检索")
     void indexesAndSearchesSyntheticCorpusOnRealCluster() {
-        assumeTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
-                "未设置 TICKET_ES_IT=true，跳过真实 ES 集群集成测试");
+        assertTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
+                "未设置 TICKET_ES_IT=true，无法执行真实 ES 集群集成测试");
         AgentAiProperties properties = new AgentAiProperties();
         String uris = System.getenv().getOrDefault("ELASTICSEARCH_URIS",
                 "http://127.0.0.1:9200,http://127.0.0.1:9201,http://127.0.0.1:9202");
@@ -62,11 +63,12 @@ class ElasticsearchKnowledgeStoreTest {
         }
     }
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 ES 支持 BM25 关键词检索，标题命中权重更高并映射完整片段字段")
     void searchesKeywordByBm25OnRealCluster() {
-        assumeTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
-                "未设置 TICKET_ES_IT=true，跳过真实 ES 集群集成测试");
+        assertTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
+                "未设置 TICKET_ES_IT=true，无法执行真实 ES 集群集成测试");
         AgentAiProperties properties = new AgentAiProperties();
         String uris = System.getenv().getOrDefault("ELASTICSEARCH_URIS", "http://127.0.0.1:9200");
         properties.getKnowledge().setElasticsearchUris(Arrays.stream(uris.split(",")).map(String::trim).toList());

@@ -36,7 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 检索改造对照：内存 BM25+kNN / 内存+CE / ES BM25+kNN / ES BM25+kNN+CE。
@@ -51,11 +51,12 @@ class RagModesEvalTest {
     private static final String NO_ANSWER_DATASET = "eval/rag-no-answer-hard.jsonl";
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("对照内存与 ES BM25+kNN 及 cross-encoder 的检索与门槛指标")
     void comparesRetrievalModes() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
-                "未设置 TICKET_ES_IT=true，跳过 ES 检索模式对照");
+        assertTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
+                "未设置 TICKET_ES_IT=true，无法执行 ES 检索模式对照");
 
         AgentAiProperties properties = new AgentAiProperties();
         EvalModelFixtures.configureEmbeddingProvider(properties);

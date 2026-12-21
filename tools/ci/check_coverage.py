@@ -33,6 +33,10 @@ def main():
                 required.remove(name)
                 errors.extend(check_class(node))
     errors.extend(f"No coverage data for {name}" for name in sorted(required))
+    for report in ROOT.glob("ticket-*/ticket-*/target/surefire-reports/TEST-*.xml"):
+        suite = ET.parse(report).getroot()
+        if int(suite.get("skipped", 0)):
+            errors.append(f"Skipped mandatory test in {report.name}")
     if errors:
         sys.exit("\n".join(errors))
 

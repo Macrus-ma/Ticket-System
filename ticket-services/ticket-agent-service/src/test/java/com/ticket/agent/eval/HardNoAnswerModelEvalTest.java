@@ -46,7 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 两条真实检索链路（内存 BM25+kNN+ONNX CE / ES BM25+kNN+ONNX CE）的 hard no-answer 端到端评测：
@@ -73,24 +73,25 @@ class HardNoAnswerModelEvalTest {
 
     private static final int TOP_K = 3;
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("两条检索链路端到端 hard no-answer 评测：41 可答题 + 40 硬拒答题，含真实 CE 与模型裁判")
     void evaluatesHardNoAnswerEndToEnd() throws Exception {
         String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
                 EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
+        assertTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
                         && !apiKey.isBlank(),
-                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，跳过 hard no-answer 端到端评测");
-        assumeTrue(!EvalModelFixtures.envOrDefault("TICKET_AI_EMBEDDING_BASE_URL", "").isBlank(),
-                "未配置 TICKET_AI_EMBEDDING_BASE_URL，跳过 hard no-answer 端到端评测（需要真实 Ollama embedding）");
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_ES_IT", "false")),
-                "未设置 TICKET_ES_IT=true，跳过 hard no-answer 端到端评测（需要真实 ES）");
+                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，无法执行 hard no-answer 端到端评测");
+        assertTrue(!EvalModelFixtures.envOrDefault("TICKET_AI_EMBEDDING_BASE_URL", "").isBlank(),
+                "未配置 TICKET_AI_EMBEDDING_BASE_URL，无法执行 hard no-answer 端到端评测（需要真实 Ollama embedding）");
+        assertTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_ES_IT", "false")),
+                "未设置 TICKET_ES_IT=true，无法执行 hard no-answer 端到端评测（需要真实 ES）");
 
         Path rerankerDir = rerankerDirectory();
         Path rerankerModelPath = rerankerDir.resolve("onnx").resolve("model_quantized.onnx");
         Path rerankerTokenizerPath = rerankerDir.resolve("tokenizer.json");
-        assumeTrue(Files.isRegularFile(rerankerModelPath) && Files.isRegularFile(rerankerTokenizerPath),
-                "未找到本地 ONNX cross-encoder 模型（目录 " + rerankerDir + "），跳过 hard no-answer 端到端评测");
+        assertTrue(Files.isRegularFile(rerankerModelPath) && Files.isRegularFile(rerankerTokenizerPath),
+                "未找到本地 ONNX cross-encoder 模型（目录 " + rerankerDir + "），无法执行 hard no-answer 端到端评测");
         String rerankerSha256 = sha256(rerankerModelPath);
 
         AgentAiProperties properties = new AgentAiProperties();
@@ -132,7 +133,7 @@ class HardNoAnswerModelEvalTest {
         String indexName = "ticket-knowledge-hard-noanswer-" + System.currentTimeMillis();
         try {
             boolean esReachable = esReachable(store, esUri);
-            assumeTrue(esReachable, "ES 不可达（" + esUri + "），跳过 hard no-answer 端到端评测");
+            assertTrue(esReachable, "ES 不可达（" + esUri + "），无法执行 hard no-answer 端到端评测");
 
             crossEncoder = new OnnxCrossEncoderReranker(
                     new OnnxCrossEncoderSettings(rerankerModelPath, rerankerTokenizerPath, 512, 4));

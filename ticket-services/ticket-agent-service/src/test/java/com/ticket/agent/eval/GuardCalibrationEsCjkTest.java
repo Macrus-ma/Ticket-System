@@ -31,7 +31,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 真实 ES + cjk analyzer + cross-encoder 的 146 题拒答门槛校准。
@@ -43,14 +43,15 @@ class GuardCalibrationEsCjkTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 ES cjk + CE 校准 146 题拒答门槛并输出候选阈值扫描")
     void calibratesThresholdsWithEsCjkAndCrossEncoder() throws Exception {
-        assumeTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
-                "未设置 TICKET_ES_IT=true，跳过 ES 门槛校准");
-        assumeTrue(System.getenv("TICKET_AI_EMBEDDING_API_KEY") != null
+        assertTrue("true".equalsIgnoreCase(System.getenv("TICKET_ES_IT")),
+                "未设置 TICKET_ES_IT=true，无法执行 ES 门槛校准");
+        assertTrue(System.getenv("TICKET_AI_EMBEDDING_API_KEY") != null
                         && !System.getenv("TICKET_AI_EMBEDDING_API_KEY").isBlank(),
-                "未设置真实 embedding 环境变量，跳过 ES 门槛校准");
+                "未设置真实 embedding 环境变量，无法执行 ES 门槛校准");
 
         AgentAiProperties properties = new AgentAiProperties();
         EvalModelFixtures.configureEmbeddingProvider(properties);
@@ -64,7 +65,7 @@ class GuardCalibrationEsCjkTest {
         ElasticsearchKnowledgeStore store = new ElasticsearchKnowledgeStore(esProperties());
         String indexName = "ticket-knowledge-guard-cjk-" + System.currentTimeMillis();
         CrossEncoderReranker crossEncoder = crossEncoder();
-        assumeTrue(crossEncoder != null, "未找到本地 cross-encoder 模型，跳过 ES+CE 门槛校准");
+        assertTrue(crossEncoder != null, "未找到本地 cross-encoder 模型，无法执行 ES+CE 门槛校准");
         try {
             store.replaceIndex(indexName, dimensions, storedChunks(knowledgeBase, embedding));
             EsSearcher esSearcher = new EsSearcher(store, indexName, embedding,

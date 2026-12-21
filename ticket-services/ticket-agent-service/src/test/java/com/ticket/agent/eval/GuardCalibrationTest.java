@@ -20,7 +20,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 拒答门槛校准：用真实 embedding 在 41 道可答题、5 道留出题与 3 道无答案题上统计门槛通过/拒绝情况，
@@ -31,11 +31,12 @@ class GuardCalibrationTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 embedding 校准拒答门槛：可答题/留出题尽量放行，无答案题尽量拦截")
     void calibratesThresholdsOnMainAndHoldoutSets() throws Exception {
         String apiKey = System.getenv("TICKET_AI_EMBEDDING_API_KEY");
-        assumeTrue(apiKey != null && !apiKey.isBlank(), "未设置真实 embedding 环境变量，跳过门槛校准");
+        assertTrue(apiKey != null && !apiKey.isBlank(), "未设置真实 embedding 环境变量，无法执行门槛校准");
 
         AgentAiProperties properties = new AgentAiProperties();
         EvalModelFixtures.configureEmbeddingProvider(properties);

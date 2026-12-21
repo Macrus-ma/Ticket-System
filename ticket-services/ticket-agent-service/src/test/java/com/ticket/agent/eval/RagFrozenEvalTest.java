@@ -24,7 +24,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 检索改造前的冻结留出集基线：100 道可答题 + 40 道 hard no-answer。
@@ -47,12 +47,13 @@ class RagFrozenEvalTest {
                 assembly, properties, Path.of("target", "rag-frozen-eval-local-hash.json"));
     }
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 Ollama embedding 为冻结 100 题与 40 道 hard no-answer 输出基线")
     void realEmbeddingFrozenBaseline() throws Exception {
         String apiKey = System.getenv("TICKET_AI_EMBEDDING_API_KEY");
-        assumeTrue(apiKey != null && !apiKey.isBlank(),
-                "未设置 TICKET_AI_EMBEDDING_API_KEY，跳过真实 embedding 冻结集基线");
+        assertTrue(apiKey != null && !apiKey.isBlank(),
+                "未设置 TICKET_AI_EMBEDDING_API_KEY，无法执行真实 embedding 冻结集基线");
 
         AgentAiProperties properties = new AgentAiProperties();
         EvalModelFixtures.configureEmbeddingProvider(properties);

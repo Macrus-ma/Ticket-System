@@ -11,6 +11,10 @@
 
     <artifactId>ticket-agent-service</artifactId>
 
+    <properties>
+        <ai.groups>!external</ai.groups>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>org.mapstruct</groupId>
@@ -122,10 +126,26 @@
             <version>3.27.7</version>
             <scope>test</scope>
         </dependency>
+        <dependency>
+            <groupId>org.mockito</groupId>
+            <artifactId>mockito-core</artifactId>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <groups>${ai.groups}</groups>
+                    <!-- 真实模型由独立任务通过 -Dtest 显式选中 -->
+                    <excludes>
+                        <exclude>**/OnnxCrossEncoderRerankerRealModelTest.java</exclude>
+                    </excludes>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

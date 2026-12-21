@@ -17,7 +17,7 @@ import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * 100 题报告留出集（权重调参后复测）的检索评估：旧 5 题只作为阈值校准集，不再用它报 Recall 点估计；
@@ -49,12 +49,13 @@ class RagHoldoutConfidenceEvalTest {
         System.out.println("[RAG-HOLDOUT] 结果已写入 " + output.toAbsolutePath());
     }
 
+    @org.junit.jupiter.api.Tag("external")
     @Test
     @DisplayName("真实 Ollama embedding 为 100 题留出集输出点估计与 95% 置信区间")
     void realEmbeddingHoldoutReportsConfidence() throws Exception {
         String apiKey = System.getenv("TICKET_AI_EMBEDDING_API_KEY");
-        assumeTrue(apiKey != null && !apiKey.isBlank(),
-                "未设置 TICKET_AI_EMBEDDING_API_KEY，跳过真实 embedding 留出集置信区间评测");
+        assertTrue(apiKey != null && !apiKey.isBlank(),
+                "未设置 TICKET_AI_EMBEDDING_API_KEY，无法执行真实 embedding 留出集置信区间评测");
 
         AgentAiProperties properties = new AgentAiProperties();
         EmbeddingModel embedding = new OpenAiEmbeddingModel(OpenAiEmbeddingOptions.builder().
