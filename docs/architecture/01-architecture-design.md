@@ -188,15 +188,15 @@ sequenceDiagram
     O->>DB: 检查历史订单，按用户和 token 唯一键插入 ADMITTING
     O->>T: 读取实名快照并评估风控，挑战时记录 CHALLENGED 等待客户端重试
     T->>DB: 票务库预占实名额度
-    O->>DB: 按租约推进 REQUESTED，重试时重新认领并核实占位
+    T-->>O: 返回已核验购票人快照，原请求继续持有租约
     O->>P: Feign 预占库存（StockDbService，MySQL 事务）
     P-->>O: 服务端定价 + 座位快照
-    O->>DB: 订单分片事务提交 REQUESTED→CREATED、订单、明细和购票人快照
+    O->>DB: 订单分片事务核对租约并提交 CREATED、订单、明细和购票人快照
     O->>R: 写关单延迟队列（10 分钟）
     O-->>C: 返回持久化订单（落库失败/并发时返回 pending 供轮询）
 ```
 
-- 请求按 `ADMITTING → REQUESTED → CREATED` 推进。验证码挑战进入 `CHALLENGED`，需原用户使用原 token 提交验证码。请求 5 分钟截止。准入成功后复用实名快照，崩溃恢复时重新核对购票人和占位。预占库存失败需要补偿时进入 `COMPENSATING → FAILED`。
+- 首次请求按 `ADMITTING → CREATED` 推进。任务恢复已通过准入的请求时进入 `REQUESTED`。验证码挑战进入 `CHALLENGED`，需原用户使用原 token 提交验证码。请求 5 分钟截止。准入成功后复用实名快照，崩溃恢复时重新核对购票人和占位。预占库存失败需要补偿时进入 `COMPENSATING → FAILED`。
 - **幂等**：`d_order_request` 唯一键 `(user_id, client_token)` 是唯一入口；同 token 不同参数按 SHA-256 `fingerprint` 返回 40900；FAILED 是粘性终态，重试返回原失败结果，重新下单需换新 token；`d_order` 的 `(user_id, client_token)` 唯一键仅兼容历史数据。
 - **下单链路不再使用 Kafka/旧发件箱**：订单落库在同一请求线程本地事务完成；查不到（并发尚未提交/失败补偿中）返回 `pending=true`，客户端轮询订单状态，`failureCode` 表示失败原因。通知中心另有一条只服务用户通知的 Outbox（见 6.7），不参与下单事务。
 - **请求重试与补偿**：远程库存预占失败/超时按可重试与不可重试处理；不可重试、请求过期或并发补偿进入 `COMPENSATING`，`OrderCreationService.retryRequests` 调用本地票务释放额度并远程释放库存后置 `FAILED`；取消、支付确认、退款产生的库存确认/释放由 `d_order_stock_task` + `OrderStockTaskJob` 持久化重试。
@@ -313,7 +313,7 @@ flowchart LR
 | `ticket_order_0/1`（交易核心） | `d_order` | 订单（order_number 唯一、user_id+client_token 唯一、状态、version；**分片，见 7.1**） |
 | | `d_order_item` | 票档明细快照（分片） |
 | | `d_order_ticket_user` | 购票人快照（分片） |
-| | `d_order_request` | 下单幂等请求（user_id+client_token 唯一、fingerprint、REQUESTED/CREATED/COMPENSATING/FAILED、租约与截止时间；分片） |
+| | `d_order_request` | 下单幂等请求（user_id+client_token 唯一、fingerprint、ADMITTING/CHALLENGED/REQUESTED/CREATED/COMPENSATING/FAILED、租约与截止时间；分片） |
 | | `d_order_refund_ledger` | 票级退款台账（ticket_refund_no 唯一；分片） |
 | | `d_order_stock_task` | 持久化库存任务（order_number+operation 主键，CONFIRM/RELEASE；分片） |
 | | `d_reconcile_record` | 三方对账结果（order_number+type+checked_at 唯一；分片） |

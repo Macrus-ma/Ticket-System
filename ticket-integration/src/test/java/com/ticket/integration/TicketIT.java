@@ -52,6 +52,9 @@ class TicketIT {
             verifyPartialRefundCap(stack);
             verifySameToken(stack);
             verifyIssueRecovery(stack, admin);
+            verifyTimedOutIssue(stack, admin);
+            verifyInterruptedOrder(stack, 75, false);
+            verifyInterruptedOrder(stack, 76, true);
             verifyChallengeReplay(stack);
         }
     }
@@ -138,6 +141,68 @@ class TicketIT {
         assertThat(scalar(stack, "SELECT COUNT(*) FROM " + ledger + where)).isEqualTo("1");
         assertThat(scalar(stack, "SELECT refunded_ticket_count FROM " + orderTable(order) + where)).isEqualTo("1");
         assertThat(scalar(stack, outbox)).isEqualTo("1");
+    }
+
+    private void verifyTimedOutIssue(TicketStack stack, String admin) throws Exception {
+        var buyer = register(stack, 74);
+        update(stack, "CREATE TRIGGER ticket_order_0.block_ticket BEFORE INSERT ON ticket_order_0.d_ticket"
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='timeout fixture'");
+        String order;
+        try {
+            order = createPaidOrder(stack, buyer, 680);
+            assertThat(stack.get("gateway", ORDERS + "/" + order, buyer.token()).data().path("statusDesc").asText()).
+                    isEqualTo("已支付，出票中");
+            String where = " WHERE order_number='" + order + "'";
+            // 模拟支付后持续缺票，不等待真实的 15 分钟。
+            update(stack, "UPDATE " + orderTable(order)
+                    + " SET pay_time=DATE_SUB(pay_time, INTERVAL 16 MINUTE),issue_next_attempt_at='2000-01-01'" + where);
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_order_0.d_ticket_refund" + where
+                    + " AND refund_type=2 AND refund_amount=680");
+        } finally {
+            update(stack, "DROP TRIGGER ticket_order_0.block_ticket");
+        }
+        stack.post("gateway", "/api/ticket/admin/backfill", admin,
+                Map.of("fromPayTime", LocalDateTime.now().minusDays(1).withNano(0).toString())).data();
+        String where = " WHERE order_number='" + order + "'";
+        awaitRow(stack, "2", "SELECT status FROM ticket_order_0.d_ticket_refund" + where);
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable(order) + where
+                + " AND status=4 AND issue_next_attempt_at IS NULL");
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM ticket_program.d_stock_log" + where + " AND type=2");
+        assertThat(scalar(stack, "SELECT state FROM ticket_order_0.d_ticket_quota_holder" + where)).isEqualTo("3");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket" + where)).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox" + where
+                + " AND event_type='TICKET_AUTO_REFUNDED'")).isEqualTo("1");
+    }
+
+    private void verifyInterruptedOrder(TicketStack stack, int index, boolean expired) throws Exception {
+        var buyer = register(stack, index);
+        String user = stack.get("gateway", "/api/user/me", buyer.token()).data().path("id").asText();
+        String table = orderTable(user);
+        String requests = table.replace(".d_order_", ".d_order_request_");
+        String trigger = table.substring(0, table.indexOf('.')) + ".block_order_insert";
+        update(stack, "CREATE TRIGGER " + trigger + " BEFORE INSERT ON " + table
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='order rollback'");
+        try {
+            assertThat(createOrder(stack, buyer).json().path("code").asInt()).isNotZero();
+        } finally {
+            update(stack, "DROP TRIGGER " + trigger);
+        }
+        String number = scalar(stack, "SELECT order_number FROM " + requests + " WHERE user_id=" + user
+                + " AND state='ADMITTING'");
+        assertThat(number).matches("[0-9]+");
+        String where = " WHERE order_number='" + number + "'";
+        String stock = "SELECT COUNT(*) FROM ticket_program.d_stock_log" + where;
+        assertThat(scalar(stack, stock + " AND type=1")).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM " + table + where)).isEqualTo("0");
+
+        String deadline = expired ? ", deadline_at='2000-01-01'" : "";
+        update(stack, "UPDATE " + requests + " SET next_attempt_at='2000-01-01'" + deadline + where);
+        awaitRow(stack, expired ? "FAILED" : "CREATED", "SELECT state FROM " + requests + where);
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM " + table + where)).isEqualTo(expired ? "0" : "1");
+        assertThat(scalar(stack, stock + " AND type=1")).isEqualTo("1");
+        assertThat(scalar(stack, stock + " AND type=2")).isEqualTo(expired ? "1" : "0");
+        assertThat(scalar(stack, "SELECT state FROM ticket_order_0.d_ticket_quota_holder" + where)).
+                isEqualTo(expired ? "3" : "1");
     }
 
     private void verifyChallengeReplay(TicketStack stack) throws Exception {

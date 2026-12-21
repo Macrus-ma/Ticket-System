@@ -334,13 +334,13 @@ springdoc:
 
 1. `OrderCreationServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
 2. 先查历史订单，新请求按用户与 `clientToken` 唯一键插入 `ADMITTING`。相同键存在请求记录时校验指纹，不一致返回 40900。获得租约后核验购票人、风控和实名额度。验证码挑战保留原订单号，客户端携带原 token 重试。
-3. 准入成功推进到 `REQUESTED`。首次请求复用准入时的购票人快照，重试时重新加载并核对实名占位。读取节目并按订单号远程预占库存，使用服务端价格和座位生成订单快照。
+3. 正常路径保留原租约直到落单事务，恢复任务核实占位后推进到 `REQUESTED`。首次请求复用准入时的购票人快照，重试时重新加载并核对实名占位。读取节目并按订单号远程预占库存，使用服务端价格和座位生成订单快照。
 4. `OrderPersistenceService.completeLocal` 在一个本地事务内将请求推进到 `CREATED` 并写入订单、明细与购票人快照，随后把订单号放入 Redis 超时关单队列。请求线程直接返回持久化订单；并发竞争/尚未提交时返回 `pending=true`，客户端轮询状态接口。
 5. 不可重试错误、请求过期或补偿流程会触发补偿：`COMPENSATING` 下先本地释放票务额度，再远程释放 program 库存，成功后置为 `FAILED`；保留原幂等键用于查询失败结果，重新购票需使用新键。
 6. 支付回调 `markPaid` 在订单分片提交支付状态、库存确认和出票任务。出票失败保留支付状态，租约到期后重试。超时补偿与补票共用票务库行锁。
 
 补充：
-- `d_order_request` 状态：`REQUESTED`（待预占）→ `CREATED`；失败走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
+- 下单由 `ADMITTING`（首次请求）或 `REQUESTED`（已准入的恢复请求）进入 `CREATED`。失败走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
 - `OrderPersistenceService` 在取消、支付确认、退款时与状态 CAS 同事务写入 `d_order_stock_task`（RELEASE/CONFIRM），由 `OrderStockTaskJob` 领取重试；库存释放/确认由节目服务按订单号幂等处理。
 - 不再存在旧 Kafka 生产者/消费者、DLT、`d_order_event`、`d_order_paid_event` 与旧 relay job；只保留通知事件发件箱 `d_trade_notification_outbox` 与 `NotificationOutboxRelayJob`，由独立通知中心消费，详见第 10 节。
 

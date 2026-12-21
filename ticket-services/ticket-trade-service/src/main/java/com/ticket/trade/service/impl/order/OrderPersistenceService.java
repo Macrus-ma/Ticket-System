@@ -42,13 +42,12 @@ public class OrderPersistenceService {
     }
 
     /**
-     * 本地落单：请求 REQUESTED → CREATED 与订单落库在同一事务完成。
+     * 本地落单：持有租约的准入或恢复请求推进至 CREATED 与订单落库在同一事务完成。
      * 返回空表示该请求已被其他线程推进或落库过，本次不重复写订单。
      */
     @Transactional
-    public Optional<Order> completeLocal(Order order) {
-        String orderNumber = order.getOrderNumber();
-        if (orderRequestMapper.transition(orderNumber, OrderRequest.REQUESTED, OrderRequest.CREATED, null, LocalDateTime.now()) == 0) {
+    public Optional<Order> completeLocal(OrderRequest request, Order order) {
+        if (orderRequestMapper.transitionClaimed(request, OrderRequest.CREATED, null, LocalDateTime.now()) == 0) {
             return Optional.empty();
         }
         order.setExpireAt(LocalDateTime.now().plusMinutes(timeoutMinutes));

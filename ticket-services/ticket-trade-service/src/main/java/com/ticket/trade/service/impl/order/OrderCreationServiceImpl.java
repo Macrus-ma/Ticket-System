@@ -57,7 +57,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
     private static final int CLAIM_SECONDS = 30;
 
     private enum Attempt {
-        NEW_REQUEST,
+        LEASE_HELD,
         EXISTING_REQUEST,
         RETRY
     }
@@ -181,13 +181,13 @@ public class OrderCreationServiceImpl implements OrderCreationService {
             throw new BusinessException(ResultCode.TICKET_RISK_CHALLENGE_REQUIRED);
         }
         LocalDateTime next = now.plusSeconds(CLAIM_SECONDS);
-        if (orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, next) == 0) {
+        if (orderRequestMapper.transitionClaimed(request, OrderRequest.ADMITTING, null, next) == 0) {
             return readLatest(request);
         }
         request.setState(OrderRequest.ADMITTING);
         request.setNextAttemptAt(next);
         if (expiredLease && admissionService.hasReservation(request.getOrderNumber())) {
-            return resumeAdmitted(request, command, List.of());
+            return finishCreation(request, command, Attempt.LEASE_HELD, List.of());
         }
         return admitAndCreate(request, command, context);
     }
@@ -200,28 +200,20 @@ public class OrderCreationServiceImpl implements OrderCreationService {
             int code = e.getCode();
             if (code == ResultCode.TICKET_RISK_CHALLENGE_REQUIRED.getCode()
                     || code == ResultCode.CAPTCHA_ERROR.getCode()) {
-                orderRequestMapper.advanceAdmission(request, OrderRequest.CHALLENGED, code, request.getDeadlineAt());
+                orderRequestMapper.transitionClaimed(request, OrderRequest.CHALLENGED, code, request.getDeadlineAt());
             } else if (isRetryable(code)) {
-                orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
+                orderRequestMapper.transitionClaimed(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
             } else {
-                orderRequestMapper.advanceAdmission(request, OrderRequest.FAILED, code, LocalDateTime.now());
+                orderRequestMapper.transitionClaimed(request, OrderRequest.FAILED, code, LocalDateTime.now());
             }
             throw e;
         } catch (RuntimeException e) {
             // 准入结果未知时交给同 token 重试或占位核对，不直接推进库存。
-            orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
+            orderRequestMapper.transitionClaimed(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
             throw e;
         }
-        return resumeAdmitted(request, command, users);
-    }
-
-    private Order resumeAdmitted(OrderRequest request, OrderCreateCommand command, List<TicketUserDTO> users) {
-        LocalDateTime lease = LocalDateTime.now().plusSeconds(CLAIM_SECONDS);
-        if (orderRequestMapper.advanceAdmission(request, OrderRequest.REQUESTED, null, lease) == 0) {
-            return readLatest(request);
-        }
-        request.setState(OrderRequest.REQUESTED);
-        return finishCreation(request, command, Attempt.NEW_REQUEST, users);
+        // 准入占位已在票务库提交。正常路径直接在落单事务中确认租约，省去一次独立提交。
+        return finishCreation(request, command, Attempt.LEASE_HELD, users);
     }
 
     private Order readLatest(OrderRequest request) {
@@ -261,18 +253,22 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         }
         // 没有占位时缺少原请求的 IP 和验证码，只允许用户重新提交。
         if (admissionService.hasReservation(request.getOrderNumber())) {
-            orderRequestMapper.advanceAdmission(request, OrderRequest.REQUESTED, null, now);
+            orderRequestMapper.transitionClaimed(request, OrderRequest.REQUESTED, null, now);
         } else {
-            orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING,
+            orderRequestMapper.transitionClaimed(request, OrderRequest.ADMITTING,
                     ResultCode.SERVICE_UNAVAILABLE.getCode(), now.plusSeconds(5));
         }
     }
 
     private void expireAdmission(OrderRequest request) {
-        if (orderRequestMapper.advanceAdmission(request, OrderRequest.FAILED,
-                ResultCode.SERVICE_UNAVAILABLE.getCode(), LocalDateTime.now()) == 1) {
-            admissionService.release(request.getOrderNumber());
+        // 占位存在时可能已经扣库存，必须沿用原订单号走库存和额度双重补偿。
+        if (OrderRequest.ADMITTING.equals(request.getState())
+                && admissionService.hasReservation(request.getOrderNumber())) {
+            startCompensation(request, ResultCode.SERVICE_UNAVAILABLE.getCode(), LocalDateTime.now());
+            return;
         }
+        orderRequestMapper.transitionClaimed(request, OrderRequest.FAILED,
+                ResultCode.SERVICE_UNAVAILABLE.getCode(), LocalDateTime.now());
     }
 
     private void retryDueRequests(String state, LocalDateTime now, Consumer<OrderRequest> retry) {
@@ -292,13 +288,17 @@ public class OrderCreationServiceImpl implements OrderCreationService {
 
     private Optional<Order> advanceRequest(OrderRequest request, OrderCreateCommand command,
                                            Attempt attempt, List<TicketUserDTO> users) {
-        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
         String number = request.getOrderNumber();
-        if (attempt != Attempt.NEW_REQUEST && orderRequestMapper.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(CLAIM_SECONDS)) == 0) {
-            return Optional.empty();
+        if (attempt != Attempt.LEASE_HELD) {
+            LocalDateTime lease = now.plusSeconds(CLAIM_SECONDS);
+            if (orderRequestMapper.claim(number, OrderRequest.REQUESTED, now, lease) == 0) {
+                return Optional.empty();
+            }
+            request.setNextAttemptAt(lease);
         }
         if (!request.getDeadlineAt().isAfter(now)) {
-            startCompensation(number, ResultCode.SERVICE_UNAVAILABLE.getCode(), now);
+            startCompensation(request, ResultCode.SERVICE_UNAVAILABLE.getCode(), now);
             return Optional.empty();
         }
         Optional<Order> reserved = reserveTicket(request, command, attempt, users);
@@ -306,7 +306,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
             return Optional.empty();
         }
         // 请求与订单同分片，额度和库存按订单号独立补偿。
-        Optional<Order> completed = time(saveTimer, () -> orderPersistenceService.completeLocal(reserved.get()));
+        Optional<Order> completed = time(saveTimer, () -> orderPersistenceService.completeLocal(request, reserved.get()));
         completed.ifPresent(this::scheduleLocalTimeout);
         return completed;
     }
@@ -323,7 +323,9 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                 throw e;
             }
             request.setFailureCode(e.getCode());
-            startCompensation(number, e.getCode(), LocalDateTime.now());
+            if (!startCompensation(request, e.getCode(), LocalDateTime.now())) {
+                return Optional.empty();
+            }
             if (attempt == Attempt.RETRY) {
                 return Optional.empty();
             }
@@ -357,8 +359,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                 || code == ResultCode.REPEAT_SUBMIT.getCode();
     }
 
-    private void startCompensation(String orderNumber, int failureCode, LocalDateTime now) {
-        orderRequestMapper.transition(orderNumber, OrderRequest.REQUESTED, OrderRequest.COMPENSATING, failureCode, now);
+    private boolean startCompensation(OrderRequest request, int failureCode, LocalDateTime now) {
+        return orderRequestMapper.transitionClaimed(request, OrderRequest.COMPENSATING, failureCode, now) == 1;
     }
 
     private void compensate(OrderRequest request) {

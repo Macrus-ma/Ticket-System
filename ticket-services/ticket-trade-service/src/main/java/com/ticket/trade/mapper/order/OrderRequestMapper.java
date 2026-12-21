@@ -42,13 +42,13 @@ public interface OrderRequestMapper extends BaseMapper<OrderRequest> {
               @Param("now") LocalDateTime now,
               @Param("next") LocalDateTime next);
 
-    /** 认领时间同时作为本次准入的版本，防止过期线程覆盖新提交的验证码结果。 */
+    /** 用本次租约校验请求版本，过期线程不能覆盖新租约或提交订单。 */
     @Update("""
             UPDATE d_order_request SET state = #{next}, failure_code = #{code}, next_attempt_at = #{nextAt}
             WHERE order_number = #{request.orderNumber} AND state = #{request.state}
               AND next_attempt_at = #{request.nextAttemptAt}
             """)
-    int advanceAdmission(@Param("request") OrderRequest request, @Param("next") String next,
+    int transitionClaimed(@Param("request") OrderRequest request, @Param("next") String next,
                          @Param("code") Integer code, @Param("nextAt") LocalDateTime nextAt);
 
     @Update("""
