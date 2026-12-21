@@ -70,6 +70,10 @@ class NotificationOutageIT {
             assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification"
                     + " WHERE event_id='" + eventId + "'")).isEqualTo("0");
 
+            String outbox = " FROM ticket_order_0.d_trade_notification_outbox WHERE event_id='" + eventId + "'";
+            String pending = scalar(stack, "SELECT COUNT(*)" + outbox + " AND status=0");
+            assertThat(pending).isEqualTo("1");
+            long recoveryStarted = System.nanoTime();
             stack.resumeRabbitMq();
             TicketStack.await("broker 恢复后补发通知", Duration.ofSeconds(120), () -> {
                 try {
@@ -79,6 +83,12 @@ class NotificationOutageIT {
                     return false;
                 }
             });
+            long recoveryMs = (System.nanoTime() - recoveryStarted) / 1_000_000;
+            awaitRow(stack, "1", "SELECT status" + outbox);
+            String age = scalar(stack, "SELECT TIMESTAMPDIFF(MICROSECOND,create_time,sent_at) DIV 1000" + outbox);
+            assertThat(Long.parseLong(age)).isNotNegative();
+            System.out.printf("Outbox outage pending=%s recoveredPending=0 ageMs=%s resumeToInboxMs=%d%n",
+                    pending, age, recoveryMs);
             awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='" + eventId + "'");
             assertThat(stack.get("gateway", "/api/order/orders/" + order, buyer.token()).
