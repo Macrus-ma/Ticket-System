@@ -4,6 +4,7 @@ import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.trade.entity.ticket.Ticket;
+import com.ticket.trade.repository.ticket.QuotaRepository;
 import com.ticket.trade.repository.ticket.TicketRepository;
 import com.ticket.trade.service.ticket.TicketQueryService;
 import lombok.RequiredArgsConstructor;
@@ -19,6 +20,7 @@ public class TicketQueryServiceImpl implements TicketQueryService {
     private static final int MAX_PAGE_SIZE = 100;
 
     private final TicketRepository ticketRepository;
+    private final QuotaRepository quotaRepository;
 
     @Override
     public PageResult<Ticket> listMine(Long userId, Integer status, int page, int size) {
@@ -42,6 +44,13 @@ public class TicketQueryServiceImpl implements TicketQueryService {
 
     @Override
     public boolean hasTickets(String orderNumber) {
-        return !ticketRepository.findByOrderNumber(orderNumber).isEmpty();
+        if (!ticketRepository.findByOrderNumber(orderNumber).isEmpty()) {
+            return true;
+        }
+        // 旧整单退款入口只能处理无票务占位的历史订单，不能和异步出票或超时补偿并发。
+        if (!quotaRepository.findByOrderNumber(orderNumber).isEmpty()) {
+            throw new BusinessException(ResultCode.REFUND_FAILED, "订单正在出票或补偿，请稍后查询");
+        }
+        return false;
     }
 }

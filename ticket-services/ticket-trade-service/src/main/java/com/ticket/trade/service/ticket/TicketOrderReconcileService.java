@@ -6,6 +6,8 @@ import java.time.LocalDateTime;
 
 public interface TicketOrderReconcileService {
 
+    void issuePending();
+
     TicketReconcileResult reconcileRecent();
 
     TicketReconcileResult backfill(LocalDateTime fromPayTime);

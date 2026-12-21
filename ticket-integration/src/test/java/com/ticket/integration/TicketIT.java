@@ -50,7 +50,122 @@ class TicketIT {
             verifyDuplicateBackfill(stack, admin);
             verifyRefundChangeMutex(stack);
             verifyPartialRefundCap(stack);
+            verifySameToken(stack);
+            verifyIssueRecovery(stack, admin);
+            verifyChallengeReplay(stack);
         }
+    }
+
+    private void verifySameToken(TicketStack stack) throws Exception {
+        var buyer = register(stack, 71);
+        String token = UUID.randomUUID().toString();
+        var request = Map.of("programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
+                "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", token, "seatMode", "NONE");
+        var responses = race(java.util.Collections.nCopies(100,
+                () -> stack.post("gateway", ORDERS, buyer.token(), request)));
+        String order = responses.getFirst().data().path("orderNumber").asText();
+        assertThat(order).isNotBlank();
+        for (var response : responses) {
+            assertThat(response.data().path("orderNumber").asText()).isEqualTo(order);
+        }
+        String where = " WHERE order_number='" + order + "'";
+        awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable(order) + where);
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_quota_holder" + where)).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log" + where + " AND type=1")).isEqualTo("1");
+        var conflict = stack.post("gateway", ORDERS, buyer.token(), Map.of(
+                "programId", "1001", "showTimeId", "3002", "categoryId", "2001", "quantity", 1,
+                "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", token, "seatMode", "NONE"));
+        assertThat(conflict.json().path("code").asInt()).isEqualTo(40900);
+    }
+
+    private String orderTable(String order) {
+        int gene = Integer.parseInt(order.substring(order.length() - 4));
+        return "ticket_order_%d.d_order_%d".formatted(gene / 4 % 2, gene % 4);
+    }
+
+    private void verifyIssueRecovery(TicketStack stack, String admin) throws Exception {
+        var buyer = register(stack, 72);
+        update(stack, "CREATE TRIGGER ticket_order_0.fail_outbox BEFORE INSERT ON ticket_order_0.d_trade_notification_outbox"
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='issue rollback'");
+        String order;
+        try {
+            order = createPaidOrder(stack, buyer, 680);
+            String where = " WHERE order_number='" + order + "'";
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable(order) + where
+                    + " AND status=3 AND issue_next_attempt_at > pay_time + INTERVAL 5 SECOND");
+            assertThat(scalar(stack, "SELECT state FROM ticket_order_0.d_ticket_quota_holder" + where)).isEqualTo("1");
+            assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket" + where)).isEqualTo("0");
+            assertThat(stack.post("gateway", "/api/pay/refunds", admin, Map.of("orderNumber", order)).
+                    json().path("code").asInt()).isNotZero();
+        } finally {
+            update(stack, "DROP TRIGGER ticket_order_0.fail_outbox");
+        }
+        String where = " WHERE order_number='" + order + "'";
+        String retry = "UPDATE " + orderTable(order) + " SET issue_next_attempt_at='2000-01-01'" + where;
+        String acknowledged = "SELECT COUNT(*) FROM " + orderTable(order) + where + " AND issue_next_attempt_at IS NULL";
+        update(stack, retry);
+        String ticket = awaitTicketCode(stack, order);
+        awaitRow(stack, "1", acknowledged);
+        // 模拟出票事务已提交、回写订单前进程退出。
+        update(stack, retry);
+        awaitRow(stack, "1", acknowledged);
+        assertThat(awaitTicketCode(stack, order)).isEqualTo(ticket);
+        assertThat(scalar(stack, "SELECT state FROM ticket_order_0.d_ticket_quota_holder" + where)).isEqualTo("2");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox" + where)).isEqualTo("1");
+        verifyRefundRecovery(stack, buyer, order, ticket);
+    }
+
+    private void verifyRefundRecovery(TicketStack stack, CommerceIT.Buyer buyer, String order, String ticket)
+            throws Exception {
+        String where = " WHERE order_number='" + order + "'";
+        String ledger = orderTable(order).replace(".d_order_", ".d_order_refund_ledger_");
+        String outbox = "SELECT COUNT(*) FROM ticket_order_0.d_trade_notification_outbox" + where
+                + " AND event_type='TICKET_REFUNDED'";
+        update(stack, "CREATE TRIGGER ticket_order_0.fail_refund BEFORE INSERT ON ticket_order_0.d_trade_notification_outbox"
+                + " FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='refund rollback'");
+        try {
+            stack.post("gateway", "/api/ticket/tickets/" + ticket + "/refund", buyer.token(), Map.of()).data();
+            awaitRow(stack, "1", "SELECT COUNT(*) FROM " + ledger + where);
+            assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket" + where)).isEqualTo("3");
+            assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket_refund" + where)).isEqualTo("1");
+            assertThat(scalar(stack, outbox)).isEqualTo("0");
+        } finally {
+            update(stack, "DROP TRIGGER ticket_order_0.fail_refund");
+        }
+        update(stack, "UPDATE ticket_order_0.d_ticket_refund SET next_attempt_at='2000-01-01'" + where);
+        awaitRow(stack, "2", "SELECT status FROM ticket_order_0.d_ticket_refund" + where);
+        assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket" + where)).isEqualTo("4");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM " + ledger + where)).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT refunded_ticket_count FROM " + orderTable(order) + where)).isEqualTo("1");
+        assertThat(scalar(stack, outbox)).isEqualTo("1");
+    }
+
+    private void verifyChallengeReplay(TicketStack stack) throws Exception {
+        var buyer = register(stack, 73);
+        update(stack, "UPDATE ticket_order_0.d_risk_rule SET params_json=JSON_SET(params_json,'$.minQuantity',1)"
+                + " WHERE id=900001");
+        // 等待交易服务一秒的规则缓存过期，挑战只影响此隔离环境中的最后一个场景。
+        Thread.sleep(1100);
+        var request = new java.util.HashMap<String, Object>();
+        String token = UUID.randomUUID().toString();
+        request.putAll(Map.of("programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
+                "ticketUserIds", List.of(buyer.ticketUserId()), "clientToken", token, "seatMode", "NONE"));
+        assertThat(stack.post("gateway", ORDERS, buyer.token(), request).json().path("code").asInt()).isEqualTo(42901);
+        request.put("captchaId", "challenge-it");
+        request.put("captchaCode", "wrong");
+        assertThat(stack.post("gateway", ORDERS, buyer.token(), request).json().path("code").asInt()).isEqualTo(40104);
+        assertThat(stack.redis.execInContainer("redis-cli", "SET", "ticket:user:captcha:challenge-it",
+                "k382", "EX", "60").getStdout().trim()).isEqualTo("OK");
+        request.put("captchaCode", "k382");
+        String number = stack.post("gateway", ORDERS, buyer.token(), request).data().path("orderNumber").asText();
+        String where = " WHERE order_number='" + number + "'";
+        String requests = orderTable(number).replace(".d_order_", ".d_order_request_");
+        awaitRow(stack, "CREATED", "SELECT state FROM " + requests + where);
+        assertThat(scalar(stack, "SELECT command_json FROM " + requests + where)).
+                doesNotContain("challenge-it", "k382", "wrong", "captcha");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_quota_holder" + where)).isEqualTo("1");
+        assertThat(stack.post("gateway", ORDERS, buyer.token(), request).data().path("orderNumber").asText()).
+                isEqualTo(number);
     }
 
     private void verifyQuotaConcurrency(TicketStack stack) throws Exception {
@@ -171,8 +286,7 @@ class TicketIT {
     private String createPaidOrder(TicketStack stack, CommerceIT.Buyer buyer, int amount) throws Exception {
         var created = createOrder(stack, buyer);
         String order = created.data().path("orderNumber").asText();
-        String orderTable = "ticket_order_" + (Integer.parseInt(order.substring(order.length() - 4)) / 4 % 2)
-                + ".d_order_" + (Integer.parseInt(order.substring(order.length() - 4)) % 4);
+        String orderTable = orderTable(order);
         awaitRow(stack, "1", "SELECT COUNT(*) FROM " + orderTable + " WHERE order_number='" + order + "'");
         var pay = stack.post("gateway", ORDERS + "/" + order + "/pay", buyer.token(), Map.of());
         String outOrderNo = pay.data().path("outOrderNo").asText();

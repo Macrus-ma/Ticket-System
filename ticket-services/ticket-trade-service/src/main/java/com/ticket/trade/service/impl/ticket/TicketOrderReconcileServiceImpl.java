@@ -10,11 +10,11 @@ import com.ticket.trade.dto.ticket.TicketReconcileResult;
 import com.ticket.trade.entity.order.Order;
 import com.ticket.trade.entity.order.OrderItem;
 import com.ticket.trade.entity.order.OrderTicketUser;
-import com.ticket.trade.entity.ticket.QuotaHolder;
-import com.ticket.trade.entity.ticket.TicketRefund;
-import com.ticket.trade.repository.ticket.QuotaRepository;
-import com.ticket.trade.repository.ticket.TicketRefundRepository;
-import com.ticket.trade.repository.ticket.TicketRepository;
+import com.ticket.api.order.enums.OrderStatus;
+import com.ticket.trade.mapper.order.OrderItemMapper;
+import com.ticket.trade.mapper.order.OrderMapper;
+import com.ticket.trade.mapper.ticket.TicketMapper;
+import com.ticket.trade.repository.order.OrderRepository;
 import com.ticket.trade.service.order.OrderQueryService;
 import com.ticket.trade.service.ticket.TicketOrderReconcileService;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -41,27 +45,56 @@ public class TicketOrderReconcileServiceImpl implements TicketOrderReconcileServ
 
     private static final Logger log = LoggerFactory.getLogger(TicketOrderReconcileServiceImpl.class);
 
-    private final OrderQueryService orderQueryService;
+    private final OrderRepository orderRepository;
+    private final OrderMapper orderMapper;
+    private final OrderItemMapper orderItemMapper;
+    private final TicketMapper ticketMapper;
     private final ProgramClient programClient;
-    private final TicketRepository ticketRepository;
-    private final TicketRefundRepository ticketRefundRepository;
-    private final QuotaRepository quotaRepository;
     private final TicketIssuanceService issuanceService;
     private final TicketIssueFailureRefundService issueFailureRefundService;
     private final TicketProperties properties;
 
     @Override
+    public void issuePending() {
+        int limit = OrderQueryService.paidPageSize(properties.getIssue().getReconcileBatchSize());
+        List<String> due = orderMapper.findDueIssues(LocalDateTime.now(), limit);
+        for (String number : due) {
+            try {
+                issuePendingOrder(number);
+            } catch (RuntimeException e) {
+                log.warn("出票任务失败，租约到期后重试 orderNumber={}", number, e);
+            }
+        }
+    }
+
+    private void issuePendingOrder(String number) {
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime lease = now.plusSeconds(15);
+        if (!orderMapper.claimIssue(number, now, lease)) {
+            return;
+        }
+        Order order = orderRepository.findByOrderNumber(number).orElseThrow();
+        if (order.getStatus() != OrderStatus.PAID) {
+            return;
+        }
+        if (timedOut(order, now) && requestTimeoutRefund(order)) {
+            return;
+        }
+        issue(order, now, lease);
+    }
+
+    @Override
     public TicketReconcileResult reconcileRecent() {
-        LocalDateTime from = LocalDateTime.now().minusHours(properties.getIssue().getReconcileLookbackHours());
-        return reconcile(from, false);
+        return reconcile(defaultStart(), false);
     }
 
     @Override
     public TicketReconcileResult backfill(LocalDateTime fromPayTime) {
-        LocalDateTime from = fromPayTime == null
-                ? LocalDateTime.now().minusHours(properties.getIssue().getReconcileLookbackHours())
-                : fromPayTime;
-        return reconcile(from, true);
+        return reconcile(fromPayTime == null ? defaultStart() : fromPayTime, true);
+    }
+
+    private LocalDateTime defaultStart() {
+        return LocalDateTime.now().minusHours(properties.getIssue().getReconcileLookbackHours());
     }
 
     private TicketReconcileResult reconcile(LocalDateTime fromPayTime, boolean manual) {
@@ -69,87 +102,86 @@ public class TicketOrderReconcileServiceImpl implements TicketOrderReconcileServ
         int scanned = 0;
         int issued = 0;
         int refundRequested = 0;
-        int skipped = 0;
         int failed = 0;
         LocalDateTime cursorPayTime = null;
         String cursorOrderNumber = null;
-        int batchSize = Math.max(1, properties.getIssue().getReconcileBatchSize());
+        int batchSize = OrderQueryService.paidPageSize(properties.getIssue().getReconcileBatchSize());
         while (true) {
-            List<Order> page;
-            try {
-                page = orderQueryService.listPaidOrders(fromPayTime, cursorPayTime, cursorOrderNumber, batchSize);
-            } catch (RuntimeException e) {
-                log.warn("查询已支付订单失败，本轮补票跳过 fromPayTime={}", fromPayTime, e);
+            List<Order> page = orderRepository.scanPaid(fromPayTime, cursorPayTime, cursorOrderNumber, batchSize);
+            if (page.isEmpty()) {
                 break;
             }
-            if (page == null || page.isEmpty()) {
-                break;
+            scanned += page.size();
+            List<String> numbers = page.stream().map(Order::getOrderNumber).toList();
+            Map<String, Integer> expected = new HashMap<>();
+            for (OrderItem item : orderItemMapper.quantities(numbers)) {
+                expected.merge(item.getOrderNumber(), item.getQuantity(), Integer::sum);
             }
-            for (Order order : page) {
-                scanned++;
-                try {
-                    switch (reconcileOrder(order, now, manual)) {
-                        case SKIPPED -> skipped++;
-                        case REFUND_REQUESTED -> refundRequested++;
-                        case ISSUED -> issued++;
-                    }
-                } catch (RuntimeException e) {
+            Map<String, Integer> counts = new HashMap<>();
+            for (String number : ticketMapper.issuedOrderNumbers(numbers)) {
+                counts.merge(number, 1, Integer::sum);
+            }
+
+            List<String> missing = new ArrayList<>();
+            for (String number : numbers) {
+                int actual = counts.getOrDefault(number, 0);
+                Integer quantity = expected.get(number);
+                if (quantity == null || quantity < 1 || (actual > 0 && actual != quantity)) {
                     failed++;
-                    log.warn("补票或出票超时补偿处理失败 orderNumber={} manual={}", order.getOrderNumber(), manual, e);
+                    log.error("出票数量异常，停止自动处理 orderNumber={} expected={} actual={}", number, quantity, actual);
+                } else if (actual == 0) {
+                    missing.add(number);
+                }
+            }
+            if (!missing.isEmpty()) {
+                for (Order order : orderRepository.loadPaidOrders(missing)) {
+                    try {
+                        if (!manual && timedOut(order, now) && requestTimeoutRefund(order)) {
+                            refundRequested++;
+                        } else if (manual || order.getIssueNextAttemptAt() == null) {
+                            if (issue(order, now, order.getIssueNextAttemptAt())) {
+                                issued++;
+                            }
+                        }
+                    } catch (RuntimeException e) {
+                        failed++;
+                        log.warn("巡检订单失败 orderNumber={} manual={}", order.getOrderNumber(), manual, e);
+                    }
                 }
             }
             if (page.size() < batchSize) {
                 break;
             }
             Order last = page.getLast();
-            if (last.getPayTime() == null || last.getOrderNumber() == null) {
-                log.warn("已支付订单分页游标缺失，提前结束本轮补票");
-                break;
-            }
-            cursorPayTime = last.getPayTime();
-            cursorOrderNumber = last.getOrderNumber();
+            cursorPayTime = Objects.requireNonNull(last.getPayTime());
+            cursorOrderNumber = Objects.requireNonNull(last.getOrderNumber());
         }
-        TicketReconcileResult result = new TicketReconcileResult(scanned, issued, refundRequested, skipped, failed);
-        log.info("票务补票/出票超时检查完成 manual={} result={}", manual, result);
-        return result;
+        int skipped = scanned - issued - refundRequested - failed;
+        return new TicketReconcileResult(scanned, issued, refundRequested, skipped, failed);
     }
 
-    /**
-     * 处理单个已支付订单。返回结果只用于外层累计统计，异常仍交外层记为失败继续后续订单。
-     */
-    private ReconcileOutcome reconcileOrder(Order order, LocalDateTime now, boolean manual) {
-        if (!ticketRepository.findByOrderNumber(order.getOrderNumber()).isEmpty()) {
-            return ReconcileOutcome.SKIPPED;
-        }
-        TicketRefund autoRefund = ticketRefundRepository.findByOrderNumberAndType(
-                order.getOrderNumber(), TicketRefund.TYPE_ISSUE_FAILURE).orElse(null);
-        if (manual && autoRefund != null && autoRefund.getStatus() != TicketRefund.STATUS_FAILED) {
-            // 自动退款处理中/已成功时不能补票，否则会出现“钱退了票还在”；失败后才允许人工补票补救
-            return ReconcileOutcome.SKIPPED;
-        }
-        List<QuotaHolder> holders = quotaRepository.findByOrderNumber(order.getOrderNumber());
-        if (!manual && !holders.isEmpty()) {
-            return autoRefundIfTimedOut(order, now);
-        }
+    private boolean timedOut(Order order, LocalDateTime now) {
+        return order.getPayTime() != null
+                && !order.getPayTime().plusMinutes(properties.getIssue().getAutoRefundDelayMinutes()).isAfter(now);
+    }
+
+    private boolean requestTimeoutRefund(Order order) {
+        // 仅持久化退款决定。支付调用由退款任务在票务事务提交后执行。
+        return issueFailureRefundService.requestAutoRefund(order).isPresent();
+    }
+
+    private boolean issue(Order order, LocalDateTime now, LocalDateTime lease) {
         OrderPaidEvent event = buildBackfillEvent(order, now);
         if (event == null) {
-            log.warn("已支付订单缺少补票所需字段，跳过 orderNumber={}", order.getOrderNumber());
-            return ReconcileOutcome.SKIPPED;
+            throw new IllegalStateException("订单缺少出票快照");
         }
-        issuanceService.issue(event);
-        return ReconcileOutcome.ISSUED;
-    }
-
-    private ReconcileOutcome autoRefundIfTimedOut(Order order, LocalDateTime now) {
-        if (order.getPayTime() == null
-                || order.getPayTime().plusMinutes(properties.getIssue().getAutoRefundDelayMinutes()).isAfter(now)) {
-            return ReconcileOutcome.SKIPPED;
+        if (!issuanceService.issue(event)) {
+            return false;
         }
-        TicketRefund refund = issueFailureRefundService.requestAutoRefund(order);
-        if (refund.getStatus() == TicketRefund.STATUS_PROCESSING) {
-            issueFailureRefundService.process(refund);
+        if (lease != null && orderMapper.acknowledgeIssue(order.getOrderNumber(), lease) == 0) {
+            log.info("出票已提交，认领状态变化，下一轮核对 orderNumber={}", order.getOrderNumber());
         }
-        return ReconcileOutcome.REFUND_REQUESTED;
+        return true;
     }
 
     private OrderPaidEvent buildBackfillEvent(Order order, LocalDateTime now) {
@@ -199,11 +231,5 @@ public class TicketOrderReconcileServiceImpl implements TicketOrderReconcileServ
             log.warn("补票解析场次失败 programId={} categoryId={}", programId, categoryId, e);
             return null;
         }
-    }
-
-    private enum ReconcileOutcome {
-        SKIPPED,
-        REFUND_REQUESTED,
-        ISSUED
     }
 }

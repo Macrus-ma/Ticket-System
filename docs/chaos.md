@@ -27,7 +27,7 @@
 | # | 注入 | 命令 | 预期行为 | 关注断言 | 恢复 |
 |---|---|---|---|---|---|
 | 1 | Redis 不可用 | `redis-down.ps1 -Action stop` | 限流 fail-open（可配置）、会话校验失败返回 503 不静默放行、节目缓存回源 MySQL、订单延迟队列写入失败由数据库到期扫描兜底；下单/支付/出票主链不依赖 Redis 写库存 | A1/A1B/A1C/A2/A2B/A3/A4 | `redis-down.ps1 -Action start`，等 15~30s 让应用重连；重跑断言 |
-| 2 | 重复支付回调 | `run-chaos.ps1 -Scenario callback -OrderNumber <订单号> -Token <JWT>` | 支付单按 `outOrderNo` 幂等、订单 CAS 1→3、交易核心同一本地事务幂等出票；重复回调不产生第二张支付单/票/重复退款 | A2/A2B | 回调结束后重跑断言 |
+| 2 | 重复支付回调 | `run-chaos.ps1 -Scenario callback -OrderNumber <订单号> -Token <JWT>` | 支付单按 `outOrderNo` 幂等、订单 CAS 1→3、交易核心记录任务后幂等出票；重复回调不产生第二张支付单/票/重复退款 | A2/A2B | 回调结束后重跑断言 |
 | 3 | RabbitMQ 不可用（集成测试，无 Chaos 脚本） | `mvn -Pintegration verify -Dit.test=NotificationOutageIT` | 暂停 broker 时支付回调/订单已支付/出票仍成功，通知 Outbox 保持待投递；恢复后 Outbox 重试并补发通知，投递任务完成 | 订单状态 3、票存在、通知与投递最终完成；`ticket_notification` 无丢事件 | `NotificationOutageIT` 自行恢复容器并清理 |
 
 > 远程依赖 `program`（库存）与 `pay`（支付渠道）的失败由持久任务重试与三方对账覆盖；当前 Chaos 脚本聚焦第 1、2 项可重复注入的场景，第 3 项是 Testcontainers 集成测试里的 broker 暂停/恢复演练，不手工操作容器。
@@ -126,7 +126,7 @@
 - 「Kafka 停机」：通过同一建单处理器同步降级，下单仍成功；
 - 「强制建单写入失败后重投两次 Kafka 消息」：进入 DLT，扣减与释放各一条，晚到消息未创建订单。
 
-这些场景验证的是已移除的 Kafka/Outbox 设计；当前架构下订单与票务本地事务提交，不再存在“Kafka 消息与订单落库”的窗口。
+这些场景验证的是已移除的 Kafka/Outbox 设计；当前架构下订单与票务分别提交本地事务，不再存在“Kafka 消息与订单落库”的窗口。
 
 ### 7.2 2026-12-09 一致性基线（Redis 写库存旧版本）
 

@@ -7,11 +7,14 @@ import com.ticket.common.core.api.RemoteResults;
 import com.ticket.trade.config.ticket.TicketProperties;
 import com.ticket.trade.entity.order.Order;
 import com.ticket.trade.entity.ticket.TicketRefund;
+import com.ticket.trade.mapper.ticket.QuotaHolderMapper;
 import com.ticket.trade.repository.ticket.TicketRefundRepository;
+import com.ticket.trade.repository.ticket.TicketRepository;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.Optional;
@@ -33,15 +36,23 @@ public class TicketIssueFailureRefundService {
     private final TicketProperties properties;
     private final TicketAutoRefundPersistenceService ticketAutoRefundPersistenceService;
 
-    /** 查找或创建出票失败自动退款申请；已存在时直接返回原记录 */
-    public TicketRefund requestAutoRefund(Order order) {
+    private final QuotaHolderMapper quotaHolderMapper;
+    private final TicketRepository ticketRepository;
+
+    /** 与出票使用相同的锁顺序。历史无占位订单仅允许补票，不在此处自动退款。 */
+    @Transactional
+    public Optional<TicketRefund> requestAutoRefund(Order order) {
         if (order == null || order.getTotalAmount() == null || order.getTotalAmount().signum() <= 0) {
             throw new IllegalArgumentException("订单金额不合法，无法自动退款 orderNumber=" + (order == null ? null : order.getOrderNumber()));
+        }
+        if (quotaHolderMapper.lockOrderHolders(order.getOrderNumber()).isEmpty()
+                || ticketRepository.existsByOrderNumber(order.getOrderNumber())) {
+            return Optional.empty();
         }
         Optional<TicketRefund> existing = ticketRefundRepository.findByOrderNumberAndType(order.getOrderNumber(),
                 TicketRefund.TYPE_ISSUE_FAILURE);
         if (existing.isPresent()) {
-            return existing.get();
+            return existing;
         }
         TicketRefund refund = TicketRefund.builder().
                 refundNo("AUTO-" + order.getOrderNumber()).
@@ -54,7 +65,7 @@ public class TicketIssueFailureRefundService {
                 reason(REFUND_REASON).
                 build();
         ticketRefundRepository.save(refund);
-        return ticketRefundRepository.findByRefundNo(refund.getRefundNo()).orElse(refund);
+        return Optional.of(ticketRefundRepository.findByRefundNo(refund.getRefundNo()).orElse(refund));
     }
 
     /** 推进一条自动退款任务，失败按退避重试，超过上限标记失败等待人工处理 */

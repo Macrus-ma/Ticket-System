@@ -44,11 +44,38 @@ public interface OrderMapper extends BaseMapper<Order> {
                 and(query -> query.isNull(Order::getExpireAt).
                         or().
                         gt(Order::getExpireAt, payTime)).
-                set(Order::getPayTime, payTime));
+                set(Order::getPayTime, payTime).
+                set(Order::getIssueNextAttemptAt, LocalDateTime.now()));
     }
 
     default int refundByOrderNumber(String orderNumber) {
-        return update(transition(orderNumber, OrderStatus.PAID, OrderStatus.REFUNDED));
+        return update(transition(orderNumber, OrderStatus.PAID, OrderStatus.REFUNDED).
+                set(Order::getIssueNextAttemptAt, null));
+    }
+
+    default List<String> findDueIssues(LocalDateTime now, int limit) {
+        return selectObjs(Wrappers.<Order>lambdaQuery().
+                select(Order::getOrderNumber).
+                eq(Order::getStatus, OrderStatus.PAID.getCode()).
+                le(Order::getIssueNextAttemptAt, now).
+                orderByAsc(Order::getIssueNextAttemptAt, Order::getOrderNumber).
+                last("LIMIT " + limit));
+    }
+
+    default boolean claimIssue(String number, LocalDateTime now, LocalDateTime leaseUntil) {
+        return update(Wrappers.<Order>lambdaUpdate().
+                eq(Order::getOrderNumber, number).
+                eq(Order::getStatus, OrderStatus.PAID.getCode()).
+                le(Order::getIssueNextAttemptAt, now).
+                set(Order::getIssueNextAttemptAt, leaseUntil)) == 1;
+    }
+
+    /** 只有票已完整提交后才确认任务。旧认领不能覆盖新的租约。 */
+    default int acknowledgeIssue(String number, LocalDateTime leaseUntil) {
+        return update(Wrappers.<Order>lambdaUpdate().
+                eq(Order::getOrderNumber, number).
+                eq(Order::getIssueNextAttemptAt, leaseUntil).
+                set(Order::getIssueNextAttemptAt, null));
     }
 
     /** 订单退款台账更新前加行锁，串行化同一订单的并发按票退款汇总 */
@@ -62,6 +89,7 @@ public interface OrderMapper extends BaseMapper<Order> {
     @Update("""
             UPDATE d_order
                SET status = #{newStatus},
+                   issue_next_attempt_at = NULL,
                    refunded_amount = refunded_amount + #{amount},
                    refunded_ticket_count = refunded_ticket_count + #{ticketCount},
                    version = version + 1,

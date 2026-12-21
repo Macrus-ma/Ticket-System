@@ -48,7 +48,7 @@ class TicketIssueFailureRefundServiceTest {
         QuotaReservationService quotaService = new QuotaReservationService(
                 quotaRepository, new RiskDecisionRecorder(null, objectMapper));
         persistence = new TicketAutoRefundPersistenceService(refunds, quotaService, outboxService);
-        service = new TicketIssueFailureRefundService(refunds, payClient, properties, persistence);
+        service = new TicketIssueFailureRefundService(refunds, payClient, properties, persistence, null, null);
     }
 
     @Test

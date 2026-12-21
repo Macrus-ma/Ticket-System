@@ -59,6 +59,11 @@ public interface OrderRepository extends IService<Order> {
     List<Order> findPaidAfter(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
                               String afterOrderNumber, int limit);
 
+    List<Order> scanPaid(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                         String afterOrderNumber, int limit);
+
+    List<Order> loadPaidOrders(List<String> orderNumbers);
+
     List<String> findExpired(LocalDateTime now, int limit);
 
     boolean cancelExpired(String orderNumber, LocalDateTime now);

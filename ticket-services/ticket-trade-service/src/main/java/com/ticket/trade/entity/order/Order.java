@@ -36,6 +36,8 @@ public class Order extends BasePO {
     private BigDecimal totalAmount;
     private OrderStatus status;
     private LocalDateTime payTime;
+    /** 非空表示已持久化的出票任务，认领时更新为租约到期时间。 */
+    private LocalDateTime issueNextAttemptAt;
     private LocalDateTime cancelTime;
     @Builder.Default
     private BigDecimal refundedAmount = BigDecimal.ZERO;

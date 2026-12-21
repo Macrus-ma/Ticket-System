@@ -213,6 +213,16 @@ class OrderSettlementTest {
         }
 
         @Override
+        public List<Order> scanPaid(LocalDateTime from, LocalDateTime after, String number, int limit) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<Order> loadPaidOrders(List<String> numbers) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
         public List<Order> findPaidAfter(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
                                          String afterOrderNumber, int limit) {
             throw new UnsupportedOperationException();

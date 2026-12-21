@@ -8,6 +8,10 @@ import java.util.List;
 
 public interface OrderQueryService {
 
+    static int paidPageSize(int requested) {
+        return Math.clamp(requested, 1, 200);
+    }
+
     Order getOrder(String orderNumber);
 
     Order getOwnedOrder(String orderNumber, Long userId);

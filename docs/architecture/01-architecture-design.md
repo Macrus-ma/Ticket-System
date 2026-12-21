@@ -71,9 +71,9 @@ GW --> NT[ticket-notification-service :8089<br/>站内信/邮件短信/SSE/死�
 设计原则：
 
 1. **database-per-service**：部署单元只能访问自己的库，跨服务数据通过 API 获取，禁止跨库 JOIN。
-   交易核心内部订单与票务合并为一个逻辑数据源（订单分片表 + 票务单表），因此交易一致性用本地事务而非远程 Saga。
-2. **同步预占库存、本地事务落单**：库存扣减必须同步拿到结果（决定是否成单）；下单准入、限购额度、订单落库与出票
-   在交易核心本地事务内完成。原 Kafka `order-create` / `order-paid` 与发件箱链路已移除（ADR-0003）；
+   交易核心使用一个逻辑数据源。订单分片和票务单表可能位于不同物理库，分别提交本地事务。
+2. **同步预占库存、本地事务落单**。准入与额度先提交，订单和请求同分片提交，支付后异步出票。
+   原 Kafka `order-create` / `order-paid` 与旧发件箱已移除，参见 [ADR-0005](../adr/0005-trade-consistency.md)。
    对 program 的库存预占/释放/确认与对 pay 的支付/退款仍是远程步骤，通过请求状态机、持久任务、重试与对账表保证最终一致。
    用户通知是独立的外部副作用边界：交易成功事务只写通知 Outbox，通知中心通过 RabbitMQ 异步消费（ADR-0004），
    不让渠道延迟、消费重试或 SSE 连接进入交易事务；这不是恢复原 Kafka 内部桥接。
@@ -142,7 +142,7 @@ com.ticket.trade
 - Controller 接收请求、校验输入、调用业务接口并组装响应。内部接口、任务和消息消费者也要遵守对应的权限与幂等规则。
 - 业务入口按职责拆分。下单从 OrderCreationServiceImpl 进入，发起支付和支付回调由 OrderPaymentServiceImpl 处理。用户取消和超时取消分别走 OrderCancellationServiceImpl、OrderTimeoutApplicationServiceImpl。
 - 订单实体保存字段。OrderStateMachine 检查合法状态变化，OrderAmounts 计算净实付。状态变化能否落库由 Mapper 的条件更新决定。
-- ServiceImpl 和独立事务组件管理事务。支付回写、库存确认任务和出票共用本地事务。超时关单额外检查过期时间。避免把跨服务调用移入数据库事务。
+- ServiceImpl 和独立事务组件管理事务。支付回写与库存确认任务、出票任务同事务，实际出票独立提交。超时关单额外检查过期时间。避免把跨服务调用移入数据库事务。
 - 退款流水、地区、节目分类等单表操作直接使用 Mapper。订单主表、明细、购票人由 OrderRepositoryImpl 统一保存和批量装配。
 - 简单表可直接映射 Entity。涉及证件明密文、复杂格式、历史兼容、独立只读对象时保留 PO 和转换器。对外 DTO、VO 与实体分开。
 - 跨服务调用只能通过 `ticket-api` 中的 Feign 客户端，禁止手写 RestTemplate 拼 URL。
@@ -185,18 +185,18 @@ sequenceDiagram
     participant R as Redis
     participant T as 票务模块（同进程本地事务）
     C->>O: POST /api/order/orders {... clientToken}
-    O->>T: 本地准入：风控评估、验证码校验、限购额度预占
-    O->>DB: 按 user_id+client_token 查 d_order_request
-    O->>DB: 不存在则插入 REQUESTED（唯一键去重）
-    O->>DB: claim(REQUESTED) 条件更新下一次执行时间（30s 租约）
+    O->>DB: 检查历史订单，按用户和 token 唯一键插入 ADMITTING
+    O->>T: 读取实名快照并评估风控，挑战时记录 CHALLENGED 等待客户端重试
+    T->>DB: 票务库预占实名额度
+    O->>DB: 按租约推进 REQUESTED，重试时重新认领并核实占位
     O->>P: Feign 预占库存（StockDbService，MySQL 事务）
     P-->>O: 服务端定价 + 座位快照
-    O->>DB: 本地事务：REQUESTED→CREATED + 写订单/明细/购票人快照（含票务模块同库表）
+    O->>DB: 订单分片事务提交 REQUESTED→CREATED、订单、明细和购票人快照
     O->>R: 写关单延迟队列（10 分钟）
     O-->>C: 返回持久化订单（落库失败/并发时返回 pending 供轮询）
 ```
 
-- **主链**：`OrderCreationService` 按 `(user_id, client_token)` 幂等推进 `d_order_request`（`REQUESTED → CREATED`，失败走 `COMPENSATING → FAILED`，请求 5 分钟截止）；下单准入（风控、验证码、实名限购）与票务模块同进程，走本地调用；`OrderReservationService` 校验购票人归属（远程 user）并调用节目服务预占库存（远程 program）；`OrderPersistenceService.completeLocal` 在同一本地事务内推进 `CREATED` 并写订单/明细/购票人快照。
+- 请求按 `ADMITTING → REQUESTED → CREATED` 推进。验证码挑战进入 `CHALLENGED`，需原用户使用原 token 提交验证码。请求 5 分钟截止。准入成功后复用实名快照，崩溃恢复时重新核对购票人和占位。预占库存失败需要补偿时进入 `COMPENSATING → FAILED`。
 - **幂等**：`d_order_request` 唯一键 `(user_id, client_token)` 是唯一入口；同 token 不同参数按 SHA-256 `fingerprint` 返回 40900；FAILED 是粘性终态，重试返回原失败结果，重新下单需换新 token；`d_order` 的 `(user_id, client_token)` 唯一键仅兼容历史数据。
 - **下单链路不再使用 Kafka/旧发件箱**：订单落库在同一请求线程本地事务完成；查不到（并发尚未提交/失败补偿中）返回 `pending=true`，客户端轮询订单状态，`failureCode` 表示失败原因。通知中心另有一条只服务用户通知的 Outbox（见 6.7），不参与下单事务。
 - **请求重试与补偿**：远程库存预占失败/超时按可重试与不可重试处理；不可重试、请求过期或并发补偿进入 `COMPENSATING`，`OrderCreationService.retryRequests` 调用本地票务释放额度并远程释放库存后置 `FAILED`；取消、支付确认、退款产生的库存确认/释放由 `d_order_stock_task` + `OrderStockTaskJob` 持久化重试。
@@ -208,7 +208,7 @@ sequenceDiagram
 
 1. 交易核心 `POST /api/order/orders/{orderNumber}/pay` → Feign 创建支付单；支付单号 `P + 订单号` 唯一，按 `orderNumber` 幂等，重复请求复用同一笔。
 2. 支付渠道支持 `MOCK`（`local`/`test` 配置下注册，默认演示）与 `ALIPAY`（`ticket.pay.alipay.enabled=true` 显式开启）。支付宝渠道使用公钥模式 RSA2 与自实现最小协议客户端，支持 `page.pay`、`trade.query`、`trade.refund`、`refund.query`；支付宝异步回调入口 `POST /api/pay/callback/alipay` 依次验签、核对 `app_id`/订单/金额，再按 CAS 幂等确认支付并写通知。支付查单补偿任务 `AlipayQueryCompensationJob` 按 2 分钟~24 小时窗口、60 秒一批、指数退避扫描 `NO_PAY` 支付宝单，金额不一致或交易关闭时停止查询并记录日志。Mock 回调入口仍为 `POST /api/pay/callback/mock`。密钥只走环境变量，配置与冒烟步骤见 [支付宝接入](../alipay-integration.md)。
-3. 回调按 `outOrderNo` 查支付单并校验金额；`RefundPersistenceService.confirmPayment` 把支付单 CAS 1→3，并在同一事务写 `d_pay_order_notification` 的 PAID 通知；`PayOrderNotificationService` 至少一次重试投递，调用交易核心 `markPaid`（订单 CAS 1→3，校验订单号/金额/过期时间）。交易核心在同一本地事务内把订单置为已支付、写库存确认任务并调用票务模块幂等出票；出票失败会回滚订单状态，由支付通知重试继续推进。订单已取消或支付超时返回 40902 时，支付服务先落整单退款再确认通知。
+3. 回调按 `outOrderNo` 查支付单并校验金额；`RefundPersistenceService.confirmPayment` 把支付单 CAS 1→3，并在同一事务写 `d_pay_order_notification` 的 PAID 通知；`PayOrderNotificationService` 至少一次重试投递，调用交易核心 `markPaid`（订单 CAS 1→3，校验订单号/金额/过期时间）。交易核心在订单分片同时提交支付状态、库存确认和出票任务。出票失败后由票务任务重试。订单已取消或支付超时返回 40902 时，支付服务先落整单退款再确认通知。
 4. 退款：票级部分退款由交易核心按 `refundRequestNo` 发起，支付侧按请求号幂等、按订单累计处理中+成功金额不超过实付；旧整单退款 `R + 订单号` 一单一次、仅 ADMIN 用于无票历史订单（已出票订单会因 `hasTickets` 校验被拒绝）。申请先落 `d_refund_bill`（处理中），`RefundServiceImpl` 定时重试：先按退款号查渠道，未找到才发起退款；成功后 `confirmChannel` 置退款成功、支付单 3→4、写通知；整单退款通知交易核心 `markRefunded`（订单 3→4）后确认同步。票级退款成功后，交易核心在本地把票标记已退款、写订单退款台账并释放额度，库存释放通过 program 远程接口并带重试。渠道明确拒绝时标记失败（终态，不再自动重试）；查询异常/待确认保留处理中继续重试。先查后退避免重复退款。
 5. 所有状态更新使用 `UPDATE ... WHERE status = #{expected}` 的 CAS；支付/退款通知都落 `d_pay_order_notification` 由重试任务投递。
 
@@ -347,7 +347,7 @@ flowchart LR
 | `d_order_ticket_user` | 2 库 × 4 表 | `order_number` | 同上 |
 | `d_order_request` | 2 库 × 4 表 | `user_id`、`order_number` | 同上（请求行与订单同分片） |
 | `d_order_refund_ledger` / `d_order_stock_task` / `d_reconcile_record` | 2 库 × 4 表 | `order_number` | 同上（台账/任务/对账行与订单物理同位） |
-| `d_ticket` 等 12 张票务单表 | `ticket_order_0` 单表（`!SINGLE`） | 无 | 固定路由 `ds_0`，与订单分片共用数据源与本地事务 |
+| `d_ticket` 等 12 张票务单表 | `ticket_order_0` 单表（`!SINGLE`） | 无 | 固定路由 `ds_0`，独立于订单分片事务 |
 | `d_pay_bill` | 2 库 × 2 表（`ticket_pay_0/1` × `d_pay_bill_0..1`） | `order_number`、`out_order_no` | 表 = 基因 % 2，库 = (基因 / 2) % 2 |
 | `d_refund_bill` | 2 库 × 2 表 | `order_number`、`out_order_no` | 同上 |
 | `d_pay_order_notification` / `d_mock_refund` | 2 库 × 2 表 | `order_number` | 同上 |
@@ -362,8 +362,8 @@ flowchart LR
 3. **无分片键的 SQL 会广播**：只保留巡检/统计类查询，且都带 `LIMIT`（到期扫描、对账扫描）；在线写路径全部命中分片键。
 4. **单库回退**：`--spring.profiles.active=single-db` 关闭分片（`ticket.sharding.enabled=false`），
    走 Spring Boot 默认 Hikari 数据源（`ticket_order`），便于对比排查；单库建表脚本在 `sql/single-db/`（已同步票务单表与通知事件发件箱表）。
-5. **事务边界**：ShardingSphere 默认本地事务；一次下单只写一个订单分片，准入/限购额度与票务单表落在 `ds_0`，同属一个逻辑数据源，
-   因此“准入额度 + 订单 + 出票 / 退款台账”可在同一个本地事务内提交；跨分片写只出现在运维脚本里。对 program 的库存预占/释放/确认
+5. **事务边界**。ShardingSphere LOCAL 按物理库划分。订单、明细、请求、库存任务和退款台账按相同基因路由。
+   票务单表在 `ds_0`。订单和票务之间以任务、行锁和业务号保证最终一致。对 program 的库存预占/释放/确认
    与对 pay 的支付/退款仍是远程操作，由持久任务、重试补偿与对账保证最终一致，不做跨库事务。
 6. **实现位置**：公共模块 `ticket-common-sharding`（属性 → YAML 规则 → `DataSource`），
    算法 `CompositeModShardingAlgorithm`；服务侧只维护 `application.yml` 中的库/表清单与分片列。

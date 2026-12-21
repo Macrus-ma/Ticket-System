@@ -3,6 +3,7 @@ package com.ticket.trade.converter.order;
 import com.ticket.api.order.dto.OrderDTO;
 import com.ticket.api.order.dto.OrderItemDTO;
 import com.ticket.api.order.dto.OrderTicketDTO;
+import com.ticket.api.order.enums.OrderStatus;
 import com.ticket.api.pay.dto.PayBillDTO;
 import com.ticket.common.core.api.PageResult;
 import com.ticket.common.core.api.ResultCode;
@@ -26,6 +27,13 @@ public final class OrderAssembler {
     private OrderAssembler() {
     }
 
+    private static String statusDescription(Order order) {
+        if (order.getStatus() == OrderStatus.PAID && order.getIssueNextAttemptAt() != null) {
+            return "已支付，出票中";
+        }
+        return order.getStatus() == null ? null : order.getStatus().getDescription();
+    }
+
     public static OrderDTO toDTO(Order order) {
         List<OrderItemDTO> items = order.getItems().stream().map(OrderAssembler::toItemDTO).toList();
         List<OrderTicketDTO> tickets = order.getTickets().stream().map(OrderAssembler::toTicketDTO).toList();
@@ -38,7 +46,7 @@ public final class OrderAssembler {
                 order.getShowTime(),
                 order.getTotalAmount(),
                 order.getStatus() == null ? null : order.getStatus().getCode(),
-                order.getStatus() == null ? null : order.getStatus().getDescription(),
+                statusDescription(order),
                 order.getPayTime(),
                 order.getCancelTime(),
                 order.getCreateTime(),
@@ -62,7 +70,7 @@ public final class OrderAssembler {
         return new OrderStatusResponse(
                 order.getOrderNumber(),
                 order.getStatus() == null ? null : order.getStatus().getCode(),
-                order.getStatus() == null ? null : order.getStatus().getDescription(),
+                statusDescription(order),
                 order.getPayTime(),
                 order.getCancelTime(),
                 order.isPending(),

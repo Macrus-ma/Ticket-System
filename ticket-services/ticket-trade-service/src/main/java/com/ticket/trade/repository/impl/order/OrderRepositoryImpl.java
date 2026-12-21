@@ -64,7 +64,7 @@ public class OrderRepositoryImpl extends ServiceImpl<OrderMapper, Order> impleme
     public Optional<Order> findStatusByOrderNumber(String orderNumber) {
         Order order = baseMapper.selectOne(new LambdaQueryWrapper<Order>().
                 select(Order::getOrderNumber, Order::getUserId, Order::getStatus,
-                        Order::getPayTime, Order::getCancelTime, Order::getExpireAt).
+                        Order::getPayTime, Order::getIssueNextAttemptAt, Order::getCancelTime, Order::getExpireAt).
                 eq(Order::getOrderNumber, orderNumber));
         return Optional.ofNullable(order);
     }
@@ -130,7 +130,21 @@ public class OrderRepositoryImpl extends ServiceImpl<OrderMapper, Order> impleme
     @Override
     public List<Order> findPaidAfter(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
                                      String afterOrderNumber, int limit) {
-        LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>().
+        List<Order> orders = baseMapper.selectList(paidPage(fromPayTime, afterPayTime, afterOrderNumber, limit));
+        attachChildren(orders);
+        return orders;
+    }
+
+    @Override
+    public List<Order> scanPaid(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                                String afterOrderNumber, int limit) {
+        return baseMapper.selectList(paidPage(fromPayTime, afterPayTime, afterOrderNumber, limit).
+                select(Order::getOrderNumber, Order::getPayTime));
+    }
+
+    private LambdaQueryWrapper<Order> paidPage(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
+                                                String afterOrderNumber, int limit) {
+        return new LambdaQueryWrapper<Order>().
                 eq(Order::getStatus, OrderStatus.PAID.getCode()).
                 ge(fromPayTime != null, Order::getPayTime, fromPayTime).
                 and(afterPayTime != null, condition -> condition.
@@ -140,7 +154,16 @@ public class OrderRepositoryImpl extends ServiceImpl<OrderMapper, Order> impleme
                                 gt(Order::getOrderNumber, afterOrderNumber == null ? "" : afterOrderNumber))).
                 orderByAsc(Order::getPayTime, Order::getOrderNumber).
                 last("LIMIT " + Math.max(1, limit));
-        List<Order> orders = baseMapper.selectList(wrapper);
+    }
+
+    @Override
+    public List<Order> loadPaidOrders(List<String> orderNumbers) {
+        if (orderNumbers.isEmpty()) {
+            return List.of();
+        }
+        List<Order> orders = baseMapper.selectList(new LambdaQueryWrapper<Order>().
+                eq(Order::getStatus, OrderStatus.PAID.getCode()).
+                in(Order::getOrderNumber, orderNumbers));
         attachChildren(orders);
         return orders;
     }

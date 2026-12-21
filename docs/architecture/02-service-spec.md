@@ -147,7 +147,7 @@ springdoc:
   `d_order_item` / `d_order_ticket_user` / `d_order_refund_ledger` / `d_order_stock_task` / `d_reconcile_record` 用 `order_number`，
   `d_order_request` 用 `user_id` 或 `order_number`，`d_pay_bill` / `d_refund_bill` / `d_pay_order_notification` / `d_mock_refund` 用 `order_number` 或 `out_order_no`；
   按 `client_token` 查询必须同时带 `user_id`。到期扫描、对账这类无分片键的查询会广播到全部分片，必须带 `LIMIT`，只用于定时/兜底任务。
-  票务单表（`d_ticket`、`d_ticket_quota_*`、`d_risk_*`、`d_ticket_verify_log`、`d_ticket_refund` 等）通过 `!SINGLE` 固定路由到 `ds_0`，与订单分片共用本地事务。
+  票务单表（`d_ticket`、`d_ticket_quota_*`、`d_risk_*`、`d_ticket_verify_log`、`d_ticket_refund` 等）通过 `!SINGLE` 固定路由到 `ds_0`，与订单分片分别提交事务。
 
 ### 0.8 敏感数据处理
 
@@ -302,7 +302,7 @@ springdoc:
 
 ## 4. ticket-trade-service（8084 / ticket_order_0、ticket_order_1）
 
-交易核心：合并原 order-service 与 ticket-service，统一在 `com.ticket.trade` 各层下划分 `order` 和 `ticket`。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与旧发件箱链路已移除；后续新增的 `d_trade_notification_outbox` 只服务用户通知（见第 10 节 / ADR-0004），不参与交易主事务的跨服务桥接。
+交易核心：合并原 order-service 与 ticket-service，统一在 `com.ticket.trade` 各层下划分 `order` 和 `ticket`。订单、票务额度/风控、出票、退改签、核销共用 ShardingSphere 逻辑数据源，按物理库分别提交事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与旧发件箱链路已移除；后续新增的 `d_trade_notification_outbox` 只服务用户通知（见第 10 节 / ADR-0004），不参与交易主事务的跨服务桥接。
 
 ### 公共接口
 
@@ -321,7 +321,7 @@ springdoc:
 |---|---|---|
 | GET | `/internal/orders/{orderNumber}` | `Result<OrderDTO>` |
 | POST | `/internal/orders` | `Result<OrderDTO>`，body `OrderCreateCommand`（AI 助手创建订单用，userId 来自命令） |
-| POST | `/internal/orders/{orderNumber}/paid` | `Result<Void>`，body `OrderPaidCommand`；本地事务内置已支付并出票 |
+| POST | `/internal/orders/{orderNumber}/paid` | `Result<Void>`，body `OrderPaidCommand`；提交已支付状态和出票任务，电子票稍后可见 |
 | POST | `/internal/orders/{orderNumber}/refunded` | `Result<Void>` |
 | GET | `/internal/orders/users/{userId}/latest` | `Result<OrderDTO>` |
 | GET | `/internal/orders/paid` | `Result<List<OrderDTO>>`（补票/对账游标查询） |
@@ -333,11 +333,11 @@ springdoc:
 ### 创建订单流程
 
 1. `OrderCreationServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
-2. `OrderCreationService` 先调用本地票务模块 `PurchaseAdmissionService` 完成风控评估、验证码校验与实名限购额度预占；再按用户与 `clientToken` 查询 `d_order_request`，兼容只有订单记录的历史数据。新请求由唯一索引去重，同一键的请求指纹不一致时返回冲突；并发重复请求释放为孤儿订单号预占的额度。
-3. 请求线程和定时重试任务通过条件更新认领 `REQUESTED` 请求。`OrderReservationService` 远程核对购票人归属（user）、读取节目（program）并按订单号远程预占库存，使用服务端价格和座位生成订单快照。未指定座位时不生成排号与座号。
+2. 先查历史订单，新请求按用户与 `clientToken` 唯一键插入 `ADMITTING`。相同键存在请求记录时校验指纹，不一致返回 40900。获得租约后核验购票人、风控和实名额度。验证码挑战保留原订单号，客户端携带原 token 重试。
+3. 准入成功推进到 `REQUESTED`。首次请求复用准入时的购票人快照，重试时重新加载并核对实名占位。读取节目并按订单号远程预占库存，使用服务端价格和座位生成订单快照。
 4. `OrderPersistenceService.completeLocal` 在一个本地事务内将请求推进到 `CREATED` 并写入订单、明细与购票人快照，随后把订单号放入 Redis 超时关单队列。请求线程直接返回持久化订单；并发竞争/尚未提交时返回 `pending=true`，客户端轮询状态接口。
 5. 不可重试错误、请求过期或补偿流程会触发补偿：`COMPENSATING` 下先本地释放票务额度，再远程释放 program 库存，成功后置为 `FAILED`；保留原幂等键用于查询失败结果，重新购票需使用新键。
-6. 支付回调 `markPaid` 在交易核心本地事务内把订单置为已支付、写库存确认任务并调用票务 `TicketIssuanceService` 幂等出票；出票异常回滚订单状态，由支付通知重试继续推进，避免“订单已支付但无票”与“钱退了票还在”。
+6. 支付回调 `markPaid` 在订单分片提交支付状态、库存确认和出票任务。出票失败保留支付状态，租约到期后重试。超时补偿与补票共用票务库行锁。
 
 补充：
 - `d_order_request` 状态：`REQUESTED`（待预占）→ `CREATED`；失败走 `COMPENSATING` → `FAILED`。请求线程与重试任务用条件更新 claim（写入下一次执行时间，REQUESTED 约 30 秒、COMPENSATING 约 15 秒），`OrderCreationService.retryRequests` 默认每秒重试；请求 5 分钟截止。FAILED 为粘性终态。
@@ -567,7 +567,7 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 - 管理端 `/ticket/admin/purchase-rules`、`/ticket/admin/risk/*`、`/ticket/admin/backfill`、
   `/ticket/admin/verifiers`，以及用户角色管理 `/user/admin/users*`（用户服务）；
 - 内部接口 `/internal/tickets/**` 由交易核心提供；调用 user/program/pay 仍通过 Feign + 服务身份令牌（`ticket-trade-service` 密钥）；
-- 事务边界：支付成功出票与订单已支付在同一本地事务；新增订单退款台账、额度释放、票状态更新也在本地完成。`d_ticket_refund` / `d_ticket_change` 为重试任务，覆盖对 pay 退款、program 库存释放/扣减等远程步骤；
+- 订单支付与出票任务同事务提交。票务库独立确认实名占位、出票并追加通知。退改签由 `d_ticket_refund` / `d_ticket_change` 负责重试，覆盖跨库台账、支付与库存调用。
 - 配置前缀 `ticket.ticket`：`id-hmac-key`、`qr-signing-key`、`quota.*`、`verify.*`、`issue.*`；`order-paid-topic` 已随 Kafka 移除；
 - 新增验收：
   1. 支付成功后可查询电子票与二维码；重复支付事件不重复出票；

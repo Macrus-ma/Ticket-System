@@ -81,6 +81,7 @@ ticket:
       late-minutes: ${TICKET_VERIFY_LATE_MINUTES:30}
       revoke-window-minutes: ${TICKET_VERIFY_REVOKE_WINDOW_MINUTES:30}
     issue:
+      dispatch-interval-ms: ${TICKET_ISSUE_DISPATCH_INTERVAL_MS:500}
       auto-refund-delay-minutes: ${TICKET_AUTO_REFUND_DELAY_MINUTES:15}
       reconcile-interval-ms: ${TICKET_RECONCILE_INTERVAL_MS:60000}
       reconcile-lookback-hours: ${TICKET_RECONCILE_LOOKBACK_HOURS:24}
@@ -94,7 +95,7 @@ ticket:
   # 订单主表 + 明细 + 购票人快照：2 库 × 4 表 = 8 个物理分片。
   # 分片基因 = user_id；订单号末 4 位同样是 user_id % 10000，因此「按订单号」与「按用户」落同一分片。
   # 票务/限购等单表通过 single-tables 挂在 ds_0，与分片表共用同一个 ShardingSphere 数据源，
-  # 这样订单、出票、退改、核销可以在同一个本地事务里完成。
+  # 订单分片与票务单表可能落在不同物理库，通过持久任务衔接本地事务。
   sharding:
     enabled: true
     database-name: ticket_order

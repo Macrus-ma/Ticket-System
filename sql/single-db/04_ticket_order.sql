@@ -18,6 +18,7 @@ CREATE TABLE `d_order` (
   `show_time`     DATETIME      NULL COMMENT '开演时间快照',
   `total_amount`  DECIMAL(10,2) NOT NULL COMMENT '订单总额',
   `status`        TINYINT       NOT NULL DEFAULT 1 COMMENT '1待支付 2已取消 3已支付 4已退款 5部分退款',
+  `issue_next_attempt_at` DATETIME(3) NULL COMMENT '待出票或认领租约到期时间',
   `pay_time`      DATETIME      NULL COMMENT '支付时间',
   `cancel_time`   DATETIME      NULL COMMENT '取消时间',
   `refunded_amount` DECIMAL(10,2) NOT NULL DEFAULT 0 COMMENT '累计已退款金额（净退款，不含手续费）',
@@ -32,6 +33,8 @@ CREATE TABLE `d_order` (
   UNIQUE KEY `uk_order_number` (`order_number`),
   UNIQUE KEY `uk_user_client_token` (`user_id`, `client_token`),
   KEY `idx_user_create` (`user_id`, `create_time`),
+  KEY idx_issue_due (status, issue_next_attempt_at, order_number),
+  KEY idx_paid_scan (status, pay_time, order_number),
   KEY `idx_status_expire` (`status`, `expire_at`, `order_number`),
   KEY `idx_status_create` (`status`, `create_time`),
   KEY `idx_program` (`program_id`)

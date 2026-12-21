@@ -75,7 +75,7 @@ public class OrderQueryServiceImpl implements OrderQueryService {
     public List<Order> listPaidOrders(LocalDateTime fromPayTime, LocalDateTime afterPayTime,
                                       String afterOrderNumber, int limit) {
         return orderRepository.findPaidAfter(fromPayTime, afterPayTime, afterOrderNumber,
-                Math.min(Math.max(limit, 1), 200));
+                OrderQueryService.paidPageSize(limit));
     }
 
     private void validateStatus(Integer status) {

@@ -9,7 +9,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 /**
  * 交易核心服务启动类：订单与票务合并为一个进程、一个逻辑数据源。
  * <p>
- * 下单准入、限购额度、订单、出票、按票退改与核销共用本地事务；program（库存/节目）与 pay（支付渠道）
+ * 订单分片与票务单表通过持久任务衔接各自的本地事务。program（库存/节目）与 pay（支付渠道）
  * 仍是远程服务，通过 ticket-api 的 Feign 契约调用。
  * </p>
  */

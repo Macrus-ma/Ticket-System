@@ -18,6 +18,11 @@ public class PaidOrderTicketReconcileJob {
 
     private final TicketOrderReconcileService reconcileService;
 
+    @Scheduled(fixedDelayString = "${ticket.ticket.issue.dispatch-interval-ms:500}")
+    public void issuePending() {
+        reconcileService.issuePending();
+    }
+
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.reconcile-interval-ms:60000}")
     public void reconcile() {
         try {

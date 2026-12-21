@@ -4,7 +4,10 @@ import com.ticket.api.ticket.event.OrderPaidEvent;
 import com.ticket.api.ticket.event.OrderPaidTicket;
 import com.ticket.trade.entity.ticket.QuotaHolder;
 import com.ticket.trade.entity.ticket.Ticket;
+import com.ticket.trade.entity.ticket.TicketRefund;
+import com.ticket.trade.mapper.ticket.QuotaHolderMapper;
 import com.ticket.trade.repository.ticket.QuotaRepository;
+import com.ticket.trade.repository.ticket.TicketRefundRepository;
 import com.ticket.trade.repository.ticket.TicketRepository;
 import com.ticket.trade.rule.ticket.IdNumberHasher;
 import com.ticket.trade.rule.ticket.TicketCodeGenerator;
@@ -32,15 +35,26 @@ public class TicketIssuanceService {
     private static final Logger log = LoggerFactory.getLogger(TicketIssuanceService.class);
 
     private final TicketRepository ticketRepository;
+    private final QuotaHolderMapper quotaHolderMapper;
+    private final TicketRefundRepository ticketRefundRepository;
     private final QuotaRepository quotaRepository;
     private final NotificationOutboxService notificationOutboxService;
 
     @Transactional(rollbackFor = Exception.class)
-    public void issue(OrderPaidEvent event) {
+    public boolean issue(OrderPaidEvent event) {
         validateEvent(event);
         String orderNumber = event.orderNumber();
-        if (ticketRepository.existsByOrderNumber(orderNumber)) {
-            return;
+        quotaHolderMapper.lockOrderHolders(orderNumber);
+        // 自动退款即使重试耗尽也可能已在渠道成功，结果未核清前不能补发有效票。
+        if (ticketRefundRepository.findByOrderNumberAndType(orderNumber, TicketRefund.TYPE_ISSUE_FAILURE).isPresent()) {
+            return false;
+        }
+        int issued = ticketRepository.findByOrderNumber(orderNumber).size();
+        if (issued == event.quantity()) {
+            return true;
+        }
+        if (issued > 0) {
+            throw new IllegalStateException("部分出票，需人工核对 orderNumber=" + orderNumber);
         }
         Map<Long, QuotaHolder> holders = quotaRepository.findByOrderNumber(orderNumber).stream().
                 collect(Collectors.toMap(QuotaHolder::getTicketUserId, Function.identity(), (left, right) -> left));
@@ -80,6 +94,7 @@ public class TicketIssuanceService {
         }
         notificationOutboxService.appendTicketIssued(event);
         log.info("支付成功出票完成 orderNumber={} count={}", orderNumber, event.tickets().size());
+        return true;
     }
 
     private void validateEvent(OrderPaidEvent event) {

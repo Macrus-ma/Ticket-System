@@ -13,6 +13,13 @@ import java.util.List;
 @Mapper
 public interface QuotaHolderMapper extends BaseMapper<QuotaHolder> {
 
+    /** 出票、人工补票与超时退款共用同一把票务库行锁，先加锁再读取最终结果。 */
+    @Select("""
+            SELECT id FROM d_ticket_quota_holder
+            WHERE order_number = #{orderNumber} AND deleted = 0 ORDER BY id FOR UPDATE
+            """)
+    List<Long> lockOrderHolders(@Param("orderNumber") String orderNumber);
+
     /**
      * 窗口内关联该证件的账号数，并把当前账号并入统计（即使此前没有记录）。
      * 必须用 UNION 去重，直接在外部 +1 会把有历史记录的老账号重复计数。
@@ -36,6 +43,13 @@ public interface QuotaHolderMapper extends BaseMapper<QuotaHolder> {
             """)
     List<String> findExpiredHeldOrderNumbers(@Param("now") LocalDateTime now,
                                              @Param("limit") int limit);
+
+    @Update("""
+            UPDATE d_ticket_quota_holder SET expire_at = #{next}
+            WHERE order_number = #{orderNumber} AND state = 1 AND expire_at < #{now} AND deleted = 0
+            """)
+    int deferExpiry(@Param("orderNumber") String orderNumber, @Param("now") LocalDateTime now,
+                    @Param("next") LocalDateTime next);
 
     /** 条件更新保证并发释放/确认只有一个成功；成功后由调用方按“是否更新成功”决定是否扣减计数 */
     @Update("""

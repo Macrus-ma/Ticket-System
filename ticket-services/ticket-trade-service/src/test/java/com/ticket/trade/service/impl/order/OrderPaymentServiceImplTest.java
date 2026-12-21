@@ -53,6 +53,6 @@ class OrderPaymentServiceImplTest {
             }
         };
         // 这些分支都必须在写库和出票之前结束。
-        return new OrderPaymentServiceImpl(access, null, null, null);
+        return new OrderPaymentServiceImpl(access, null, null);
     }
 }
