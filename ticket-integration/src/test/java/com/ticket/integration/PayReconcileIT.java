@@ -55,13 +55,13 @@ class PayReconcileIT {
             assertThat(batch.path("scannedRefundCount").asInt()).isEqualTo(1);
             assertThat(batch.path("findingCount").asInt()).isEqualTo(1);
             var finding = run.data().path("findings").get(0);
-            assertThat(finding.path("findingType").asText())
-                    .isEqualTo("LOCAL_REFUND_SUCCESS_CHANNEL_NOT_SUCCESS");
+            assertThat(finding.path("findingType").asText()).
+                    isEqualTo("LOCAL_REFUND_SUCCESS_CHANNEL_NOT_SUCCESS");
             assertThat(finding.path("bizNo").asText()).isEqualTo("R0000");
             String batchNo = batch.path("batchNo").asText();
             assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_pay_0.d_pay_channel_reconcile_finding"
-                    + " WHERE batch_no='" + batchNo + "' AND finding_type='LOCAL_REFUND_SUCCESS_CHANNEL_NOT_SUCCESS'"))
-                    .isEqualTo("1");
+                    + " WHERE batch_no='" + batchNo + "' AND finding_type='LOCAL_REFUND_SUCCESS_CHANNEL_NOT_SUCCESS'")).
+                    isEqualTo("1");
 
             var batches = stack.get("gateway", "/api/pay/admin/reconcile/batches?limit=10", admin);
             assertThat(batches.status()).isEqualTo(200);

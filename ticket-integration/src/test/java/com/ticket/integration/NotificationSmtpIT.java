@@ -34,9 +34,9 @@ class NotificationSmtpIT {
     @Test
     @DisplayName("支付出票事件通过 SMTP 发送到用户真实邮箱并由 MailHog 接收")
     void sendsIssuedEmailThroughSmtpToRealUserMailbox() throws Exception {
-        try (GenericContainer<?> mailhog = new GenericContainer<>("mailhog/mailhog:v1.0.1")
-                .withExposedPorts(1025, 8025)
-                .waitingFor(Wait.forHttp("/api/v2/messages").forPort(8025));
+        try (GenericContainer<?> mailhog = new GenericContainer<>("mailhog/mailhog:v1.0.1").
+                withExposedPorts(1025, 8025).
+                waitingFor(Wait.forHttp("/api/v2/messages").forPort(8025));
              TicketStack stack = new TicketStack(work)) {
             mailhog.start();
             stack.startWithNotification(Map.of("notification", List.of(
@@ -54,8 +54,8 @@ class NotificationSmtpIT {
                     """);
             String email = "buyer1@example.test";
             CommerceIT.Buyer buyer = CommerceIT.register(stack, 1);
-            assertThat(CommerceIT.scalar(stack, "SELECT email FROM ticket_user.d_user WHERE email='" + email + "'"))
-                    .isEqualTo(email);
+            assertThat(CommerceIT.scalar(stack, "SELECT email FROM ticket_user.d_user WHERE email='" + email + "'")).
+                    isEqualTo(email);
 
             TicketStack.HttpResult create = stack.post("gateway", "/api/order/orders", buyer.token(), Map.of(
                     "programId", "1001", "showTimeId", "3001", "categoryId", "2001", "quantity", 1,
@@ -90,8 +90,8 @@ class NotificationSmtpIT {
             throws InterruptedException {
         TicketStack.await("订单状态 " + status, Duration.ofSeconds(30), () -> {
             try {
-                return stack.get("gateway", "/api/order/orders/" + order, buyer.token())
-                        .data().path("status").asInt() == status;
+                return stack.get("gateway", "/api/order/orders/" + order, buyer.token()).
+                        data().path("status").asInt() == status;
             } catch (IOException | InterruptedException e) {
                 return false;
             }

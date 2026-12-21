@@ -59,15 +59,15 @@ class TicketIT {
         List<TicketStack.HttpResult> results = race(List.of(
                 () -> createOrder(stack, first),
                 () -> createOrder(stack, second)));
-        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
-                .as("同一证件并发下单只能有一单占住实名额度")
-                .containsExactlyInAnyOrder(0, 40905);
+        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList()).
+                as("同一证件并发下单只能有一单占住实名额度").
+                containsExactlyInAnyOrder(0, 40905);
     }
 
     private void verifyDuplicateCheckIn(TicketStack stack, String admin) throws Exception {
         // 容器 MySQL 使用 UTC 时区，不能直接用 NOW()+1 小时；按 JVM 当前时间写死到开演前 1 小时。
-        String verifyShowTime = LocalDateTime.now().plusHours(1).withNano(0)
-                .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+        String verifyShowTime = LocalDateTime.now().plusHours(1).withNano(0).
+                format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
         update(stack, "UPDATE ticket_program.d_program_show_time SET show_time='" + verifyShowTime + "' WHERE id=3001");
         CommerceIT.Buyer buyer = register(stack, 3, "VERIFY1234");
         String order = createPaidOrder(stack, buyer, 680);
@@ -76,11 +76,11 @@ class TicketIT {
         List<TicketStack.HttpResult> results = race(List.of(
                 () -> stack.post("gateway", "/api/ticket/verify", admin, request),
                 () -> stack.post("gateway", "/api/ticket/verify", admin, request)));
-        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList())
-                .as("同一张票并发核销只能成功一次")
-                .containsExactlyInAnyOrder(0, 40909);
-        assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket WHERE ticket_code='" + code + "'"))
-                .isEqualTo("2");
+        assertThat(results.stream().map(result -> result.json().path("code").asInt()).toList()).
+                as("同一张票并发核销只能成功一次").
+                containsExactlyInAnyOrder(0, 40909);
+        assertThat(scalar(stack, "SELECT status FROM ticket_order_0.d_ticket WHERE ticket_code='" + code + "'")).
+                isEqualTo("2");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_verify_log WHERE ticket_code='"
                 + code + "' AND action=1 AND result='SUCCESS'")).isEqualTo("1");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_verify_log WHERE ticket_code='"
@@ -97,8 +97,8 @@ class TicketIT {
         stack.post("gateway", "/api/ticket/admin/backfill", admin, request).data();
         var second = stack.post("gateway", "/api/ticket/admin/backfill", admin, request);
         assertThat(second.data().path("issued").asInt()).isZero();
-        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'"))
-                .isEqualTo("1");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket WHERE order_number='" + order + "'")).
+                isEqualTo("1");
     }
 
     private void verifyRefundChangeMutex(TicketStack stack) throws Exception {

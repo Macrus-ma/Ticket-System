@@ -233,8 +233,8 @@ class HighConcurrencyContentionIT {
         assertThat(distinctOrders).as("同一订单号不能重复落库 category=" + categoryId).isEqualTo(orders);
         assertThat(deducted).as("库存扣减流水应等于受理成功数 category=" + categoryId).isEqualTo(accepted);
         assertThat(released).as("高并发下单完成后 RELEASE 流水应为 0").isZero();
-        assertThat(remaining).as("库存余量应与受理成功数互补 category=" + categoryId)
-                .isEqualTo(stock - accepted);
+        assertThat(remaining).as("库存余量应与受理成功数互补 category=" + categoryId).
+                isEqualTo(stock - accepted);
         return new Consistency(orders, distinctOrders, deducted, released, remaining,
                 accepted > stock ? accepted - stock : 0);
     }
@@ -278,8 +278,8 @@ class HighConcurrencyContentionIT {
                 "-JprogramId=1001",
                 "-JcategoryId=" + categoryId,
                 "-JshowTimeId=3001"));
-        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true)
-                .redirectOutput(reports.resolve("jmeter-" + threads + ".out.log").toFile());
+        ProcessBuilder builder = new ProcessBuilder(command).redirectErrorStream(true).
+                redirectOutput(reports.resolve("jmeter-" + threads + ".out.log").toFile());
         builder.environment().put("HEAP", "-Xms1g -Xmx2g");
         Process jmeterProcess = builder.start();
         int exitCode;
@@ -333,11 +333,11 @@ class HighConcurrencyContentionIT {
 
     private Map<String, Object> burstReport(String stage, StockLevel level, int repeat,
                                             BurstResult result, Consistency consistency) {
-        List<Double> allLatencies = result.outcomes().stream()
-                .map(AttemptOutcome::latencyMillis).sorted().toList();
-        List<Double> successLatencies = result.outcomes().stream()
-                .filter(outcome -> outcome.code() == 0)
-                .map(AttemptOutcome::latencyMillis).sorted().toList();
+        List<Double> allLatencies = result.outcomes().stream().
+                map(AttemptOutcome::latencyMillis).sorted().toList();
+        List<Double> successLatencies = result.outcomes().stream().
+                filter(outcome -> outcome.code() == 0).
+                map(AttemptOutcome::latencyMillis).sorted().toList();
         Map<String, Long> codeCounts = new LinkedHashMap<>();
         Map<String, Long> statusCounts = new LinkedHashMap<>();
         for (AttemptOutcome outcome : result.outcomes()) {
@@ -360,9 +360,9 @@ class HighConcurrencyContentionIT {
         row.put("successLatencyMs", percentiles(successLatencies));
         row.put("businessCodeCounts", codeCounts);
         row.put("httpStatusCounts", statusCounts);
-        row.put("errorSamples", result.outcomes().stream()
-                .filter(outcome -> outcome.error() != null)
-                .limit(5).map(AttemptOutcome::error).toList());
+        row.put("errorSamples", result.outcomes().stream().
+                filter(outcome -> outcome.error() != null).
+                limit(5).map(AttemptOutcome::error).toList());
         row.put("consistency", consistency.toMap());
         return row;
     }
@@ -394,8 +394,8 @@ class HighConcurrencyContentionIT {
     private Path reportsDirectory() throws Exception {
         String label = System.getProperty("ticket.benchmark.label", "local");
         assertThat(label).matches("[a-zA-Z0-9_-]+");
-        return Files.createDirectories(Path.of("target", "capacity", label, "high-concurrency"))
-                .toAbsolutePath().normalize();
+        return Files.createDirectories(Path.of("target", "capacity", label, "high-concurrency")).
+                toAbsolutePath().normalize();
     }
 
     private void writeReport(TicketStack stack, Path path, Object report) throws Exception {

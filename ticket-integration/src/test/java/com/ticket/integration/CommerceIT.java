@@ -89,12 +89,12 @@ class CommerceIT {
             });
             var unread = stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token()).data();
             assertThat(unread.path("count").asLong()).isEqualTo(1);
-            long notificationId = stack.get("gateway", "/api/notification/notifications", buyer.token())
-                    .data().path("records").path(0).path("id").asLong();
+            long notificationId = stack.get("gateway", "/api/notification/notifications", buyer.token()).
+                    data().path("records").path(0).path("id").asLong();
             assertThat(stack.post("gateway", "/api/notification/notifications/" + notificationId + "/read",
                     buyer.token(), Map.of()).status()).isEqualTo(200);
-            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
-                    .data().path("count").asLong()).isZero();
+            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token()).
+                    data().path("count").asLong()).isZero();
             awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_ISSUED:" + order + "'");
             assertThat(put(stack, "/api/notification/preferences", buyer.token(),
@@ -126,35 +126,35 @@ class CommerceIT {
                     return false;
                 }
             });
-            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token())
-                    .data().path("count").asLong()).isEqualTo(1);
+            assertThat(stack.get("gateway", "/api/notification/notifications/unread-count", buyer.token()).
+                    data().path("count").asLong()).isEqualTo(1);
             awaitRow(stack, "1:1", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='TICKET_REFUNDED:"
                     + refundNo + "'");
             assertThat(scalar(stack, "SELECT channel FROM ticket_notification.d_notification_delivery"
                     + " WHERE event_id='TICKET_REFUNDED:" + refundNo + "'")).isEqualTo("EMAIL");
-            assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", buyer.token()).status())
-                    .isEqualTo(403);
-            assertThat(stack.get("gateway", "/api/notification/admin/audits", buyer.token()).status())
-                    .isEqualTo(403);
+            assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", buyer.token()).status()).
+                    isEqualTo(403);
+            assertThat(stack.get("gateway", "/api/notification/admin/audits", buyer.token()).status()).
+                    isEqualTo(403);
             var adminPage = stack.sendRaw(stack.request("gateway", "/api/notification/admin/index.html", admin).GET());
             assertThat(adminPage.statusCode()).isEqualTo(200);
             assertThat(adminPage.body()).contains("通知死信管理");
             assertThat(adminPage.body()).contains("失败投递");
             assertThat(adminPage.body()).contains("管理操作审计");
             assertThat(adminPage.body()).contains("数据保留清理");
-            long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token())
-                    .data().path("id").asLong();
-            long adminUserId = stack.get("gateway", "/api/user/me", admin)
-                    .data().path("id").asLong();
+            long buyerUserId = stack.get("gateway", "/api/user/me", buyer.token()).
+                    data().path("id").asLong();
+            long adminUserId = stack.get("gateway", "/api/user/me", admin).
+                    data().path("id").asLong();
             assertThat(scalar(stack, "SELECT CONCAT(before_state, '|', after_state, '|', result)"
                     + " FROM ticket_notification.d_notification_audit WHERE action='PREFERENCE_UPDATE'"
-                    + " AND operator_id=" + buyerUserId + " AND target_id='" + buyerUserId + "'"))
-                    .isEqualTo("emailEnabled=true,smsEnabled=true|emailEnabled=true,smsEnabled=false|SUCCESS");
+                    + " AND operator_id=" + buyerUserId + " AND target_id='" + buyerUserId + "'")).
+                    isEqualTo("emailEnabled=true,smsEnabled=true|emailEnabled=true,smsEnabled=false|SUCCESS");
             try (NotificationSseProbe sse = NotificationSseProbe.open(stack.url("gateway"), buyer.token())) {
                 assertThat(sse.nextUnread(10)).isEqualTo("1");
-                long refundNotificationId = stack.get("gateway", "/api/notification/notifications", buyer.token())
-                        .data().path("records").path(0).path("id").asLong();
+                long refundNotificationId = stack.get("gateway", "/api/notification/notifications", buyer.token()).
+                        data().path("records").path(0).path("id").asLong();
                 assertThat(stack.post("gateway", "/api/notification/notifications/" + refundNotificationId + "/read",
                         buyer.token(), Map.of()).status()).isEqualTo(200);
                 assertThat(sse.nextUnread(10)).isEqualTo("0");
@@ -215,8 +215,8 @@ class CommerceIT {
                 }
                 assertThat(replayAuditFound).isTrue();
             }
-            assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", admin)
-                    .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
+            assertThat(stack.get("gateway", "/api/notification/admin/dead-letters", admin).
+                    data().path("total").asLong()).isGreaterThanOrEqualTo(1);
 
             long failedDeadLetterId = 987654321012345679L;
             String failedEventId = "TICKET_ISSUED:IT-FAIL-" + UUID.randomUUID();
@@ -239,31 +239,31 @@ class CommerceIT {
                     + " WHERE action='DEAD_LETTER_REPLAY' AND result='SUCCESS' AND operator_id="
                     + adminUserId + " AND target_id='" + failedDeadLetterId + "'")).isEqualTo("1");
 
-            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.consume", null).status())
-                    .isEqualTo(200);
-            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.delivery", null).status())
-                    .isEqualTo(200);
-            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.dead_letter", null).status())
-                    .isEqualTo(200);
-            assertThat(stack.get("trade", "/actuator/metrics/ticket.trade.notification.outbox.publish", null).status())
-                    .isEqualTo(200);
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.consume", null).status()).
+                    isEqualTo(200);
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.delivery", null).status()).
+                    isEqualTo(200);
+            assertThat(stack.get("notification", "/actuator/metrics/ticket.notification.dead_letter", null).status()).
+                    isEqualTo(200);
+            assertThat(stack.get("trade", "/actuator/metrics/ticket.trade.notification.outbox.publish", null).status()).
+                    isEqualTo(200);
             assertThat(stack.get("trade",
                     "/actuator/metrics/ticket.trade.notification.outbox.backlog", null).status()).isEqualTo(200);
             assertThat(stack.get("trade",
-                    "/actuator/metrics/ticket.trade.notification.outbox.oldest_pending_age_seconds", null).status())
-                    .isEqualTo(200);
+                    "/actuator/metrics/ticket.trade.notification.outbox.oldest_pending_age_seconds", null).status()).
+                    isEqualTo(200);
             assertThat(stack.get("notification",
-                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:PENDING", null).status())
-                    .isEqualTo(200);
+                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:PENDING", null).status()).
+                    isEqualTo(200);
             assertThat(stack.get("notification",
-                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:FAILED", null).status())
-                    .isEqualTo(200);
+                    "/actuator/metrics/ticket.notification.delivery.backlog?tag=status:FAILED", null).status()).
+                    isEqualTo(200);
             assertThat(stack.get("notification",
-                    "/actuator/metrics/ticket.notification.dead_letter.backlog?tag=status:PENDING", null).status())
-                    .isEqualTo(200);
+                    "/actuator/metrics/ticket.notification.dead_letter.backlog?tag=status:PENDING", null).status()).
+                    isEqualTo(200);
 
-            assertThat(stack.get("gateway", "/api/notification/admin/deliveries", buyer.token()).status())
-                    .isEqualTo(403);
+            assertThat(stack.get("gateway", "/api/notification/admin/deliveries", buyer.token()).status()).
+                    isEqualTo(403);
             long failedDeliveryNotificationId = Long.parseLong(scalar(stack,
                     "SELECT id FROM ticket_notification.d_notification ORDER BY create_time DESC, id DESC LIMIT 1"));
             long failedDeliveryId = 987654321012345682L;
@@ -300,8 +300,8 @@ class CommerceIT {
                     + " WHERE action='FAILED_DELIVERY_RETRY' AND result='REJECTED' AND operator_id="
                     + adminUserId + " AND target_id='" + failedDeliveryId + "'")).isEqualTo("1");
             assertThat(stack.get("gateway",
-                    "/api/notification/admin/audits?action=FAILED_DELIVERY_RETRY&result=REJECTED", admin)
-                    .data().path("total").asLong()).isGreaterThanOrEqualTo(1);
+                    "/api/notification/admin/audits?action=FAILED_DELIVERY_RETRY&result=REJECTED", admin).
+                    data().path("total").asLong()).isGreaterThanOrEqualTo(1);
 
             long cancelledDeliveryId = 987654321012345683L;
             String cancelledDeliveryEventId = "TICKET_REFUNDED:IT-PREFERENCE-CANCEL-" + UUID.randomUUID();
@@ -445,8 +445,8 @@ class CommerceIT {
                 + " 'RETENTION-OLD-OUTBOX-PENDING', '{}', 0, 0, '2099-01-01 00:00:00',"
                 + " DATE_SUB(NOW(3), INTERVAL 31 DAY), NULL)");
 
-        assertThat(stack.get("gateway", "/api/notification/admin/retention/preview", buyer.token()).status())
-                .isEqualTo(403);
+        assertThat(stack.get("gateway", "/api/notification/admin/retention/preview", buyer.token()).status()).
+                isEqualTo(403);
         assertThat(stack.get("gateway", "/api/ticket/admin/notification-outbox/retention/preview",
                 buyer.token()).status()).isEqualTo(403);
 
@@ -489,8 +489,8 @@ class CommerceIT {
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_dead_letter"
                 + " WHERE id=" + oldDeadLetterId)).isEqualTo("0");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_dead_letter"
-                + " WHERE id IN (" + currentDeadLetterId + "," + oldPendingDeadLetterId + ")"))
-                .isEqualTo("2");
+                + " WHERE id IN (" + currentDeadLetterId + "," + oldPendingDeadLetterId + ")")).
+                isEqualTo("2");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit WHERE id="
                 + oldAuditId)).isEqualTo("0");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit WHERE id="
@@ -507,8 +507,8 @@ class CommerceIT {
         assertThat(notificationAfter.path("cancelledDeliveries").asLong()).isZero();
         assertThat(notificationAfter.path("replayedDeadLetters").asLong()).isZero();
         assertThat(notificationAfter.path("audits").asLong()).isZero();
-        assertThat(stack.get("gateway", "/api/ticket/admin/notification-outbox/retention/preview", admin)
-                .data().path("sentEvents").asLong()).isZero();
+        assertThat(stack.get("gateway", "/api/ticket/admin/notification-outbox/retention/preview", admin).
+                data().path("sentEvents").asLong()).isZero();
     }
 
     private void verifyPaidNotificationValidation(TicketStack stack, String order) throws Exception {

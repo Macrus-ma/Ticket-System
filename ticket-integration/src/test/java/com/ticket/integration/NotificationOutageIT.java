@@ -81,8 +81,8 @@ class NotificationOutageIT {
             });
             awaitRow(stack, "2:2", "SELECT CONCAT(COUNT(*),':',COALESCE(SUM(status=1),0))"
                     + " FROM ticket_notification.d_notification_delivery WHERE event_id='" + eventId + "'");
-            assertThat(stack.get("gateway", "/api/order/orders/" + order, buyer.token())
-                    .data().path("status").asInt()).isEqualTo(3);
+            assertThat(stack.get("gateway", "/api/order/orders/" + order, buyer.token()).
+                    data().path("status").asInt()).isEqualTo(3);
         }
     }
 
@@ -90,8 +90,8 @@ class NotificationOutageIT {
             throws InterruptedException {
         TicketStack.await(order + " 状态 " + status, Duration.ofSeconds(35), () -> {
             try {
-                return stack.get("gateway", "/api/order/orders/" + order, buyer.token())
-                        .data().path("status").asInt() == status;
+                return stack.get("gateway", "/api/order/orders/" + order, buyer.token()).
+                        data().path("status").asInt() == status;
             } catch (Exception e) {
                 return false;
             }

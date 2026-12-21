@@ -34,8 +34,8 @@ class ChangeSettlementIT {
             stack.start(true, false, Map.of("trade", List.of(
                     "--ticket.ticket.change.pay-timeout-seconds=3",
                     "--ticket.ticket.issue.refund-retry-interval-ms=1000")));
-            String showTime = LocalDateTime.now().plusDays(14).withNano(0)
-                    .format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
+            String showTime = LocalDateTime.now().plusDays(14).withNano(0).
+                    format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time='" + showTime + "' WHERE id=3001");
             update(stack, "UPDATE ticket_program.d_program_show_time SET show_time=DATE_ADD('" + showTime
                     + "', INTERVAL 1 DAY) WHERE id=3002");
@@ -107,8 +107,8 @@ class ChangeSettlementIT {
         assertThat(scalar(stack, "SELECT CONCAT(ledger_type,':',refund_amount) FROM " + ledgerTable(order)
                 + " WHERE ledger_type='CHANGE_REFUND' AND refund_amount=600.00")).isEqualTo("CHANGE_REFUND:600.00");
         assertThat(scalar(stack, "SELECT CONCAT(biz_type,':',status) FROM " + payShard
-                + " WHERE order_number='" + order + "' AND biz_type='CHANGE_REFUND' AND amount=600.00"))
-                .isEqualTo("CHANGE_REFUND:2");
+                + " WHERE order_number='" + order + "' AND biz_type='CHANGE_REFUND' AND amount=600.00")).
+                isEqualTo("CHANGE_REFUND:2");
     }
 
     private void verifyTimeoutAndLatePayment(TicketStack stack) throws Exception {
@@ -134,11 +134,11 @@ class ChangeSettlementIT {
         awaitRow(stack, "0.00:0.00:3", "SELECT CONCAT(change_supplement_amount,':',change_refund_amount,':',status)"
                 + " FROM " + orderTable(order) + " WHERE order_number='" + order + "'");
         assertThat(scalar(stack, "SELECT CONCAT(biz_type,':',status) FROM " + payShard
-                + " WHERE order_number='" + order + "' AND biz_type='LATE_PAYMENT' AND amount=600.00"))
-                .isEqualTo("LATE_PAYMENT:2");
+                + " WHERE order_number='" + order + "' AND biz_type='LATE_PAYMENT' AND amount=600.00")).
+                isEqualTo("LATE_PAYMENT:2");
         assertThat(scalar(stack, "SELECT COUNT(*) FROM " + ledgerTable(order)
-                + " WHERE order_number='" + order + "' AND ledger_type IN ('CHANGE_SUPPLEMENT','CHANGE_REFUND')"))
-                .isEqualTo("0");
+                + " WHERE order_number='" + order + "' AND ledger_type IN ('CHANGE_SUPPLEMENT','CHANGE_REFUND')")).
+                isEqualTo("0");
         assertThat(scalar(stack, "SELECT CONCAT(status,':',category_id,':',price) FROM ticket_order_0.d_ticket"
                 + " WHERE ticket_code='" + ticketCode + "'")).isEqualTo("1:2001:680.00");
     }
@@ -147,8 +147,8 @@ class ChangeSettlementIT {
             throws InterruptedException {
         TicketStack.await("改签状态 " + status + " " + changeNo, Duration.ofSeconds(35), () -> {
             try {
-                return stack.get("gateway", "/api/ticket/changes/" + changeNo, buyer.token())
-                        .data().path("status").asInt() == status;
+                return stack.get("gateway", "/api/ticket/changes/" + changeNo, buyer.token()).
+                        data().path("status").asInt() == status;
             } catch (IOException | InterruptedException e) {
                 return false;
             }

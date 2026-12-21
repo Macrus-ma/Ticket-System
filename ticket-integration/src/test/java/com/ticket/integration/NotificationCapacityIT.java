@@ -62,7 +62,7 @@ class NotificationCapacityIT {
                     "--ticket.notification.delivery.batch-size=" + tasks,
                     "--ticket.notification.delivery.dispatch-interval-ms=100",
                     "--ticket.notification.delivery.claim-seconds=300",
-                    "--logging.level.com.ticket.notification.infrastructure.channel=WARN"));
+                    "--logging.level.com.ticket.notification.channel=WARN"));
             Path logs = Files.createDirectories(reports.resolve("logs-notification-" + concurrency));
             try (TicketStack stack = new TicketStack(logs)) {
                 stack.startWithNotificationBenchmark(serviceArguments);
