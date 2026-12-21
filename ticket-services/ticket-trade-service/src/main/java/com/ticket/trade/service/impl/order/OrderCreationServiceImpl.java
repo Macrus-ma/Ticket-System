@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.api.order.dto.OrderCreateCommand;
 import com.ticket.api.program.enums.SeatMode;
+import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
@@ -31,6 +32,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
@@ -44,7 +46,7 @@ import java.util.function.Supplier;
  * <p>
  * 下单准入（风控、实名限购）与票务已合并到本进程，不再属于远程步骤；
  * 用户购票人校验与节目库存预占仍是远程调用，补偿在数据库事务之外执行。
- * 票务出票、退款台账等本地动作与订单在同一事务内完成。
+ * 准入结果先提交票务库，再推进订单请求。只有已通过准入的请求才能恢复扣库存。
  * </p>
  */
 @Service
@@ -123,80 +125,116 @@ public class OrderCreationServiceImpl implements OrderCreationService {
 
         Long userId = normalized.userId();
         String token = normalized.clientToken();
-        Optional<OrderRequest> existing = orderRequestMapper.findByToken(userId, token);
-        if (existing.isPresent()) {
-            return continueCreation(existing.get(), normalized, fingerprint, Attempt.EXISTING_REQUEST);
-        }
+        // 历史订单可能没有请求记录。新下单由请求表唯一键仲裁，避免每次都先查一次请求表。
         Optional<Order> legacy = orderRepository.findByClientToken(userId, token);
         if (legacy.isPresent()) {
+            Optional<OrderRequest> existing = orderRequestMapper.findByToken(userId, token);
+            if (existing.isPresent() && !fingerprint.equals(existing.get().getFingerprint())) {
+                throw new BusinessException(ResultCode.CONFLICT, "同一 clientToken 不能用于不同的下单参数");
+            }
             return legacy.get();
         }
-        String orderNumber = SnowflakeIdGenerator.getInstance().nextOrderNumber(userId);
-        time(admissionTimer, () -> {
-            admissionService.admit(orderNumber, normalized, context);
-            return null;
-        });
-        RequestClaim claim = claimRequest(orderNumber, userId, token, json, fingerprint);
-        return continueCreation(claim.request(), normalized, fingerprint, claim.attempt());
-    }
-
-    private RequestClaim claimRequest(String orderNumber, Long userId, String token, String json, String fingerprint) {
-        try {
-            OrderRequest request = time(saveTimer, () -> saveRequest(orderNumber, userId, token, json, fingerprint));
-            return new RequestClaim(request, Attempt.NEW_REQUEST);
-        } catch (DuplicateKeyException e) {
-            // 同一用户并发提交：另一个请求已抢到该 clientToken，释放本次为孤儿订单号预占的额度
-            admissionService.release(orderNumber);
-            OrderRequest existing = orderRequestMapper.findByToken(userId, token).orElseThrow(() -> e);
-            return new RequestClaim(existing, Attempt.EXISTING_REQUEST);
-        } catch (RuntimeException e) {
-            admissionService.release(orderNumber);
-            throw e;
-        }
-    }
-
-    private OrderRequest saveRequest(String orderNumber, Long userId, String token, String json, String fingerprint) {
-        LocalDateTime now = LocalDateTime.now();
-        // 新建请求由当前请求线程直接推进；把下次可认领时间推后，避免重试任务并发抢同一请求。
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
         OrderRequest request = OrderRequest.builder().
-                orderNumber(orderNumber).
+                orderNumber(SnowflakeIdGenerator.getInstance().nextOrderNumber(userId)).
                 userId(userId).
                 clientToken(token).
                 fingerprint(fingerprint).
                 commandJson(json).
-                state(OrderRequest.REQUESTED).
+                state(OrderRequest.ADMITTING).
                 nextAttemptAt(now.plusSeconds(CLAIM_SECONDS)).
                 deadlineAt(now.plusMinutes(5)).
                 build();
-        orderRequestMapper.insert(request);
-        return request;
+        try {
+            time(saveTimer, () -> orderRequestMapper.insert(request));
+        } catch (DuplicateKeyException e) {
+            OrderRequest winner = orderRequestMapper.findByToken(userId, token).orElseThrow(() -> e);
+            return replay(winner, normalized, fingerprint, context);
+        }
+        return admitAndCreate(request, normalized, context);
     }
 
-    private Order continueCreation(OrderRequest request, OrderCreateCommand command, String fingerprint,
-                                   Attempt attempt) {
+    private Order replay(OrderRequest request, OrderCreateCommand command, String fingerprint,
+                         OrderAdmissionContext context) {
         if (!fingerprint.equals(request.getFingerprint())) {
             throw new BusinessException(ResultCode.CONFLICT, "同一 clientToken 不能用于不同的下单参数");
         }
-        if (OrderRequest.FAILED.equals(request.getState())) {
+        String state = request.getState();
+        if (OrderRequest.FAILED.equals(state)) {
             return OrderAssembler.pendingOrder(request);
         }
-        if (OrderRequest.REQUESTED.equals(request.getState())) {
-            Optional<Order> completed = advanceRequest(request, () -> command, attempt);
-            if (completed.isPresent()) {
-                return loadCreationTime(completed.get(), request);
-            }
+        if (OrderRequest.REQUESTED.equals(state)) {
+            return finishCreation(request, command, Attempt.EXISTING_REQUEST, List.of());
         }
-        return time(readTimer, () -> readCreated(request));
+        LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
+        boolean challenge = OrderRequest.CHALLENGED.equals(state);
+        boolean expiredLease = OrderRequest.ADMITTING.equals(state)
+                && (request.getFailureCode() != null || !request.getNextAttemptAt().isAfter(now));
+        if (!challenge && !expiredLease) {
+            return readCreated(request);
+        }
+        if (!request.getDeadlineAt().isAfter(now)) {
+            expireAdmission(request);
+            return readLatest(request);
+        }
+        if (challenge && (context.captchaId() == null || context.captchaCode() == null)) {
+            throw new BusinessException(ResultCode.TICKET_RISK_CHALLENGE_REQUIRED);
+        }
+        LocalDateTime next = now.plusSeconds(CLAIM_SECONDS);
+        if (orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, next) == 0) {
+            return readLatest(request);
+        }
+        request.setState(OrderRequest.ADMITTING);
+        request.setNextAttemptAt(next);
+        if (expiredLease && admissionService.hasReservation(request.getOrderNumber())) {
+            return resumeAdmitted(request, command, List.of());
+        }
+        return admitAndCreate(request, command, context);
     }
 
-    private Order loadCreationTime(Order order, OrderRequest request) {
-        Optional<LocalDateTime> createTime = time(readTimer,
-                () -> orderRepository.findCreateTime(order.getOrderNumber()));
-        if (createTime.isEmpty()) {
-            return time(readTimer, () -> readCreated(request));
+    private Order admitAndCreate(OrderRequest request, OrderCreateCommand command, OrderAdmissionContext context) {
+        List<TicketUserDTO> users;
+        try {
+            users = time(admissionTimer, () -> admissionService.admit(request.getOrderNumber(), command, context));
+        } catch (BusinessException e) {
+            int code = e.getCode();
+            if (code == ResultCode.TICKET_RISK_CHALLENGE_REQUIRED.getCode()
+                    || code == ResultCode.CAPTCHA_ERROR.getCode()) {
+                orderRequestMapper.advanceAdmission(request, OrderRequest.CHALLENGED, code, request.getDeadlineAt());
+            } else if (isRetryable(code)) {
+                orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
+            } else {
+                orderRequestMapper.advanceAdmission(request, OrderRequest.FAILED, code, LocalDateTime.now());
+            }
+            throw e;
+        } catch (RuntimeException e) {
+            // 准入结果未知时交给同 token 重试或占位核对，不直接推进库存。
+            orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING, null, LocalDateTime.now());
+            throw e;
         }
-        order.setCreateTime(createTime.get());
-        return order;
+        return resumeAdmitted(request, command, users);
+    }
+
+    private Order resumeAdmitted(OrderRequest request, OrderCreateCommand command, List<TicketUserDTO> users) {
+        LocalDateTime lease = LocalDateTime.now().plusSeconds(CLAIM_SECONDS);
+        if (orderRequestMapper.advanceAdmission(request, OrderRequest.REQUESTED, null, lease) == 0) {
+            return readLatest(request);
+        }
+        request.setState(OrderRequest.REQUESTED);
+        return finishCreation(request, command, Attempt.NEW_REQUEST, users);
+    }
+
+    private Order readLatest(OrderRequest request) {
+        return readCreated(orderRequestMapper.findByNumber(request.getOrderNumber()).orElseThrow());
+    }
+
+    private Order finishCreation(OrderRequest request, OrderCreateCommand command, Attempt attempt,
+                                 List<TicketUserDTO> users) {
+        Optional<Order> completed = advanceRequest(request, command, attempt, users);
+        if (completed.isPresent()) {
+            return completed.get();
+        }
+        return time(readTimer, () -> readLatest(request));
     }
 
     /** 并发请求可能尚未提交，查不到订单时让客户端继续轮询。 */
@@ -208,9 +246,33 @@ public class OrderCreationServiceImpl implements OrderCreationService {
     @Override
     public void retryRequests() {
         LocalDateTime now = LocalDateTime.now();
+        retryDueRequests(OrderRequest.ADMITTING, now, this::recoverAdmission);
+        retryDueRequests(OrderRequest.CHALLENGED, now, this::expireAdmission);
         retryDueRequests(OrderRequest.REQUESTED, now,
-                request -> advanceRequest(request, () -> decode(request), Attempt.RETRY));
+                request -> advanceRequest(request, decode(request), Attempt.RETRY, List.of()));
         retryDueRequests(OrderRequest.COMPENSATING, now, this::compensate);
+    }
+
+    private void recoverAdmission(OrderRequest request) {
+        LocalDateTime now = LocalDateTime.now();
+        if (!request.getDeadlineAt().isAfter(now)) {
+            expireAdmission(request);
+            return;
+        }
+        // 没有占位时缺少原请求的 IP 和验证码，只允许用户重新提交。
+        if (admissionService.hasReservation(request.getOrderNumber())) {
+            orderRequestMapper.advanceAdmission(request, OrderRequest.REQUESTED, null, now);
+        } else {
+            orderRequestMapper.advanceAdmission(request, OrderRequest.ADMITTING,
+                    ResultCode.SERVICE_UNAVAILABLE.getCode(), now.plusSeconds(5));
+        }
+    }
+
+    private void expireAdmission(OrderRequest request) {
+        if (orderRequestMapper.advanceAdmission(request, OrderRequest.FAILED,
+                ResultCode.SERVICE_UNAVAILABLE.getCode(), LocalDateTime.now()) == 1) {
+            admissionService.release(request.getOrderNumber());
+        }
     }
 
     private void retryDueRequests(String state, LocalDateTime now, Consumer<OrderRequest> retry) {
@@ -228,8 +290,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         }
     }
 
-    private Optional<Order> advanceRequest(OrderRequest request, Supplier<OrderCreateCommand> command,
-                                           Attempt attempt) {
+    private Optional<Order> advanceRequest(OrderRequest request, OrderCreateCommand command,
+                                           Attempt attempt, List<TicketUserDTO> users) {
         LocalDateTime now = LocalDateTime.now();
         String number = request.getOrderNumber();
         if (attempt != Attempt.NEW_REQUEST && orderRequestMapper.claim(number, OrderRequest.REQUESTED, now, now.plusSeconds(CLAIM_SECONDS)) == 0) {
@@ -239,21 +301,22 @@ public class OrderCreationServiceImpl implements OrderCreationService {
             startCompensation(number, ResultCode.SERVICE_UNAVAILABLE.getCode(), now);
             return Optional.empty();
         }
-        Optional<Order> reserved = reserveTicket(request, command, attempt);
+        Optional<Order> reserved = reserveTicket(request, command, attempt, users);
         if (reserved.isEmpty()) {
             return Optional.empty();
         }
-        // 订单、准入额度、票务都在本地库：立即落单，不再经过 Kafka/发件箱
+        // 请求与订单同分片，额度和库存按订单号独立补偿。
         Optional<Order> completed = time(saveTimer, () -> orderPersistenceService.completeLocal(reserved.get()));
         completed.ifPresent(this::scheduleLocalTimeout);
         return completed;
     }
 
-    private Optional<Order> reserveTicket(OrderRequest request, Supplier<OrderCreateCommand> command,
-                                          Attempt attempt) {
+    private Optional<Order> reserveTicket(OrderRequest request, OrderCreateCommand command,
+                                          Attempt attempt, List<TicketUserDTO> users) {
         String number = request.getOrderNumber();
         try {
-            Order order = time(reserveTimer, () -> orderReservationService.reserve(number, command.get()));
+            List<TicketUserDTO> buyers = users.isEmpty() ? admissionService.reloadAdmittedBuyers(number, command) : users;
+            Order order = time(reserveTimer, () -> orderReservationService.reserve(number, command, buyers));
             return Optional.of(order);
         } catch (BusinessException e) {
             if (isRetryable(e.getCode())) {
@@ -340,9 +403,6 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         } finally {
             sample.stop(timer);
         }
-    }
-
-    private record RequestClaim(OrderRequest request, Attempt attempt) {
     }
 
     /**

@@ -21,9 +21,6 @@ public interface OrderRepository extends IService<Order> {
 
     Optional<Order> findByOrderNumber(String orderNumber);
 
-    /** 只取创建时间，用于本地落单后补齐响应字段，避免重新查询订单头与明细。 */
-    Optional<LocalDateTime> findCreateTime(String orderNumber);
-
     /** 只读轮询投影，仅含归属和状态字段，不能用于订单变更。 */
     Optional<Order> findStatusByOrderNumber(String orderNumber);
 

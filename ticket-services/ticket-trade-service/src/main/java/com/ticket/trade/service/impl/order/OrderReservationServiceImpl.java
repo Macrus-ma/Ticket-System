@@ -28,13 +28,11 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class OrderReservationServiceImpl implements OrderReservationService {
 
-    private final OrderTicketUserService ticketUserService;
     private final ProgramClient programClient;
     private final OrderAdmissionService admissionService;
 
     @Override
-    public Order reserve(String orderNumber, OrderCreateCommand command) {
-        List<TicketUserDTO> ticketUsers = ticketUserService.loadTicketUsers(command.userId(), command.ticketUserIds());
+    public Order reserve(String orderNumber, OrderCreateCommand command, List<TicketUserDTO> ticketUsers) {
         ProgramDTO program = Objects.requireNonNull(RemoteResults.requireSuccess(programClient.getProgram(command.programId())),
                 "节目服务成功响应缺少节目数据");
         StockDeductRequest stockRequest = new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(),
@@ -64,8 +62,8 @@ public class OrderReservationServiceImpl implements OrderReservationService {
         order.setShowTime(stock.showTime());
         order.setTotalAmount(stock.totalAmount());
         order.setStatus(OrderStatus.NO_PAY);
-        // 保存下单事件的发生时间，数据库另行记录实际落库时间。
-        order.setCreateTime(LocalDateTime.now());
+        // 与订单表 DATETIME 的秒精度一致，首次响应和后续查询使用同一时间。
+        order.setCreateTime(LocalDateTime.now().withNano(0));
         order.setItems(List.of(new OrderItem(command.categoryId(), stock.categoryName(), stock.unitPrice(), command.quantity())));
         order.setTickets(buildTicketSnapshots(ticketUsers, stock.seats(), SeatMode.valueOf(command.seatMode())));
         return order;

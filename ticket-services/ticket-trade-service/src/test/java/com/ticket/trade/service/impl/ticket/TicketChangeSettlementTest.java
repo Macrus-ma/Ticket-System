@@ -1113,11 +1113,6 @@ class TicketChangeSettlementTest {
         }
 
         @Override
-        public Optional<LocalDateTime> findCreateTime(String orderNumber) {
-            throw new UnsupportedOperationException();
-        }
-
-        @Override
         public Optional<Order> findStatusByOrderNumber(String orderNumber) {
             throw new UnsupportedOperationException();
         }

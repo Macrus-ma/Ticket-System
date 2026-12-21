@@ -61,14 +61,6 @@ public class OrderRepositoryImpl extends ServiceImpl<OrderMapper, Order> impleme
     }
 
     @Override
-    public Optional<LocalDateTime> findCreateTime(String orderNumber) {
-        Order order = baseMapper.selectOne(new LambdaQueryWrapper<Order>().
-                select(Order::getCreateTime).
-                eq(Order::getOrderNumber, orderNumber));
-        return Optional.ofNullable(order).map(Order::getCreateTime);
-    }
-
-    @Override
     public Optional<Order> findStatusByOrderNumber(String orderNumber) {
         Order order = baseMapper.selectOne(new LambdaQueryWrapper<Order>().
                 select(Order::getOrderNumber, Order::getUserId, Order::getStatus,

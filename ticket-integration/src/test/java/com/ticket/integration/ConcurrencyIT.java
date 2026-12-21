@@ -214,13 +214,20 @@ class ConcurrencyIT {
                 mapToObj(shard -> "SELECT order_number FROM ticket_order_%d.d_order_request_%d".
                         formatted(shard / 4, shard % 4) + " WHERE client_token = '" + attempt.token() + "'").
                 collect(Collectors.joining(" UNION ALL "));
-        // 门槛准入在落请求前就要访问用户服务，依赖失败时不应留下半成品请求；同 token 重试仍可成功
-        assertThat(scalar(stack, requests)).isBlank();
+        // 准入前先固定订单号，依赖失败不能占用额度或库存。
+        String original = scalar(stack, requests);
+        assertThat(original).matches("[0-9]+");
+        assertThat(scalar(stack, "SELECT state FROM " + orderTable(original, "d_order_request")
+                + " WHERE order_number='" + original + "'")).isEqualTo("ADMITTING");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_order_0.d_ticket_quota_holder WHERE order_number='"
+                + original + "'")).isEqualTo("0");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE order_number='"
+                + original + "'")).isEqualTo("0");
         assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9101")).isEqualTo("1");
 
         stack.restartBenchmarkService("user");
         var retried = attempt.send(stack);
-        retried.data();
+        assertThat(retried.data().path("orderNumber").asText()).isEqualTo(original);
         String order = retried.data().path("orderNumber").asText();
         awaitOrder(stack, order);
         assertThat(attempt.send(stack).data().path("orderNumber").asText()).isEqualTo(order);

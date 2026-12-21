@@ -19,6 +19,8 @@ import java.time.LocalDateTime;
 @TableName("d_order_request")
 public class OrderRequest {
 
+    public static final String ADMITTING = "ADMITTING";
+    public static final String CHALLENGED = "CHALLENGED";
     public static final String REQUESTED = "REQUESTED";
     public static final String CREATED = "CREATED";
     public static final String COMPENSATING = "COMPENSATING";
