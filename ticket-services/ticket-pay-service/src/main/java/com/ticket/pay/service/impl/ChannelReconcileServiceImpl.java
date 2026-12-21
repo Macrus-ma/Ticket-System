@@ -62,9 +62,9 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
     private static final String DEFAULT_CHANNEL = "ALIPAY";
     private static final int MAX_ERROR_LENGTH = 500;
 
-    private final PayBillRepository payments;
+    private final PayBillRepository payBillRepository;
 
-    private final RefundBillRepository refunds;
+    private final RefundBillRepository refundBillRepository;
 
     private final PaymentChannelRegistry paymentChannelRegistry;
 
@@ -127,7 +127,7 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
     }
 
     private LocalData loadLocalData(RunContext context, String channelCode, LocalDateTime from, LocalDateTime to) {
-        List<PayBill> localPayments = payments.findByChannelCreatedBetween(channelCode, from, to,
+        List<PayBill> localPayments = payBillRepository.findByChannelCreatedBetween(channelCode, from, to,
                 Math.max(1, properties.getMaxScan()));
         List<RefundBill> localRefunds = localRefunds(channelCode, from, to);
         if (localPayments.size() >= properties.getMaxScan() || localRefunds.size() >= properties.getMaxScan()) {
@@ -173,9 +173,9 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
 
     private List<RefundBill> localRefunds(String channelCode, LocalDateTime from, LocalDateTime to) {
         List<RefundBill> result = new ArrayList<>();
-        for (RefundBill refund : refunds.findByCreatedBetween(from, to, Math.max(1, properties.getMaxScan()))) {
+        for (RefundBill refund : refundBillRepository.findByCreatedBetween(from, to, Math.max(1, properties.getMaxScan()))) {
             PayBill pay = refund.getPayBillId() == null ? null
-                    : payments.getOptById(refund.getPayBillId()).orElse(null);
+                    : payBillRepository.getOptById(refund.getPayBillId()).orElse(null);
             if (pay != null && channelCode.equalsIgnoreCase(pay.getChannel())) {
                 result.add(refund);
             }
@@ -221,7 +221,7 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
         }
         Set<String> processedPayments = new HashSet<>();
         for (ChannelBillRecord record : billPayments.values()) {
-            PayBill local = payments.findByOutOrderNo(record.outTradeNo()).orElse(null);
+            PayBill local = payBillRepository.findByOutOrderNo(record.outTradeNo()).orElse(null);
             if (local == null || !context.batch.getChannel().equalsIgnoreCase(local.getChannel())) {
                 addFinding(context, ChannelReconcileFindingType.CHANNEL_ONLY_PAYMENT, BIZ_PAY,
                         record.outTradeNo(), orderNumberFrom(record.outTradeNo()), record.tradeNo(),
@@ -238,7 +238,7 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
         }
         Set<String> processedRefunds = new HashSet<>();
         for (ChannelBillRecord record : billRefunds.values()) {
-            RefundBill local = refunds.findByOutOrderNo(record.refundRequestNo()).orElse(null);
+            RefundBill local = refundBillRepository.findByOutOrderNo(record.refundRequestNo()).orElse(null);
             if (local == null) {
                 addFinding(context, ChannelReconcileFindingType.CHANNEL_ONLY_REFUND, BIZ_REFUND,
                         record.refundRequestNo(), orderNumberFrom(record.outTradeNo()), record.tradeNo(),
@@ -346,7 +346,7 @@ public class ChannelReconcileServiceImpl implements ChannelReconcileService {
     private void verifyRefundByQuery(RunContext context, PaymentChannel channel, RefundBill local) {
         try {
             PayBill pay = local.getPayBillId() == null ? null
-                    : payments.getOptById(local.getPayBillId()).orElse(null);
+                    : payBillRepository.getOptById(local.getPayBillId()).orElse(null);
             if (pay == null) {
                 addFinding(context, ChannelReconcileFindingType.UNKNOWN, BIZ_REFUND, local.getOutOrderNo(),
                         local.getOrderNumber(), null, refundStatusName(local), "UNKNOWN", local.getAmount(),
