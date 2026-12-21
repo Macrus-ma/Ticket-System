@@ -1,0 +1,76 @@
+package com.ticket.admin.repository.impl.ratelimit;
+
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
+import com.ticket.admin.converter.ratelimit.RateLimitRuleConverter;
+import com.ticket.admin.entity.po.ratelimit.RateLimitRulePO;
+import com.ticket.admin.entity.ratelimit.RateLimitRule;
+import com.ticket.admin.mapper.ratelimit.RateLimitRuleMapper;
+import com.ticket.admin.repository.ratelimit.RateLimitRuleRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Repository;
+
+import java.util.List;
+import java.util.Optional;
+
+import static com.ticket.admin.converter.ratelimit.RateLimitRuleConverter.ENABLED_VALUE;
+
+/**
+ * 限流规则仓储实现。
+ */
+@Repository
+@RequiredArgsConstructor
+public class RateLimitRuleRepositoryImpl implements RateLimitRuleRepository {
+
+    private final RateLimitRuleMapper rateLimitRuleMapper;
+    private final RateLimitRuleConverter rateLimitRuleConverter;
+
+    @Override
+    public List<RateLimitRule> findAll() {
+        return findRules(false);
+    }
+
+    @Override
+    public List<RateLimitRule> findEnabled() {
+        return findRules(true);
+    }
+
+    private List<RateLimitRule> findRules(boolean enabledOnly) {
+        LambdaQueryWrapper<RateLimitRulePO> query = Wrappers.<RateLimitRulePO>lambdaQuery().
+                eq(enabledOnly, RateLimitRulePO::getEnabled, ENABLED_VALUE).
+                orderByAsc(RateLimitRulePO::getPriority, RateLimitRulePO::getId);
+        return rateLimitRuleMapper.selectList(query).stream().
+                map(rateLimitRuleConverter::toDomain).
+                toList();
+    }
+
+    @Override
+    public Optional<RateLimitRule> findById(Long id) {
+        return Optional.ofNullable(rateLimitRuleMapper.selectById(id)).map(rateLimitRuleConverter::toDomain);
+    }
+
+    @Override
+    public void insert(RateLimitRule rule) {
+        rateLimitRuleMapper.insert(rateLimitRuleConverter.toPO(rule));
+    }
+
+    @Override
+    public void update(RateLimitRule rule) {
+        rateLimitRuleMapper.updateById(rateLimitRuleConverter.toPO(rule));
+    }
+
+    @Override
+    public boolean updateEnabled(Long id, boolean enabled) {
+        LambdaUpdateWrapper<RateLimitRulePO> wrapper = Wrappers.<RateLimitRulePO>lambdaUpdate().
+                eq(RateLimitRulePO::getId, id).
+                set(RateLimitRulePO::getEnabled, enabled ? ENABLED_VALUE : 0);
+        return rateLimitRuleMapper.update(null, wrapper) > 0;
+    }
+
+    @Override
+    public boolean deleteById(Long id) {
+        // BasePO 的 @TableLogic 会把 deleteById 翻译成 UPDATE deleted=1，数据保留便于排查
+        return rateLimitRuleMapper.deleteById(id) > 0;
+    }
+}
