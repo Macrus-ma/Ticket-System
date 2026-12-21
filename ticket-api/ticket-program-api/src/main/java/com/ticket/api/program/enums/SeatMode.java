@@ -20,12 +20,16 @@ public enum SeatMode {
 
     /** 下单和库存服务都必须遵守同一组选座规则。 */
     public void validateSelection(List<String> seatNos, int quantity) {
-        if (this != SPECIFIC) {
-            if (seatNos != null && !seatNos.isEmpty()) {
-                throw new BusinessException(ResultCode.PARAM_ERROR, "只有指定座位模式可以提交座位号");
-            }
+        if (this == SPECIFIC) {
+            validateSpecifiedSeats(seatNos, quantity);
             return;
         }
+        if (seatNos != null && !seatNos.isEmpty()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "只有指定座位模式可以提交座位号");
+        }
+    }
+
+    private static void validateSpecifiedSeats(List<String> seatNos, int quantity) {
         if (seatNos == null || seatNos.size() != quantity) {
             throw new BusinessException(ResultCode.PARAM_ERROR, "选座数量必须与购票数量一致");
         }
