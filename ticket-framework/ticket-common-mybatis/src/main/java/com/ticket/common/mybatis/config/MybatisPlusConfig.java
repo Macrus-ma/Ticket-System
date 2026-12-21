@@ -1,10 +1,12 @@
 package com.ticket.common.mybatis.config;
 
 import com.baomidou.mybatisplus.annotation.DbType;
+import com.baomidou.mybatisplus.core.incrementer.IdentifierGenerator;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.OptimisticLockerInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
+import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
@@ -18,6 +20,12 @@ import org.springframework.context.annotation.Configuration;
  */
 @Configuration
 public class MybatisPlusConfig {
+
+    /** 实体主键为空时由 MyBatis-Plus 统一回调项目雪花算法发号。 */
+    @Bean
+    public IdentifierGenerator identifierGenerator() {
+        return entity -> SnowflakeIdGenerator.getInstance().nextId();
+    }
 
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {

@@ -18,7 +18,7 @@ import java.time.LocalDateTime;
 @Setter
 public abstract class BasePO implements Serializable {
 
-    @TableId(type = IdType.INPUT)
+    @TableId(type = IdType.ASSIGN_ID)
     private Long id;
 
     @TableField(value = "create_time", fill = FieldFill.INSERT)
