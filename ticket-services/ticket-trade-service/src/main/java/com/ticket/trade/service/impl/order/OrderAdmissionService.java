@@ -30,6 +30,7 @@ public class OrderAdmissionService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderAdmissionService.class);
 
+    private final SeatHold seatHold;
     private final OrderTicketUserService ticketUserService;
     private final PurchaseAdmissionService purchaseAdmissionService;
     private final QuotaRepository quotaRepository;
@@ -41,8 +42,9 @@ public class OrderAdmissionService {
 
     public OrderAdmissionService(OrderTicketUserService ticketUserService, PurchaseAdmissionService purchaseAdmissionService,
                                  QuotaRepository quotaRepository, IdNumberHasher idNumberHasher,
-                                 MeterRegistry meterRegistry,
+                                 MeterRegistry meterRegistry, SeatHold seatHold,
                                  @Value("${ticket.order.timeout-minutes:10}") long timeoutMinutes) {
+        this.seatHold = seatHold;
         this.quotaRepository = quotaRepository;
         this.idNumberHasher = idNumberHasher;
         this.ticketUserService = ticketUserService;
@@ -73,10 +75,16 @@ public class OrderAdmissionService {
                 effective.captchaId(),
                 effective.captchaCode(),
                 LocalDateTime.now().plusMinutes(timeoutMinutes));
-        time(ticketAdmitTimer, () -> {
-            purchaseAdmissionService.admit(admission);
-            return null;
-        });
+        seatHold.claim(orderNumber, command);
+        try {
+            time(ticketAdmitTimer, () -> {
+                purchaseAdmissionService.admit(admission);
+                return null;
+            });
+        } catch (RuntimeException failure) {
+            seatHold.release(orderNumber, command);
+            throw failure;
+        }
         return ticketUsers;
     }
 

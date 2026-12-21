@@ -23,7 +23,30 @@ class RedisLuaIT {
         try (var redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379)) {
             redis.start();
             verifyLuaScripts(redis);
+            verifySeatHold(redis);
         }
+    }
+
+    private void verifySeatHold(GenericContainer<?> redis) throws Exception {
+        Path lua = TicketStack.ROOT.resolve("ticket-services/ticket-trade-service/src/main/resources/lua");
+        String claim = "/tmp/seat_hold_claim.lua";
+        String release = "/tmp/seat_hold_release.lua";
+        redis.copyFileToContainer(MountableFile.forHostPath(lua.resolve("seat_hold_claim.lua")), claim);
+        redis.copyFileToContainer(MountableFile.forHostPath(lua.resolve("seat_hold_release.lua")), release);
+        String a = "seat:{1}:A";
+        String b = "seat:{1}:B";
+        assertThat(command(redis, "--eval", claim, b, ",", "first", "15")).isEqualTo("1");
+        assertThat(command(redis, "--eval", claim, b, ",", "first", "15")).isEqualTo("1");
+        assertThat(command(redis, "--eval", claim, a, b, ",", "second", "15")).isEqualTo("0");
+        assertThat(command(redis, "EXISTS", a)).isEqualTo("0");
+        assertThat(Long.parseLong(command(redis, "PTTL", b))).isBetween(1L, 15000L);
+        // 模拟旧订单租约过期，新订单取得两座之后，旧请求才执行清理。
+        command(redis, "PEXPIRE", b, "0");
+        assertThat(command(redis, "--eval", claim, a, b, ",", "second", "15")).isEqualTo("1");
+        command(redis, "--eval", release, b, ",", "first");
+        assertThat(command(redis, "GET", b)).isEqualTo("second");
+        command(redis, "--eval", release, a, b, ",", "second");
+        assertThat(command(redis, "EXISTS", a, b)).isEqualTo("0");
     }
 
     private void verifyLuaScripts(GenericContainer<?> redis) throws Exception {

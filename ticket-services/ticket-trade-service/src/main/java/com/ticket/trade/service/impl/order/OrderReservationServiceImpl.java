@@ -30,9 +30,19 @@ public class OrderReservationServiceImpl implements OrderReservationService {
 
     private final ProgramClient programClient;
     private final OrderAdmissionService admissionService;
+    private final SeatHold seatHold;
 
     @Override
     public Order reserve(String orderNumber, OrderCreateCommand command, List<TicketUserDTO> ticketUsers) {
+        try {
+            return reserveStock(orderNumber, command, ticketUsers);
+        } finally {
+            // 库存服务已有订单幂等与座位行锁，结束后无需继续占用短租约。
+            seatHold.release(orderNumber, command);
+        }
+    }
+
+    private Order reserveStock(String orderNumber, OrderCreateCommand command, List<TicketUserDTO> ticketUsers) {
         ProgramDTO program = Objects.requireNonNull(RemoteResults.requireSuccess(programClient.getProgram(command.programId())),
                 "节目服务成功响应缺少节目数据");
         StockDeductRequest stockRequest = new StockDeductRequest(command.programId(), command.categoryId(), command.quantity(),

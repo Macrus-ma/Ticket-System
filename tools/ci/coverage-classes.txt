@@ -29,3 +29,6 @@ com.ticket.user.cache.account.RedisLoginSessionRepository
 com.ticket.user.service.impl.account.UserAuthServiceImpl
 com.ticket.user.service.impl.account.TicketUserServiceImpl
 com.ticket.agent.controller.AgentChatController
+com.ticket.trade.service.impl.order.SeatHold
+com.ticket.trade.service.impl.order.OrderAdmissionService
+com.ticket.trade.service.impl.order.OrderReservationServiceImpl
