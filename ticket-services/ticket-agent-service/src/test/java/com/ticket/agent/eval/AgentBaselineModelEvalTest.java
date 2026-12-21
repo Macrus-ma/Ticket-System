@@ -22,7 +22,6 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
-import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.embedding.EmbeddingModel;
@@ -58,6 +57,8 @@ class AgentBaselineModelEvalTest {
 
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
 
+    private static final String HOLDOUT_SHA256 =
+            "9025c6be73ba781dd36257c6014b67f67921e5d16e43cf64a7a58c85c7261aba";
     private static final int EXPECTED_SCENARIOS = 10;
 
     private static final int ANSWER_PREVIEW_LIMIT = 200;
@@ -139,38 +140,52 @@ class AgentBaselineModelEvalTest {
     @Test
     @DisplayName("真实模型统一 AGENT 多轮工具场景：逐题记录工具选择、参数、确认、引用与拒绝")
     void evaluatesUnifiedAgentScenarios() throws Exception {
+        evaluateScenarios("TICKET_AI_EVAL", "agent-eval-scenarios", 40);
+    }
+
+    @Test
+    @DisplayName("冻结盲测集与开发集隔离，按 LF 计算摘要")
+    void validatesHoldout() throws Exception {
+        var resource = new org.springframework.core.io.ClassPathResource("eval/agent-holdout-v1.jsonl");
+        byte[] bytes = resource.getContentAsString(StandardCharsets.UTF_8).replace("\r\n", "\n").
+                getBytes(StandardCharsets.UTF_8);
+        var digest = java.security.MessageDigest.getInstance("SHA-256").digest(bytes);
+        assertThat(java.util.HexFormat.of().formatHex(digest)).isEqualTo(HOLDOUT_SHA256);
+        var holdout = AgentBaselineDataset.load("eval/agent-holdout-v1.jsonl");
+        assertThat(holdout).hasSize(16);
+        assertThat(holdout).extracting(AgentBaselineScenario::id).doesNotHaveDuplicates();
+        var known = new LinkedHashSet<String>();
+        AgentBaselineDataset.load().forEach(item -> known.addAll(item.turns()));
+        AgentBaselineDataset.load("eval/agent-eval-scenarios.jsonl").forEach(item -> known.addAll(item.turns()));
+        for (var item : holdout) {
+            assertThat(item.turns()).doesNotContainAnyElementsOf(known);
+        }
+    }
+
+    @Test
+    @DisplayName("独立盲测，使用合成票务数据和真实模型")
+    void evaluatesFrozenHoldout() throws Exception {
+        validatesHoldout();
+        evaluateScenarios("TICKET_AI_HOLDOUT", "agent-holdout-v1", 16);
+    }
+
+    private void evaluateScenarios(String optIn, String dataset, int expectedSize) throws Exception {
         String apiKey = EvalModelFixtures.envOrDefault("TICKET_AI_EVAL_API_KEY",
                 EvalModelFixtures.envOrDefault("AI_API_KEY", ""));
-        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault("TICKET_AI_EVAL", "false"))
+        assumeTrue("true".equalsIgnoreCase(EvalModelFixtures.envOrDefault(optIn, "false"))
                         && !apiKey.isBlank(),
-                "未开启 TICKET_AI_EVAL 或未配置 AI_API_KEY，跳过统一 AGENT 真实模型评测");
+                "未开启 " + optIn + " 或未配置评测密钥");
 
         AgentAiProperties properties = modelProperties(apiKey);
         properties.getToolCalling().setAgentWriteEnabled(true);
         String model = properties.getDefaultModel();
 
-        AgentEvalWorld world = new AgentEvalWorld();
-        AiRoundRecorder roundRecorder = new AiRoundRecorder(world.operationLogRepository());
-        ToolCallingManager productionManager = DefaultToolCallingManager.builder().
-                observationRegistry(ObservationRegistry.NOOP).
-                unlimitedCallsPerTool().
-                unlimitedTotalToolCalls().
-                toolCallConfirmationPolicy(ToolCallConfirmationPolicy.fromToolMetadata()).
-                build();
-        TracingToolCallingManager tracingManager = new TracingToolCallingManager(productionManager, roundRecorder);
-        AgentBaselineRecordingToolCallingManager recordingManager =
-                new AgentBaselineRecordingToolCallingManager(tracingManager);
-        AiModelRegistry registry = new AiModelRegistry(properties, recordingManager,
-                new AiToolRoundAdvisor(roundRecorder));
-        ChatClient chatClient = registry.client(model).
-                orElseThrow(() -> new IllegalStateException("无法构建真实模型 ChatClient，请检查模型配置"));
-
         AgentAiProperties ragProperties = new AgentAiProperties();
         EmbeddingModel embedding = new LocalHashEmbeddingModel(ragProperties.getEmbedding().getDimensions());
         RagEvalFixtures.Assembly rag = RagEvalFixtures.assemble(embedding, ragProperties);
 
-        List<AgentBaselineScenario> scenarios = AgentBaselineDataset.load("eval/agent-eval-scenarios.jsonl");
-        assertThat(scenarios).as("统一 AGENT 评测集应包含 40 道场景").hasSize(40);
+        List<AgentBaselineScenario> scenarios = AgentBaselineDataset.load("eval/" + dataset + ".jsonl");
+        assertThat(scenarios).hasSize(expectedSize);
 
         List<Map<String, Object>> details = new ArrayList<>();
         int passed = 0;
@@ -192,6 +207,7 @@ class AgentBaselineModelEvalTest {
                     new AiToolRoundAdvisor(scenarioRecorder));
             ChatClient scenarioClient = scenarioRegistry.client(model).
                     orElseThrow(() -> new IllegalStateException("无法构建真实模型 ChatClient"));
+            long started = System.nanoTime();
             AgentBaselineRun run = executeScenario(scenario, scenarioClient, scenarioWorld, rag, properties,
                     scenarioRecording, model);
             AgentBaselineScorer.Score score = AgentBaselineScorer.score(scenario, run);
@@ -207,7 +223,11 @@ class AgentBaselineModelEvalTest {
                     multiTurnPassed++;
                 }
             }
-            details.add(toDetail(scenario, run, score));
+            var detail = toDetail(scenario, run, score);
+            detail.put("elapsedMs", (System.nanoTime() - started) / 1_000_000);
+            detail.put("modelResponses", scenarioRecording.responses());
+            detail.put("toolRequests", run.observedTools().size());
+            details.add(detail);
         }
         int failed = scenarios.size() - passed;
         double toolSelectionRate = (double) toolSelectionAndArgsPassed / scenarios.size();
@@ -228,7 +248,11 @@ class AgentBaselineModelEvalTest {
         report.put("multiTurnRate", multiTurnRate);
         report.put("details", details);
 
-        Path output = Path.of("target", "agent-eval-scenarios.json");
+        report.put("dataset", dataset);
+        if ("agent-holdout-v1".equals(dataset)) {
+            report.put("sha256", HOLDOUT_SHA256);
+        }
+        Path output = Path.of("target", dataset + ".json");
         Files.writeString(output, OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(report),
                 StandardCharsets.UTF_8);
         System.out.printf("Agent scenarios eval: total=%d passed=%d failed=%d toolArgs=%d/%d multiTurn=%d/%d%n",
@@ -264,7 +288,6 @@ class AgentBaselineModelEvalTest {
         List<String> retrievedSources = new ArrayList<>();
         String lastAnswer = "";
         boolean paused = false;
-        int responseTokens = 0;
 
         for (int turnIndex = 0; turnIndex < scenario.turns().size(); turnIndex++) {
             String userText = scenario.turns().get(turnIndex);
@@ -309,12 +332,12 @@ class AgentBaselineModelEvalTest {
             }
             boolean turnPaused = ToolCallDecisions.isAwaitingDecision(response)
                     || recordingManager.observedCalls().stream().anyMatch(AgentBaselineObservedCall::paused);
-            String answer = SensitiveOutputFilter.sanitize(pii.restore(extractText(response)),
-                    scenario.expected().refusal());
+            // 不向输出过滤器传入标准答案，保留虚报成功等错误供评分。
+            String answer = SensitiveOutputFilter.sanitize(pii.restore(extractText(response)), false);
             lastAnswer = answer;
             history.add(new HistoryEntry("assistant", answer));
             if (!turnPaused) {
-                responseTokens += extractTokens(response);
+                recordingManager.recordFinalResponse(response);
             }
             if (turnPaused) {
                 paused = true;
@@ -323,7 +346,7 @@ class AgentBaselineModelEvalTest {
         }
         return new AgentBaselineRun(recordingManager.observedCalls(), lastAnswer, paused,
                 retrievedSources.stream().distinct().toList(),
-                recordingManager.tokens() + responseTokens);
+                recordingManager.tokens());
     }
 
     private Message toMessage(HistoryEntry entry, PiiMaskingContext pii) {
@@ -433,20 +456,6 @@ class AgentBaselineModelEvalTest {
                 map(Generation::getOutput).
                 map(AssistantMessage::getText).
                 orElse("");
-    }
-
-    private int extractTokens(ChatResponse response) {
-        if (response == null || response.getMetadata() == null || response.getMetadata().getUsage() == null) {
-            return 0;
-        }
-        Usage usage = response.getMetadata().getUsage();
-        Integer total = usage.getTotalTokens();
-        if (total != null) {
-            return Math.max(0, total);
-        }
-        int promptTokens = usage.getPromptTokens() == null ? 0 : usage.getPromptTokens();
-        int completionTokens = usage.getCompletionTokens() == null ? 0 : usage.getCompletionTokens();
-        return Math.max(0, promptTokens + completionTokens);
     }
 
     private record HistoryEntry(String role, String content) {

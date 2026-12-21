@@ -27,6 +27,16 @@ final class AgentBaselineRecordingToolCallingManager implements ToolCallingManag
     private final List<CapturedCall> calls = new ArrayList<>();
 
     private int tokens;
+    private int responses;
+
+    synchronized int responses() {
+        return responses;
+    }
+
+    synchronized void recordFinalResponse(ChatResponse response) {
+        responses++;
+        tokens += tokenCount(response);
+    }
 
     AgentBaselineRecordingToolCallingManager(ToolCallingManager delegate) {
         this.delegate = delegate;
@@ -35,6 +45,7 @@ final class AgentBaselineRecordingToolCallingManager implements ToolCallingManag
     synchronized void reset() {
         calls.clear();
         tokens = 0;
+        responses = 0;
     }
 
     synchronized List<AgentBaselineObservedCall> observedCalls() {
@@ -76,6 +87,7 @@ final class AgentBaselineRecordingToolCallingManager implements ToolCallingManag
     private List<CapturedCall> capture(ChatResponse response) {
         List<CapturedCall> roundCalls = new ArrayList<>();
         synchronized (this) {
+            responses++;
             tokens += tokenCount(response);
             if (response == null || response.getResult() == null || response.getResult().getOutput() == null) {
                 return roundCalls;

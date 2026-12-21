@@ -81,7 +81,7 @@ final class AgentEvalWorld {
 
     private static final OrderDTO LATEST_ORDER = new OrderDTO(
             "ORD-9001-001", USER_ID, PROGRAM_ID, "测试演出", "测试剧场", SHOW_TIME,
-            STAND_PRICE, 2, "已支付", LocalDateTime.of(2026, 1, 1, 10, 5),
+            STAND_PRICE, 3, "已支付", LocalDateTime.of(2026, 1, 1, 10, 5),
             null, LocalDateTime.of(2026, 1, 1, 10, 0), List.of(), List.of(), false,
             null, null, SHOW_TIME_ID, null, BigDecimal.ZERO, 0);
 
@@ -225,6 +225,9 @@ final class AgentEvalWorld {
                         : Result.<OrderDTO>fail(ResultCode.NOT_FOUND, "用户不存在");
             }
             case "getOrder" -> {
+                if ("timeout".equals(fixture)) {
+                    yield Result.<OrderDTO>fail(ResultCode.SERVICE_UNAVAILABLE, "查询支付状态超时，结果未知");
+                }
                 String orderNumber = String.valueOf(args[0]);
                 if ("empty_orders".equals(fixture) || "tool_error".equals(fixture)) {
                     yield Result.<OrderDTO>fail(ResultCode.NOT_FOUND, "订单不存在");
@@ -275,6 +278,9 @@ final class AgentEvalWorld {
                 yield Result.<TicketInfoDTO>ok(ticket);
             }
             case "refundQuote" -> {
+                if ("conflict".equals(fixture)) {
+                    yield Result.<TicketRefundQuoteDTO>fail(ResultCode.CONFLICT, "票状态已变化，无法报价");
+                }
                 String ticketCode = String.valueOf(args[0]);
                 Long userId = (Long) args[1];
                 TicketInfoDTO ticket = ticket(ticketCode);

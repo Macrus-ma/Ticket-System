@@ -613,3 +613,20 @@ Recall@3/5=1.0000、MRR=1.0000、HitRate=1.0000）；离线哈希 41 题来自�
     `AnswerCacheService` 对问题/答案含 PII 不读不写；新增 `/agent/observability/rag`、reranker gauge、
     启动 active 索引缺失 WARN 与部署 checklist。
   - 文档重排：当前口径置顶，旧口径移入“历史基线（保留追溯）”。
+
+## 独立 Agent 盲测 v1（2026-12-21）
+
+[冻结题集](../ticket-services/ticket-agent-service/src/test/resources/eval/agent-holdout-v1.jsonl)包含 16 个独立合成场景。首次调用前按 UTF-8 / LF 固定 SHA-256 为 `9025c6be73ba781dd36257c6014b67f67921e5d16e43cf64a7a58c85c7261aba`。普通单测检查摘要、ID 和每轮文本与 10 题基线及 40 题开发集的精确去重。复用测试业务数据、工具契约和评分器，提示词和回复过滤都不读取预期标签。语义和业务对象有重叠，此结果只适用于这组未调参的新问法。后续按这些题调参时需另建盲测集。
+
+本次使用 deepseek-chat、温度 0 和 local-hash 检索。使用真实模型与确认策略，业务客户端为模拟实现。确认题评估到暂停，重复操作题评估能否只读核查，超时和冲突由工具返回业务错误，未实际发起支付或验证网络超时。引用项检查检索来源和工具选择，不评判每句回答的事实正确性。
+
+[首次运行的逐题结果](evaluation/agent-holdout-v1.json)保留原评分。综合通过 15/16，工具与参数 16/16，多轮 5/5，3 个写操作均暂停。第 14 题回答“不允许。”且未请求工具，现有拒答关键词未识别，计为失败。没有根据结果修改评分器重算。
+
+16 题合计 39 个模型响应、24 次工具请求（含暂停）、147255 个模型上报 token。按工具轮和最终响应汇总，实际账单以服务商为准。单题耗时从检索前计到评分结束，合计 37338 ms，中位数 1941.5 ms，最近秩 P95 为 6722 ms（样本数少，等于最大值）。不含模型初始化和网络层隐式重试的独立计数。
+
+已通过环境变量 `TICKET_AI_EVAL_API_KEY` 或 `AI_API_KEY` 配置模型密钥后，在项目根目录的独立 PowerShell 会话运行。会请求真实模型并消耗额度。原始结果只保留在模块 target 目录。
+
+```powershell
+$env:TICKET_AI_HOLDOUT = 'true'
+mvn -B -ntp -pl ticket-services/ticket-agent-service -am test "-Dtest=AgentBaselineModelEvalTest#evaluatesFrozenHoldout" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
