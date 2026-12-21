@@ -11,6 +11,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
 import java.security.SecureRandom;
+import java.util.Optional;
+import java.util.List;
 import java.util.Base64;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -53,5 +55,22 @@ class TicketUserServiceImplTest {
         verify(repository, never()).save(any());
         assertThrows(BusinessException.class, () -> service.delete(42L));
         verify(repository).deleteByIdAndUserId(42L, 1L);
+    }
+
+    @Test
+    void ownListAndInternalLookupShareTheSameOwner() {
+        UserContext.set(new CurrentUser(2L, "USER", null, "s"));
+        var person = service.create(new CreateTicketUserCommand("乙", 2, "AB123456", " 13900000000 "));
+        assertEquals("13900000000", person.mobile());
+        assertEquals(2L, person.userId());
+        when(repository.listByUserId(2L)).thenReturn(List.of(person));
+        when(repository.findById(person.id())).thenReturn(Optional.of(person));
+        assertEquals(List.of(person), service.listMine());
+        assertEquals(service.listMine(), service.listByUserId(2L));
+        assertEquals(person, service.getById(person.id()));
+        assertThrows(BusinessException.class, () -> service.getById(-1L));
+        when(repository.deleteByIdAndUserId(person.id(), 2L)).thenReturn(1);
+        service.delete(person.id());
+        verify(repository).deleteByIdAndUserId(person.id(), 2L);
     }
 }
