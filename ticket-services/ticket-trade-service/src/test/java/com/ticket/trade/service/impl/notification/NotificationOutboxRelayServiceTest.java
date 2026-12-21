@@ -134,13 +134,15 @@ class NotificationOutboxRelayServiceTest {
         }
 
         @Override
-        public void markSent(Long id, String token, LocalDateTime sentAt) {
+        public boolean markSent(Long id, String token, LocalDateTime sentAt) {
             replace(id, NotificationOutboxStatus.SENT, 1, null, null, sentAt);
+            return true;
         }
 
         @Override
-        public void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
+        public boolean markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
             replace(id, NotificationOutboxStatus.PENDING, 1, nextRetryAt, lastError, null);
+            return true;
         }
 
         @Override

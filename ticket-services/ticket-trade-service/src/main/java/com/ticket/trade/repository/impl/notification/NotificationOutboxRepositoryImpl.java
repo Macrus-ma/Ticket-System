@@ -32,13 +32,13 @@ public class NotificationOutboxRepositoryImpl extends ServiceImpl<NotificationOu
     }
 
     @Override
-    public void markSent(Long id, String token, LocalDateTime sentAt) {
-        baseMapper.markSent(id, token, sentAt);
+    public boolean markSent(Long id, String token, LocalDateTime sentAt) {
+        return baseMapper.markSent(id, token, sentAt) > 0;
     }
 
     @Override
-    public void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
-        baseMapper.markRetry(id, token, nextRetryAt, lastError);
+    public boolean markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
+        return baseMapper.markRetry(id, token, nextRetryAt, lastError) > 0;
     }
 
     @Override

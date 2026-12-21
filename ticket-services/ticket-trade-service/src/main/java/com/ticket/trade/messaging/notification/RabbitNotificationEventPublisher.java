@@ -46,6 +46,10 @@ public class RabbitNotificationEventPublisher implements NotificationEventPublis
             if (confirm == null || !confirm.ack()) {
                 throw new IllegalStateException("RabbitMQ 未确认通知消息 eventId=" + eventId);
             }
+            // 无匹配队列时，交换机会先退回消息再发 ACK。
+            if (correlation.getReturned() != null) {
+                throw new IllegalStateException("通知未入队：" + correlation.getReturned().getReplyText());
+            }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("等待 RabbitMQ 发布确认被中断 eventId=" + eventId, e);

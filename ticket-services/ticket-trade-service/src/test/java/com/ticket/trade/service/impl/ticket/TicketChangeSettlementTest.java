@@ -1203,12 +1203,12 @@ class TicketChangeSettlementTest {
         }
 
         @Override
-        public void markSent(Long id, String token, LocalDateTime sentAt) {
+        public boolean markSent(Long id, String token, LocalDateTime sentAt) {
             throw new UnsupportedOperationException();
         }
 
         @Override
-        public void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
+        public boolean markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
             throw new UnsupportedOperationException();
         }
 

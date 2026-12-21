@@ -62,7 +62,7 @@ final class TicketStack implements AutoCloseable {
     final GenericContainer<?> redis = new GenericContainer<>("redis:7.4").withExposedPorts(6379);
     private final String rabbitmqPassword = UUID.randomUUID().toString();
     final GenericContainer<?> rabbitmq = new GenericContainer<>("rabbitmq:4-management").
-            withExposedPorts(5672).
+            withExposedPorts(5672, 15672).
             withEnv("RABBITMQ_DEFAULT_USER", "ticket").
             withEnv("RABBITMQ_DEFAULT_PASS", rabbitmqPassword).
             waitingFor(Wait.forLogMessage(".*Server startup complete.*", 1));
@@ -110,6 +110,25 @@ final class TicketStack implements AutoCloseable {
      */
     void startWithNotificationBenchmark(Map<String, List<String>> serviceArguments) throws Exception {
         start(true, false, serviceArguments, true);
+    }
+
+    void setNotificationBinding(boolean bound) throws Exception {
+        String endpoint = "http://" + rabbitmq.getHost() + ":" + rabbitmq.getMappedPort(15672)
+                + "/api/bindings/%2F/e/ticket.notification.exchange/q/ticket.notification.queue";
+        String auth = Base64.getEncoder().encodeToString(("ticket:" + rabbitmqPassword).
+                getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var request = HttpRequest.newBuilder().timeout(Duration.ofSeconds(10)).
+                header("Authorization", "Basic " + auth).header("Content-Type", "application/json");
+        if (bound) {
+            request.uri(URI.create(endpoint)).POST(HttpRequest.BodyPublishers.ofString(
+                    "{\"routing_key\":\"ticket.notification\",\"arguments\":{}}"));
+        } else {
+            request.uri(URI.create(endpoint + "/ticket.notification")).DELETE();
+        }
+        int status = http.send(request.build(), HttpResponse.BodyHandlers.discarding()).statusCode();
+        if (status / 100 != 2) {
+            throw new IllegalStateException("更新测试队列绑定失败 HTTP " + status);
+        }
     }
 
     /**

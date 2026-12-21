@@ -169,6 +169,27 @@ class CommerceIT {
                          "totalAmount":100.00,"payTime":"2026-12-19T18:00:00"}}
                         """.formatted(replayEventId, buyerUserId, replayOrder);
                 insertDeadLetter(stack, deadLetterId, replayEventId, replayOrder, buyerUserId, replayMessage);
+                String outbox = "ticket_order_0.d_trade_notification_outbox";
+                String issued = " WHERE event_id='TICKET_ISSUED:" + order + "'";
+                stack.setNotificationBinding(false);
+                try {
+                    // Broker 可以确认接收但没有队列匹配，两种发布都必须识别退回。
+                    update(stack, "UPDATE " + outbox + " SET status=0,next_retry_at='2000-01-01'" + issued);
+                    awaitRow(stack, "1", "SELECT COUNT(*) FROM " + outbox + issued
+                            + " AND attempts>0 AND status=0 AND last_error LIKE '%NO_ROUTE%'");
+                    var returned = stack.post("gateway", "/api/notification/admin/dead-letters/" + deadLetterId
+                            + "/replay", admin, Map.of());
+                    assertThat(returned.json().path("code").asInt()).isNotZero();
+                    assertThat(scalar(stack, "SELECT status FROM ticket_notification.d_notification_dead_letter WHERE id="
+                            + deadLetterId)).isEqualTo("0");
+                    assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification_audit"
+                            + " WHERE action='DEAD_LETTER_REPLAY' AND result='FAILED' AND target_id='"
+                            + deadLetterId + "'")).isEqualTo("1");
+                } finally {
+                    stack.setNotificationBinding(true);
+                }
+                awaitRow(stack, "1", "SELECT status FROM " + outbox + issued);
+                assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_notification.d_notification" + issued)).isEqualTo("1");
                 assertThat(stack.post("gateway", "/api/notification/admin/dead-letters/" + deadLetterId + "/replay",
                         admin, Map.of()).status()).isEqualTo(200);
                 assertThat(sse.nextUnread(10)).isEqualTo("1");

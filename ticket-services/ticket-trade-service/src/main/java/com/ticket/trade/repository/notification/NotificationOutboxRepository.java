@@ -14,9 +14,9 @@ public interface NotificationOutboxRepository extends IService<NotificationOutbo
 
     boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil);
 
-    void markSent(Long id, String token, LocalDateTime sentAt);
+    boolean markSent(Long id, String token, LocalDateTime sentAt);
 
-    void markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError);
+    boolean markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError);
 
     long countPending();
 

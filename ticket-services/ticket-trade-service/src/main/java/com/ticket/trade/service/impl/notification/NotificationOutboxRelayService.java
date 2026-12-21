@@ -51,29 +51,33 @@ public class NotificationOutboxRelayService {
         LocalDateTime now = LocalDateTime.now();
         List<NotificationOutboxEvent> due = notificationOutboxRepository.findDue(now, batchSize);
         for (NotificationOutboxEvent event : due) {
-            relayOne(event, now);
+            relayOne(event);
         }
     }
 
-    private void relayOne(NotificationOutboxEvent event, LocalDateTime now) {
+    private void relayOne(NotificationOutboxEvent event) {
+        LocalDateTime now = LocalDateTime.now();
         String token = UUID.randomUUID().toString();
         if (!notificationOutboxRepository.claim(event.getId(), token, now, now.plusSeconds(claimSeconds))) {
             return;
         }
         try {
             publisher.publish(event.getEventId(), event.getMessageJson());
-            notificationOutboxRepository.markSent(event.getId(), token, LocalDateTime.now());
-            meterRegistry.counter("ticket.trade.notification.outbox.publish",
-                    "event_type", event.getEventType(), "outcome", "success").increment();
+            boolean saved = notificationOutboxRepository.markSent(event.getId(), token, LocalDateTime.now());
+            countPublish(event, saved ? "success" : "claim_lost");
         } catch (RuntimeException e) {
             int failedAttempts = event.getAttempts() + 1;
             LocalDateTime nextRetryAt = retryPolicy.nextRetryAt(LocalDateTime.now(), failedAttempts);
-            notificationOutboxRepository.markRetry(event.getId(), token, nextRetryAt, errorMessage(e));
-            meterRegistry.counter("ticket.trade.notification.outbox.publish",
-                    "event_type", event.getEventType(), "outcome", "failed").increment();
-            log.warn("通知事件发布失败 eventId={} attempts={} nextRetryAt={}",
-                    event.getEventId(), failedAttempts, nextRetryAt, e);
+            boolean saved = notificationOutboxRepository.markRetry(event.getId(), token, nextRetryAt, errorMessage(e));
+            countPublish(event, saved ? "failed" : "claim_lost");
+            log.warn("通知事件发布失败 eventId={} attempts={} retrySaved={}",
+                    event.getEventId(), failedAttempts, saved, e);
         }
+    }
+
+    private void countPublish(NotificationOutboxEvent event, String outcome) {
+        meterRegistry.counter("ticket.trade.notification.outbox.publish",
+                "event_type", event.getEventType(), "outcome", outcome).increment();
     }
 
     private String errorMessage(RuntimeException e) {
