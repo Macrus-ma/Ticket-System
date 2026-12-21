@@ -28,3 +28,4 @@ com.ticket.program.dto.StockDeductOutcome
 com.ticket.user.cache.account.RedisLoginSessionRepository
 com.ticket.user.service.impl.account.UserAuthServiceImpl
 com.ticket.user.service.impl.account.TicketUserServiceImpl
+com.ticket.agent.controller.AgentChatController
