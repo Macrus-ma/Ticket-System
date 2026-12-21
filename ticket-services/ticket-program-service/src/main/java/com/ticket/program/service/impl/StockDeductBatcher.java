@@ -5,6 +5,8 @@ import com.ticket.api.program.dto.StockDeductResult;
 import com.ticket.api.program.enums.SeatMode;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import com.ticket.program.dto.StockDeductOutcome;
+import com.ticket.program.service.StockBatchDeductionService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import org.slf4j.Logger;
@@ -43,6 +45,7 @@ public class StockDeductBatcher {
     private static final Logger log = LoggerFactory.getLogger(StockDeductBatcher.class);
 
     private final StockDbService stockDbService;
+    private final StockBatchDeductionService batchDeductionService;
     private final boolean enabled;
     private final int batchSize;
     private final int workerCount;
@@ -53,12 +56,14 @@ public class StockDeductBatcher {
     private final List<Thread> workers = new ArrayList<>();
 
     public StockDeductBatcher(StockDbService stockDbService,
+                              StockBatchDeductionService batchDeductionService,
                               @Value("${ticket.program.stock.batch-enabled:false}") boolean enabled,
                               @Value("${ticket.program.stock.batch-size:32}") int batchSize,
                               @Value("${ticket.program.stock.batch-workers:1}") int workerCount,
                               @Value("${ticket.program.stock.batch-linger-micros:1000}") long lingerMicros,
                               @Value("${ticket.program.stock.batch-timeout-ms:3000}") long timeoutMs) {
         this.stockDbService = stockDbService;
+        this.batchDeductionService = batchDeductionService;
         this.enabled = enabled;
         this.batchSize = Math.max(1, batchSize);
         this.workerCount = Math.max(1, workerCount);
@@ -183,7 +188,7 @@ public class StockDeductBatcher {
 
     private void processBatch(List<Pending> items) {
         try {
-            List<StockDeductOutcome> outcomes = stockDbService.deductBatch(
+            List<StockDeductOutcome> outcomes = batchDeductionService.deductBatch(
                     items.stream().map(Pending::request).toList(), SeatMode.NONE);
             for (int index = 0; index < items.size(); index++) {
                 CompletableFuture<StockDeductResult> future = items.get(index).future();

@@ -16,3 +16,12 @@ com.ticket.trade.job.ticket.TicketChangeRetryJob
 com.ticket.trade.repository.ticket.TicketChangeRepository
 com.ticket.trade.controller.ticket.TicketController
 com.ticket.trade.controller.ticket.InternalTicketController
+com.ticket.program.service.impl.StockServiceImpl
+com.ticket.program.service.impl.StockDbService
+com.ticket.program.service.impl.StockBatchDeductionServiceImpl
+com.ticket.program.service.impl.StockInventory
+com.ticket.program.service.impl.TicketStockServiceImpl
+com.ticket.program.service.impl.TicketStockTransaction
+com.ticket.program.service.impl.StockDeductBatcher
+com.ticket.program.controller.ProgramInternalController
+com.ticket.program.dto.StockDeductOutcome

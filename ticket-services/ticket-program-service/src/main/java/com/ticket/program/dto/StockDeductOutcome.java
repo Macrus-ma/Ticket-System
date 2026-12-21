@@ -1,4 +1,4 @@
-package com.ticket.program.service.impl;
+package com.ticket.program.dto;
 
 import com.ticket.api.program.dto.StockDeductResult;
 

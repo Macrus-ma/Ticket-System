@@ -13,6 +13,7 @@ import com.ticket.common.core.api.Result;
 import com.ticket.program.service.ProgramQueryService;
 import com.ticket.program.service.ProgramShowTimeService;
 import com.ticket.program.service.StockService;
+import com.ticket.program.service.TicketStockService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -40,6 +41,7 @@ public class ProgramInternalController {
     private final ProgramQueryService programQueryService;
     private final ProgramShowTimeService programShowTimeService;
     private final StockService stockService;
+    private final TicketStockService ticketStockService;
 
     @Operation(summary = "节目详情（内部）")
     @GetMapping("/{id}")
@@ -69,7 +71,7 @@ public class ProgramInternalController {
         return Result.ok(programQueryService.searchPrograms(cityId, keyword, page, size));
     }
 
-    @Operation(summary = "扣减库存（内部）", description = "Lua 原子扣减；座位模式下校验并锁定座位，返回流水号")
+    @Operation(summary = "扣减库存（内部）", description = "数据库事务扣减；座位模式下校验并锁定座位，返回流水号")
     @PostMapping("/stock/deduct")
     public Result<StockDeductResult> deductStock(
             @Valid
@@ -100,7 +102,7 @@ public class ProgramInternalController {
     public Result<StockDeductResult> deductTicketStock(
             @Valid
             @RequestBody TicketStockDeductRequest request) {
-        return Result.ok(stockService.ticketDeduct(request));
+        return Result.ok(ticketStockService.ticketDeduct(request));
     }
 
     @Operation(summary = "按票释放库存（内部）", description = "按票退票/改签释放使用；按 operationId 幂等，支持同一订单多次部分释放")
@@ -108,7 +110,7 @@ public class ProgramInternalController {
     public Result<Void> releaseTicketStock(
             @Valid
             @RequestBody TicketStockReleaseRequest request) {
-        stockService.ticketRelease(request);
+        ticketStockService.ticketRelease(request);
         return Result.ok();
     }
 }
