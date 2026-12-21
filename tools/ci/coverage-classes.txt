@@ -1,0 +1,1 @@
+com.ticket.trade.rule.ticket.TicketCodeGenerator

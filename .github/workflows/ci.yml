@@ -22,7 +22,10 @@ jobs:
           cache-dependency-path: '**/pom.xml'
 
       - name: 单元测试（含 RAG 离线评测基线）
-        run: mvn -B -ntp test
+        run: mvn -B -ntp -Pcoverage verify
+
+      - name: 核心类逐类覆盖率与必测用例检查
+        run: python3 tools/ci/check_coverage.py
 
       - name: 版本矩阵防漂移检查
         shell: pwsh
@@ -37,7 +40,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: surefire-reports
-          path: '**/target/surefire-reports/**'
+          path: |
+            **/target/surefire-reports/**
+            **/target/site/jacoco/**
           if-no-files-found: ignore
 
   integration:
