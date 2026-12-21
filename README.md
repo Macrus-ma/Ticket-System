@@ -183,6 +183,10 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 - 2026-12-09：历史提交中曾出现明文密钥，已按 `.env` 轮换 `JWT_SECRET`、`INTERNAL_TOKEN`、`DATA_KEY`（未改写 git 历史）
 - 生产环境请替换为密钥管理服务（Vault/KMS），并关闭 MySQL root 直连，使用最小权限账号
 
+## 测试与质量检查
+
+[测试指南](docs/testing.md)列出了核心类覆盖率门槛、隔离购票回归和 AI 独立评测入口。普通后端测试使用 JDK 21，浏览器购票回归需要 Docker、Node.js 和 Chromium。
+
 ## 目录
 
 ```

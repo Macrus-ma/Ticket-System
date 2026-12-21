@@ -18,7 +18,7 @@
 `NONE` 只扣票档，`SPECIFIC` 验证指定座位，`AUTO` 优先选择同排连续座位。
 节目服务以订单号锁定预占记录，在同一 MySQL 事务更新余票、锁定座位、写入扣减流水和缓存任务。
 支付确认只把该订单的锁定座位转为已售。释放取原扣减流水的票档和数量，释放已锁或已售座位，
-并保留已释放状态以拒绝迟到的扣减。库存写路径全部在 `StockDbService`：订单行锁（`d_stock_reservation`）、
+并保留已释放状态以拒绝迟到的扣减。普通订单、批量扣减和票级库存分别由 StockDbService、StockBatchDeductionServiceImpl、TicketStockTransaction 执行：订单行锁（`d_stock_reservation`）、
 票档条件更新（`d_ticket_category`）、座位条件更新（`d_seat`）、幂等流水（`d_stock_log`）；
 Redis 只承载座位视图与兼容保留的余票哈希，不参与扣减决策。
 

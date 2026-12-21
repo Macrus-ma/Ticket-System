@@ -273,9 +273,9 @@ springdoc:
 
 ### 库存设计（核心）
 
-库存权威在 MySQL（`ticket-program-service`），由 `StockDbService` 负责；Redis 只做读视图缓存，不参与扣减决策。
+库存权威在 MySQL（`ticket-program-service`），普通订单由 StockDbService 处理，批量扣减由 StockBatchDeductionServiceImpl 处理，改签与退票由 TicketStockServiceImpl 调用 TicketStockTransaction 处理；Redis 只做读视图缓存，不参与扣减决策。
 
-扣减（`POST /internal/programs/stock/deduct` → `StockDbService.deduct`）：
+扣减（`POST /internal/programs/stock/deduct` → `StockService.deduct`）：
 1. 一个 MySQL 事务（READ_COMMITTED）：先对 `d_stock_reservation` 按订单号 `INSERT ... ON DUPLICATE KEY UPDATE` 取订单行锁；若已 `released` 或已有 RELEASE 流水，返回 40900 拒绝迟到扣减。
 2. 幂等：按 `(order_number, type=扣减)` 查 `d_stock_log`；已存在则校验 program/category/quantity/seatMode/seatNos 后重放原结果，不一致返回 40900。
 3. 校验节目/场次/票档在售与归属；`UPDATE d_ticket_category SET remain_stock = remain_stock - ? WHERE remain_stock >= ?`，影响 0 行返回 40903。
@@ -353,6 +353,17 @@ springdoc:
 
 ---
 
+### 改签业务入口
+
+外部和内部票务 Controller 均依赖 `service.ticket` 下的接口。实现位于 `service.impl.ticket`，各自负责下列业务。
+
+- `TicketChangeService` 受理改签，推进目标库存、额度迁移、原库存释放和改签完成。
+- `TicketChangeQueryService` 负责可选场次、票档和改签记录归属查询。
+- `TicketChangePaymentService` 查询补款单，确认已支付后调用改签主流程继续推进。支付状态未知时保留重试，超时撤销前释放目标库存。
+- `TicketChangeRefundService` 对退差价和迟到支付退款进行独立重试。
+
+`TicketChangeRetryJob` 按任务状态调用主流程、补款或退款接口。`TicketChangePersistenceService` 继续负责票务本地事务和 Outbox。跨分片记账与远程库存操作仍依赖幂等及补偿。
+
 ## 5. ticket-pay-service（8085 / ticket_pay）
 
 数据库为 2 库 × 2 表（`ticket_pay_0/1` × `d_pay_bill_0/1`，退款单同拓扑）。分片列 `order_number,out_order_no`，
@@ -415,6 +426,16 @@ public interface PaymentChannel {
 ---
 
 ## 6. ticket-agent-service（8086 / ticket_agent）
+
+聊天入口由 `AgentChatController` 注入三组接口，对应实现位于 `service.impl`。
+
+| 接口 | 业务边界 |
+| --- | --- |
+| `ChatSyncService` | 同步回答。碰到需要确认的工具时提示转到流式聊天，禁止直接执行写操作 |
+| `ChatStreamService` | SSE 对话、模型切换、工具暂停与确认单保存。首段输出或工具执行后停止切换模型 |
+| `ChatConfirmationService` | 校验归属和有效期、一次性消费确认单、拒绝或复核并执行工具，成功后续答 |
+
+`ChatContextPreparer` 读取历史、准备当前轮次，统一检索和证据判断。规则证据不足时直接拒答，统一助手仍可用工具补充证据。`ChatAnswerFinalizer` 对模型输出进行裁判和敏感信息过滤，再记录消息、用量、审计与符合条件的缓存。同步回答和流式回答保留各自的响应顺序。
 
 ### 公共接口
 

@@ -287,7 +287,7 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 - ES/Redis 降级（`RuntimeKnowledgeVectorIndexDegradationTest`，1500 条合成片段）：ES 检索抛异常时
   从 Redis 快照加载到内存 SimpleVectorStore，返回语义命中；Redis 也不可用时返回空列表，由
   `HybridRetriever` 退化为关键词结果，不抛异常。
-- 真实 ES 3 节点集群集成测试（`ElasticsearchKnowledgeStoreTest`，默认跳过）：
+- 真实 ES 3 节点集群集成测试（`ElasticsearchKnowledgeStoreTest`，按需执行）：
   `TICKET_ES_IT=true` + `ELASTICSEARCH_URIS`（3 节点），写入 1500 条 128 维合成片段并
   dense_vector kNN 检索成功；临时停掉 1 个节点（2/3 存活）后重跑仍通过。
 - 普通单元测试不依赖 ES/Redis，可用 `mvn -o ... test` 离线跑完。
@@ -345,7 +345,7 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 mvn -o -B -pl ticket-services/ticket-agent-service -am test
 ```
 
-真实 embedding、真实 chat 与真实 ES 集成测试均有 JUnit assumption 门控，未设置对应环境变量时自动跳过。
+默认执行离线套件，包括可控模型回复、SSE、审批恢复和冻结集隔离检查。实际调用 embedding、chat 或 ES 的用例标记为 `external`，通过 `-Dai.groups=external` 配合 `-Dtest` 选择。显式运行时，缺少开关、凭据或必要服务会导致失败。模型结果和离线结果分开统计。ONNX 精排使用独立 CI 任务，检查所选测试实际执行且没有跳过。
 
 ### 3.2 真实 embedding 检索评测（Ollama）
 
@@ -356,7 +356,7 @@ $env:TICKET_AI_EMBEDDING_MODEL = 'qwen3-embedding:0.6b'
 $env:TICKET_AI_EMBEDDING_PROVIDER = 'ollama'
 
 mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=RagEmbeddingEvalTest,GuardCalibrationTest,RagHoldoutConfidenceEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dai.groups=external" "-Dtest=RagEmbeddingEvalTest,GuardCalibrationTest,RagHoldoutConfidenceEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 产出：`target/rag-eval-openai.json`、`target/guard-calibration.json`、
@@ -373,7 +373,7 @@ $env:ELASTICSEARCH_URIS = 'http://127.0.0.1:9200,http://127.0.0.1:9201,http://12
 # 同时设置 3.2 的 TICKET_AI_EMBEDDING_*（真实 Ollama qwen3-embedding:0.6b）
 
 mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=RagModesEvalTest,GuardCalibrationEsCjkTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dai.groups=external" "-Dtest=RagModesEvalTest,GuardCalibrationEsCjkTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 产出：`target/rag-modes-openai.json`、`target/guard-calibration-es-cjk.json`；
@@ -395,7 +395,7 @@ $env:ELASTICSEARCH_URIS = 'http://127.0.0.1:9200,http://127.0.0.1:9201,http://12
 # 同时设置 3.2 的 TICKET_AI_EMBEDDING_* 与 TICKET_RERANKER_MODEL_DIR
 
 mvn -B -ntp -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=HardNoAnswerModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false" `
+    "-Dai.groups=external" "-Dtest=HardNoAnswerModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false" `
     "-Dticket.eval.archive=true"
 ```
 
@@ -410,7 +410,7 @@ $env:TICKET_AI_EVAL = 'true'
 # 同时配置 AI_API_KEY / AI_BASE_URL / AI_MODEL；该评测 embedding 使用 local/local-hash
 
 mvn -B -ntp -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=AgentBaselineModelEvalTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dai.groups=external" "-Dtest=AgentBaselineModelEvalTest#evaluatesRealModelToolCallingBaseline+evaluatesUnifiedAgentScenarios" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 产出：`target/agent-eval-scenarios.json`、`target/agent-eval-baseline.json`；
@@ -434,7 +434,7 @@ mvn -B -ntp -pl ticket-services/ticket-agent-service -am test `
 $env:TICKET_ES_IT = 'true'
 $env:ELASTICSEARCH_URIS = 'http://127.0.0.1:9200,http://127.0.0.1:9201,http://127.0.0.1:9202'
 mvn -o -B -pl ticket-services/ticket-agent-service -am test `
-    "-Dtest=ElasticsearchKnowledgeStoreTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+    "-Dai.groups=external" "-Dtest=ElasticsearchKnowledgeStoreTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 ## 四、指标与可观测性
@@ -628,5 +628,5 @@ Recall@3/5=1.0000、MRR=1.0000、HitRate=1.0000）；离线哈希 41 题来自�
 
 ```powershell
 $env:TICKET_AI_HOLDOUT = 'true'
-mvn -B -ntp -pl ticket-services/ticket-agent-service -am test "-Dtest=AgentBaselineModelEvalTest#evaluatesFrozenHoldout" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn -B -ntp -pl ticket-services/ticket-agent-service -am test "-Dai.groups=external" "-Dtest=AgentBaselineModelEvalTest#evaluatesFrozenHoldout" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```

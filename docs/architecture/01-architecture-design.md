@@ -189,7 +189,7 @@ sequenceDiagram
     O->>T: 读取实名快照并评估风控，挑战时记录 CHALLENGED 等待客户端重试
     T->>DB: 票务库预占实名额度
     T-->>O: 返回已核验购票人快照，原请求继续持有租约
-    O->>P: Feign 预占库存（StockDbService，MySQL 事务）
+    O->>P: Feign 预占库存（普通或批量扣减，MySQL 事务）
     P-->>O: 服务端定价 + 座位快照
     O->>DB: 订单分片事务核对租约并提交 CREATED、订单、明细和购票人快照
     O->>R: 写关单延迟队列（10 分钟）
@@ -200,7 +200,7 @@ sequenceDiagram
 - **幂等**：`d_order_request` 唯一键 `(user_id, client_token)` 是唯一入口；同 token 不同参数按 SHA-256 `fingerprint` 返回 40900；FAILED 是粘性终态，重试返回原失败结果，重新下单需换新 token；`d_order` 的 `(user_id, client_token)` 唯一键仅兼容历史数据。
 - **下单链路不再使用 Kafka/旧发件箱**：订单落库在同一请求线程本地事务完成；查不到（并发尚未提交/失败补偿中）返回 `pending=true`，客户端轮询订单状态，`failureCode` 表示失败原因。通知中心另有一条只服务用户通知的 Outbox（见 6.7），不参与下单事务。
 - **请求重试与补偿**：远程库存预占失败/超时按可重试与不可重试处理；不可重试、请求过期或并发补偿进入 `COMPENSATING`，`OrderCreationService.retryRequests` 调用本地票务释放额度并远程释放库存后置 `FAILED`；取消、支付确认、退款产生的库存确认/释放由 `d_order_stock_task` + `OrderStockTaskJob` 持久化重试。
-- **防超卖**：库存扣减只在节目服务 `StockDbService` 的 MySQL 事务内完成（订单预占行锁 + 票档条件更新 + `d_seat` 锁定 + `d_stock_log` 幂等），交易核心不直接改库存表。
+- **防超卖**：库存扣减只在节目服务的 MySQL 事务内完成（订单预占行锁 + 票档条件更新 + `d_seat` 锁定 + `d_stock_log` 幂等），交易核心不直接改库存表。
 - **超时关单**：落库成功后写 Redis ZSet；`OrderTimeoutApplicationService` 每 10 秒合并「DB 到期扫描 + ZSet」，用 `status=待支付 AND expire_at<=now` 的 CAS 关单，并在同一事务写 RELEASE 库存任务；Redis 不可用时仍扫描数据库。
 - **对账**：`d_stock_log` 记录每次扣减/释放；`ReconcileClassifier` + `ReconcileServiceImpl` 做订单-库存-支付三方对账并落 `d_reconcile_record`（只报告，不自动改数据）；`ReverseStockReconcileJob` 反查孤立扣减，对已进入 FAILED 的请求补释放库存，其余异常落对账记录。
 
@@ -389,7 +389,7 @@ flowchart LR
 
 并发控制：
 
-- 库存扣减、释放、确认以 MySQL 事务为权威：`StockDbService` 用 `d_stock_reservation` 订单行锁、`d_ticket_category` 条件更新、`d_seat` 条件更新和 `d_stock_log` 幂等流水；Redis 只缓存座位视图（30 秒，读不到回源 DB）。
+- 库存扣减、释放、确认以 MySQL 事务为权威：`StockDbService`、`StockBatchDeductionServiceImpl` 和 `TicketStockTransaction` 按业务使用 `d_stock_reservation` 订单行锁、`d_ticket_category` 条件更新、`d_seat` 条件更新和 `d_stock_log` 幂等流水；Redis 只缓存座位视图（30 秒，读不到回源 DB）。
 - 订单/支付状态更新使用数据库 CAS（`WHERE status = 期望值`）并递增版本；下单幂等用 `d_order_request` 唯一键 + claim 条件更新；同一订单的库存操作由 `d_stock_reservation` 行锁串行化。
 - 分布式锁只用于需要“同一业务键串行”的局部场景（节目编辑/上下架、定时任务选主）；下单、取消、支付回调不再依赖分布式锁或 Redis 写库存。
 - 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；缓存三件套：布隆过滤器 + 空值缓存防穿透，本地锁单飞回源防击穿，TTL 抖动防雪崩；多级缓存（Caffeine L1 + Redis L2）通过 Pub/Sub 广播失效。
