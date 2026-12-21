@@ -10,8 +10,9 @@ import java.util.Optional;
 @Mapper
 public interface OrderRefundLedgerMapper extends BaseMapper<OrderRefundLedger> {
 
-    default Optional<OrderRefundLedger> findByTicketRefundNo(String ticketRefundNo) {
+    default Optional<OrderRefundLedger> findByTicketRefundNo(String orderNumber, String ticketRefundNo) {
         return Optional.ofNullable(selectOne(Wrappers.<OrderRefundLedger>lambdaQuery().
+                eq(OrderRefundLedger::getOrderNumber, orderNumber).
                 eq(OrderRefundLedger::getTicketRefundNo, ticketRefundNo)));
     }
 }

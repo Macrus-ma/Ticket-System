@@ -17,7 +17,7 @@ public final class InMemoryRefundLedger {
         Class<OrderRefundLedgerMapper> type = OrderRefundLedgerMapper.class;
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
                 (proxy, method, arguments) -> switch (method.getName()) {
-                    case "findByTicketRefundNo" -> findById((String) arguments[0]);
+                    case "findByTicketRefundNo" -> findById((String) arguments[1]);
                     case "insert" -> {
                         entries.add((OrderRefundLedger) arguments[0]);
                         yield 1;

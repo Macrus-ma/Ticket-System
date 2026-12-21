@@ -107,10 +107,10 @@ class TicketChangeSettlementTest {
                 new ObjectMapper().findAndRegisterModules());
         OrderRefundService orderRefundService = new OrderRefundServiceImpl(orders, ledgers.mapper());
         TicketChangePersistenceService persistence = new TicketChangePersistenceService(
-                tickets, changes, outboxService, orderRefundService);
+                tickets, changes, outboxService);
         QuotaReservationService quotaService = new QuotaReservationService(quotaRepository, null);
         service = new TicketChangeServiceImpl(tickets, changes, persistence, programClient, quotaService,
-                properties, payClient);
+                properties, payClient, orderRefundService);
     }
 
     @Test
@@ -343,7 +343,7 @@ class TicketChangeSettlementTest {
                         error -> assertThat(error.getCode()).isEqualTo(ResultCode.TICKET_CHANGE_NOT_ALLOWED.getCode()));
 
         configureTicket(new BigDecimal("680.00"), 2001L, "看台票 680", Ticket.STATUS_CHANGING, 0);
-        TicketRefundService ticketRefundService = new TicketRefundServiceImpl(tickets, null, null, null, null, null);
+        TicketRefundService ticketRefundService = new TicketRefundServiceImpl(tickets, null, null, null, null, null, null);
         assertThatThrownBy(() -> ticketRefundService.requestRefund(TICKET_CODE, USER_ID)).
                 isInstanceOfSatisfying(BusinessException.class,
                         error -> assertThat(error.getCode()).isEqualTo(ResultCode.TICKET_REFUND_NOT_ALLOWED.getCode()));

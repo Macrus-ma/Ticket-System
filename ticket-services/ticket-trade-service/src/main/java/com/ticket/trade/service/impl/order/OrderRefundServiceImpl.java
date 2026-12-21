@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Objects;
 import java.util.Optional;
 
 /**
@@ -37,9 +38,13 @@ public class OrderRefundServiceImpl implements OrderRefundService {
     public Order applyTicketRefund(OrderRefundLedgerCommand command) {
         Order order = orderRepository.lockByOrderNumber(command.orderNumber()).
                 orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND));
-        Optional<OrderRefundLedger> existing = orderRefundLedgerMapper.findByTicketRefundNo(command.ticketRefundNo());
+        Optional<OrderRefundLedger> existing = orderRefundLedgerMapper.findByTicketRefundNo(command.orderNumber(), command.ticketRefundNo());
         if (existing.isPresent()) {
-            if (!existing.get().getOrderNumber().equals(command.orderNumber())) {
+            OrderRefundLedger ledger = existing.get();
+            if (!ledger.getOrderNumber().equals(command.orderNumber())
+                    || !Objects.equals(ledger.getTicketId(), command.ticketId())
+                    || ledger.getRefundAmount().compareTo(command.refundAmount()) != 0
+                    || (ledger.getLedgerType() != null && !OrderRefundLedger.TYPE_TICKET_REFUND.equals(ledger.getLedgerType()))) {
                 throw new BusinessException(ResultCode.CONFLICT, "退款台账单号已被其他订单占用");
             }
             return orderRepository.findByOrderNumber(command.orderNumber()).orElse(order);
@@ -110,13 +115,15 @@ public class OrderRefundServiceImpl implements OrderRefundService {
     private Order applyChangeLedger(OrderChangeLedgerCommand command, String ledgerType) {
         Order order = orderRepository.lockByOrderNumber(command.orderNumber()).
                 orElseThrow(() -> new BusinessException(ResultCode.ORDER_NOT_FOUND));
-        Optional<OrderRefundLedger> existing = orderRefundLedgerMapper.findByTicketRefundNo(command.bizNo());
+        Optional<OrderRefundLedger> existing = orderRefundLedgerMapper.findByTicketRefundNo(command.orderNumber(), command.bizNo());
         if (existing.isPresent()) {
             OrderRefundLedger ledger = existing.get();
             String existingType = ledger.getLedgerType() == null
                     ? OrderRefundLedger.TYPE_TICKET_REFUND : ledger.getLedgerType();
             if (!ledger.getOrderNumber().equals(command.orderNumber())
-                    || !existingType.equals(ledgerType)) {
+                    || !existingType.equals(ledgerType)
+                    || !Objects.equals(ledger.getTicketId(), command.ticketId())
+                    || ledger.getRefundAmount().compareTo(command.amount()) != 0) {
                 throw new BusinessException(ResultCode.CONFLICT, "业务台账单号已被其他订单或类型占用");
             }
             return orderRepository.findByOrderNumber(command.orderNumber()).orElse(order);

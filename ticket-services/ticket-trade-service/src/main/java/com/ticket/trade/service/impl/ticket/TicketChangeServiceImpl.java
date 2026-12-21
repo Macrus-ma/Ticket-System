@@ -18,11 +18,13 @@ import com.ticket.common.core.api.Result;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.trade.config.ticket.TicketProperties;
+import com.ticket.trade.dto.order.OrderChangeLedgerCommand;
 import com.ticket.trade.entity.ticket.Ticket;
 import com.ticket.trade.entity.ticket.TicketChange;
 import com.ticket.trade.repository.ticket.TicketChangeRepository;
 import com.ticket.trade.repository.ticket.TicketRepository;
 import com.ticket.trade.rule.ticket.TicketChangePolicy;
+import com.ticket.trade.service.order.OrderRefundService;
 import com.ticket.trade.service.ticket.TicketChangeService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -59,6 +61,7 @@ public class TicketChangeServiceImpl implements TicketChangeService {
     private final QuotaReservationService quotaReservationService;
     private final TicketProperties properties;
     private final PayClient payClient;
+    private final OrderRefundService orderRefundService;
 
     @Override
     public TicketChange requestChange(String ticketCode, Long userId, Long toShowTimeId, Long toCategoryId,
@@ -437,7 +440,8 @@ public class TicketChangeServiceImpl implements TicketChangeService {
         if (Integer.valueOf(RefundBillDTO.STATUS_SUCCESS).equals(bill.status())) {
             try {
                 if (changeRefund) {
-                    ticketChangePersistenceService.completeChangeRefund(change, amount, now);
+                    recordChangeRefund(change, amount, now);
+                    ticketChangePersistenceService.completeChangeRefund(change);
                 } else {
                     ticketChangePersistenceService.completeLateRefund(change, now);
                 }
@@ -462,10 +466,18 @@ public class TicketChangeServiceImpl implements TicketChangeService {
         ticketChangeRepository.markRefundRetry(change.getId(), retryCount(change), now.plusSeconds(10), "支付服务退款处理中");
     }
 
+    private void recordChangeRefund(TicketChange change, BigDecimal amount, LocalDateTime now) {
+        orderRefundService.applyChangeRefund(new OrderChangeLedgerCommand(change.getOrderNumber(),
+                change.getRefundRequestNo(), change.getTicketId(), change.getTicketCode(), amount, now));
+    }
+
     private void failRefund(TicketChange change, String reason, BigDecimal successAmount, LocalDateTime now) {
         try {
             if (TicketChange.REFUND_PURPOSE_CHANGE_REFUND.equals(change.getRefundPurpose())) {
-                ticketChangePersistenceService.failChangeRefund(change, successAmount, reason, now);
+                if (successAmount.signum() > 0) {
+                    recordChangeRefund(change, successAmount, now);
+                }
+                ticketChangePersistenceService.failChangeRefund(change, reason);
             } else if (ticketChangeRepository.markRefundFailed(change.getId(), reason) == 0) {
                 log.debug("改签退款失败状态已被其他任务更新 changeNo={}", change.getChangeNo());
             }
@@ -491,8 +503,12 @@ public class TicketChangeServiceImpl implements TicketChangeService {
         }
         try {
             Ticket changedTicket = buildChangedTicket(ticket, change);
-            BigDecimal supplement = hasSupplement ? change.getPriceDiff() : ZERO;
-            ticketChangePersistenceService.complete(change, changedTicket, now, supplement);
+            // 台账提交后进程中断时，原改签任务仍在处理中，按 changeNo 重放不会重复累加。
+            if (hasSupplement) {
+                orderRefundService.applyChangeSupplement(new OrderChangeLedgerCommand(change.getOrderNumber(),
+                        change.getChangeNo(), change.getTicketId(), change.getTicketCode(), change.getPriceDiff(), now));
+            }
+            ticketChangePersistenceService.complete(change, changedTicket, now);
             log.info("改签成功 changeNo={} ticketCode={} toShowTime={} price={}",
                     change.getChangeNo(), change.getTicketCode(), change.getToShowTime(), change.getToPrice());
         } catch (RuntimeException e) {

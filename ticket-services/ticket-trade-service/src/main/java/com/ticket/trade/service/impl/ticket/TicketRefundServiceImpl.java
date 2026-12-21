@@ -14,6 +14,7 @@ import com.ticket.trade.entity.ticket.TicketRefund;
 import com.ticket.trade.repository.ticket.TicketRefundRepository;
 import com.ticket.trade.repository.ticket.TicketRepository;
 import com.ticket.trade.rule.ticket.TicketRefundPolicy;
+import com.ticket.trade.service.order.OrderRefundService;
 import com.ticket.trade.service.ticket.TicketRefundService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -41,6 +42,7 @@ public class TicketRefundServiceImpl implements TicketRefundService {
     private final TicketRefundRepository ticketRefundRepository;
     private final TicketRefundPersistenceService ticketRefundPersistenceService;
     private final PayClient payClient;
+    private final OrderRefundService orderRefundService;
     private final ProgramClient programClient;
     private final QuotaReservationService quotaReservationService;
 
@@ -160,9 +162,10 @@ public class TicketRefundServiceImpl implements TicketRefundService {
                     ticket.getProgramId(), ticket.getCategoryId(), ticket.getShowTimeId(), 1, ticket.getOrderNumber(),
                     "TREF-" + refund.getRefundNo(), seatList(ticket))));
             quotaReservationService.releaseConfirmed(ticket.getOrderNumber(), ticket.getTicketUserId());
-            ticketRefundPersistenceService.complete(refund, ticket, new OrderRefundLedgerCommand(
+            orderRefundService.applyTicketRefund(new OrderRefundLedgerCommand(
                     ticket.getOrderNumber(), refund.getRefundNo(), ticket.getId(), ticket.getTicketCode(),
-                    refund.getRefundAmount(), refund.getFeeAmount(), now), now);
+                    refund.getRefundAmount(), refund.getFeeAmount(), now));
+            ticketRefundPersistenceService.complete(refund, ticket, now);
             log.info("按票退款成功 refundNo={} ticketCode={}", refund.getRefundNo(), ticket.getTicketCode());
         } catch (RuntimeException e) {
             int retries = (refund.getRetryCount() == null ? 0 : refund.getRetryCount()) + 1;
