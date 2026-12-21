@@ -1,0 +1,57 @@
+package com.ticket.user.service.impl.account;
+
+import com.ticket.common.core.context.CurrentUser;
+import com.ticket.common.core.context.UserContext;
+import com.ticket.common.core.exception.BusinessException;
+import com.ticket.user.converter.account.TicketUserConverterImpl;
+import com.ticket.user.dto.command.account.CreateTicketUserCommand;
+import com.ticket.user.repository.account.TicketUserRepository;
+import com.ticket.user.security.account.AesGcmCipher;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+import java.security.SecureRandom;
+import java.util.Base64;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+class TicketUserServiceImplTest {
+
+    private final TicketUserRepository repository = mock(TicketUserRepository.class);
+    private final TicketUserServiceImpl service = new TicketUserServiceImpl(repository);
+    private final CreateTicketUserCommand buyer = new CreateTicketUserCommand(" 示例 ", 1, "ABC0000001234", null);
+
+    @AfterEach
+    void cleanup() {
+        UserContext.clear();
+    }
+
+    @Test
+    void encryptsOnlyAtPersistenceBoundary() {
+        UserContext.set(new CurrentUser(1L, "USER", null, "s"));
+        var user = service.create(buyer);
+        verify(repository).save(user);
+        assertEquals("ABC******1234", user.idMasked());
+        byte[] key = new byte[32];
+        new SecureRandom().nextBytes(key);
+        var cipher = AesGcmCipher.fromBase64(Base64.getEncoder().encodeToString(key));
+        var converter = new TicketUserConverterImpl();
+        var po = converter.toPO(user, cipher);
+        assertFalse(po.getIdNumber().contains(buyer.idNumber()));
+        assertEquals(user, converter.toDomain(po, cipher));
+        po.setIdNumber("invalid");
+        assertThrows(BusinessException.class, () -> converter.toDomain(po, cipher));
+        assertThrows(IllegalStateException.class, () -> AesGcmCipher.fromBase64(""));
+    }
+
+    @Test
+    void enforcesQuotaAndScopesDeleteToCaller() {
+        UserContext.set(new CurrentUser(1L, "USER", null, "s"));
+        when(repository.countByUserId(1L)).thenReturn(10);
+        assertThrows(BusinessException.class, () -> service.create(buyer));
+        verify(repository, never()).save(any());
+        assertThrows(BusinessException.class, () -> service.delete(42L));
+        verify(repository).deleteByIdAndUserId(42L, 1L);
+    }
+}
