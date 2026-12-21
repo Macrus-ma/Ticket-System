@@ -1,7 +1,9 @@
 package com.ticket.agent.controller;
 
 import com.ticket.agent.dto.ChatRequest;
-import com.ticket.agent.service.ChatService;
+import com.ticket.agent.service.ChatConfirmationService;
+import com.ticket.agent.service.ChatStreamService;
+import com.ticket.agent.service.ChatSyncService;
 import com.ticket.agent.service.ConversationService;
 import com.ticket.agent.service.RagService;
 import com.ticket.agent.vo.ChatSyncResponse;
@@ -38,7 +40,11 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AgentChatController {
 
-    private final ChatService chatService;
+    private final ChatSyncService chatSyncService;
+
+    private final ChatStreamService chatStreamService;
+
+    private final ChatConfirmationService chatConfirmationService;
 
     private final ConversationService conversationService;
 
@@ -63,7 +69,7 @@ public class AgentChatController {
     public SseEmitter chat(
             @Valid
             @RequestBody ChatRequest request) {
-        return chatService.streamChat(request, UserContext.requireUserId(),
+        return chatStreamService.streamChat(request, UserContext.requireUserId(),
                 TraceUtils.currentTraceIdOrEmpty());
     }
 
@@ -72,7 +78,7 @@ public class AgentChatController {
     public Result<ChatSyncResponse> chatSync(
             @Valid
             @RequestBody ChatRequest request) {
-        return Result.ok(chatService.syncChat(request, UserContext.requireUserId(),
+        return Result.ok(chatSyncService.syncChat(request, UserContext.requireUserId(),
                 TraceUtils.currentTraceIdOrEmpty()));
     }
 
@@ -80,14 +86,14 @@ public class AgentChatController {
     @PostMapping(value = "/chat/confirmations/{confirmationId}/approve",
             produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter approveConfirmation(@PathVariable("confirmationId") String confirmationId) {
-        return chatService.approveConfirmation(confirmationId, UserContext.requireUserId(),
+        return chatConfirmationService.approveConfirmation(confirmationId, UserContext.requireUserId(),
                 TraceUtils.currentTraceIdOrEmpty());
     }
 
     @Operation(summary = "取消写操作确认单", description = "不执行写工具，记录取消结果")
     @PostMapping("/chat/confirmations/{confirmationId}/reject")
     public Result<Void> rejectConfirmation(@PathVariable("confirmationId") String confirmationId) {
-        chatService.rejectConfirmation(confirmationId, UserContext.requireUserId());
+        chatConfirmationService.rejectConfirmation(confirmationId, UserContext.requireUserId());
         return Result.ok();
     }
 

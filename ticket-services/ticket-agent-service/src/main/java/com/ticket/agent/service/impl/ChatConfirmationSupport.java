@@ -25,7 +25,7 @@ import java.util.Objects;
 /** 构造写操作预览和展示摘要，用户确认后再次核对退改签内容与金额。 */
 @Component
 @RequiredArgsConstructor
-class ChatConfirmationService {
+class ChatConfirmationSupport {
 
     private final ObjectMapper objectMapper;
     private final ChatToolFactory chatToolFactory;

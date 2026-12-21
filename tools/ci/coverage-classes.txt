@@ -1,1 +1,7 @@
 com.ticket.trade.rule.ticket.TicketCodeGenerator
+com.ticket.agent.service.impl.ChatContextPreparer
+com.ticket.agent.service.impl.ChatAnswerFinalizer
+com.ticket.agent.service.impl.ChatConfirmationSupport
+com.ticket.agent.service.impl.ChatSyncServiceImpl
+com.ticket.agent.service.impl.ChatStreamServiceImpl
+com.ticket.agent.service.impl.ChatConfirmationServiceImpl

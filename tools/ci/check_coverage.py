@@ -1,4 +1,6 @@
 """Check per-class counters in JaCoCo XML, without rounding percentages."""
+import argparse
+import subprocess
 import sys
 from pathlib import Path
 import xml.etree.ElementTree as ET
@@ -21,10 +23,28 @@ def check_class(node):
     return failures
 
 
+def changed_business_classes(base):
+    if not base or not base.strip("0"):
+        return set()
+    output = subprocess.check_output(
+        ["git", "diff", "--name-only", "--diff-filter=ACMR", base, "HEAD", "--", "*.java"],
+        cwd=ROOT, text=True)
+    changed = set()
+    for path in output.splitlines():
+        _, _, java = path.partition("/src/main/java/")
+        if java and any(part in java for part in ("/service/impl/", "/rule/", "/job/")):
+            changed.add(java.removesuffix(".java").replace("/", "."))
+    return changed
+
+
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base", help="Git revision before this change")
+    args = parser.parse_args()
     required = set(Path(__file__).with_name("coverage-classes.txt").read_text().split())
     if not required:
         sys.exit("Empty coverage scope")
+    required.update(changed_business_classes(args.base))
     errors = []
     for report in ROOT.glob("ticket-*/ticket-*/target/site/jacoco/jacoco.xml"):
         for node in ET.parse(report).iter("class"):
