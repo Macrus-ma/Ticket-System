@@ -15,6 +15,8 @@ import com.ticket.trade.entity.ticket.TicketChange;
 import com.ticket.trade.entity.ticket.TicketRefund;
 import com.ticket.trade.rule.ticket.TicketRefundPolicy;
 import com.ticket.trade.service.ticket.PurchaseAdmissionService;
+import com.ticket.trade.service.ticket.TicketChangePaymentService;
+import com.ticket.trade.service.ticket.TicketChangeQueryService;
 import com.ticket.trade.service.ticket.TicketChangeService;
 import com.ticket.trade.service.ticket.TicketQueryService;
 import com.ticket.trade.service.ticket.TicketRefundService;
@@ -45,6 +47,8 @@ public class InternalTicketController {
     private final TicketQueryService ticketQueryService;
     private final TicketRefundService ticketRefundService;
     private final TicketChangeService ticketChangeService;
+    private final TicketChangePaymentService ticketChangePaymentService;
+    private final TicketChangeQueryService ticketChangeQueryService;
 
     @Operation(summary = "下单准入", description = "风控评估 + 验证码校验 + 实名限购额度预占，按订单号幂等")
     @PostMapping("/purchase-admissions")
@@ -95,7 +99,7 @@ public class InternalTicketController {
     @GetMapping("/{ticketCode}/change-options")
     public Result<List<TicketChangeOptionDTO>> changeOptions(@PathVariable("ticketCode") String ticketCode,
                                                              @RequestParam("userId") Long userId) {
-        return Result.ok(ticketChangeService.listChangeOptions(ticketCode, userId).stream().
+        return Result.ok(ticketChangeQueryService.listChangeOptions(ticketCode, userId).stream().
                 map(option -> new TicketChangeOptionDTO(option.showTimeId(), option.showTime(),
                         option.categoryId(), option.categoryName(), option.price(), option.priceDiff())).
                 toList());
@@ -127,7 +131,7 @@ public class InternalTicketController {
     private TicketChangeResultDTO toChangeResult(TicketChange change) {
         PayBillDTO payBill = change.getStatus() != null
                 && change.getStatus() == TicketChange.STATUS_PENDING_PAY
-                ? ticketChangeService.queryPayBill(change) : null;
+                ? ticketChangePaymentService.queryPayBill(change) : null;
         return new TicketChangeResultDTO(change.getChangeNo(), change.getTicketCode(), change.getStatus(),
                 changeStatus(change.getStatus()), change.getFromShowTime(), change.getToShowTime(),
                 change.getFromCategoryName(), change.getToCategoryName(), change.getFromPrice(), change.getToPrice(),

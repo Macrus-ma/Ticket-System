@@ -9,6 +9,8 @@ import com.ticket.trade.entity.ticket.Ticket;
 import com.ticket.trade.entity.ticket.TicketChange;
 import com.ticket.trade.entity.ticket.TicketRefund;
 import com.ticket.trade.rule.ticket.TicketRefundPolicy;
+import com.ticket.trade.service.ticket.TicketChangePaymentService;
+import com.ticket.trade.service.ticket.TicketChangeQueryService;
 import com.ticket.trade.service.ticket.TicketChangeService;
 import com.ticket.trade.service.ticket.TicketQrCodeService;
 import com.ticket.trade.service.ticket.TicketQueryService;
@@ -42,6 +44,8 @@ public class TicketController {
     private final TicketQrCodeService qrCodeService;
     private final TicketRefundService ticketRefundService;
     private final TicketChangeService ticketChangeService;
+    private final TicketChangePaymentService ticketChangePaymentService;
+    private final TicketChangeQueryService ticketChangeQueryService;
 
     @Operation(summary = "我的电子票分页", description = "可按票状态筛选，size 最大 100")
     @GetMapping("/tickets")
@@ -104,7 +108,7 @@ public class TicketController {
     @Operation(summary = "可用改签场次与票档", description = "返回同节目全部可售场次票档及票价差，供前端选座前展示")
     @GetMapping("/tickets/{ticketCode}/change-options")
     public Result<List<ChangeOptionView>> changeOptions(@PathVariable("ticketCode") String ticketCode) {
-        return Result.ok(ticketChangeService.listChangeOptions(ticketCode, UserContext.requireUserId()).
+        return Result.ok(ticketChangeQueryService.listChangeOptions(ticketCode, UserContext.requireUserId()).
                 stream().
                 map(option -> new ChangeOptionView(option.showTimeId(), option.showTime(),
                         option.categoryId(), option.categoryName(), option.price(), option.priceDiff())).
@@ -114,7 +118,7 @@ public class TicketController {
     @Operation(summary = "查询改签申请", description = "只能查看自己的改签申请")
     @GetMapping("/changes/{changeNo}")
     public Result<ChangeView> changeDetail(@PathVariable("changeNo") String changeNo) {
-        return Result.ok(toChangeView(ticketChangeService.getOwnedChange(
+        return Result.ok(toChangeView(ticketChangeQueryService.getOwnedChange(
                 changeNo, UserContext.requireUserId())));
     }
 
@@ -148,7 +152,7 @@ public class TicketController {
     private ChangeView toChangeView(TicketChange change) {
         PayBillDTO payBill = change.getStatus() != null
                 && change.getStatus() == TicketChange.STATUS_PENDING_PAY
-                ? ticketChangeService.queryPayBill(change) : null;
+                ? ticketChangePaymentService.queryPayBill(change) : null;
         return new ChangeView(change.getChangeNo(), change.getTicketCode(), change.getStatus(),
                 changeStatusDescription(change.getStatus()), change.getFromShowTimeId(), change.getToShowTimeId(),
                 change.getFromShowTime(), change.getToShowTime(), change.getFromCategoryName(), change.getToCategoryName(),

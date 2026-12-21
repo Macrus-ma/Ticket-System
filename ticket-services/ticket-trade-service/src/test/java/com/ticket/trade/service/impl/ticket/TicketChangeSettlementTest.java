@@ -42,6 +42,9 @@ import com.ticket.trade.rule.order.OrderAmounts;
 import com.ticket.trade.service.impl.notification.NotificationOutboxService;
 import com.ticket.trade.service.impl.order.OrderRefundServiceImpl;
 import com.ticket.trade.service.order.OrderRefundService;
+import com.ticket.trade.service.ticket.TicketChangePaymentService;
+import com.ticket.trade.service.ticket.TicketChangeQueryService;
+import com.ticket.trade.service.ticket.TicketChangeRefundService;
 import com.ticket.trade.service.ticket.TicketChangeService;
 import com.ticket.trade.service.ticket.TicketRefundService;
 import com.ticket.trade.support.InMemoryRefundLedger;
@@ -85,6 +88,9 @@ class TicketChangeSettlementTest {
     private final List<ShowTimeDTO> shows = new ArrayList<>();
     private final List<TicketCategoryDTO> categories = new ArrayList<>();
     private TicketChangeService service;
+    private TicketChangeQueryService ticketChangeQueryService;
+    private TicketChangePaymentService ticketChangePaymentService;
+    private TicketChangeRefundService ticketChangeRefundService;
     private LocalDateTime now;
 
     @BeforeEach
@@ -109,14 +115,20 @@ class TicketChangeSettlementTest {
         TicketChangePersistenceService persistence = new TicketChangePersistenceService(
                 tickets, changes, outboxService);
         QuotaReservationService quotaService = new QuotaReservationService(quotaRepository, null);
+        ticketChangeQueryService = new TicketChangeQueryServiceImpl(tickets, changes, programClient);
+        ticketChangeRefundService = new TicketChangeRefundServiceImpl(changes, persistence, payClient,
+                orderRefundService);
         service = new TicketChangeServiceImpl(tickets, changes, persistence, programClient, quotaService,
-                properties, payClient, orderRefundService);
+                properties, payClient, orderRefundService, ticketChangeRefundService);
+        ticketChangePaymentService = new TicketChangePaymentServiceImpl(changes, persistence, programClient,
+                payClient, service);
     }
 
     @Test
     @DisplayName("同节目不同票档/场次可改签，服务端计算差额并在待补款前锁定目标库存")
     void allowsDifferentCategoryAndPriceThenWaitsForSupplement() {
-        List<TicketChangeService.ChangeOption> options = service.listChangeOptions(TICKET_CODE, USER_ID);
+        List<TicketChangeQueryService.ChangeOption> options =
+                ticketChangeQueryService.listChangeOptions(TICKET_CODE, USER_ID);
         assertThat(options).anySatisfy(option -> {
             assertThat(option.showTimeId()).isEqualTo(3001L);
             assertThat(option.categoryId()).isEqualTo(2002L);
@@ -153,7 +165,7 @@ class TicketChangeSettlementTest {
         TicketChange pending = service.requestChange(TICKET_CODE, USER_ID, 3002L, 2012L, null, "MOCK");
         payClient.markPaid(pending.getPayBillNo());
 
-        service.pollPendingPay(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
+        ticketChangePaymentService.pollPendingPay(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
 
         TicketChange success = changes.findByChangeNo(pending.getChangeNo()).orElseThrow();
         assertThat(success.getStatus()).isEqualTo(TicketChange.STATUS_SUCCESS);
@@ -185,7 +197,7 @@ class TicketChangeSettlementTest {
         assertThat(outbox.events).hasSize(1);
         assertThat(outbox.events.getFirst().getEventType()).isEqualTo("TICKET_CHANGED");
 
-        service.pollPendingPay(success);
+        ticketChangePaymentService.pollPendingPay(success);
         service.process(success);
         assertThat(ledgers.all()).hasSize(1);
         assertThat(outbox.events).hasSize(1);
@@ -239,7 +251,7 @@ class TicketChangeSettlementTest {
         assertThat(first.bizType()).isEqualTo("CHANGE_REFUND");
         assertThat(first.bizNo()).isEqualTo(change.getChangeNo());
 
-        service.processRefund(changes.findByChangeNo(change.getChangeNo()).orElseThrow());
+        ticketChangeRefundService.processRefund(changes.findByChangeNo(change.getChangeNo()).orElseThrow());
 
         TicketChange refunded = changes.findByChangeNo(change.getChangeNo()).orElseThrow();
         assertThat(refunded.getStatus()).isEqualTo(TicketChange.STATUS_SUCCESS);
@@ -255,7 +267,7 @@ class TicketChangeSettlementTest {
         assertThat(ledger.getTicketRefundNo()).isEqualTo(change.getRefundRequestNo());
         assertThat(ledger.getRefundAmount()).isEqualByComparingTo("600.00");
         assertThat(payClient.refundCommands).hasSize(2);
-        service.processRefund(refunded);
+        ticketChangeRefundService.processRefund(refunded);
         assertThat(payClient.refundCommands).hasSize(2);
         assertThat(ledgers.all()).hasSize(1);
     }
@@ -273,7 +285,7 @@ class TicketChangeSettlementTest {
         assertThat(change.getRefundFailReason()).contains("渠道拒绝退款");
         assertThat(payClient.refundCommands).hasSize(1);
         assertThat(ledgers.all()).isEmpty();
-        service.processRefund(change);
+        ticketChangeRefundService.processRefund(change);
         assertThat(payClient.refundCommands).hasSize(1);
         assertThat(ledgers.all()).isEmpty();
     }
@@ -283,7 +295,7 @@ class TicketChangeSettlementTest {
     void timeoutCancelsAndLatePaymentRefundsSeparately() {
         TicketChange pending = service.requestChange(TICKET_CODE, USER_ID, 3002L, 2012L, null, "MOCK");
         changes.setPayExpireAt(pending.getChangeNo(), LocalDateTime.now().minusSeconds(1));
-        service.pollPendingPay(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
+        ticketChangePaymentService.pollPendingPay(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
 
         TicketChange cancelled = changes.findByChangeNo(pending.getChangeNo()).orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(TicketChange.STATUS_FAILED);
@@ -304,7 +316,7 @@ class TicketChangeSettlementTest {
 
         payClient.markPaid(pending.getPayBillNo());
         payClient.enqueueRefundError(new IllegalStateException("支付服务暂不可用"));
-        service.processRefund(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
+        ticketChangeRefundService.processRefund(changes.findByChangeNo(pending.getChangeNo()).orElseThrow());
         TicketChange lateProcessing = changes.findByChangeNo(pending.getChangeNo()).orElseThrow();
         assertThat(lateProcessing.getStatus()).isEqualTo(TicketChange.STATUS_FAILED);
         assertThat(lateProcessing.getRefundStatus()).isEqualTo(TicketChange.REFUND_STATUS_PROCESSING);
@@ -315,7 +327,7 @@ class TicketChangeSettlementTest {
         assertThat(lateCommand.bizType()).isEqualTo("LATE_PAYMENT");
         assertThat(lateCommand.bizNo()).isEqualTo(pending.getChangeNo());
 
-        service.processRefund(lateProcessing);
+        ticketChangeRefundService.processRefund(lateProcessing);
 
         TicketChange lateRefunded = changes.findByChangeNo(pending.getChangeNo()).orElseThrow();
         assertThat(lateRefunded.getStatus()).isEqualTo(TicketChange.STATUS_FAILED);

@@ -5,3 +5,14 @@ com.ticket.agent.service.impl.ChatConfirmationSupport
 com.ticket.agent.service.impl.ChatSyncServiceImpl
 com.ticket.agent.service.impl.ChatStreamServiceImpl
 com.ticket.agent.service.impl.ChatConfirmationServiceImpl
+com.ticket.trade.service.impl.ticket.TicketChangeServiceImpl
+com.ticket.trade.service.impl.ticket.TicketChangeQueryServiceImpl
+com.ticket.trade.service.impl.ticket.TicketChangePaymentServiceImpl
+com.ticket.trade.service.impl.ticket.TicketChangeRefundServiceImpl
+com.ticket.trade.service.impl.ticket.TicketChangeRemoteCall
+com.ticket.trade.service.impl.ticket.TicketChangeRetryPolicy
+com.ticket.trade.service.impl.ticket.TicketChangeStockRequests
+com.ticket.trade.job.ticket.TicketChangeRetryJob
+com.ticket.trade.repository.ticket.TicketChangeRepository
+com.ticket.trade.controller.ticket.TicketController
+com.ticket.trade.controller.ticket.InternalTicketController

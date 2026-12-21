@@ -11,6 +11,10 @@ public interface TicketChangeRepository extends IService<TicketChange> {
 
     Optional<TicketChange> findByChangeNo(String changeNo);
 
+    default TicketChange reload(TicketChange change) {
+        return findByChangeNo(change.getChangeNo()).orElse(change);
+    }
+
     Optional<TicketChange> findLatestByTicketId(Long ticketId);
 
     List<TicketChange> findDue(LocalDateTime now, int limit);

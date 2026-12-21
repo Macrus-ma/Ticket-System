@@ -2,6 +2,8 @@ package com.ticket.trade.job.ticket;
 
 import com.ticket.trade.entity.ticket.TicketChange;
 import com.ticket.trade.repository.ticket.TicketChangeRepository;
+import com.ticket.trade.service.ticket.TicketChangePaymentService;
+import com.ticket.trade.service.ticket.TicketChangeRefundService;
 import com.ticket.trade.service.ticket.TicketChangeService;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
@@ -23,6 +25,8 @@ public class TicketChangeRetryJob {
 
     private final TicketChangeRepository ticketChangeRepository;
     private final TicketChangeService changeService;
+    private final TicketChangePaymentService ticketChangePaymentService;
+    private final TicketChangeRefundService ticketChangeRefundService;
 
     @Scheduled(fixedDelayString = "${ticket.ticket.issue.refund-retry-interval-ms:10000}")
     public void retry() {
@@ -32,9 +36,9 @@ public class TicketChangeRetryJob {
                 TicketChange::getChangeNo, changeService::process);
         RetryTaskSupport.scanAndProcess(log, "扫描改签待补款任务失败，等待下一轮重试",
                 () -> ticketChangeRepository.findPendingPay(now, BATCH_SIZE), "改签待补款任务处理失败 changeNo={}",
-                TicketChange::getChangeNo, changeService::pollPendingPay);
+                TicketChange::getChangeNo, ticketChangePaymentService::pollPendingPay);
         RetryTaskSupport.scanAndProcess(log, "扫描改签退款任务失败，等待下一轮重试",
                 () -> ticketChangeRepository.findRefundDue(now, BATCH_SIZE), "改签退款任务处理失败 changeNo={}",
-                TicketChange::getChangeNo, changeService::processRefund);
+                TicketChange::getChangeNo, ticketChangeRefundService::processRefund);
     }
 }
