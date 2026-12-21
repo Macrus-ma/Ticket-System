@@ -64,6 +64,18 @@ class NotificationOutboxRelayServiceTest {
         assertThat(repository.events.getFirst().getStatus()).isEqualTo(NotificationOutboxStatus.PENDING);
     }
 
+    @Test
+    void stalePublisherCannotAcknowledgeAnotherLease() {
+        var metrics = new SimpleMeterRegistry();
+        repository.events.add(event());
+        NotificationEventPublisher delayed = (id, body) -> repository.owner = "next-worker";
+        new NotificationOutboxRelayService(repository, delayed, metrics, 100, 30, 2000, 30000).relay();
+
+        assertThat(repository.events.getFirst().getStatus()).isEqualTo(NotificationOutboxStatus.PENDING);
+        assertThat(metrics.get("ticket.trade.notification.outbox.publish").
+                tag("outcome", "claim_lost").counter().count()).isEqualTo(1);
+    }
+
     private NotificationOutboxRelayService service(NotificationEventPublisher publisher) {
         return new NotificationOutboxRelayService(repository, publisher, new SimpleMeterRegistry(),
                 100, 30, 2000, 30000);
@@ -110,6 +122,7 @@ class NotificationOutboxRelayServiceTest {
         private final List<NotificationOutboxEvent> events = new ArrayList<>();
 
         private boolean claimable = true;
+        private String owner;
 
         @Override
         public boolean save(NotificationOutboxEvent event) {
@@ -130,17 +143,24 @@ class NotificationOutboxRelayServiceTest {
 
         @Override
         public boolean claim(Long id, String token, LocalDateTime now, LocalDateTime claimUntil) {
+            owner = token;
             return claimable;
         }
 
         @Override
         public boolean markSent(Long id, String token, LocalDateTime sentAt) {
+            if (!token.equals(owner)) {
+                return false;
+            }
             replace(id, NotificationOutboxStatus.SENT, 1, null, null, sentAt);
             return true;
         }
 
         @Override
         public boolean markRetry(Long id, String token, LocalDateTime nextRetryAt, String lastError) {
+            if (!token.equals(owner)) {
+                return false;
+            }
             replace(id, NotificationOutboxStatus.PENDING, 1, nextRetryAt, lastError, null);
             return true;
         }
