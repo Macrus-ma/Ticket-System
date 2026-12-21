@@ -1,4 +1,4 @@
-package com.ticket.notification.controller;
+package com.ticket.notification.config;
 
 import com.ticket.common.core.context.UserContext;
 import jakarta.servlet.http.HttpServletRequest;
