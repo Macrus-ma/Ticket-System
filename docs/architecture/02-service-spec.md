@@ -21,37 +21,39 @@
 
 ### 0.2 包结构与分层
 
-每个服务固定四层（以 user 为例）：
+服务内先按职责分层，再按业务细分。以用户服务为例：
 
-```
+```text
 com.ticket.user
 ├── UserServiceApplication.java
-├── interfaces/rest/UserAuthController.java
-├── interfaces/dto/LoginRequest.java
-├── interfaces/assembler/UserAssembler.java
-├── application/UserAuthService.java
-├── application/UserAuthServiceImpl.java
-├── application/command/...
-├── domain/model/User.java
-├── domain/repository/UserRepository.java
-├── domain/service/...
-└── infrastructure/persistence/{po,mapper,UserRepositoryImpl}.java
-    infrastructure/cache/...
-    infrastructure/config/...
+├── controller/account/UserAuthController.java
+├── controller/basedata/AreaController.java
+├── dto/account/LoginRequest.java
+├── vo/account/LoginResponse.java
+├── converter/account/UserAssembler.java
+├── service/account/UserAuthService.java
+├── service/impl/account/UserAuthServiceImpl.java
+├── service/impl/basedata/AreaQueryServiceImpl.java
+├── entity/account/User.java
+├── entity/basedata/Area.java
+├── mapper/basedata/AreaMapper.java
+├── repository/account/UserRepository.java
+├── repository/impl/account/UserRepositoryImpl.java
+├── rule/account/PasswordPolicy.java
+└── cache/basedata/RedisAreaCacheRepository.java
 ```
 
-- Controller 只做参数校验 + 调用 application + 组装 response；禁止注入 Mapper。
-- `@Transactional` 只出现在 application 层。
-- domain 层不出现 Spring/MyBatis 注解。
-- 实体与 PO 分离；PO 继承 `com.ticket.common.mybatis.domain.BasePO`。
-- Mapper 接口放在 `infrastructure/persistence/mapper`，用 `@Mapper` 注解（避免 @MapperScan 跨服务误扫）。
+- Controller 只负责协议接入、请求校验、调用服务和返回响应。
+- 业务实现和独立持久化服务声明事务。实体不发起远程调用，不负责状态流转。
+- 地区查询直接使用 Mapper，购票人证件号等特殊映射保留独立 PO 与转换器。
+- Mapper 由各服务自己的 `@MapperScan` 扫描。
 
 ### 0.3 启动类模板
 
 ```java
 @SpringBootApplication(scanBasePackages = {"com.ticket.user", "com.ticket.common"})
 @EnableFeignClients(basePackages = "com.ticket.api")
-@MapperScan("com.ticket.user.infrastructure.persistence.mapper")
+@MapperScan("com.ticket.user.mapper")
 @EnableScheduling
 public class UserServiceApplication {
     public static void main(String[] args) {
@@ -207,7 +209,7 @@ springdoc:
 | GET | `/internal/areas?parentId=` | 内部 | `Result<List<AreaDTO>>` |
 | GET | `/internal/areas/hot-cities` | 内部 | `Result<List<AreaDTO>>` |
 
-业务规则：结果缓存 Redis `ticket:basedata:area:*` 30 分钟；更新数据时删除缓存。实现位于 `ticket-user-service` 的 `com.ticket.basedata` 包，库表 `d_area`、`d_channel` 已并入 `ticket_user`；网关 `/api/base-data/**` 路径保持不变（转发到 `ticket-user-service`），渠道公钥缓存 `ticket:basedata:channel` 仍供网关与用户服务读取。原 `BaseDataClient` 已随 `ticket-base-data-api` 删除（无调用方）。
+业务规则：结果缓存 Redis `ticket:basedata:area:*` 30 分钟；更新数据时删除缓存。实现位于 `ticket-user-service` 各层的 `basedata` 子包，库表 `d_area`、`d_channel` 已并入 `ticket_user`；网关 `/api/base-data/**` 路径保持不变（转发到 `ticket-user-service`），渠道公钥缓存 `ticket:basedata:channel` 仍供网关与用户服务读取。原 `BaseDataClient` 已随 `ticket-base-data-api` 删除（无调用方）。
 
 ---
 
@@ -300,7 +302,7 @@ springdoc:
 
 ## 4. ticket-trade-service（8084 / ticket_order_0、ticket_order_1）
 
-交易核心：合并原 order-service 与 ticket-service，保留 `com.ticket.order` 与 `com.ticket.ticket` 包结构。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与旧发件箱链路已移除；后续新增的 `d_trade_notification_outbox` 只服务用户通知（见第 10 节 / ADR-0004），不参与交易主事务的跨服务桥接。
+交易核心：合并原 order-service 与 ticket-service，统一在 `com.ticket.trade` 各层下划分 `order` 和 `ticket`。订单、票务额度/风控、出票、退改签、核销共享同一个 ShardingSphere 数据源与本地事务；user、program、pay 仍是远程服务。原 Kafka `order-create` / `order-paid` 与旧发件箱链路已移除；后续新增的 `d_trade_notification_outbox` 只服务用户通知（见第 10 节 / ADR-0004），不参与交易主事务的跨服务桥接。
 
 ### 公共接口
 
@@ -330,7 +332,7 @@ springdoc:
 
 ### 创建订单流程
 
-1. `OrderServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
+1. `OrderCreationServiceImpl` 校验购票人数和唯一性，统一选座模式。仅 `SPECIFIC` 可提交座位号，座位号必须互不重复且与票数相同。
 2. `OrderCreationService` 先调用本地票务模块 `PurchaseAdmissionService` 完成风控评估、验证码校验与实名限购额度预占；再按用户与 `clientToken` 查询 `d_order_request`，兼容只有订单记录的历史数据。新请求由唯一索引去重，同一键的请求指纹不一致时返回冲突；并发重复请求释放为孤儿订单号预占的额度。
 3. 请求线程和定时重试任务通过条件更新认领 `REQUESTED` 请求。`OrderReservationService` 远程核对购票人归属（user）、读取节目（program）并按订单号远程预占库存，使用服务端价格和座位生成订单快照。未指定座位时不生成排号与座号。
 4. `OrderPersistenceService.completeLocal` 在一个本地事务内将请求推进到 `CREATED` 并写入订单、明细与购票人快照，随后把订单号放入 Redis 超时关单队列。请求线程直接返回持久化订单；并发竞争/尚未提交时返回 `pending=true`，客户端轮询状态接口。
@@ -458,7 +460,7 @@ public interface PaymentChannel {
 
 ### 工具（assistant 类型）
 
-`@Tool` 方法放在 `infrastructure/tool/TicketTools.java`，通过 `ChatClient.prompt().tools(ticketTools)` 注入：
+`@Tool` 方法放在 `tool/TicketTools.java`，通过 `ChatClient.prompt().tools(ticketTools)` 注入：
 
 | 工具 | 入参 | 逻辑 |
 |---|---|---|
@@ -560,7 +562,7 @@ MCP 连接关闭或不可用时，冷却期内直接使用本地工具，不阻�
 支付成功之后的票务履约模块，现与订单同进程、同数据源；票务单表通过 `!SINGLE` 规则落在 `ticket_order_0`（原 `ticket_order_0` 库取消）。详细流程、表结构与接口见
 [票务闭环：出票、票夹、退改与实名核销](05-ticket-lifecycle.md)。
 
-- 分层包：`ticket-trade-service` 内的 `com.ticket.ticket.interfaces / application / domain / infrastructure`（与 `com.ticket.order` 并存）；
+- 分层包：`ticket-trade-service` 内的 `com.ticket.trade` 下按 controller、service、service.impl、entity、mapper 分层，各层包含 ticket 子包；
 - 用户接口 `/ticket/tickets*`、`/ticket/refunds*`、`/ticket/changes*`，核销接口 `/ticket/verify*`；
 - 管理端 `/ticket/admin/purchase-rules`、`/ticket/admin/risk/*`、`/ticket/admin/backfill`、
   `/ticket/admin/verifiers`，以及用户角色管理 `/user/admin/users*`（用户服务）；

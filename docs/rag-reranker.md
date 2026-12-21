@@ -1,7 +1,7 @@
 # RAG 本地 Cross-Encoder 精排（bge-reranker-base ONNX）
 
 本文记录 RAG 默认精排链路、模型下载/校验、启动日志与真实模型回归。模型文件体积大且不提交仓库；
-对应代码位于 `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/infrastructure/rag/`，
+对应代码位于 `ticket-services/ticket-agent-service/src/main/java/com/ticket/agent/rag/`，
 下载脚本为 [`tools/rag/download_reranker_model.py`](../tools/rag/download_reranker_model.py)。
 评测数字与当前主口径见 [ai-eval.md](ai-eval.md)。
 
@@ -90,7 +90,7 @@ python3 tools/rag/download_reranker_model.py --target /data/models/bge-reranker-
 
 ## 5. 启动日志与健康检查口径
 
-`HybridRetriever` 在构造时（Spring 启动阶段）加载 cross-encoder，日志位于 `com.ticket.agent.infrastructure.rag.HybridRetriever`：
+`HybridRetriever` 在构造时（Spring 启动阶段）加载 cross-encoder，日志位于 `com.ticket.agent.rag.HybridRetriever`：
 
 - **成功**：`INFO` 输出 `cross-encoder 模型加载成功，RAG 精排已启用：model=...，tokenizer=...，maxLength=...，threads=...`；
 - **配置为空**：`WARN` 输出 `cross-encoder 已启用但模型路径为空，已降级为启发式重排（服务可正常启动）...`；

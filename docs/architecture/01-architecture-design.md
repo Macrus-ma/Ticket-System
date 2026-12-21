@@ -78,7 +78,7 @@ GW --> NT[ticket-notification-service :8089<br/>站内信/邮件短信/SSE/死�
    用户通知是独立的外部副作用边界：交易成功事务只写通知 Outbox，通知中心通过 RabbitMQ 异步消费（ADR-0004），
    不让渠道延迟、消费重试或 SSE 连接进入交易事务；这不是恢复原 Kafka 内部桥接。
 3. **网关统一入口**：鉴权、traceId、限流、CORS 只在网关做一次；下游不信任外部 Header，只接受网关签发的短期 `X-Ticket-Gateway-Token` 并验签恢复用户。
-4. **分层依赖单向**：`interfaces → application → domain ← infrastructure`，禁止反向依赖与跨层调用；
+4. **服务分层**：Controller 通过 Service 接口调用业务实现，数据访问集中在 Mapper 和 Repository。
    交易核心内 order/ticket 按原包结构并存，跨模块调用显式收口到应用服务接口。
 5. **配置中心非强依赖**：可调参数放 Nacos 并支持热更新，但所有 `spring.config.import` 都写
    `optional:`，Nacos 不可用时用本地 `application.yml` 正常启动；密钥类配置仍走环境变量。
@@ -120,37 +120,31 @@ Ticket-System
 
 ## 5. 分层规范（每个业务服务内部）
 
-以 `ticket-program-service` 为例：
+以交易服务为例，技术层在前，订单、票务和通知在层内区分。
 
-```
-com.ticket.program
-├── ProgramApplication.java           # 启动类：扫描 com.ticket.program + com.ticket.common + Feign API
-├── interfaces/                       # 接口层（入参校验、协议转换，禁止写业务逻辑）
-│   ├── rest/ProgramController.java
-│   ├── dto/ProgramDetailResponse.java
-│   └── assembler/ProgramAssembler.java
-├── application/                      # 应用层（用例编排、事务边界）
-│   ├── ProgramQueryService.java
-│   ├── StockApplicationService.java
-│   └── command/...
-├── domain/                           # 领域层（领域模型与规则，不依赖 Spring / MyBatis）
-│   ├── model/Program.java
-│   ├── model/TicketCategory.java
-│   ├── repository/ProgramRepository.java
-│   └── service/StockDomainService.java
-└── infrastructure/                   # 基础设施层（实现领域仓储/缓存/远程调用）
-    ├── persistence/po/ProgramPO.java
-    ├── persistence/mapper/ProgramMapper.java
-    ├── persistence/ProgramRepositoryImpl.java
-    ├── cache/ProgramCacheRepository.java
-    └── config/ProgramConfig.java
+```text
+com.ticket.trade
+├── TradeServiceApplication.java
+├── controller/{order,ticket,notification}
+├── service/{order,ticket,notification}
+├── service/impl/{order,ticket,notification}
+├── entity/{order,ticket,notification}
+├── mapper/{order,ticket,notification}
+├── repository/{order,ticket,notification}
+├── repository/impl/{order,ticket,notification}
+├── rule/{order,ticket}
+├── dto/
+├── converter/
+├── job/
+└── typehandler/
 ```
 
-硬性约束：
-
-- `interfaces` 只能依赖 `application` 与 `domain` 的只读模型；Controller 禁止注入 Mapper。
-- `application` 负责 `@Transactional`；领域层不出现 Spring 注解（`@Service` 只在应用层）。
-- `infrastructure` 实现 `domain.repository` 接口；PO 与领域模型分离，转换放在仓储实现内。
+- Controller 接收请求、校验输入、调用业务接口并组装响应。内部接口、任务和消息消费者也要遵守对应的权限与幂等规则。
+- 业务入口按职责拆分。下单从 OrderCreationServiceImpl 进入，发起支付和支付回调由 OrderPaymentServiceImpl 处理。用户取消和超时取消分别走 OrderCancellationServiceImpl、OrderTimeoutApplicationServiceImpl。
+- 订单实体保存字段。OrderStateMachine 检查合法状态变化，OrderAmounts 计算净实付。状态变化能否落库由 Mapper 的条件更新决定。
+- ServiceImpl 和独立事务组件管理事务。支付回写、库存确认任务和出票共用本地事务。超时关单额外检查过期时间。避免把跨服务调用移入数据库事务。
+- 退款流水、地区、节目分类等单表操作直接使用 Mapper。订单主表、明细、购票人由 OrderRepositoryImpl 统一保存和批量装配。
+- 简单表可直接映射 Entity。涉及证件明密文、复杂格式、历史兼容、独立只读对象时保留 PO 和转换器。对外 DTO、VO 与实体分开。
 - 跨服务调用只能通过 `ticket-api` 中的 Feign 客户端，禁止手写 RestTemplate 拼 URL。
 - 每个服务统一使用 `Result<T>` 返回；业务失败抛 `BusinessException`，禁止返回 null 当错误。
 
@@ -415,7 +409,7 @@ flowchart LR
 | 7 | 延迟关单无 ACK/重试 | DB 到期扫描 + Redis ZSet 双通道 + CAS 关单 + 持久化库存任务 |
 | 8 | 交易接口 userId 从请求体取，可伪造 | userId 只来自网关签名令牌验签后的 `UserContext` |
 | 9 | 秒杀/演示接口无鉴权 | 所有管理端接口要求 ADMIN 角色 |
-| 10 | 分层混乱、Controller 直接操作 Mapper | 四层架构 + 依赖方向约束 |
+| 10 | 分层混乱、Controller 直接操作 Mapper | 业务接口与实现分离，Controller 不直接访问数据库 |
 
 ## 10. 部署拓扑
 

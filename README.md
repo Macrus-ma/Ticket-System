@@ -83,9 +83,9 @@ Nacos :8848（配置中心）    MySQL :3306    Redis :6379    RabbitMQ :5672（
 ```
 
 **9 个可独立部署的后端应用**：gateway、eureka、user、program、trade、notification、pay、agent、admin。
-每个业务服务内部采用四层架构：
-`interfaces（接口）→ application（用例）→ domain（领域）← infrastructure（基础设施）`，
-依赖方向单向，Controller 不碰 Mapper，领域层不依赖 Spring。
+业务服务按技术层组织包，层内按业务划分。Controller 调用 Service 接口，ServiceImpl 编排业务流程并管理事务。
+简单单表操作直接使用 Mapper，多表写入和批量装配交给 Repository。实体只承载数据，状态变化由服务和规则类维护。
+详见 [后端开发约定](AGENTS.md) 和 [分层规范](docs/architecture/01-architecture-design.md#5-分层规范每个业务服务内部)。
 
 ### 交易核心为什么合并
 
