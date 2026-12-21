@@ -13,14 +13,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * 仍是远程服务，通过 ticket-api 的 Feign 契约调用。
  * </p>
  */
-@SpringBootApplication(scanBasePackages = {"com.ticket.order", "com.ticket.ticket", "com.ticket.trade", "com.ticket.common"})
+@SpringBootApplication(scanBasePackages = {"com.ticket.trade", "com.ticket.common"})
 @EnableScheduling
 @EnableFeignClients(basePackages = "com.ticket.api")
-@MapperScan({
-        "com.ticket.order.infrastructure.persistence.mapper",
-        "com.ticket.ticket.infrastructure.persistence.mapper",
-        "com.ticket.trade.notification.infrastructure.persistence.mapper"
-})
+@MapperScan("com.ticket.trade.mapper")
 public class TradeServiceApplication {
 
     public static void main(String[] args) {
