@@ -1,9 +1,9 @@
 <script setup>
 import { ArrowLeft, ArrowRight, CalendarDays, Check, MapPin, TicketCheck } from '@lucide/vue'
 import '../assets/booking.css'
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
-import { describeRequestError } from '../api/http'
+import { ApiRequestError, describeRequestError } from '../api/http'
 import { authApi } from '../api/auth'
 import { orderApi } from '../api/order'
 import { programApi } from '../api/program'
@@ -14,7 +14,7 @@ import { formatDateTime, formatMoney, formatPriceRange } from '../utils/format'
 
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn } = useAuth()
+const { isLoggedIn, state: authState } = useAuth()
 
 // 雪花 ID 必须按字符串流转，Number 会改末位，导致请求打到不存在的节目。
 const programId = computed(() => String(route.params.id || ''))
@@ -511,6 +511,37 @@ function isCaptchaChallenge(error) {
   return code === 42901 || code === 40104
 }
 
+const waitingForOrder = ref(false)
+const retryingOrder = ref(false)
+const pageLifetime = new AbortController()
+onBeforeUnmount(() => pageLifetime.abort())
+
+function uncertainOrder(error) {
+  return error?.name === 'TimeoutError' ||
+    (error instanceof ApiRequestError && (error.cause?.name === 'TimeoutError' ||
+      (!error.status && error.cause instanceof TypeError) ||
+      [408, 502, 504].includes(error.status)))
+}
+
+async function createWithRecovery(payload) {
+  const buyer = authState.user
+  const active = () => !pageLifetime.signal.aborted && buyer === authState.user &&
+    payload.programId === programId.value
+  const send = () => orderApi.createOrder(payload, AbortSignal.any([
+    pageLifetime.signal, AbortSignal.timeout(30000)
+  ]))
+  try {
+    return await send()
+  } catch (error) {
+    // 仅重放原始意图。验证码可能已消费，不能自动再次提交。
+    if (!uncertainOrder(error) || !payload.clientToken || payload.captchaId || !active()) throw error
+    retryingOrder.value = true
+    await new Promise(resolve => setTimeout(resolve, 500 + Math.random() * 1000))
+    if (!active()) throw error
+    return send()
+  }
+}
+
 async function submitOrder(options = {}) {
   if (submitting.value) return
   actionError.value = ''
@@ -522,6 +553,7 @@ async function submitOrder(options = {}) {
   }
 
   submitting.value = true
+  const slow = setTimeout(() => { waitingForOrder.value = true }, 3000)
   try {
     const payload = {
       programId: programId.value,
@@ -546,7 +578,7 @@ async function submitOrder(options = {}) {
       orderPayload.captchaId = options.captcha.captchaId
       orderPayload.captchaCode = options.captcha.captchaCode
     }
-    const createdOrder = await orderApi.createOrder(orderPayload)
+    const createdOrder = await createWithRecovery(orderPayload)
     // 成功后才换 token：网络抖动重试时沿用旧 token，由后端幂等逻辑挡住重复订单。
     clientToken.value = createClientToken()
     lastOrderPayload = ''
@@ -562,6 +594,11 @@ async function submitOrder(options = {}) {
       query: createdOrder?.orderNumber ? { created: createdOrder.orderNumber } : {}
     })
   } catch (error) {
+    if (uncertainOrder(error)) {
+      captchaOpen.value = false
+      actionError.value = '暂未确认下单结果。请先查看我的订单，或保持购票信息不变在本页重试。'
+      return
+    }
     if (isCaptchaChallenge(error)) {
       const message = Number(error.code) === 40104 || options.captcha
         ? '验证码错误或已过期，请重新输入后重试。'
@@ -582,6 +619,9 @@ async function submitOrder(options = {}) {
       '下单失败，请检查票档余票与购票人信息后重试。'
     )
   } finally {
+    clearTimeout(slow)
+    waitingForOrder.value = false
+    retryingOrder.value = false
     submitting.value = false
   }
 }
@@ -1046,7 +1086,9 @@ function currentSeatLabel() {
               @click="nextStep ? goToStep(nextStep.section) : submitOrder()"
             >
               <span v-if="submitting" class="spinner spinner-small" aria-hidden="true"></span>
-              <template v-if="submitting">提交中…</template>
+              <template v-if="retryingOrder">正在重试原订单…</template>
+              <template v-else-if="waitingForOrder">正在确认订单，请勿重复提交…</template>
+              <template v-else-if="submitting">提交中…</template>
               <template v-else-if="isProgramOffSale">已停售</template>
               <template v-else-if="categoryLoading">加载票档中…</template>
               <template v-else-if="!currentCategory || isSoldOut">暂无可购票档</template>

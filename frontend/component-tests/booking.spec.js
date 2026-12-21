@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { routeLocationKey, routerKey } from 'vue-router'
+import { ApiRequestError } from '../src/api/http'
 import { authApi } from '../src/api/auth'
 import { orderApi } from '../src/api/order'
 import { programApi } from '../src/api/program'
@@ -120,4 +121,56 @@ it('请求进行中禁止重复下单，网络重试复用凭据，改票档后�
   expect(changed.categoryId).toBe('2003')
   expect(changed.clientToken).not.toBe(original.clientToken)
   expect(router.push).not.toHaveBeenCalled()
+})
+
+it('下单超时只补发一次，同一请求恢复原订单，等待时禁止双击', async () => {
+  const initial = Promise.withResolvers()
+  const create = vi.spyOn(orderApi, 'createOrder').mockReturnValueOnce(initial.promise)
+    .mockResolvedValueOnce({ orderNumber: '7654' })
+  const page = await mountBooking()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const submit = page.get('.btn-lg')
+    await submit.trigger('click')
+    await vi.advanceTimersByTimeAsync(3100)
+    expect(submit.text()).toContain('正在确认订单')
+    expect(create).toHaveBeenCalledTimes(1)
+    initial.reject(new ApiRequestError('超时', { cause: new DOMException('timeout', 'TimeoutError') }))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(submit.text()).toContain('正在重试原订单')
+    expect(submit.element.disabled).toBe(true)
+    await vi.advanceTimersByTimeAsync(1600)
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(create.mock.calls[1][0]).toEqual(create.mock.calls[0][0])
+    expect(create.mock.calls[1][1]).not.toBe(create.mock.calls[0][1])
+    expect(router.push).toHaveBeenCalledWith({ name: 'orders', query: { created: '7654' } })
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('连续两次网关超时后停止重试，提示核对订单', async () => {
+  const create = vi.spyOn(orderApi, 'createOrder').mockRejectedValue(new ApiRequestError('超时', { status: 504 }))
+  const page = await mountBooking()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    await page.get('.btn-lg').trigger('click')
+    await vi.advanceTimersByTimeAsync(65000)
+    expect(create).toHaveBeenCalledTimes(2)
+    expect(page.text()).toContain('暂未确认下单结果')
+    expect(router.push).not.toHaveBeenCalled()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('售罄时不自动重试', async () => {
+  const create = vi.spyOn(orderApi, 'createOrder').mockRejectedValue(
+    new ApiRequestError('余票不足', { status: 200, code: 40903 })
+  )
+  const page = await mountBooking()
+  await page.get('.btn-lg').trigger('click')
+  await flushPromises()
+  expect(page.text()).toContain('余票不足')
+  expect(create).toHaveBeenCalledTimes(1)
 })

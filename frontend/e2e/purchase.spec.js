@@ -13,11 +13,28 @@ test('登录、选座、支付并在票夹中找到新票', async ({ page }) => 
   await page.locator('.category-card').filter({ hasText: '看台票' }).click()
   await page.getByRole('button', { name: /^A-01，/ }).click()
   await page.locator('.buyer-card').filter({ hasText: 'Fixture 1' }).click()
+  // 第一次下单实际到达网关并成功，故意丢弃回包，校验重试能找回同一订单。
+  const attempts = []
+  let originalOrder
+  await page.route('**/api/order/orders', async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    attempts.push(route.request().postDataJSON())
+    if (attempts.length > 1) return route.continue()
+    const response = await route.fetch()
+    const result = await response.json()
+    expect(result.code).toBe(0)
+    originalOrder = result.data.orderNumber
+    await route.abort('failed')
+  })
   await page.getByRole('button', { name: '提交订单', exact: true }).click()
 
   const details = page.getByRole('dialog', { name: '订单详情' })
   await expect(details).toBeVisible()
   const order = new URL(page.url()).searchParams.get('created')
+  expect(attempts).toHaveLength(2)
+  expect(attempts[0].clientToken).toBeTruthy()
+  expect(attempts[1]).toEqual(attempts[0])
+  expect(order).toBe(originalOrder)
   expect(order).toMatch(/^\d{4,64}$/)
   await expect(details).toContainText(order)
   await details.getByRole('button', { name: '去支付' }).click()

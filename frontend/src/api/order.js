@@ -1,8 +1,8 @@
 import { http } from './http'
 
 export const orderApi = {
-  createOrder(payload) {
-    return http.post('/order/orders', payload)
+  createOrder(payload, signal) {
+    return http.post('/order/orders', payload, { signal })
   },
 
   listOrders(params = {}) {
