@@ -36,10 +36,12 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<Result<Void>> handleBusinessException(BusinessException e) {
-        HttpStatus status = e instanceof UnauthorizedException ? HttpStatus.UNAUTHORIZED
-                : e instanceof ForbiddenException ? HttpStatus.FORBIDDEN
-                : e instanceof ServiceUnavailableException ? HttpStatus.SERVICE_UNAVAILABLE
-                : HttpStatus.OK;
+        HttpStatus status = switch (e) {
+            case UnauthorizedException ignored -> HttpStatus.UNAUTHORIZED;
+            case ForbiddenException ignored -> HttpStatus.FORBIDDEN;
+            case ServiceUnavailableException ignored -> HttpStatus.SERVICE_UNAVAILABLE;
+            default -> HttpStatus.OK;
+        };
         return ResponseEntity.status(status).
                 body(Result.fail(e.getCode(), e.getMessage(), TraceUtils.getTraceId()));
     }
