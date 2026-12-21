@@ -93,6 +93,11 @@ final class TicketStack implements AutoCloseable {
         start(benchmark, rateLimit, serviceArguments, false);
     }
 
+    /** 购票页会查询通知，保留网关限流，省去与该链路无关的追踪、监控和 AI 进程。 */
+    void startBrowserPurchase() throws Exception {
+        start(true, true, Map.of(), true);
+    }
+
     void startWithNotification() throws Exception {
         startWithNotification(Map.of());
     }

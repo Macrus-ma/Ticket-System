@@ -66,6 +66,9 @@ jobs:
       - name: 容器集成测试及链路追踪
         run: mvn -B -ntp -Pintegration verify
 
+      - name: 核对必测集成用例
+        run: python3 tools/ci/check_suites.py integration
+
       - name: 上传集成测试报告
         if: always()
         uses: actions/upload-artifact@v4
@@ -109,15 +112,7 @@ jobs:
         run: mvn -B -ntp -pl ticket-services/ticket-agent-service -am test -Dtest=OnnxCrossEncoderRerankerRealModelTest -Dsurefire.failIfNoSpecifiedTests=false
 
       - name: 确认真实模型用例已执行
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          report, = Path("ticket-services/ticket-agent-service/target/surefire-reports").glob("TEST-*OnnxCrossEncoderRerankerRealModelTest.xml")
-          suite = ET.parse(report).getroot()
-          if not int(suite.get("tests")) or int(suite.get("skipped")):
-              raise SystemExit("Real reranker did not run")
-          PY
+        run: python3 tools/ci/check_suites.py reranker
 
       - name: 上传 reranker 测试报告
         if: always()
@@ -154,3 +149,47 @@ jobs:
 
       - name: 前端生产构建
         run: npm run build
+
+  browser-purchase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: '**/pom.xml'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: 安装浏览器测试依赖
+        working-directory: frontend
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium --only-shell
+
+      - name: 构建独立后端服务
+        run: mvn -B -ntp -DskipTests package
+
+      - name: Chromium 经网关购票并核对订单、支付、库存与出票
+        run: mvn -B -ntp -Pintegration -pl ticket-integration -am verify -Dit.test=BrowserPurchaseIT
+
+      - name: 核对浏览器测试结果
+        run: python3 tools/ci/check_suites.py browser
+
+      - name: 上传购票报告和失败截图
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-purchase
+          path: |
+            ticket-integration/target/failsafe-reports/TEST-*BrowserPurchaseIT.xml
+            frontend/test-results/**/*.png
+          if-no-files-found: error

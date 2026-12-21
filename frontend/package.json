@@ -8,7 +8,8 @@
     "test": "node --test",
     "build": "vite build",
     "preview": "vite preview",
-    "test:component": "vitest run"
+    "test:component": "vitest run",
+    "test:e2e": "playwright test"
   },
   "dependencies": {
     "@lucide/vue": "^1.91.0",

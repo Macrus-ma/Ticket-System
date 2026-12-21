@@ -712,6 +712,10 @@ class CommerceIT {
     static Buyer register(TicketStack stack, int index, String idNumber) throws Exception {
         String email = "buyer" + index + "@example.test";
         String password = UUID.randomUUID().toString().substring(0, 16) + "a1";
+        return register(stack, index, idNumber, email, password);
+    }
+
+    static Buyer register(TicketStack stack, int index, String idNumber, String email, String password) throws Exception {
         stack.post("gateway", "/api/user/auth/register", null, Map.of("email", email, "password", password)).data();
         String token = stack.post("gateway", "/api/user/auth/login", null, Map.of("account", email, "password", password)).
                 data().path("token").asText();
