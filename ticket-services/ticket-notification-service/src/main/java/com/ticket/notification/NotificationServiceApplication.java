@@ -19,7 +19,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableRabbit
 @EnableFeignClients(basePackages = "com.ticket.api")
-@MapperScan("com.ticket.notification.infrastructure.persistence.mapper")
+@MapperScan("com.ticket.notification.mapper")
 public class NotificationServiceApplication {
 
     public static void main(String[] args) {

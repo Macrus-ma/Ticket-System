@@ -82,6 +82,7 @@ eureka:
     lease-expiration-duration-in-seconds: 15
 
 mybatis-plus:
+  type-handlers-package: com.ticket.notification.typehandler
   configuration:
     map-underscore-to-camel-case: true
   global-config:
