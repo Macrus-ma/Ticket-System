@@ -1,0 +1,165 @@
+[
+  {
+    "seatHold": false,
+    "perShardPool": 10,
+    "attempts": 500,
+    "retryCount": 38,
+    "finalResponses": {
+      "200/0": 50,
+      "503/50300": 80,
+      "200/40900": 59,
+      "200/40903": 181,
+      "403/40300": 130
+    },
+    "allMs": {
+      "min": 3621.41,
+      "p50": 18169.83,
+      "p95": 19991.8,
+      "p99": 20134.07,
+      "max": 20166.14,
+      "avg": 15562.48
+    },
+    "successfulMs": {
+      "min": 10315.56,
+      "p50": 12291.12,
+      "p95": 14526.34,
+      "p99": 14777.47,
+      "max": 14777.47,
+      "avg": 12378.16
+    },
+    "stock": {
+      "orders": 50,
+      "distinctOrders": 50,
+      "deducted": 50,
+      "released": 0,
+      "remaining": 0,
+      "oversold": 0
+    },
+    "matchedSeats": 50,
+    "matchedOrderNumbers": 50,
+    "mysqlDeltas": {
+      "Com_commit": 870,
+      "Com_delete": 0,
+      "Com_insert": 2230,
+      "Com_rollback": 240,
+      "Com_select": 6725,
+      "Com_update": 2651,
+      "d_seat_reads": 8050,
+      "d_seat_writes": 50,
+      "d_stock_log_reads": 1060,
+      "d_stock_log_writes": 50,
+      "d_stock_reservation_reads": 770,
+      "d_stock_reservation_writes": 770,
+      "d_ticket_quota_holder_reads": 480,
+      "d_ticket_quota_holder_writes": 530
+    }
+  },
+  {
+    "seatHold": true,
+    "perShardPool": 10,
+    "attempts": 500,
+    "retryCount": 29,
+    "finalResponses": {
+      "200/0": 50,
+      "500/-1": 6,
+      "503/50300": 39,
+      "200/40900": 378,
+      "200/40903": 27
+    },
+    "allMs": {
+      "min": 3134.51,
+      "p50": 8078.25,
+      "p95": 11529.42,
+      "p99": 11883.14,
+      "max": 11964.96,
+      "avg": 7743.39
+    },
+    "successfulMs": {
+      "min": 7653.59,
+      "p50": 9826.38,
+      "p95": 10958.03,
+      "p99": 11041.66,
+      "max": 11041.66,
+      "avg": 9753.32
+    },
+    "stock": {
+      "orders": 50,
+      "distinctOrders": 50,
+      "deducted": 50,
+      "released": 0,
+      "remaining": 0,
+      "oversold": 0
+    },
+    "matchedSeats": 50,
+    "matchedOrderNumbers": 50,
+    "mysqlDeltas": {
+      "Com_commit": 231,
+      "Com_delete": 0,
+      "Com_insert": 1117,
+      "Com_rollback": 27,
+      "Com_select": 2936,
+      "Com_update": 900,
+      "d_seat_reads": 5150,
+      "d_seat_writes": 50,
+      "d_stock_log_reads": 208,
+      "d_stock_log_writes": 50,
+      "d_stock_reservation_reads": 131,
+      "d_stock_reservation_writes": 131,
+      "d_ticket_quota_holder_reads": 54,
+      "d_ticket_quota_holder_writes": 104
+    }
+  },
+  {
+    "seatHold": true,
+    "perShardPool": 20,
+    "attempts": 500,
+    "retryCount": 50,
+    "finalResponses": {
+      "200/0": 50,
+      "200/40900": 443,
+      "200/40903": 7
+    },
+    "allMs": {
+      "min": 3284.67,
+      "p50": 6317.05,
+      "p95": 9653.52,
+      "p99": 10708.54,
+      "max": 10730.05,
+      "avg": 6213.18
+    },
+    "successfulMs": {
+      "min": 8143.05,
+      "p50": 9149.3,
+      "p95": 10252.28,
+      "p99": 10355.38,
+      "max": 10355.38,
+      "avg": 9281.74
+    },
+    "stock": {
+      "orders": 50,
+      "distinctOrders": 50,
+      "deducted": 50,
+      "released": 0,
+      "remaining": 0,
+      "oversold": 0
+    },
+    "matchedSeats": 50,
+    "matchedOrderNumbers": 50,
+    "mysqlDeltas": {
+      "Com_commit": 171,
+      "Com_delete": 0,
+      "Com_insert": 1042,
+      "Com_rollback": 7,
+      "Com_select": 2835,
+      "Com_update": 765,
+      "d_seat_reads": 5150,
+      "d_seat_writes": 50,
+      "d_stock_log_reads": 128,
+      "d_stock_log_writes": 50,
+      "d_stock_reservation_reads": 71,
+      "d_stock_reservation_writes": 71,
+      "d_ticket_quota_holder_reads": 34,
+      "d_ticket_quota_holder_writes": 64
+    }
+  }
+]

@@ -221,16 +221,23 @@ sequenceDiagram
     participant P as 节目服务（MySQL）
     participant R as Redis
     C->>O: POST /api/order/orders {seatMode:SPECIFIC, seatNos:[...]}
+    O->>O: 下单幂等校验、登记请求、核对购票人
+    O->>R: 按订单号短时预占指定座位
+    break 座位已被其他订单预占
+        O-->>C: 返回抢座冲突
+    end
+    O->>O: 风控和实名限购准入
     O->>P: Feign 扣减库存
     P->>P: 事务：订单预占行锁 → 票档 CAS → d_seat 条件锁定 → d_stock_log → 缓存任务
     P->>R: 缓存任务发布票档座位视图（ticket:seat:view:*，30 秒）
     P-->>O: 座位快照 + 余票
+    O->>R: 仅清理该订单的临时预占
     O->>O: 订单落库（tickets 带真实座位）
     Note over P: 支付成功 → confirmSeats：锁定→已售<br/>取消/超时/退款 → release：回退未售 + 余票
 ```
 
 - 座位图：`GET /api/program/programs/{id}/seat-map?categoryId=&showTimeId=`，布局懒生成到 `d_seat`。
-- 详细设计（状态、事务、幂等）见 `03-seat-selection.md`；Redis 只用于座位视图缓存，库存以 MySQL 为准。
+- 详细设计（状态、事务、幂等）见 `03-seat-selection.md`；Redis 负责座位视图缓存及指定座位的短时预占，库存以 MySQL 为准。
 
 ### 6.5 节目搜索（Elasticsearch）
 
@@ -389,7 +396,7 @@ flowchart LR
 
 并发控制：
 
-- 库存扣减、释放、确认以 MySQL 事务为权威：`StockDbService`、`StockBatchDeductionServiceImpl` 和 `TicketStockTransaction` 按业务使用 `d_stock_reservation` 订单行锁、`d_ticket_category` 条件更新、`d_seat` 条件更新和 `d_stock_log` 幂等流水；Redis 只缓存座位视图（30 秒，读不到回源 DB）。
+- 库存扣减、释放、确认以 MySQL 事务为权威：`StockDbService`、`StockBatchDeductionServiceImpl` 和 `TicketStockTransaction` 按业务使用 `d_stock_reservation` 订单行锁、`d_ticket_category` 条件更新、`d_seat` 条件更新和 `d_stock_log` 幂等流水；节目服务缓存座位视图（30 秒，读不到回源 DB），交易服务用 Redis 短时拦截同座竞争。
 - 订单/支付状态更新使用数据库 CAS（`WHERE status = 期望值`）并递增版本；下单幂等用 `d_order_request` 唯一键 + claim 条件更新；同一订单的库存操作由 `d_stock_reservation` 行锁串行化。
 - 分布式锁只用于需要“同一业务键串行”的局部场景（节目编辑/上下架、定时任务选主）；下单、取消、支付回调不再依赖分布式锁或 Redis 写库存。
 - 缓存更新采用 Cache-Aside：先更新 DB，再删除缓存；缓存三件套：布隆过滤器 + 空值缓存防穿透，本地锁单飞回源防击穿，TTL 抖动防雪崩；多级缓存（Caffeine L1 + Redis L2）通过 Pub/Sub 广播失效。

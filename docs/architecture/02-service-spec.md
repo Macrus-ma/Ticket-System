@@ -273,7 +273,7 @@ springdoc:
 
 ### 库存设计（核心）
 
-库存权威在 MySQL（`ticket-program-service`），普通订单由 StockDbService 处理，批量扣减由 StockBatchDeductionServiceImpl 处理，改签与退票由 TicketStockServiceImpl 调用 TicketStockTransaction 处理；Redis 只做读视图缓存，不参与扣减决策。
+库存权威在 MySQL（`ticket-program-service`），普通订单由 StockDbService 处理，批量扣减由 StockBatchDeductionServiceImpl 处理，改签与退票由 TicketStockServiceImpl 调用 TicketStockTransaction 处理；交易服务在指定座位下单时先用 Redis 短时预占，节目服务仍以 MySQL 事务判断最终能否扣座。
 
 扣减（`POST /internal/programs/stock/deduct` → `StockService.deduct`）：
 1. 一个 MySQL 事务（READ_COMMITTED）：先对 `d_stock_reservation` 按订单号 `INSERT ... ON DUPLICATE KEY UPDATE` 取订单行锁；若已 `released` 或已有 RELEASE 流水，返回 40900 拒绝迟到扣减。
