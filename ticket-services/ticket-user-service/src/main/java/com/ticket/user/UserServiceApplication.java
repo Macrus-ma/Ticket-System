@@ -13,8 +13,8 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * 本服务同时承担原基础数据（地区、渠道配置）能力，因此同时扫描 com.ticket.basedata。
  * 本服务不调用其他服务，因此不需要 @EnableFeignClients；也没有定时任务，不需要 @EnableScheduling。
  */
-@SpringBootApplication(scanBasePackages = {"com.ticket.user", "com.ticket.basedata", "com.ticket.common"})
-@MapperScan({"com.ticket.user.infrastructure.persistence.mapper", "com.ticket.basedata.infrastructure.persistence.mapper"})
+@SpringBootApplication(scanBasePackages = {"com.ticket.user", "com.ticket.common"})
+@MapperScan("com.ticket.user.mapper")
 public class UserServiceApplication {
 
     public static void main(String[] args) {
