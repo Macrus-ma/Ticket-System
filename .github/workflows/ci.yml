@@ -149,5 +149,8 @@ jobs:
       - name: 前端单元测试
         run: npm test
 
+      - name: Vue 组件测试
+        run: npm run test:component
+
       - name: 前端生产构建
         run: npm run build
