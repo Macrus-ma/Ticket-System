@@ -1,0 +1,175 @@
+package com.ticket.agent.ai;
+
+import com.ticket.agent.dto.TokenUsage;
+import com.ticket.agent.enums.AssistantType;
+import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * 单次模型调用尝试的上下文：轮次计数、工具执行标记与链路信息。
+ * <p>
+ * 通过 {@link ToolCallingChatOptions#getToolContext()} 传入 Spring AI 的工具调用链路，
+ * 由内层轮次顾问和工具管理器读取；这样并发请求之间互不干扰，也不依赖线程本地变量（流式调用会切换线程）。
+ * 每次换一个候选模型都会创建新的上下文，避免主模型未执行任何工具时的失败占用备用模型的轮次预算。
+ * </p>
+ */
+public final class AiCallContext {
+
+    public static final String TOOL_CONTEXT_KEY = "ticket.ai.callContext";
+
+    private final Long userId;
+
+    private final String chatId;
+
+    private final String traceId;
+
+    private final AssistantType type;
+
+    private final String modelId;
+
+    private final int maxRounds;
+
+    private final AtomicInteger modelRounds = new AtomicInteger();
+
+    private final AtomicInteger toolRounds = new AtomicInteger();
+
+    private final java.util.Set<String> toolNames = ConcurrentHashMap.newKeySet();
+
+    /** 本轮工具/MCP 返回的证据文本，去重保序，供生成后裁判校验 */
+    private final Set<String> toolEvidence = Collections.synchronizedSet(new LinkedHashSet<>());
+
+    private volatile boolean toolsExecuted;
+
+    private final AtomicInteger promptTokens = new AtomicInteger();
+
+    private final AtomicInteger completionTokens = new AtomicInteger();
+
+    private final AtomicInteger totalTokens = new AtomicInteger();
+
+    public AiCallContext(Long userId, String chatId, String traceId, AssistantType type, String modelId, int maxRounds) {
+        this.userId = userId;
+        this.chatId = chatId;
+        this.traceId = traceId;
+        this.type = type;
+        this.modelId = modelId;
+        this.maxRounds = Math.max(1, maxRounds);
+    }
+
+    public static AiCallContext from(ChatClientRequest request) {
+        return request == null || request.prompt() == null ? null : from(request.prompt());
+    }
+
+    public static AiCallContext from(Prompt prompt) {
+        if (prompt == null || !(prompt.getOptions() instanceof ToolCallingChatOptions options)) {
+            return null;
+        }
+        java.util.Map<String, Object> toolContext = options.getToolContext();
+        if (toolContext == null) {
+            return null;
+        }
+        Object value = toolContext.get(TOOL_CONTEXT_KEY);
+        return value instanceof AiCallContext context ? context : null;
+    }
+
+    /** 返回本次模型调用的轮次（从 1 开始）。 */
+    public int beginModelRound() {
+        return modelRounds.incrementAndGet();
+    }
+
+    /** 续跑确认单时把轮次对齐到暂停前的轮次，续跑后的下一轮模型调用会接着编号。 */
+    public void seedModelRound(int round) {
+        modelRounds.set(Math.max(0, round));
+    }
+
+    public int currentModelRound() {
+        return modelRounds.get();
+    }
+
+    public void observeToolsExecuted(List<String> executedTools) {
+        toolsExecuted = true;
+        toolRounds.incrementAndGet();
+        if (executedTools != null) {
+            toolNames.addAll(executedTools);
+        }
+    }
+
+    public boolean hadToolExecution() {
+        return toolsExecuted;
+    }
+
+    public int toolRounds() {
+        return toolRounds.get();
+    }
+
+    /** 汇总工具轮/裁判等非最终回答轮次的 token，最终回答由调用方另行合并。 */
+    public void observeUsage(TokenUsage usage) {
+        if (usage == null) {
+            return;
+        }
+        promptTokens.addAndGet(Math.max(0, usage.promptTokens()));
+        completionTokens.addAndGet(Math.max(0, usage.completionTokens()));
+        totalTokens.addAndGet(Math.max(0, usage.totalTokens() > 0
+                ? usage.totalTokens() : usage.promptTokens() + usage.completionTokens()));
+    }
+
+    public TokenUsage accumulatedUsage() {
+        return new TokenUsage(promptTokens.get(), completionTokens.get(), totalTokens.get());
+    }
+
+    public java.util.Set<String> allToolNames() {
+        return java.util.Set.copyOf(toolNames);
+    }
+
+    /** 记录工具返回文本证据（过长截断，避免日志类工具结果撑爆裁判提示词） */
+    public void observeToolEvidence(List<String> evidence) {
+        if (evidence == null) {
+            return;
+        }
+        for (String item : evidence) {
+            if (item == null || item.isBlank()) {
+                continue;
+            }
+            String normalized = item.length() > 4000 ? item.substring(0, 4000) + "…" : item;
+            toolEvidence.add(normalized);
+        }
+    }
+
+    public List<String> toolEvidence() {
+        synchronized (toolEvidence) {
+            return List.copyOf(new ArrayList<>(toolEvidence));
+        }
+    }
+
+    public Long userId() {
+        return userId;
+    }
+
+    public String chatId() {
+        return chatId;
+    }
+
+    public String traceId() {
+        return traceId;
+    }
+
+    public AssistantType type() {
+        return type;
+    }
+
+    public String modelId() {
+        return modelId;
+    }
+
+    public int maxRounds() {
+        return maxRounds;
+    }
+}

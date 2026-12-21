@@ -1,7 +1,7 @@
 package com.ticket.agent.support;
 
-import com.ticket.agent.application.cache.AgentKvStore;
-import com.ticket.agent.application.cache.AgentKvStoreException;
+import com.ticket.agent.cache.AgentKvStore;
+import com.ticket.agent.cache.AgentKvStoreException;
 
 import java.time.Duration;
 import java.util.Map;
