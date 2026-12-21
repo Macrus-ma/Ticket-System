@@ -94,16 +94,10 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-        if (!properties.isEnabled()) {
-            return chain.filter(exchange);
-        }
         ServerHttpRequest request = exchange.getRequest();
-        // CORS 预检不带业务 body 与签名，直接放行；真正的业务请求仍会走完整校验
-        if (HttpMethod.OPTIONS.equals(request.getMethod())) {
-            return chain.filter(exchange);
-        }
         String path = request.getURI().getPath();
-        if (!requiresSignature(path)) {
+        // CORS 预检不带签名，真正的业务请求仍按路径校验。
+        if (!properties.isEnabled() || HttpMethod.OPTIONS.equals(request.getMethod()) || !requiresSignature(path)) {
             return chain.filter(exchange);
         }
 
@@ -162,17 +156,7 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
                                 channelCode, nonce, path);
                         return unauthorized(exchange, "请求 nonce 已被使用，请勿重复提交");
                     }
-                    return loadChannelJson(channelCode).
-                            map(Optional::of).
-                            defaultIfEmpty(Optional.<String>empty()).
-                            flatMap(channelJson -> {
-                                if (channelJson.isEmpty()) {
-                                    log.warn("渠道不存在或未启用 channelCode={} path={}", channelCode, path);
-                                    return forbidden(exchange, "渠道不存在或已禁用");
-                                }
-                                return verifyAndContinue(exchange, chain, channelJson.get(), channelCode,
-                                        timestampValue, nonce, sign);
-                            });
+                    return verifyChannel(exchange, chain, channelCode, timestampValue, nonce, sign);
                 }).
                 onErrorResume(SignatureDependencyException.class, error -> {
                     log.error("渠道签名依赖的 Redis 不可用，拒绝放行 path={}", path, error);
@@ -182,6 +166,21 @@ public class ChannelSignatureGlobalFilter implements GlobalFilter, Ordered {
                     log.warn("请求体超过签名缓存上限 path={} limit={}bytes", path, MAX_CACHED_BODY_BYTES);
                     return writeJson(exchange, HttpStatus.CONTENT_TOO_LARGE, CODE_REQUEST_BODY_ERROR,
                             "请求体过大，签名校验最多支持 1MB");
+                });
+    }
+
+    private Mono<Void> verifyChannel(ServerWebExchange exchange, GatewayFilterChain chain,
+                                     String channelCode, String timestampValue, String nonce, String sign) {
+        return loadChannelJson(channelCode).
+                map(Optional::of).
+                defaultIfEmpty(Optional.<String>empty()).
+                flatMap(channelJson -> {
+                    if (channelJson.isEmpty()) {
+                        log.warn("渠道不存在或未启用 channelCode={} path={}", channelCode, exchange.getRequest().getURI().getPath());
+                        return forbidden(exchange, "渠道不存在或已禁用");
+                    }
+                    return verifyAndContinue(exchange, chain, channelJson.get(), channelCode,
+                            timestampValue, nonce, sign);
                 });
     }
 
