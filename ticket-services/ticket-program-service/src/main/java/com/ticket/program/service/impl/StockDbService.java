@@ -44,7 +44,7 @@ public class StockDbService {
     /** 节目/票档在售状态（见 d_program.status 与 d_ticket_category.status 注释），停售后禁止继续扣减 */
     private static final int STATUS_ON_SALE = 1;
 
-    private final ProgramRepository programs;
+    private final ProgramRepository programRepository;
     private final TicketCategoryRepository ticketCategoryRepository;
     private final StockLogRepository stockLogRepository;
     private final SeatRepository seatRepository;
@@ -54,12 +54,12 @@ public class StockDbService {
     private final SeatLayoutInitializer layout;
     private final boolean conditionalDeductEnabled;
 
-    public StockDbService(ProgramRepository programs, TicketCategoryRepository ticketCategoryRepository,
+    public StockDbService(ProgramRepository programRepository, TicketCategoryRepository ticketCategoryRepository,
                           StockLogRepository stockLogRepository, SeatRepository seatRepository,
                           StockReservationMapper stockReservationMapper, StockCacheTaskMapper stockCacheTaskMapper,
                           ShowTimeResolver showTimes, SeatLayoutInitializer layout,
                           @Value("${ticket.program.stock.conditional-deduct-enabled:false}") boolean conditionalDeductEnabled) {
-        this.programs = programs;
+        this.programRepository = programRepository;
         this.ticketCategoryRepository = ticketCategoryRepository;
         this.stockLogRepository = stockLogRepository;
         this.seatRepository = seatRepository;
@@ -144,13 +144,13 @@ public class StockDbService {
         }
 
         if (!pending.isEmpty()) {
-            Map<Long, Program> programs = new HashMap<>();
+            Map<Long, Program> programsById = new HashMap<>();
             Map<String, ProgramShowTime> shows = new HashMap<>();
             List<CandidateBatchItem> candidates = new ArrayList<>();
             for (PendingBatchItem item : pending) {
                 StockDeductRequest request = item.request();
                 try {
-                    Program program = programs.computeIfAbsent(request.programId(), this::requireProgram);
+                    Program program = programsById.computeIfAbsent(request.programId(), this::requireProgram);
                     String showKey = request.programId() + ":" + request.showTimeId();
                     ProgramShowTime show = shows.computeIfAbsent(showKey,
                             key -> showTimes.resolve(program.id(), request.showTimeId()));
@@ -541,7 +541,7 @@ public class StockDbService {
     }
 
     private Program requireProgram(Long programId) {
-        return programs.findById(programId).
+        return programRepository.findById(programId).
                 orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND));
     }
 
