@@ -18,8 +18,10 @@ public record TicketStockReleaseRequest(
         @NotNull(message = "释放数量不能为空")
         @Min(value = 1, message = "释放数量至少为 1")
         @Max(value = 6, message = "单次释放最多 6 张") Integer quantity,
-        @NotBlank(message = "订单号不能为空") @Size(max = 64) String orderNumber,
-        @NotBlank(message = "操作号不能为空") @Size(max = 96) String operationId,
+        @NotBlank(message = "订单号不能为空")
+        @Size(max = 64) String orderNumber,
+        @NotBlank(message = "操作号不能为空")
+        @Size(max = 96) String operationId,
         List<@NotBlank(message = "座位号不能为空") String> seatNos
 ) {
 }

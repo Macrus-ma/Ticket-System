@@ -16,7 +16,8 @@ import java.util.List;
  * 同一订单号重复调用是幂等的，成功返回后额度已占用；失败不会留下占用。
  */
 public record PurchaseAdmissionCommand(
-        @NotBlank(message = "订单号不能为空") @Size(max = 64) String orderNumber,
+        @NotBlank(message = "订单号不能为空")
+        @Size(max = 64) String orderNumber,
         @NotNull(message = "用户ID不能为空") Long userId,
         @NotNull(message = "节目ID不能为空") Long programId,
         Long showTimeId,

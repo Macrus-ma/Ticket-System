@@ -85,8 +85,10 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
                <foreach collection="seatNos" item="seatNo" open="(" separator="," close=")">#{seatNo}</foreach>
             </script>
             """)
-    int sellSeats(@Param("categoryId") Long categoryId, @Param("showTimeId") Long showTimeId,
-                  @Param("seatNos") List<String> seatNos, @Param("orderNumber") String orderNumber);
+    int sellSeats(@Param("categoryId") Long categoryId,
+                  @Param("showTimeId") Long showTimeId,
+                  @Param("seatNos") List<String> seatNos,
+                  @Param("orderNumber") String orderNumber);
 
     @Update("""
             <script>
@@ -104,6 +106,8 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
                <foreach collection="seatNos" item="seatNo" open="(" separator="," close=")">#{seatNo}</foreach>
             </script>
             """)
-    int releaseSpecificSeats(@Param("categoryId") Long categoryId, @Param("showTimeId") Long showTimeId,
-                             @Param("seatNos") List<String> seatNos, @Param("orderNumber") String orderNumber);
+    int releaseSpecificSeats(@Param("categoryId") Long categoryId,
+                             @Param("showTimeId") Long showTimeId,
+                             @Param("seatNos") List<String> seatNos,
+                             @Param("orderNumber") String orderNumber);
 }

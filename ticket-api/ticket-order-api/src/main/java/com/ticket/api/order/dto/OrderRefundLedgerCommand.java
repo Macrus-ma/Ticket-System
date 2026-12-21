@@ -14,7 +14,8 @@ import java.time.LocalDateTime;
  */
 public record OrderRefundLedgerCommand(
         @NotBlank(message = "订单号不能为空") String orderNumber,
-        @NotBlank(message = "票务退款单号不能为空") @Size(max = 64) String ticketRefundNo,
+        @NotBlank(message = "票务退款单号不能为空")
+        @Size(max = 64) String ticketRefundNo,
         @NotNull(message = "电子票ID不能为空") Long ticketId,
         @NotBlank(message = "票码不能为空") String ticketCode,
         @NotNull(message = "退款金额不能为空")

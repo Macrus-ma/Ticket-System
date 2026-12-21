@@ -13,7 +13,8 @@ import java.math.BigDecimal;
  */
 public record ChangePayCreateCommand(
         @NotBlank(message = "订单号不能为空") String orderNumber,
-        @NotBlank(message = "改签单号不能为空") @Size(max = 32, message = "改签单号长度不能超过 32") String changeNo,
+        @NotBlank(message = "改签单号不能为空")
+        @Size(max = 32, message = "改签单号长度不能超过 32") String changeNo,
         @NotNull(message = "用户ID不能为空") Long userId,
         @NotNull(message = "补款金额不能为空")
         @DecimalMin(value = "0.01", message = "补款金额必须大于 0") BigDecimal amount,
