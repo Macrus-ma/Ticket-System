@@ -88,7 +88,8 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Result<Void>> handleException(Exception e) {
         log.error("未处理的系统异常 traceId={}", TraceUtils.getTraceId(), e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).
-                body(Result.fail(ResultCode.INTERNAL_ERROR, TraceUtils.getTraceId()));
+                body(Result.fail(ResultCode.INTERNAL_ERROR.getCode(), ResultCode.INTERNAL_ERROR.getMessage(),
+                        TraceUtils.getTraceId()));
     }
 
     private ResponseEntity<Result<Void>> badRequest(String message) {

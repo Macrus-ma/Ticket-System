@@ -18,6 +18,15 @@ class GlobalExceptionHandlerTest {
         check(new BusinessException(ResultCode.CONFLICT, "重复操作"), 200);
     }
 
+    @Test
+    void internalErrorReturnsSafeMessageInsteadOfTraceId() {
+        var response = handler.handleException(new IllegalStateException("数据库连接失败"));
+
+        assertEquals(500, response.getStatusCode().value());
+        assertEquals(ResultCode.INTERNAL_ERROR.getCode(), response.getBody().code());
+        assertEquals(ResultCode.INTERNAL_ERROR.getMessage(), response.getBody().message());
+    }
+
     private void check(BusinessException error, int status) {
         var response = handler.handleBusinessException(error);
         assertEquals(status, response.getStatusCode().value());
