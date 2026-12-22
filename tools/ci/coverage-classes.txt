@@ -39,3 +39,4 @@ com.ticket.trade.repository.impl.order.OrderRepositoryImpl
 com.ticket.trade.service.impl.order.OrderCreationServiceImpl
 com.ticket.trade.service.impl.order.OrderTicketUserService
 com.ticket.user.repository.impl.account.TicketUserRepositoryImpl
+com.ticket.common.core.util.SnowflakeIdGenerator

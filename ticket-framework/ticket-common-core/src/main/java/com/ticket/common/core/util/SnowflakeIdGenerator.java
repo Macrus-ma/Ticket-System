@@ -3,6 +3,7 @@ package com.ticket.common.core.util;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.util.function.LongSupplier;
 
 /**
  * 雪花算法 ID 生成器（41 位时间戳 + 10 位工作节点 + 12 位序列）。
@@ -18,17 +19,22 @@ public final class SnowflakeIdGenerator {
     private static final long WORKER_ID_SHIFT = SEQUENCE_BITS;
     private static final long TIMESTAMP_SHIFT = SEQUENCE_BITS + WORKER_ID_BITS;
 
-    private static final SnowflakeIdGenerator INSTANCE = new SnowflakeIdGenerator(resolveWorkerId());
+    private static final long USER_BUCKET_MASK = 7L;
+    private static final SnowflakeIdGenerator INSTANCE =
+            new SnowflakeIdGenerator(resolveWorkerId(System.getenv("TICKET_WORKER_ID")), System::currentTimeMillis);
 
     private final long workerId;
+    private final LongSupplier clock;
+    private long nextUserBucket;
     private long lastTimestamp = -1L;
     private long sequence = 0L;
 
-    private SnowflakeIdGenerator(long workerId) {
+    SnowflakeIdGenerator(long workerId, LongSupplier clock) {
         if (workerId < 0 || workerId > MAX_WORKER_ID) {
             throw new IllegalArgumentException("TICKET_WORKER_ID 必须在 0~" + MAX_WORKER_ID + " 之间");
         }
         this.workerId = workerId;
+        this.clock = clock;
     }
 
     public static SnowflakeIdGenerator getInstance() {
@@ -36,19 +42,28 @@ public final class SnowflakeIdGenerator {
     }
 
     public synchronized long nextId() {
-        long timestamp = System.currentTimeMillis();
-        if (timestamp < lastTimestamp) {
-            // 时钟回拨时等待追平，避免生成重复 ID
-            timestamp = waitUntil(lastTimestamp);
+        return allocate(-1);
+    }
+
+    /** 交易的 2 库 × 4 表使用最低三位，注册序号独立于毫秒和普通业务发号轮转。 */
+    public synchronized long nextUserId() {
+        long id = allocate(nextUserBucket);
+        nextUserBucket = (nextUserBucket + 1) & USER_BUCKET_MASK;
+        return id;
+    }
+
+    private long allocate(long bucket) {
+        long timestamp = waitUntil(lastTimestamp);
+        long candidate = timestamp == lastTimestamp ? sequence + 1 : 0;
+        if (bucket >= 0) {
+            // 只向前对齐，避免改写低位后与同毫秒内已发出的普通 ID 重复。
+            candidate += (bucket - candidate) & USER_BUCKET_MASK;
         }
-        if (timestamp == lastTimestamp) {
-            sequence = (sequence + 1) & MAX_SEQUENCE;
-            if (sequence == 0) {
-                timestamp = waitUntil(lastTimestamp + 1);
-            }
-        } else {
-            sequence = 0L;
+        if (candidate > MAX_SEQUENCE) {
+            timestamp = waitUntil(lastTimestamp + 1);
+            candidate = Math.max(0L, bucket);
         }
+        sequence = candidate;
         lastTimestamp = timestamp;
         return ((timestamp - EPOCH) << TIMESTAMP_SHIFT) | (workerId << WORKER_ID_SHIFT) | sequence;
     }
@@ -64,16 +79,15 @@ public final class SnowflakeIdGenerator {
     }
 
     private long waitUntil(long target) {
-        long timestamp = System.currentTimeMillis();
+        long timestamp = clock.getAsLong();
         while (timestamp < target) {
             Thread.onSpinWait();
-            timestamp = System.currentTimeMillis();
+            timestamp = clock.getAsLong();
         }
         return timestamp;
     }
 
-    private static long resolveWorkerId() {
-        String value = System.getenv("TICKET_WORKER_ID");
+    static long resolveWorkerId(String value) {
         if (value == null || value.isBlank()) {
             value = System.getProperty("ticket.worker-id", "1");
         }
