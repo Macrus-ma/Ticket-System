@@ -40,7 +40,8 @@ public class SeatHold {
             return;
         }
         try {
-            Long result = redis.execute(CLAIM, keys(command), number, "15");
+            Long result = metrics.timer("ticket.order.create.claim").
+                    record(() -> redis.execute(CLAIM, keys(command), number, "15"));
             if (Long.valueOf(0).equals(result)) {
                 metrics.counter("ticket.order.seat.hold", "result", "busy").increment();
                 throw new BusinessException(ResultCode.CONFLICT, "所选座位正在被其他用户预占，请稍后重新选座");

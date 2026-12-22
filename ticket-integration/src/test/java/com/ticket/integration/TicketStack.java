@@ -216,6 +216,15 @@ final class TicketStack implements AutoCloseable {
         awaitHealthy(app);
     }
 
+    private Path tradeBenchmarkJar;
+
+    void restartTrade(Path jar, List<String> arguments) throws Exception {
+        stop("trade");
+        tradeBenchmarkJar = jar;
+        startService("trade", true, false, arguments);
+        awaitHealthy("trade");
+    }
+
     private void awaitHealthy(String app) throws InterruptedException {
         Path log = logs.resolve(app + ".log");
         try {
@@ -256,6 +265,9 @@ final class TicketStack implements AutoCloseable {
         String jarDirectory = System.getProperty("ticket.test.jarDirectory");
         Path jar = (jarDirectory == null ? ROOT.resolve("ticket-services").resolve(name).resolve("target")
                 : ROOT.resolve(jarDirectory)).resolve(name + "-1.0.0.jar");
+        if (app.equals("trade") && tradeBenchmarkJar != null) {
+            jar = tradeBenchmarkJar;
+        }
         List<String> command = new ArrayList<>(List.of(javaExecutable(), "-Xmx384m", "-XX:+UseSerialGC", "-jar", jar.toString(),
                 "--server.address=127.0.0.1", "--server.port=" + ports.get(app),
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",

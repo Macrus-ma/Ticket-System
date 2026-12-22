@@ -5,6 +5,7 @@ import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.common.core.api.RemoteResults;
 import com.ticket.common.core.api.ResultCode;
 import com.ticket.common.core.exception.BusinessException;
+import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -20,11 +21,13 @@ import java.util.Objects;
 public class OrderTicketUserService {
 
     private final UserClient userClient;
+    private final MeterRegistry metrics;
 
     /** 校验购票人全部属于当前用户，避免伪造他人实名信息下单 */
     public List<TicketUserDTO> loadTicketUsers(Long userId, List<Long> ticketUserIds) {
         List<TicketUserDTO> owned = Objects.requireNonNull(RemoteResults.requireSuccess(userClient.listTicketUsers(userId)),
                 "用户服务成功响应缺少购票人列表");
+        metrics.counter("ticket.order.create.buyer.rows").increment(owned.size());
         if (owned.isEmpty()) {
             throw new BusinessException(ResultCode.TICKET_USER_NOT_FOUND, "请先添加购票人");
         }

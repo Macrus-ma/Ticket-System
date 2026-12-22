@@ -126,7 +126,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         Long userId = normalized.userId();
         String token = normalized.clientToken();
         // 历史订单可能没有请求记录。新下单由请求表唯一键仲裁，避免每次都先查一次请求表。
-        Optional<Order> legacy = orderRepository.findByClientToken(userId, token);
+        Optional<Order> legacy = time(meterRegistry.timer("ticket.order.create.history"),
+                () -> orderRepository.findByClientToken(userId, token));
         if (legacy.isPresent()) {
             Optional<OrderRequest> existing = orderRequestMapper.findByToken(userId, token);
             if (existing.isPresent() && !fingerprint.equals(existing.get().getFingerprint())) {
@@ -146,7 +147,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                 deadlineAt(now.plusMinutes(5)).
                 build();
         try {
-            time(saveTimer, () -> orderRequestMapper.insert(request));
+            time(meterRegistry.timer("ticket.order.create.register"), () -> orderRequestMapper.insert(request));
         } catch (DuplicateKeyException e) {
             OrderRequest winner = orderRequestMapper.findByToken(userId, token).orElseThrow(() -> e);
             return replay(winner, normalized, fingerprint, context);
