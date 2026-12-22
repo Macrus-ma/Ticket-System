@@ -155,6 +155,28 @@ public class AgentAiProperties {
         private String apiKey;
 
         private String model = "text-embedding-v3";
+
+        /** 单次 embedding 查询超时时间；超时后退化为关键词检索 */
+        private long timeoutMs = 5000L;
+
+        /** 是否缓存查询向量；只缓存非 PII 查询 */
+        private boolean queryCacheEnabled = true;
+
+        private long queryCacheTtlMinutes = 60L;
+
+        private long queryCacheMaxSize = 10_000L;
+
+        private EmbeddingCircuitBreakerSpec circuitBreaker = new EmbeddingCircuitBreakerSpec();
+
+        @Data
+        public static class EmbeddingCircuitBreakerSpec {
+
+            /** 连续失败多少次打开 embedding 熔断 */
+            private int failureThreshold = 3;
+
+            /** 熔断冷却时间；冷却后半开探测 */
+            private long cooldownMs = 30_000L;
+        }
     }
 
     /**

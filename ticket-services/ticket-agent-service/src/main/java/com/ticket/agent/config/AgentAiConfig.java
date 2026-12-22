@@ -81,4 +81,10 @@ public class AgentAiConfig {
     public ExecutorService answerJudgeExecutor() {
         return Executors.newVirtualThreadPerTaskExecutor();
     }
+
+    /** embedding 查询超时隔离：超时后取消等待，不阻塞聊天主线程。 */
+    @Bean(destroyMethod = "shutdown")
+    public ExecutorService embeddingQueryExecutor() {
+        return Executors.newVirtualThreadPerTaskExecutor();
+    }
 }

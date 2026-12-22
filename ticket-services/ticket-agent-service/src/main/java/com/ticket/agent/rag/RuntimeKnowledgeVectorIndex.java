@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.config.AgentAiProperties;
 import com.ticket.agent.entity.KnowledgeChunk;
 import com.ticket.agent.entity.StoredKnowledgeChunk;
+import com.ticket.agent.rag.embedding.ResilientEmbeddingQueryService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.ai.document.Document;
@@ -50,6 +51,8 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
 
     private final EmbeddingModel embeddingModel;
 
+    private final ResilientEmbeddingQueryService embeddingQueryService;
+
     private final AgentAiProperties properties;
 
     private final ElasticsearchKnowledgeStore elasticsearchStore;
@@ -66,6 +69,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
 
     public RuntimeKnowledgeVectorIndex(KnowledgeVersionManager versionManager, KnowledgeBase knowledgeBase,
                                        @Qualifier("knowledgeEmbeddingModel") EmbeddingModel embeddingModel,
+                                       ResilientEmbeddingQueryService embeddingQueryService,
                                        AgentAiProperties properties,
                                        ElasticsearchKnowledgeStore elasticsearchStore,
                                        KnowledgeSnapshotStore snapshotStore,
@@ -73,6 +77,7 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
         this.versionManager = versionManager;
         this.knowledgeBase = knowledgeBase;
         this.embeddingModel = embeddingModel;
+        this.embeddingQueryService = embeddingQueryService;
         this.properties = properties;
         this.elasticsearchStore = elasticsearchStore;
         this.snapshotStore = snapshotStore;
@@ -97,11 +102,8 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
             log.warn("知识库版本缺少向量维度信息 versionId={}，退化为关键词检索", active.versionId());
             return List.of();
         }
-        List<Float> queryVector;
-        try {
-            queryVector = floats(embeddingModel.embed(query));
-        } catch (RuntimeException e) {
-            log.warn("查询向量化失败，本次退化为关键词检索: {}", e.getMessage());
+        List<Float> queryVector = embeddingQueryService.embedQuery(query);
+        if (queryVector.isEmpty()) {
             return List.of();
         }
         if (queryVector.size() != active.dimensions()) {
@@ -282,11 +284,4 @@ public class RuntimeKnowledgeVectorIndex implements KnowledgeVectorSearcher, Kno
         return 0D;
     }
 
-    private List<Float> floats(float[] vector) {
-        List<Float> values = new ArrayList<>(vector.length);
-        for (float value : vector) {
-            values.add(value);
-        }
-        return values;
-    }
 }

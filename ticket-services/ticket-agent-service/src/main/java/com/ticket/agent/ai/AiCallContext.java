@@ -3,6 +3,7 @@ package com.ticket.agent.ai;
 import com.ticket.agent.dto.TokenUsage;
 import com.ticket.agent.enums.AssistantType;
 import org.springframework.ai.chat.client.ChatClientRequest;
+import org.springframework.ai.chat.model.ToolContext;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 
@@ -51,6 +52,9 @@ public final class AiCallContext {
     /** 本轮工具返回的结构化观测，供回答证据一致性校验使用 */
     private final List<ToolObservation> toolObservations = new CopyOnWriteArrayList<>();
 
+    /** 单次模型调用内只读工具结果，用于重复调用复用；写操作后清空 */
+    private final java.util.Map<String, String> readToolResults = new ConcurrentHashMap<>();
+
     private volatile boolean toolsExecuted;
 
     private final AtomicInteger promptTokens = new AtomicInteger();
@@ -81,6 +85,14 @@ public final class AiCallContext {
             return null;
         }
         Object value = toolContext.get(TOOL_CONTEXT_KEY);
+        return value instanceof AiCallContext context ? context : null;
+    }
+
+    public static AiCallContext from(ToolContext toolContext) {
+        if (toolContext == null || toolContext.getContext() == null) {
+            return null;
+        }
+        Object value = toolContext.getContext().get(TOOL_CONTEXT_KEY);
         return value instanceof AiCallContext context ? context : null;
     }
 
@@ -168,6 +180,22 @@ public final class AiCallContext {
     /** 返回当前结构化观测的不可变副本，避免调用方修改内部状态 */
     public List<ToolObservation> toolObservations() {
         return List.copyOf(toolObservations);
+    }
+
+    /** 读取或执行只读工具结果；同一上下文中的并重复调用会复用第一次结果。 */
+    public String readToolResult(String key, java.util.function.Supplier<String> loader) {
+        String cached = readToolResults.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        return readToolResults.computeIfAbsent(key, ignored -> {
+            String loaded = loader.get();
+            return loaded == null ? "" : loaded;
+        });
+    }
+
+    public void clearReadToolResults() {
+        readToolResults.clear();
     }
 
     public Long userId() {

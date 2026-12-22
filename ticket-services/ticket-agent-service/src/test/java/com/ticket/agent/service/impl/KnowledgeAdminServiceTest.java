@@ -12,6 +12,7 @@ import com.ticket.agent.rag.KnowledgeBase;
 import com.ticket.agent.rag.KnowledgeIndexPublisher;
 import com.ticket.agent.rag.KnowledgeSnapshotStore;
 import com.ticket.agent.rag.KnowledgeVersionManager;
+import com.ticket.agent.rag.embedding.ResilientEmbeddingQueryService;
 import com.ticket.agent.repository.KnowledgeRepository;
 import com.ticket.agent.support.InMemoryAgentKvStore;
 import com.ticket.agent.vo.KnowledgeIndexResponse;
@@ -35,6 +36,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -68,8 +70,10 @@ class KnowledgeAdminServiceTest {
         KnowledgeActivationService activationService = new KnowledgeActivationService(repository);
         manager = new KnowledgeVersionManager(repository, knowledgeBase, properties);
         manager.initialize();
+        ResilientEmbeddingQueryService embeddingQueryService = new ResilientEmbeddingQueryService(
+                embedding, properties, Executors.newVirtualThreadPerTaskExecutor());
         service = new KnowledgeAdminServiceImpl(repository, knowledgeBase, manager, publisher, activationService,
-                embedding, properties);
+                embeddingQueryService, properties);
     }
 
     @AfterEach

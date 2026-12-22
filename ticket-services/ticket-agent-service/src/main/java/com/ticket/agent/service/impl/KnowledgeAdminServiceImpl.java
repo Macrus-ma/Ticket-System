@@ -10,6 +10,7 @@ import com.ticket.agent.enums.KnowledgeVersionStatus;
 import com.ticket.agent.rag.KnowledgeBase;
 import com.ticket.agent.rag.KnowledgeIndexPublisher;
 import com.ticket.agent.rag.KnowledgeVersionManager;
+import com.ticket.agent.rag.embedding.ResilientEmbeddingQueryService;
 import com.ticket.agent.repository.KnowledgeRepository;
 import com.ticket.agent.service.KnowledgeAdminService;
 import com.ticket.agent.vo.KnowledgeIndexResponse;
@@ -21,8 +22,6 @@ import com.ticket.common.core.exception.BusinessException;
 import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.ai.embedding.EmbeddingModel;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -55,21 +54,21 @@ public class KnowledgeAdminServiceImpl implements KnowledgeAdminService {
 
     private final KnowledgeActivationService activationService;
 
-    private final EmbeddingModel embeddingModel;
+    private final ResilientEmbeddingQueryService embeddingQueryService;
 
     private final AgentAiProperties properties;
 
     public KnowledgeAdminServiceImpl(KnowledgeRepository knowledgeRepository, KnowledgeBase knowledgeBase,
                                      KnowledgeVersionManager versionManager, KnowledgeIndexPublisher indexPublisher,
                                      KnowledgeActivationService activationService,
-                                     @Qualifier("knowledgeEmbeddingModel") EmbeddingModel embeddingModel,
+                                     ResilientEmbeddingQueryService embeddingQueryService,
                                      AgentAiProperties properties) {
         this.knowledgeRepository = knowledgeRepository;
         this.knowledgeBase = knowledgeBase;
         this.versionManager = versionManager;
         this.indexPublisher = indexPublisher;
         this.activationService = activationService;
-        this.embeddingModel = embeddingModel;
+        this.embeddingQueryService = embeddingQueryService;
         this.properties = properties;
     }
 
@@ -222,7 +221,7 @@ public class KnowledgeAdminServiceImpl implements KnowledgeAdminService {
     private Embedded embedAll(KnowledgeVersion version, List<StoredKnowledgeChunk> chunks) {
         try {
             List<String> texts = chunks.stream().map(StoredKnowledgeChunk::content).toList();
-            List<float[]> vectors = embeddingModel.embed(texts);
+            List<float[]> vectors = embeddingQueryService.embedTexts(texts);
             if (vectors.size() != chunks.size()) {
                 throw new IllegalStateException("embedding 返回数量与片段数量不一致");
             }

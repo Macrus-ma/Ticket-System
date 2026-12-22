@@ -382,6 +382,7 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | RAG_TOP_K / RAG_RRF_K / RAG_RERANK | 否 | 送模型的片段数 / RRF 常数 / 是否重排，默认 3 / 60 / true |
 | EMBEDDING_PROVIDER | 否 | `openai`（默认，OpenAI 兼容 `/v1/embeddings`，支持本机 Ollama）/ `local`（本地哈希向量，离线降级） |
 | EMBEDDING_BASE_URL / EMBEDDING_API_KEY / EMBEDDING_MODEL / EMBEDDING_DIMENSIONS | 否 | 默认 `http://localhost:11434/v1`、空（Ollama 不校验）、`qwen3-embedding:0.6b`、`1024`；远程不可用时回退本地哈希与关键词 |
+| EMBEDDING_TIMEOUT_MS / EMBEDDING_QUERY_CACHE_* / EMBEDDING_CIRCUIT_* | 否 | 查询 embedding 超时（默认 5000ms）、查询向量缓存（默认开启、60 分钟、10000 条，仅非 PII）、按模型熔断（默认 3 次/30s）；失败后退化关键词 |
 | RAG_KNOWLEDGE_VERSION_POLL_MS / RAG_ES_INDEX_PREFIX / RAG_SNAPSHOT_TTL_DAYS | 否 | 多实例 active 版本轮询（默认 2000ms）、ES 索引前缀 `ticket-knowledge`、Redis 快照保留天数 30 |
 | RAG_GUARD_* / ANSWER_JUDGE_* / EVIDENCE_CHECK_MODE / ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED | 否 | 检索门槛、生成后裁判与确定性证据检查（`off/shadow/enforce`，默认 `shadow`）。`ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED` 默认 `true`，开启本地工具 JSON 契约、证据无损去空白和裁判优先级裁剪。普通裁判支持 `judge-model`、`judge-fallback-models` 与独立熔断；`independent-judge-model` 必须配置且不同于回答模型，高风险（工具调用）在 `enforce` 下缺失/失败 fail-closed |
 | MCP_SERVER_URL | 否 | agent 连接的 MCP Server 地址，默认 `http://localhost:8086`（MCP 服务端已内置在 agent 同进程） |

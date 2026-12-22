@@ -59,6 +59,13 @@ ticket:
       dimensions: ${EMBEDDING_DIMENSIONS:1024}
       base-url: ${EMBEDDING_BASE_URL:http://localhost:11434/v1}
       model: ${EMBEDDING_MODEL:qwen3-embedding:0.6b}
+      timeout-ms: ${EMBEDDING_TIMEOUT_MS:5000}
+      query-cache-enabled: ${EMBEDDING_QUERY_CACHE_ENABLED:true}
+      query-cache-ttl-minutes: ${EMBEDDING_QUERY_CACHE_TTL_MINUTES:60}
+      query-cache-max-size: ${EMBEDDING_QUERY_CACHE_MAX_SIZE:10000}
+      circuit-breaker:
+        failure-threshold: ${EMBEDDING_CIRCUIT_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${EMBEDDING_CIRCUIT_COOLDOWN_MS:30000}
     # ---------- 知识库版本与向量索引（ES 3 节点 + Redis 快照降级）----------
     knowledge:
       # 多实例短轮询 active 版本，发布/回滚后最多延迟一个周期自动生效

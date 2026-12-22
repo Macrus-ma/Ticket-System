@@ -16,12 +16,15 @@ import org.springframework.ai.model.tool.ToolExecutionResult;
 import org.springframework.ai.tool.definition.ToolDefinition;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 工具调用管理器装饰器：不改 Spring AI 的工具执行/确认逻辑，只在每轮工具执行前后记录耗时与 token。
  * 轮次上限由内层顾问在模型调用前剥离工具实现，因此这里把总调用/单工具上限关闭，避免两套预算互相干扰。
  */
 public class TracingToolCallingManager implements ToolCallingManager {
+
+    private static final Set<String> WRITE_TOOL_NAMES = Set.of("createOrder", "refundTicket", "changeTicket");
 
     private final ToolCallingManager delegate;
 
@@ -52,6 +55,10 @@ public class TracingToolCallingManager implements ToolCallingManager {
         long start = System.currentTimeMillis();
         List<String> tools = toolNames(chatResponse);
         int round = context == null ? 0 : context.currentModelRound();
+        boolean writeToolRound = tools.stream().anyMatch(WRITE_TOOL_NAMES::contains);
+        if (context != null && writeToolRound) {
+            context.clearReadToolResults();
+        }
         try {
             ToolExecutionResult result = decisions == null
                     ? delegate.executeToolCalls(prompt, chatResponse)
@@ -64,6 +71,9 @@ public class TracingToolCallingManager implements ToolCallingManager {
                 context.observeUsage(usage);
                 recorder.recordToolRound(context, round, System.currentTimeMillis() - start,
                         usage.totalTokens(), tools, "成功");
+                if (writeToolRound) {
+                    context.clearReadToolResults();
+                }
             }
             return result;
         } catch (ToolCallConfirmationRequiredException e) {

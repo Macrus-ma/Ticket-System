@@ -2,6 +2,7 @@ package com.ticket.agent.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.ai.PiiMaskingToolCallback;
+import com.ticket.agent.ai.ReadToolMemoizingCallback;
 import com.ticket.agent.ai.ToolContractCallback;
 import com.ticket.agent.config.AgentAiProperties;
 import com.ticket.agent.enums.AssistantType;
@@ -44,6 +45,12 @@ class ChatToolFactory {
     private static final Set<String> AGENT_READ_TOOL_NAMES = Set.of(
             "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder");
 
+    /** 只对明确只读的工具启用结果复用；未知 MCP 工具与写工具不缓存。 */
+    private static final Set<String> READ_ONLY_TOOL_NAMES = Set.of(
+            "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder",
+            "getMyTickets", "getTicketDetail", "getOrderDetail", "getChangeOptions", "getRefundQuote",
+            "getServiceList", "getServiceHealth", "getJvmMetrics", "queryOperationLogs", "queryAiTraces");
+
     ToolCallback[] callbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii,
                                             boolean allowAgentWrites) {
         List<ToolCallback> localCallbacks = new ArrayList<>();
@@ -69,12 +76,19 @@ class ChatToolFactory {
         boolean fidelityEnabled = agentAiProperties.getGuard().isEvidenceFidelityEnabled();
         for (ToolCallback callback : localCallbacks) {
             ToolCallback masked = new PiiMaskingToolCallback(callback, pii);
-            callbacks.add(fidelityEnabled ? new ToolContractCallback(masked, objectMapper) : masked);
+            ToolCallback visible = fidelityEnabled ? new ToolContractCallback(masked, objectMapper) : masked;
+            callbacks.add(memoizeIfReadOnly(visible));
         }
         for (ToolCallback callback : externalCallbacks) {
-            callbacks.add(new PiiMaskingToolCallback(callback, pii));
+            callbacks.add(memoizeIfReadOnly(new PiiMaskingToolCallback(callback, pii)));
         }
         return callbacks.toArray(ToolCallback[]::new);
+    }
+
+    private ToolCallback memoizeIfReadOnly(ToolCallback callback) {
+        return READ_ONLY_TOOL_NAMES.contains(callback.getToolDefinition().name())
+                ? new ReadToolMemoizingCallback(callback, objectMapper)
+                : callback;
     }
 
     TicketTools ticketTools(Long userId, String chatId) {

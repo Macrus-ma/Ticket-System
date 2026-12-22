@@ -7,6 +7,7 @@ import com.ticket.agent.entity.KnowledgeVersion;
 import com.ticket.agent.entity.StoredKnowledgeChunk;
 import com.ticket.agent.enums.KnowledgeVersionStatus;
 import com.ticket.agent.rag.embedding.LocalHashEmbeddingModel;
+import com.ticket.agent.rag.embedding.ResilientEmbeddingQueryService;
 import com.ticket.agent.repository.KnowledgeRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -16,6 +17,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -67,8 +69,9 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
         manager.initialize();
         FakeElasticsearchStore es = new FakeElasticsearchStore(true);
         es.result = List.of(new KnowledgeChunk("ES 命中", "不应返回", "退票", "es.md"));
+        AgentAiProperties properties = new AgentAiProperties();
         RuntimeKnowledgeVectorIndex index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, null,
-                new AgentAiProperties(), es, null, null);
+                queryService(null, properties), properties, es, null, null);
 
         List<KnowledgeChunk> hits = index.searchKeyword("退票手续费", 3);
 
@@ -160,8 +163,15 @@ class RuntimeKnowledgeVectorIndexKeywordTest {
             manager.initialize();
             this.es = new FakeElasticsearchStore(esEnabled);
             EmbeddingModel embedding = new LocalHashEmbeddingModel(dimensions);
-            this.index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, embedding, properties, es, null, null);
+            this.index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, embedding,
+                    queryService(embedding, properties), properties, es, null, null);
         }
+    }
+
+    private static ResilientEmbeddingQueryService queryService(EmbeddingModel embedding,
+                                                               AgentAiProperties properties) {
+        return new ResilientEmbeddingQueryService(embedding, properties,
+                Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** 代理式假 ES：只记录关键词请求并按配置返回/抛错；基类未配置 URI 保持关闭，避免任何真实连接 */

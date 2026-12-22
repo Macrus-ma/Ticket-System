@@ -6,6 +6,7 @@ import com.ticket.agent.entity.KnowledgeDocument;
 import com.ticket.agent.entity.KnowledgeVersion;
 import com.ticket.agent.entity.StoredKnowledgeChunk;
 import com.ticket.agent.enums.KnowledgeVersionStatus;
+import com.ticket.agent.rag.embedding.ResilientEmbeddingQueryService;
 import com.ticket.agent.repository.KnowledgeRepository;
 import com.ticket.agent.support.InMemoryAgentKvStore;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +21,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.Executors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -63,7 +65,7 @@ class RuntimeKnowledgeVectorIndexDegradationTest {
         };
 
         RuntimeKnowledgeVectorIndex index = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, embedding,
-                properties, failingEs, snapshotStore, new ObjectMapper());
+                queryService(embedding, properties), properties, failingEs, snapshotStore, new ObjectMapper());
         List<KnowledgeVectorSearcher.VectorHit> hits = index.search("退票手续费", 3);
 
         assertThat(hits).singleElement().satisfies(hit -> {
@@ -74,7 +76,7 @@ class RuntimeKnowledgeVectorIndexDegradationTest {
         // Redis 也故障：不抛异常、返回空列表，HybridRetriever 会自然退化为关键词结果
         kvStore.setAvailable(false);
         RuntimeKnowledgeVectorIndex noCacheIndex = new RuntimeKnowledgeVectorIndex(manager, knowledgeBase, embedding,
-                properties, failingEs, snapshotStore, new ObjectMapper());
+                queryService(embedding, properties), properties, failingEs, snapshotStore, new ObjectMapper());
         assertThat(noCacheIndex.search("退票手续费", 3)).isEmpty();
     }
 
@@ -95,6 +97,11 @@ class RuntimeKnowledgeVectorIndexDegradationTest {
                 return new float[]{1f, 0f};
             }
         };
+    }
+
+    private ResilientEmbeddingQueryService queryService(EmbeddingModel embedding, AgentAiProperties properties) {
+        return new ResilientEmbeddingQueryService(embedding, properties,
+                Executors.newVirtualThreadPerTaskExecutor());
     }
 
     /** 1500 条合成片段验证容量场景下 Redis 快照降级仍可用；目标片段向量与查询一致 */
