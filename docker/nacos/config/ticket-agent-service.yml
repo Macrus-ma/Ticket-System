@@ -6,54 +6,117 @@ ticket:
   ai:
     enabled: ${AI_ENABLED:true}
     max-history-messages: ${AI_MAX_HISTORY_MESSAGES:10}
-    default-model: ${AI_DEFAULT_MODEL:deepseek-chat}
+    # ---------- MCP 工具目录 ----------
+    # MCP Server 不可用时的重试冷却时间：期间运维助手只使用本地 OpsTools，避免每个请求都等超时
     mcp:
-      # MCP Server 不可用时的重试冷却时间，避免每个请求都等超时
       retry-cooldown-ms: ${AI_MCP_RETRY_COOLDOWN_MS:30000}
+    default-model: ${AI_DEFAULT_MODEL:deepseek-chat}
+    # ---------- RAG（向量 + 关键词混合检索 + 重排）----------
     rag:
       # 1=纯关键词 BM25；2=向量+关键词混合检索+RRF+重排
       version: ${RAG_VERSION:2}
+      # es=默认（ES 可用时走 ES，异常回退内存/快照）；memory=小语料/单实例优先内存 BM25 + 内存向量（不访问 ES）
+      retrieval-mode: ${RAG_RETRIEVAL_MODE:es}
       top-k: ${RAG_TOP_K:3}
       candidate-multiplier: ${RAG_CANDIDATE_MULTIPLIER:3}
       rrf-k: ${RAG_RRF_K:60}
       rerank: ${RAG_RERANK:true}
       similarity-threshold: ${RAG_SIMILARITY_THRESHOLD:0.1}
+      # 默认开启 cross-encoder 精排；模型缺失/加载失败只告警并回退启发式重排，不阻止启动。
+      # 默认路径按用户目录解析，可用 RAG_CROSS_ENCODER_MODEL_PATH/TOKENIZER_PATH 覆盖。
+      cross-encoder:
+        enabled: ${RAG_CROSS_ENCODER_ENABLED:true}
+        model-path: ${RAG_CROSS_ENCODER_MODEL_PATH:${user.home}/.ticket-models/bge-reranker-base/onnx/model_quantized.onnx}
+        tokenizer-path: ${RAG_CROSS_ENCODER_TOKENIZER_PATH:${user.home}/.ticket-models/bge-reranker-base/tokenizer.json}
+        max-length: ${RAG_CROSS_ENCODER_MAX_LENGTH:512}
+        thread-count: ${RAG_CROSS_ENCODER_THREAD_COUNT:1}
+        max-candidates: ${RAG_CROSS_ENCODER_MAX_CANDIDATES:10}
+      coverage-weight: 0.45
+      title-weight: 0.15
+      vector-weight: 0.40
+    # ---------- 模型熔断 ----------
+    # 连续失败达到阈值就打开熔断，冷却期内直接走降级回答，避免每个请求都等模型超时；
+    # 冷却结束进入半开，只放一个探测请求，成功即关闭。
     circuit-breaker:
-      # 连续失败达到阈值就打开熔断；冷却结束进入半开，只放一个探测请求
       failure-threshold: ${AI_CIRCUIT_FAILURE_THRESHOLD:3}
       cooldown-ms: ${AI_CIRCUIT_COOLDOWN_MS:30000}
-    # 工具调用轮次上限：达到后下一轮强制不带工具，要求模型基于已有结果收尾
+    # ---------- 工具轮次与写操作确认 ----------
+    # 每轮指一次模型响应触发的工具执行；达到上限后下一轮强制不带工具，要求模型基于已有结果收尾。
     tool-calling:
       max-rounds: ${AI_TOOL_MAX_ROUNDS:5}
-    # 跨轮下单幂等键保留时长
+      agent-write-enabled: ${AI_AGENT_WRITE_ENABLED:false}
+    # 跨轮下单幂等键保留时长，需覆盖订单 5 分钟落单窗口与用户追问间隔。
     order-idempotency:
       ttl-minutes: ${AI_ORDER_IDEMPOTENCY_TTL_MINUTES:30}
-    # 写操作两步确认单有效期（一次性消费）
+    # 写操作两步确认单有效期，一次性消费。
     confirmation:
       ttl-minutes: ${AI_CONFIRMATION_TTL_MINUTES:5}
+    # ---------- Embedding（向量化）----------
     embedding:
-      # openai/ollama：OpenAI 兼容 /embeddings；local：本地哈希向量（离线降级）
+      # openai/ollama：任意 OpenAI 兼容 /embeddings 接口；local：本地哈希向量（离线降级）
+      # 默认接本机 Ollama qwen3-embedding:0.6b（1024 维）；不可用时自动退化为关键词检索
       provider: ${EMBEDDING_PROVIDER:openai}
       dimensions: ${EMBEDDING_DIMENSIONS:1024}
       base-url: ${EMBEDDING_BASE_URL:http://localhost:11434/v1}
       model: ${EMBEDDING_MODEL:qwen3-embedding:0.6b}
-    # 知识库版本化：多实例短轮询 active 版本；ES 多节点 + Redis 快照降级
+    # ---------- 知识库版本与向量索引（ES 3 节点 + Redis 快照降级）----------
     knowledge:
+      # 多实例短轮询 active 版本，发布/回滚后最多延迟一个周期自动生效
       version-poll-interval-ms: ${RAG_KNOWLEDGE_VERSION_POLL_MS:2000}
       index-prefix: ${RAG_ES_INDEX_PREFIX:ticket-knowledge}
+      # 逗号分隔多节点，ES 客户端节点轮询与故障摘除；留空则跳过 ES
       elasticsearch-uris: ${ELASTICSEARCH_URIS:}
       elasticsearch-timeout-ms: ${ELASTICSEARCH_TIMEOUT_MS:3000}
       snapshot-ttl-days: ${RAG_SNAPSHOT_TTL_DAYS:30}
-    # 拒答门槛与生成后模型裁判（阈值来自 41+3 题与留出集校准）
+      snapshot-key-prefix: ticket:agent:knowledge:snapshot
+    # 拒答门槛与生成后模型裁判，校准口径见 docs/ai-eval.md
     guard:
       enabled: ${RAG_GUARD_ENABLED:true}
       min-evidence-count: ${RAG_GUARD_MIN_EVIDENCE_COUNT:1}
       min-score: ${RAG_GUARD_MIN_SCORE:0.25}
-      min-coverage: ${RAG_GUARD_MIN_COVERAGE:0.03}
-      min-vector-similarity: ${RAG_GUARD_MIN_VECTOR_SIMILARITY:0.49}
+      min-coverage: ${RAG_GUARD_MIN_COVERAGE:0.036}
+      min-vector-similarity: ${RAG_GUARD_MIN_VECTOR_SIMILARITY:0.47}
+      # 关键词降级/本地哈希向量阈值单独校准，避免与真实语义 embedding 混用口径
       keyword-min-score: ${RAG_GUARD_KEYWORD_MIN_SCORE:0.3}
       keyword-min-coverage: ${RAG_GUARD_KEYWORD_MIN_COVERAGE:0.2}
       local-hash-min-vector-similarity: ${RAG_GUARD_LOCAL_HASH_MIN_VECTOR_SIMILARITY:0.15}
       judge-enabled: ${ANSWER_JUDGE_ENABLED:true}
+      # 留空复用当前回答模型；配置后使用独立裁判模型
       judge-model: ${ANSWER_JUDGE_MODEL:}
       judge-timeout-ms: ${ANSWER_JUDGE_TIMEOUT_MS:15000}
+    # ---------- 成本治理、答案缓存与 AI 限流 ----------
+    budget:
+      enabled: ${AI_BUDGET_ENABLED:true}
+      user-daily-tokens: ${AI_BUDGET_USER_DAILY_TOKENS:200000}
+      session-tokens: ${AI_BUDGET_SESSION_TOKENS:50000}
+      warning-ratio: ${AI_BUDGET_WARNING_RATIO:0.8}
+      session-ttl-minutes: ${AI_BUDGET_SESSION_TTL_MINUTES:1440}
+      exhausted-reply: "当前 AI 用量已达到上限，已降级为规则库离线回答。"
+    cache:
+      enabled: ${AI_ANSWER_CACHE_ENABLED:true}
+      ttl-minutes: ${AI_ANSWER_CACHE_TTL_MINUTES:30}
+      prompt-version: ${AI_ANSWER_CACHE_PROMPT_VERSION:rule-v1}
+    rate-limit:
+      enabled: ${AI_RATE_LIMIT_ENABLED:true}
+      max-requests-per-minute: ${AI_RATE_LIMIT_MAX_REQUESTS_PER_MINUTE:30}
+    memory:
+      preference-ttl-days: ${AI_MEMORY_PREFERENCE_TTL_DAYS:7}
+      max-preferences: ${AI_MEMORY_MAX_PREFERENCES:20}
+      max-preference-length: ${AI_MEMORY_MAX_PREFERENCE_LENGTH:200}
+      summary-ttl-hours: ${AI_MEMORY_SUMMARY_TTL_HOURS:24}
+      summary-max-chars: ${AI_MEMORY_SUMMARY_MAX_CHARS:600}
+      summary-recent-messages: ${AI_MEMORY_SUMMARY_RECENT_MESSAGES:6}
+    # 任务到模型/fallback 路由；留空时继续使用 default-model，且只接受已配置 Key 的模型
+    task-routing:
+      agent:
+        model: ${AI_TASK_AGENT_MODEL:}
+        fallbacks: ${AI_TASK_AGENT_FALLBACKS:}
+      rule:
+        model: ${AI_TASK_RULE_MODEL:}
+        fallbacks: ${AI_TASK_RULE_FALLBACKS:}
+      assistant:
+        model: ${AI_TASK_ASSISTANT_MODEL:}
+        fallbacks: ${AI_TASK_ASSISTANT_FALLBACKS:}
+      ops:
+        model: ${AI_TASK_OPS_MODEL:}
+        fallbacks: ${AI_TASK_OPS_FALLBACKS:}

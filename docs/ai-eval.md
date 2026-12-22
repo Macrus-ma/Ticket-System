@@ -8,6 +8,12 @@
 > （1024 维）；ES 为 9.4.9 + 内置 `cjk` analyzer；cross-encoder 默认开启（`bge-reranker-base` ONNX）；
 > 生成模型与裁判模型均为 `deepseek-chat`。机器可读结果同步在 `docs/eval/`。
 
+### 部署前核对
+
+语义检索默认门槛为 `min-coverage=0.036`、`min-vector-similarity=0.47`。修改调参项时同步更新 Agent 的 `application.yml` 和 `docker/nacos/config/ticket-agent-service.yml`，运行 `AgentConfigurationParityTest`。模型清单和凭据留在应用侧，密钥通过环境注入。
+
+已有环境需先比对 `ticket-system` 组的 `ticket-agent-service.yml`，保留业务定制后单独发布。检查容器内的 `RAG_GUARD_MIN_COVERAGE`、`RAG_GUARD_MIN_VECTOR_SIMILARITY` 和 `RAG_RETRIEVAL_MODE`，显式值会覆盖模板占位符的默认值。更新 Compose 环境后重新创建 Agent 容器。精排模型路径必须在容器内可读，实际加载状态见 `/api/agent/observability/rag`。
+
 ## 当前口径（2026-12-20）
 
 ### 结论摘要
