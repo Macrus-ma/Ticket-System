@@ -33,6 +33,8 @@ com.ticket.trade.service.impl.order.SeatHold
 com.ticket.trade.service.impl.order.OrderAdmissionService
 com.ticket.trade.service.impl.order.OrderReservationServiceImpl
 com.ticket.trade.metrics.order.ShardPoolMetrics
+com.ticket.trade.metrics.order.MapperTraceInterceptor
+com.ticket.trade.metrics.order.TracedPoolMetrics
 com.ticket.trade.repository.impl.order.OrderRepositoryImpl
 com.ticket.trade.service.impl.order.OrderCreationServiceImpl
 com.ticket.trade.service.impl.order.OrderTicketUserService

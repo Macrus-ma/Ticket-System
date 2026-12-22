@@ -4,6 +4,7 @@ import com.ticket.common.sharding.config.ShardingProperties;
 import com.zaxxer.hikari.HikariDataSource;
 import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.tracing.Tracer;
 import lombok.RequiredArgsConstructor;
 import org.apache.shardingsphere.driver.jdbc.core.connection.ShardingSphereConnection;
 import org.springframework.boot.ApplicationArguments;
@@ -22,6 +23,7 @@ public class ShardPoolMetrics implements ApplicationRunner {
     private final DataSource dataSource;
     private final ShardingProperties properties;
     private final MeterRegistry registry;
+    private final Tracer tracer;
 
     @Override
     public void run(ApplicationArguments args) throws SQLException {
@@ -31,7 +33,9 @@ public class ShardPoolMetrics implements ApplicationRunner {
                     getContextManager().getDatabase(properties.getDatabaseName());
             for (DataSource pool : database.getResourceMetaData().getDataSources().values()) {
                 if (pool instanceof HikariDataSource hikari && hikari.getMetricsTrackerFactory() == null) {
-                    hikari.setMetricsTrackerFactory(new MicrometerMetricsTrackerFactory(registry));
+                    var metrics = new MicrometerMetricsTrackerFactory(registry);
+                    hikari.setMetricsTrackerFactory((name, stats) ->
+                            new TracedPoolMetrics(metrics.create(name, stats), tracer, name));
                 }
             }
         }

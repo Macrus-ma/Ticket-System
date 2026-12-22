@@ -30,8 +30,9 @@ class ShardPoolMetricsTest {
             when(connection.getContextManager().getDatabase("test").getResourceMetaData().getDataSources()).
                     thenReturn(Map.of(new StorageNode("ds_0"), pool,
                             new StorageNode("ds_1"), configured, new StorageNode("other"), source));
-            new ShardPoolMetrics(source, props, registry).run(null);
-            assertInstanceOf(MicrometerMetricsTrackerFactory.class, pool.getMetricsTrackerFactory());
+            new ShardPoolMetrics(source, props, registry, io.micrometer.tracing.Tracer.NOOP).run(null);
+            assertInstanceOf(TracedPoolMetrics.class,
+                    pool.getMetricsTrackerFactory().create("test", mock()));
             assertSame(tracker, configured.getMetricsTrackerFactory());
             verify(connection).close();
         }
