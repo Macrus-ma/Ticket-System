@@ -76,9 +76,10 @@ public class OrderRepositoryImpl extends ServiceImpl<OrderMapper, Order> impleme
             throw new BusinessException(ResultCode.PARAM_ERROR, "按幂等键查询订单必须携带 userId 与 clientToken");
         }
         Order order = baseMapper.selectOne(new LambdaQueryWrapper<Order>().
+                select(Order::getOrderNumber).
                 eq(Order::getUserId, userId).
                 eq(Order::getClientToken, clientToken));
-        return attachChildren(order);
+        return Optional.ofNullable(order).flatMap(found -> findByOrderNumber(found.getOrderNumber()));
     }
 
     @Override

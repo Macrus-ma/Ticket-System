@@ -34,7 +34,7 @@ class SeatHoldTest {
 
     private final SimpleMeterRegistry metrics = new SimpleMeterRegistry();
     private final StringRedisTemplate redis = mock(StringRedisTemplate.class);
-    private final SeatHold hold = new SeatHold(redis, metrics, true);
+    private final SeatHold hold = new SeatHold(redis, metrics, true, true);
     private final OrderTicketUserService users = mock(OrderTicketUserService.class);
     private final PurchaseAdmissionService purchase = mock(PurchaseAdmissionService.class);
     private final QuotaRepository quotas = mock(QuotaRepository.class);
@@ -47,6 +47,25 @@ class SeatHoldTest {
     private final List<TicketUserDTO> buyers = List.of(new TicketUserDTO(4L, 1L, "A", 1, "sample", null));
     private final List<String> keys = List.of("ticket:order:seat-hold:{3}:A");
     private final SeatDTO seat = new SeatDTO(6L, "A", 1, 2, "南", BigDecimal.TEN, 0);
+
+    @Test
+    void precheckOnlyReadsSelectedSeatsAndFallsBackOnRedisFailure() {
+        assertThat(new SeatHold(redis, metrics, true, false).occupied(order)).isFalse();
+        assertThat(hold.occupied(command("AUTO", null))).isFalse();
+        verifyNoInteractions(redis);
+
+        when(redis.countExistingKeys(keys)).thenReturn(1L, 0L, null).
+                thenThrow(new RedisConnectionFailureException("offline"));
+        assertThat(hold.occupied(order)).isTrue();
+        assertThat(hold.occupied(order)).isFalse();
+        assertThat(hold.occupied(order)).isFalse();
+        assertThat(hold.occupied(order)).isFalse();
+        verify(redis, times(4)).countExistingKeys(keys);
+        verifyNoMoreInteractions(redis);
+        assertThat(metrics.get("ticket.order.create.precheck").timer().count()).isEqualTo(4);
+        assertThat(metrics.get("ticket.order.seat.precheck").tag("result", "fallback").counter().count()).
+                isEqualTo(1);
+    }
 
     private OrderCreateCommand command(String mode, Long show) {
         return new OrderCreateCommand(1L, 2L, 3L, 1, List.of(4L), "token",
@@ -107,7 +126,7 @@ class SeatHoldTest {
 
     @Test
     void otherModesAndDisabledGateLeaveRedisUntouched() {
-        SeatHold disabled = new SeatHold(redis, metrics, false);
+        SeatHold disabled = new SeatHold(redis, metrics, false, true);
         disabled.claim("n", order);
         disabled.release("n", order);
         hold.claim("n", command("AUTO", null));

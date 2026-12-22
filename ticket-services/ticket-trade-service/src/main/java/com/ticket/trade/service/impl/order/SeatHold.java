@@ -27,12 +27,32 @@ public class SeatHold {
     private final StringRedisTemplate redis;
     private final MeterRegistry metrics;
     private final boolean enabled;
+    private final boolean precheckEnabled;
 
     public SeatHold(StringRedisTemplate redis, MeterRegistry metrics,
-                    @Value("${ticket.order.seat-hold-enabled:true}") boolean enabled) {
+                    @Value("${ticket.order.seat-hold-enabled:true}") boolean enabled,
+                    @Value("${ticket.order.seat-precheck-enabled:true}") boolean precheckEnabled) {
         this.redis = redis;
         this.metrics = metrics;
         this.enabled = enabled;
+        this.precheckEnabled = precheckEnabled;
+    }
+
+    // 仅提前排除已有持有人的请求，未命中时仍须校验购票人并用 Lua 原子预占。
+    boolean occupied(OrderCreateCommand command) {
+        if (!precheckEnabled || !applies(command)) {
+            return false;
+        }
+        try {
+            Long count = metrics.timer("ticket.order.create.precheck").
+                    record(() -> redis.countExistingKeys(keys(command)));
+            boolean busy = count != null && count > 0;
+            metrics.counter("ticket.order.seat.precheck", "result", busy ? "busy" : "free").increment();
+            return busy;
+        } catch (DataAccessException unavailable) {
+            metrics.counter("ticket.order.seat.precheck", "result", "fallback").increment();
+            return false;
+        }
     }
 
     void claim(String number, OrderCreateCommand command) {

@@ -62,6 +62,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         RETRY
     }
 
+    private final SeatHold seatHold;
     private final OrderMetrics orderMetrics;
     private final OrderRepository orderRepository;
     private final OrderPersistenceService orderPersistenceService;
@@ -81,7 +82,8 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                                 OrderAdmissionService admissionService,
                                 OrderDelayQueueRepository orderDelayQueueRepository,
                                 ObjectMapper objectMapper,
-                                MeterRegistry meterRegistry, OrderMetrics orderMetrics) {
+                                MeterRegistry meterRegistry, OrderMetrics orderMetrics, SeatHold seatHold) {
+        this.seatHold = seatHold;
         this.orderMetrics = orderMetrics;
         this.orderRepository = orderRepository;
         this.orderPersistenceService = orderPersistenceService;
@@ -135,6 +137,7 @@ public class OrderCreationServiceImpl implements OrderCreationService {
             }
             return legacy.get();
         }
+        boolean occupied = seatHold.occupied(normalized);
         LocalDateTime now = LocalDateTime.now().truncatedTo(ChronoUnit.MILLIS);
         OrderRequest request = OrderRequest.builder().
                 orderNumber(SnowflakeIdGenerator.getInstance().nextOrderNumber(userId)).
@@ -142,8 +145,9 @@ public class OrderCreationServiceImpl implements OrderCreationService {
                 clientToken(token).
                 fingerprint(fingerprint).
                 commandJson(json).
-                state(OrderRequest.ADMITTING).
-                nextAttemptAt(now.plusSeconds(CLAIM_SECONDS)).
+                state(occupied ? OrderRequest.FAILED : OrderRequest.ADMITTING).
+                failureCode(occupied ? ResultCode.CONFLICT.getCode() : null).
+                nextAttemptAt(occupied ? now : now.plusSeconds(CLAIM_SECONDS)).
                 deadlineAt(now.plusMinutes(5)).
                 build();
         try {
@@ -151,6 +155,10 @@ public class OrderCreationServiceImpl implements OrderCreationService {
         } catch (DuplicateKeyException e) {
             OrderRequest winner = orderRequestMapper.findByToken(userId, token).orElseThrow(() -> e);
             return replay(winner, normalized, fingerprint, context);
+        }
+        // 同 token 重试由唯一键和 replay 优先裁决，只有新登记的请求才采用预检查结果。
+        if (occupied) {
+            throw new BusinessException(ResultCode.CONFLICT, "所选座位正在被其他用户预占，请稍后重新选座");
         }
         return admitAndCreate(request, normalized, context);
     }
