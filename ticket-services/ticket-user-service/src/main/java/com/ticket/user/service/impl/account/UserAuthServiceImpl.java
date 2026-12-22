@@ -115,7 +115,7 @@ public class UserAuthServiceImpl implements UserAuthService {
 
         String nickName = resolveNickName(command.nickName(), mobile, email);
         User user = new User(
-                SnowflakeIdGenerator.getInstance().nextId(),
+                SnowflakeIdGenerator.getInstance().nextUserId(),
                 mobile,
                 passwordEncoder.encode(command.password()),
                 nickName,

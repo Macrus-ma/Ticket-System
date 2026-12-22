@@ -81,6 +81,13 @@ final class TicketStack implements AutoCloseable {
     final AtomicInteger webhookAttempts = new AtomicInteger();
     final AtomicInteger webhookDeliveries = new AtomicInteger();
 
+    private Path userBenchmarkJar;
+
+    TicketStack(Path logs, Path userBenchmarkJar) {
+        this(logs);
+        this.userBenchmarkJar = userBenchmarkJar;
+    }
+
     TicketStack(Path logs) {
         this.logs = logs;
         this.identityKeys = logs.resolve("identities");
@@ -222,6 +229,13 @@ final class TicketStack implements AutoCloseable {
 
     private Path tradeBenchmarkJar;
 
+    void upgradeUserService() throws Exception {
+        stop("user");
+        userBenchmarkJar = null;
+        startService("user", true, false, List.of());
+        awaitHealthy("user");
+    }
+
     void restartTrade(Path jar, List<String> arguments) throws Exception {
         stop("trade");
         tradeBenchmarkJar = jar;
@@ -269,6 +283,9 @@ final class TicketStack implements AutoCloseable {
         String jarDirectory = System.getProperty("ticket.test.jarDirectory");
         Path jar = (jarDirectory == null ? ROOT.resolve("ticket-services").resolve(name).resolve("target")
                 : ROOT.resolve(jarDirectory)).resolve(name + "-1.0.0.jar");
+        if (app.equals("user") && userBenchmarkJar != null) {
+            jar = userBenchmarkJar;
+        }
         if (app.equals("trade") && tradeBenchmarkJar != null) {
             jar = tradeBenchmarkJar;
         }

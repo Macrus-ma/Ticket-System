@@ -1,5 +1,6 @@
 package com.ticket.common.sharding.algorithm;
 
+import com.ticket.common.core.util.SnowflakeIdGenerator;
 import org.apache.shardingsphere.sharding.api.sharding.complex.ComplexKeysShardingValue;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -45,9 +46,38 @@ class CompositeModShardingAlgorithmTest {
         assertEquals(TABLES, algorithm.doSharding(TABLES, input("order_number", "1000003", "invalid")));
     }
 
+    @Test
+    void userOrderPaymentAndRefundKeepTheirOriginalRoutingRules() {
+        var ids = SnowflakeIdGenerator.getInstance();
+        for (int index = 0; index < 16; index++) {
+            long user = index < 8 ? 123000L + index : ids.nextUserId();
+            String order = ids.nextOrderNumber(user);
+            assertEquals(user % 10000, Long.parseLong(order.substring(order.length() - 4)));
+            for (var key : List.of(input("user_id", user), input("order_number", order))) {
+                assertEquals(Set.of("ds_" + user / 4 % 2),
+                        Set.copyOf(algorithm("database").doSharding(DATABASES, key)));
+                assertEquals(Set.of("d_order_" + user % 4),
+                        Set.copyOf(algorithm("table").doSharding(TABLES, key)));
+            }
+            String suffix = order.substring(order.length() - 4);
+            for (var key : List.of(input("order_number", order), input("out_order_no", "P" + order),
+                    input("out_order_no", "PC123-" + suffix), input("out_order_no", "CR123-" + suffix))) {
+                assertEquals(Set.of("ds_" + user / 2 % 2),
+                        Set.copyOf(algorithm("database", 2).doSharding(DATABASES, key)));
+                assertEquals(Set.of("d_order_" + user % 2),
+                        Set.copyOf(algorithm("table", 2).doSharding(TABLES.subList(0, 2), key)));
+            }
+        }
+    }
+
     private CompositeModShardingAlgorithm algorithm(String target) {
+        return algorithm(target, 4);
+    }
+
+    private CompositeModShardingAlgorithm algorithm(String target, int tableCount) {
         Properties properties = new Properties();
         properties.setProperty("target", target);
+        properties.setProperty("table-count", Integer.toString(tableCount));
         properties.setProperty("table-prefix", "d_order_");
         var algorithm = new CompositeModShardingAlgorithm();
         algorithm.init(properties);
