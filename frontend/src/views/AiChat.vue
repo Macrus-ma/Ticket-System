@@ -118,10 +118,6 @@ watch(activeType, (type) => {
   if (type === 3) {
     loadMcpStatus()
   }
-  nextTick(() => {
-    scrollToBottom()
-    inputRef.value?.focus()
-  })
 })
 
 async function loadModels() {

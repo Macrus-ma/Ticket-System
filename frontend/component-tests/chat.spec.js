@@ -140,6 +140,22 @@ it('CRLF 被拆到多个 chunk 时仍能解析 progress 事件', async () => {
   expect(onDone).toHaveBeenCalledWith({ chatId: 'chat', traceId: 'trace' })
 })
 
+it('切换助手标签不会强制聚焦输入框导致页面滚动', async () => {
+  const focus = vi.spyOn(HTMLTextAreaElement.prototype, 'focus')
+  const page = mount(AiChat)
+
+  try {
+    await page.findAll('.assistant-tab')
+      .find((button) => button.text().includes('贴心助手'))
+      .trigger('click')
+    await flushPromises()
+
+    expect(focus).not.toHaveBeenCalled()
+  } finally {
+    focus.mockRestore()
+  }
+})
+
 it.each(['确认执行', '取消'])('写操作需用户手动%s，处理后不再显示可点击的确认操作', async action => {
   vi.spyOn(agentApi, 'streamChat').mockImplementation(async ({ onConfirmation, onDone }) => {
     onConfirmation({ confirmationId: 'c1', items: [{ toolName: 'createOrder', programTitle: '演出' }] })
