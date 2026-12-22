@@ -27,6 +27,10 @@ final class SeatProbe implements AutoCloseable {
         if (pools.isEmpty()) {
             throw new IllegalStateException("Missing Hikari metrics");
         }
+        for (String pool : pools) {
+            var max = metric("hikaricp.connections.max?tag=pool:" + pool);
+            report.put(pool + ".max", max.at("/measurements/0/value").asInt(-1));
+        }
         before = snapshot();
         start = System.nanoTime();
         sampler.scheduleWithFixedDelay(this::sample, 0, 250, TimeUnit.MILLISECONDS);
@@ -82,6 +86,11 @@ final class SeatProbe implements AutoCloseable {
         for (String field : List.of("COUNT_INSERT", "COUNT_UPDATE")) {
             counters.put(field, Double.parseDouble(CommerceIT.scalar(stack, "SELECT SUM(" + field +
                     ") FROM performance_schema.table_io_waits_summary_by_table WHERE OBJECT_NAME LIKE 'd_order_request_%'")));
+        }
+        for (int db = 0; db < 2; db++) {
+            counters.put("ds_" + db + ".inserts", Double.parseDouble(CommerceIT.scalar(stack,
+                    "SELECT COALESCE(SUM(COUNT_INSERT),0) FROM performance_schema.table_io_waits_summary_by_table " +
+                            "WHERE OBJECT_SCHEMA='ticket_order_" + db + "' AND OBJECT_NAME LIKE 'd_order_request_%'")));
         }
         for (String field : List.of("Innodb_row_lock_waits", "Innodb_row_lock_time")) {
             counters.put(field, Double.parseDouble(CommerceIT.scalar(stack,
