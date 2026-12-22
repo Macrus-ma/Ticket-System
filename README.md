@@ -263,7 +263,7 @@ copy docker\.env.example docker\.env    # 首次，填写 MySQL/Redis/RabbitMQ �
 - [Nacos 配置中心决策（ADR-0002）](docs/adr/0002-nacos-config-center.md)
 - [服务收敛与内部 Kafka 移除（ADR-0003）](docs/adr/0003-service-consolidation.md)
 - [独立通知中心与 RabbitMQ 异步边界（ADR-0004）](docs/adr/0004-notification-center.md)
-- [AI 助手工具调用安全与可靠性（ADR-0005）](docs/adr/0005-ai-agent-tool-safety.md)
+- [AI 助手工具调用安全与可靠性（ADR-0008）](docs/adr/0008-ai-agent-tool-safety.md)
 - [支付渠道支付宝沙箱接入与查单补偿（ADR-0006）](docs/adr/0006-alipay-channel.md)
 - [RAG 知识库与向量存储](docs/rag-vector-store.md)
 - [知识库版本、ES 集群与回答校验（ADR-0007）](docs/adr/0007-rag-knowledge-index.md)
