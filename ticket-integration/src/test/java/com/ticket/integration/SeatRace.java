@@ -50,6 +50,9 @@ final class SeatRace {
                 }));
             }
             ready.await();
+            if (TicketStack.TRACE_SEATS && file != null) {
+                SeatDiagnostics.resetStatistics(stack);
+            }
             try (var probe = new SeatProbe(stack, report)) {
                 start.countDown();
                 for (var job : jobs) {
@@ -62,6 +65,19 @@ final class SeatRace {
         report.put("final", results.stream().collect(Collectors.groupingBy(Outcome::status, Collectors.counting())));
         report.put("allMs", times(results));
         report.put("successMs", times(success));
+        if (TicketStack.TRACE_SEATS && file != null) {
+            report.put("sql", SeatDiagnostics.statements(stack));
+            report.put("orderSql", SeatDiagnostics.orderSql(stack));
+            report.put("historyRows", scalar(stack,
+                    "SELECT COUNT(*) FROM performance_schema.events_statements_history_long"));
+            report.put("historyCapacity", scalar(stack,
+                    "SELECT @@performance_schema_events_statements_history_long_size"));
+            report.put("userBuckets", scalar(stack, """
+                    SELECT GROUP_CONCAT(CONCAT(bucket, ':', n) ORDER BY bucket)
+                    FROM (SELECT MOD(user_id,8) bucket, COUNT(DISTINCT user_id) n
+                          FROM ticket_user.d_ticket_user GROUP BY MOD(user_id,8)) by_bucket
+                    """));
+        }
         Thread.sleep(1500);
         String items = union("item", "order_number", " WHERE category_id=" + category);
         String snapshots = union("ticket_user", "order_number,seat_no", "");
@@ -98,7 +114,10 @@ final class SeatRace {
         report.put("deducted:released:remaining", inventory);
         if (file != null) {
             stack.json.writerWithDefaultPrettyPrinter().writeValue(file.toFile(), report);
-            System.out.println(file + " " + report);
+            if (TicketStack.TRACE_SEATS) {
+                SeatDiagnostics.export(stack, file, results);
+            }
+            System.out.println(file + " " + report.get("allMs"));
         }
         assertThat(confirmed).hasSize(stock).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(seats).hasSize(stock).doesNotContainNull();
@@ -122,6 +141,7 @@ final class SeatRace {
 
     private static Outcome order(TicketStack stack, Buyer buyer, String body, String seat) throws InterruptedException {
         long begin = System.nanoTime();
+        String traceId = "";
         String first = null;
         String number = null;
         String status;
@@ -131,6 +151,7 @@ final class SeatRace {
                 var response = stack.send(stack.request("gateway", "/api/order/orders", buyer.token()).
                         timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json").
                         POST(HttpRequest.BodyPublishers.ofString(body)));
+                traceId = response.traceId();
                 int code = response.json().path("code").asInt(-1);
                 var data = response.json().path("data");
                 if (response.status() == 200 && code == 0) {
@@ -154,9 +175,9 @@ final class SeatRace {
             first = status;
             Thread.sleep(ThreadLocalRandom.current().nextInt(500, 1501));
         }
-        return new Outcome(first == null ? status : first, status, number, seat, (System.nanoTime() - begin) / 1e6);
+        return new Outcome(first == null ? status : first, status, number, seat, traceId, (System.nanoTime() - begin) / 1e6);
     }
 
-    private record Outcome(String initial, String status, String number, String seat, double ms) {
+    record Outcome(String initial, String status, String number, String seat, String traceId, double ms) {
     }
 }

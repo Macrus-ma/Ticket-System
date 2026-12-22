@@ -71,7 +71,7 @@ final class SeatProbe implements AutoCloseable {
         }
         names.put("busy", "ticket.order.seat.precheck?tag=result:busy");
         for (String pool : pools) {
-            for (String field : List.of("acquire", "timeout")) {
+            for (String field : List.of("acquire", "usage", "timeout")) {
                 names.put(pool + "." + field, "hikaricp.connections." + field + "?tag=pool:" + pool);
             }
         }

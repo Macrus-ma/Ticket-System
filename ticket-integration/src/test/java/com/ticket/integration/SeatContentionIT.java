@@ -20,7 +20,7 @@ class SeatContentionIT {
     Path work;
 
     @Test
-    @EnabledIfSystemProperty(named = "ticket.benchmark.seat", matches = "[ABCD](,[ABCD])*")
+    @EnabledIfSystemProperty(named = "ticket.benchmark.seat", matches = "[ABCDT](,[ABCDT])*")
     void race() throws Exception {
         Path reports = Files.createDirectories(Path.of("target", "seat", System.getProperty("ticket.benchmark.label", "run")));
         List<String> quotas = List.of("--ticket.ticket.quota.max-per-account=100000",
@@ -51,7 +51,10 @@ class SeatContentionIT {
                 String build = variant.equals("D") ? "C" : variant;
                 var args = new ArrayList<>(quotas);
                 args.add("--ticket.sharding.maximum-pool-size=" + (variant.equals("D") ? 20 : 10));
-                stack.restartTrade(TicketStack.ROOT.resolve(".check/seat/" + build + "/ticket-trade-service-1.0.0.jar"), args);
+                // T 直接使用本次构建的服务，避免诊断时误用对照实验的旧 JAR。
+                Path jar = variant.equals("T") ? null :
+                        TicketStack.ROOT.resolve(".check/seat/" + build + "/ticket-trade-service-1.0.0.jar");
+                stack.restartTrade(jar, args);
                 SeatRace.run(stack, buyers.subList(0, 5), category++, 5, null);
                 for (int n : List.of(20, 500)) {
                     Path file = reports.resolve(category + "-" + variant + "-" + n + ".json");

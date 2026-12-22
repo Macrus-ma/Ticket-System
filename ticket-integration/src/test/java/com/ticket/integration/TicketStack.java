@@ -48,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class TicketStack implements AutoCloseable {
     static final Path ROOT = Path.of("..").toAbsolutePath().normalize();
     static final List<String> SERVICES = List.of("user", "program", "trade", "pay");
+    static final boolean TRACE_SEATS = Boolean.getBoolean("ticket.benchmark.trace");
     private static final String MYSQL_DATABASE = "ticket_user";
     private static final Duration SERVICE_STARTUP_TIMEOUT = Duration.ofSeconds(240);
 
@@ -159,7 +160,10 @@ final class TicketStack implements AutoCloseable {
 
     private void start(boolean benchmark, boolean rateLimit, Map<String, List<String>> serviceArguments,
                        boolean notification) throws Exception {
-        Stream<GenericContainer<?>> containers = benchmark ? Stream.of(mysql, redis, rabbitmq)
+        if (TRACE_SEATS) {
+            mysql.withCommand("--performance-schema-events-statements-history-long-size=40000");
+        }
+        Stream<GenericContainer<?>> containers = benchmark && !TRACE_SEATS ? Stream.of(mysql, redis, rabbitmq)
                 : Stream.of(mysql, redis, rabbitmq, tracing);
         Startables.deepStart(containers).join();
         List<String> schemas = new ArrayList<>(List.of("01_ticket_user", "02_ticket_program", "03_ticket_trade",
@@ -272,7 +276,7 @@ final class TicketStack implements AutoCloseable {
                 "--server.address=127.0.0.1", "--server.port=" + ports.get(app),
                 "--spring.cloud.nacos.config.enabled=false", "--eureka.client.enabled=false",
                 "--management.health.elasticsearch.enabled=false",
-                "--management.tracing.sampling.probability=" + (benchmark ? "0" : "1")));
+                "--management.tracing.sampling.probability=" + (benchmark && !TRACE_SEATS ? "0" : "1")));
         command.addAll(serviceArguments);
         if (app.equals("program") && Boolean.getBoolean("ticket.test.stockBatchEnabled")) {
             command.add("--ticket.program.stock.batch-enabled=true");
@@ -299,7 +303,7 @@ final class TicketStack implements AutoCloseable {
         if (app.equals("pay")) {
             command.add("--spring.profiles.active=local");
         }
-        if (!benchmark) {
+        if (!benchmark || TRACE_SEATS) {
             command.add("--management.opentelemetry.tracing.export.otlp.endpoint=" + traceUrl(4318) + "/v1/traces");
         }
         ProcessBuilder process = new ProcessBuilder(command).directory(logs.toFile()).
