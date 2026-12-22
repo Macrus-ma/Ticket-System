@@ -181,6 +181,7 @@ function createAssistantMessage({ content = '', streaming = true } = {}) {
     role: 'assistant',
     content,
     streaming,
+    progressLabel: '',
     confirmation: null,
     traceId: '',
     feedbackRating: null,
@@ -226,10 +227,18 @@ async function sendMessage() {
       model: selectedModel.value,
       signal: controller.signal,
       onMessage(chunk) {
+        reply.progressLabel = ''
         reply.content += chunk
         scrollIfActive(type)
       },
+      onProgress(payload) {
+        if (payload?.label) {
+          reply.progressLabel = payload.label
+          scrollIfActive(type)
+        }
+      },
       onConfirmation(payload) {
+        reply.progressLabel = ''
         if (!payload?.confirmationId) {
           return
         }
@@ -250,6 +259,7 @@ async function sendMessage() {
         if (!reply.content && payload?.answer) {
           reply.content = payload.answer
         }
+        reply.progressLabel = ''
         reply.streaming = false
         scrollIfActive(type)
       }
@@ -275,8 +285,10 @@ async function sendMessage() {
         reply.content = '这次没有收到回复，请稍后重试。'
       }
     }
+    reply.progressLabel = ''
     reply.streaming = false
   } finally {
+    reply.progressLabel = ''
     if (streamingType.value === type) {
       streamingType.value = null
       abortController.value = null
@@ -338,8 +350,15 @@ async function confirmAction(message, session, type) {
     await agentApi.approveConfirmation(confirmation.confirmationId, {
       signal: controller.signal,
       onMessage(chunk) {
+        reply.progressLabel = ''
         reply.content += chunk
         scrollIfActive(type)
+      },
+      onProgress(payload) {
+        if (payload?.label) {
+          reply.progressLabel = payload.label
+          scrollIfActive(type)
+        }
       },
       onDone(payload) {
         if (payload?.chatId) {
@@ -351,6 +370,7 @@ async function confirmAction(message, session, type) {
         if (!reply.content && payload?.answer) {
           reply.content = payload.answer
         }
+        reply.progressLabel = ''
         reply.streaming = false
         scrollIfActive(type)
       }
@@ -360,6 +380,7 @@ async function confirmAction(message, session, type) {
     if (!reply.content) {
       reply.content = '已提交操作，请稍后到「我的订单」查看最终结果。'
     }
+    reply.progressLabel = ''
     reply.streaming = false
   } catch (error) {
     confirmation.submitting = false
@@ -375,8 +396,10 @@ async function confirmAction(message, session, type) {
         reply.content = '确认操作失败或确认单已失效，请重新发起操作。'
       }
     }
+    reply.progressLabel = ''
     reply.streaming = false
   } finally {
+    reply.progressLabel = ''
     if (streamingType.value === type) {
       streamingType.value = null
       abortController.value = null
@@ -620,6 +643,14 @@ function modelOptionLabel(model) {
                 <span v-if="message.streaming" class="message-streaming">生成中…</span>
               </div>
               <div
+                v-if="message.streaming && message.progressLabel"
+                class="message-progress"
+                role="status"
+              >
+                <span class="message-progress-dot" aria-hidden="true"></span>
+                <span class="message-progress-label">{{ message.progressLabel }}</span>
+              </div>
+              <div
                 v-if="message.confirmation"
                 class="confirmation-card"
                 role="group"
@@ -667,7 +698,11 @@ function modelOptionLabel(model) {
               </div>
               <template v-else>
                 <div class="message-content">{{ message.content }}<span v-if="message.streaming" class="typing-caret" aria-hidden="true"></span></div>
-                <div v-if="message.streaming && !message.content" class="typing-dots" aria-label="正在生成回答">
+                <div
+                  v-if="message.streaming && !message.content && !message.progressLabel"
+                  class="typing-dots"
+                  aria-label="正在生成回答"
+                >
                   <span></span><span></span><span></span>
                 </div>
               </template>

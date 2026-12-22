@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { useAuth } from '../src/composables/useAuth'
-import { agentApi } from '../src/api/agent'
+import { agentApi, streamAgentChat } from '../src/api/agent'
 import AiChat from '../src/views/AiChat.vue'
 
 enableAutoUnmount(afterEach)
@@ -40,6 +40,104 @@ it('逐段展示回复，流式中断后保留已收到内容且能在原会话�
   await send(page, '重试')
   expect(stream.mock.calls[2][0].chatId).toBe('chat')
   expect(page.text()).toContain('重试成功')
+})
+
+it('显示流式进度并在答案到达后清除', async () => {
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  vi.spyOn(agentApi, 'streamChat').mockImplementation(async ({ onProgress, onMessage, onDone }) => {
+    onProgress({ stage: 'retrieval', label: '正在检索官方规则' })
+    await gate
+    onMessage('答案')
+    onDone({ chatId: 'chat' })
+  })
+
+  const page = mount(AiChat)
+  await send(page, '问题')
+
+  expect(page.text()).toContain('正在检索官方规则')
+  release()
+  await flushPromises()
+  expect(page.text()).not.toContain('正在检索官方规则')
+  expect(page.text()).toContain('答案')
+})
+
+it('流式进度在 done 到达时清除', async () => {
+  vi.spyOn(agentApi, 'streamChat').mockImplementation(async ({ onProgress, onDone }) => {
+    onProgress({ stage: 'judgment', label: '正在核验回答依据' })
+    onDone({ chatId: 'chat' })
+  })
+
+  const page = mount(AiChat)
+  await send(page, '问题')
+
+  expect(page.text()).not.toContain('正在核验回答依据')
+})
+
+it('确认续跑时显示进度并在回答到达后清除', async () => {
+  let release
+  const gate = new Promise((resolve) => {
+    release = resolve
+  })
+  vi.spyOn(agentApi, 'streamChat').mockImplementation(async ({ onConfirmation, onDone }) => {
+    onConfirmation({ confirmationId: 'c1', items: [{ toolName: 'createOrder', programTitle: '演出' }] })
+    onDone({ chatId: 'chat' })
+  })
+  vi.spyOn(agentApi, 'approveConfirmation').mockImplementation(async (_, { onProgress, onMessage, onDone }) => {
+    onProgress({ stage: 'tool_generation', label: '正在继续执行并生成回答' })
+    await gate
+    onMessage('已完成')
+    onDone({ chatId: 'chat' })
+  })
+
+  const page = mount(AiChat)
+  await send(page, '帮我买票')
+  await page.findAll('.confirmation-actions button')
+    .find((button) => button.text() === '确认执行')
+    .trigger('click')
+  await flushPromises()
+
+  expect(page.text()).toContain('正在继续执行并生成回答')
+  release()
+  await flushPromises()
+  expect(page.text()).not.toContain('正在继续执行并生成回答')
+  expect(page.text()).toContain('已完成')
+})
+
+it('CRLF 被拆到多个 chunk 时仍能解析 progress 事件', async () => {
+  const encoder = new TextEncoder()
+  const chunks = [
+    encoder.encode('event: progress\r'),
+    encoder.encode('\ndata: {"stage":"retrieval","label":"正在检索官方规则"}\r\n\r\n'),
+    encoder.encode('event: message\r\ndata: 答案\r\n\r\nevent: done\r\ndata: {"chatId":"chat","traceId":"trace"}\r\n\r\n')
+  ]
+  const originalFetch = globalThis.fetch
+  const onProgress = vi.fn()
+  const onMessage = vi.fn()
+  const onDone = vi.fn()
+  globalThis.fetch = vi.fn().mockResolvedValue({
+    ok: true,
+    status: 200,
+    headers: { get: () => 'text/event-stream' },
+    body: new ReadableStream({
+      start(controller) {
+        chunks.forEach((chunk) => controller.enqueue(chunk))
+        controller.close()
+      }
+    })
+  })
+
+  try {
+    await streamAgentChat({ type: 2, message: '问题', onProgress, onMessage, onDone })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+
+  expect(onProgress).toHaveBeenCalledWith({ stage: 'retrieval', label: '正在检索官方规则' })
+  expect(onMessage).toHaveBeenCalledWith('答案')
+  expect(onDone).toHaveBeenCalledWith({ chatId: 'chat', traceId: 'trace' })
 })
 
 it.each(['确认执行', '取消'])('写操作需用户手动%s，处理后不再显示可点击的确认操作', async action => {

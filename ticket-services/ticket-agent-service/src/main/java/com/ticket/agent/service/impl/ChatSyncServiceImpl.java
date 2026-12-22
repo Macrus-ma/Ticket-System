@@ -93,6 +93,18 @@ public class ChatSyncServiceImpl implements ChatSyncService {
         }
 
         ResolvedModel resolved = preparer.resolveModel(request.model(), type.getCode());
+        String earlyQuery = preparer.rewriteQuery(type, request.message(), turn, traceId);
+        boolean cacheEligible = type == AssistantType.RULE
+                && resolved.chatClient().isPresent()
+                && RuleAnswerCachePolicy.isEligible(history, request.message(), earlyQuery)
+                && !PiiMaskingContext.containsSensitive(earlyQuery);
+        if (cacheEligible) {
+            Optional<AnswerCacheService.CachedAnswer> cached = answerCacheService.get(
+                    earlyQuery, resolved.modelId(), preparer.knowledgeVersionId());
+            if (cached.isPresent()) {
+                return cacheHitSync(chatId, userId, traceId, type, cached.get(), start);
+            }
+        }
         var retrieval = preparer.retrieve(type, request.message(), turn, traceId, resolved);
         if (retrieval.rejection() != null) {
             return refuseSync(chatId, userId, traceId, type, "rag-guard", TokenUsage.EMPTY, start,
@@ -116,16 +128,6 @@ public class ChatSyncServiceImpl implements ChatSyncService {
             return budgetDegradeSync(chatId, userId, traceId, type, request.message(), history,
                     citationChunks, start);
         }
-        boolean cacheEligible = type == AssistantType.RULE
-                && RuleAnswerCachePolicy.isEligible(history, request.message(), effectiveQuery);
-        if (cacheEligible) {
-            Optional<AnswerCacheService.CachedAnswer> cached = answerCacheService.get(
-                    effectiveQuery, resolved.modelId(), preparer.knowledgeVersionId());
-            if (cached.isPresent()) {
-                return cacheHitSync(chatId, userId, traceId, type, cached.get(), start);
-            }
-        }
-
         if (resolved.chatClient().isEmpty()) {
             aiMetrics.chatResult("fail");
             aiTraceRecorder.record(traceId, chatId, userId, aiModelStatus.getModelName(), type, TokenUsage.EMPTY,

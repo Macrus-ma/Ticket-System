@@ -47,6 +47,16 @@ class ChatEventSender {
         }
     }
 
+    /** 仅反馈处理阶段，不承载答案内容；旧客户端会忽略未知事件。 */
+    void sendProgress(SseEmitter emitter, String stage, String label) {
+        try {
+            String json = objectMapper.writeValueAsString(Map.of("stage", stage, "label", label));
+            emitter.send(SseEmitter.event().name("progress").data(json));
+        } catch (IOException | IllegalStateException e) {
+            log.debug("SSE 进度事件发送失败，客户端可能已断开");
+        }
+    }
+
     void sendDone(SseEmitter emitter, String chatId, String traceId) {
         try {
             emitter.send(SseEmitter.event().name("done").data(Map.of(

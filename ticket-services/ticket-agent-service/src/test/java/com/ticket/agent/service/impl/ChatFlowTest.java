@@ -237,6 +237,40 @@ class ChatFlowTest {
     }
 
     @Test
+    void cachedRuleSkipsRetrievalBudgetAndProgress() {
+        when(answerCacheService.get(any(), any(), any())).
+                thenReturn(Optional.of(new AnswerCacheService.CachedAnswer("缓存", List.of())));
+
+        assertEquals("缓存", sync("rule").answer());
+        stream("rule");
+
+        verify(hybridRetriever, never()).retrieve(any());
+        verify(aiBudgetService, never()).check(any(), any());
+        verify(chatEventSender, never()).sendProgress(any(), anyString(), anyString());
+    }
+
+    @Test
+    void ruleStreamEmitsProgressBeforeAnswer() {
+        stream("rule");
+
+        var events = inOrder(chatEventSender);
+        events.verify(chatEventSender).sendProgress(any(), eq("retrieval"), anyString());
+        events.verify(chatEventSender).sendProgress(any(), eq("generation"), anyString());
+        events.verify(chatEventSender).sendProgress(any(), eq("judgment"), anyString());
+        events.verify(chatEventSender).sendMessage(any(), eq("回复"));
+        events.verify(chatEventSender).sendDone(any(), any(), eq("trace"));
+    }
+
+    @Test
+    void agentStreamUsesToolGenerationProgressStage() {
+        stream("agent");
+
+        verify(chatEventSender).sendProgress(any(), eq("retrieval"), anyString());
+        verify(chatEventSender).sendProgress(any(), eq("tool_generation"), anyString());
+        verify(chatEventSender).sendProgress(any(), eq("judgment"), anyString());
+    }
+
+    @Test
     void openCircuitDegradesLocally() {
         when(breaker.allowRequest()).thenReturn(false);
         assertTrue(sync("assistant").answer().contains("熔断"));

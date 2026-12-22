@@ -101,7 +101,7 @@ class ChatContextPreparer {
         if (type != AssistantType.RULE && type != AssistantType.AGENT) {
             return new Retrieval(null, List.of(), null, true, null, null);
         }
-        String query = rewriteRuleQuery(message, turn.history(), turn.chatId(), traceId);
+        String query = rewriteQuery(type, message, turn, traceId);
         RagResult result = hybridRetriever.retrieve(query);
         List<KnowledgeChunk> chunks = result.knowledgeChunks();
         EvidenceGate.GateResult gate = evidenceGate.evaluate(result);
@@ -116,6 +116,13 @@ class ChatContextPreparer {
         // AGENT 可以继续使用工具取证，但不能把弱检索结果交给模型。
         String context = gate.allowed() ? knowledgeBase.formatContext(chunks) : null;
         return new Retrieval(query, chunks, context, gate.allowed(), null, null);
+    }
+
+    String rewriteQuery(AssistantType type, String message, Turn turn, String traceId) {
+        if (type != AssistantType.RULE && type != AssistantType.AGENT) {
+            return message;
+        }
+        return rewriteRuleQuery(message, turn.history(), turn.chatId(), traceId);
     }
 
     AiBudgetService.BudgetDecision checkBudget(Long userId, String chatId) {

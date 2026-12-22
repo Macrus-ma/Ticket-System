@@ -109,6 +109,12 @@ function dispatchSseBlock(block, handlers) {
     return
   }
 
+  if (eventName === 'progress') {
+    const payload = parseJsonSafe(rawData)
+    handlers.onProgress?.(payload && typeof payload === 'object' ? payload : null)
+    return
+  }
+
   if (eventName === 'error') {
     throw new ApiRequestError(extractSseText(rawData) || 'AI 助手处理失败，请稍后重试。')
   }
@@ -138,7 +144,12 @@ async function consumeEventStream(response, handlers) {
       }
       buffer += decoder.decode(value, { stream: true })
       // 统一换行后再按空行切事件；SSE 允许 CRLF，服务端实现也常随代理变化。
-      buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
+      // 保留块尾的 CR，避免 CRLF 被拆到两个 chunk 时误生成空行边界。
+      const trailingCarriageReturn = buffer.endsWith('\r')
+      const normalized = (trailingCarriageReturn ? buffer.slice(0, -1) : buffer)
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+      buffer = trailingCarriageReturn ? `${normalized}\r` : normalized
 
       let separatorIndex = buffer.indexOf('\n\n')
       while (separatorIndex !== -1) {
@@ -150,6 +161,7 @@ async function consumeEventStream(response, handlers) {
     }
 
     buffer += decoder.decode()
+    buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
     if (buffer.trim()) {
       dispatchSseBlock(buffer.trim(), handlers)
     }
@@ -224,6 +236,7 @@ export async function streamAgentChat({
   chatId = '',
   model = '',
   onMessage,
+  onProgress,
   onConfirmation,
   onDone,
   signal
@@ -232,7 +245,7 @@ export async function streamAgentChat({
     throw new ApiRequestError('请输入要发送的内容。')
   }
 
-  const handlers = { onMessage, onConfirmation, onDone }
+  const handlers = { onMessage, onProgress, onConfirmation, onDone }
 
   let response
   try {
@@ -278,6 +291,7 @@ export async function streamAgentChat({
 export async function streamAgentConfirmation({
   confirmationId,
   onMessage,
+  onProgress,
   onDone,
   signal
 } = {}) {
@@ -309,7 +323,7 @@ export async function streamAgentConfirmation({
     await toApiErrorFromResponse(response, '确认操作失败')
   }
 
-  const handlers = { onMessage, onDone }
+  const handlers = { onMessage, onProgress, onDone }
   const contentType = response.headers.get('content-type') || ''
   if (!contentType.includes('text/event-stream')) {
     await handleJsonInsteadOfStream(response, handlers)

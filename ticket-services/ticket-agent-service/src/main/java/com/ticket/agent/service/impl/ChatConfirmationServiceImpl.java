@@ -271,6 +271,8 @@ public class ChatConfirmationServiceImpl implements ChatConfirmationService {
         PiiMaskingContext.StreamingRestorer restorer = pii.streamingRestorer();
         AtomicReference<ChatResponse> lastResponse = new AtomicReference<>();
         AtomicReference<PiiMaskingException> restoreFailure = new AtomicReference<>();
+        chatEventSender.sendProgress(emitter, type == AssistantType.AGENT ? "tool_generation" : "generation",
+                type == AssistantType.AGENT ? "正在继续执行并生成回答" : "正在生成回答");
         chatClient.prompt().
                 messages(messages).
                 toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext)).
@@ -310,6 +312,7 @@ public class ChatConfirmationServiceImpl implements ChatConfirmationService {
                         if (!tail.isEmpty()) {
                             answer.append(tail);
                         }
+                        chatEventSender.sendProgress(emitter, "judgment", "正在核验回答依据");
                         var reviewed = finalizer.review(callContext, record.userMessage(), rawAnswer.toString(),
                                 answer.toString(), lastResponse.get(), List.of(), true);
                         chatEventSender.sendMessage(emitter, reviewed.text());

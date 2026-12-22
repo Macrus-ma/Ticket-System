@@ -2231,6 +2231,30 @@ code {
   color: var(--primary);
 }
 
+.message-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 2px 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-progress-label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.message-progress-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--primary);
+  animation: blink 1s ease-in-out infinite;
+}
+
 .message-content {
   color: var(--ink-soft);
   font-size: 13px;

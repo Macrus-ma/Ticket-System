@@ -165,6 +165,24 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             }
 
             final ResolvedModel resolved = preparer.resolveModel(request.model(), type.getCode());
+            String earlyQuery = preparer.rewriteQuery(type, request.message(), turn, traceId);
+            boolean cacheEligible = type == AssistantType.RULE
+                    && resolved.chatClient().isPresent()
+                    && RuleAnswerCachePolicy.isEligible(history, request.message(), earlyQuery)
+                    && !PiiMaskingContext.containsSensitive(earlyQuery);
+            if (cacheEligible) {
+                Optional<AnswerCacheService.CachedAnswer> cached = answerCacheService.get(
+                        earlyQuery, resolved.modelId(), preparer.knowledgeVersionId());
+                if (cached.isPresent()) {
+                    cacheHitStream(emitter, chatId, userId, traceId, type, cached.get(), start);
+                    return;
+                }
+            }
+            if (type == AssistantType.RULE) {
+                chatEventSender.sendProgress(emitter, "retrieval", "正在检索官方规则");
+            } else if (type == AssistantType.AGENT) {
+                chatEventSender.sendProgress(emitter, "retrieval", "正在检索规则与票务信息");
+            }
 
             var retrieval = preparer.retrieve(type, request.message(), turn, traceId, resolved);
             if (retrieval.rejection() != null) {
@@ -194,17 +212,6 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                         citationChunks, start);
                 return;
             }
-            boolean cacheEligible = type == AssistantType.RULE
-                    && RuleAnswerCachePolicy.isEligible(history, request.message(), effectiveQuery);
-            if (cacheEligible) {
-                Optional<AnswerCacheService.CachedAnswer> cached = answerCacheService.get(
-                        effectiveQuery, resolved.modelId(), preparer.knowledgeVersionId());
-                if (cached.isPresent()) {
-                    cacheHitStream(emitter, chatId, userId, traceId, type, cached.get(), start);
-                    return;
-                }
-            }
-
             if (resolved.chatClient().isEmpty()) {
                 String message = aiModelStatus.getNotConfiguredMessage();
                 chatMessageRepository.save(newMessage(chatId, "assistant", message, 0));
@@ -231,6 +238,11 @@ public class ChatStreamServiceImpl implements ChatStreamService {
                     citationChunks, maskedHistory, maskedMessage, pii,
                     aiModelRegistry.fallbackCandidates(resolved.modelId(), type.getCode()), start, ragGateAllowed,
                     effectiveQuery, cacheEligible);
+            if (type == AssistantType.AGENT) {
+                chatEventSender.sendProgress(emitter, "tool_generation", "正在调用票务工具并生成回答");
+            } else {
+                chatEventSender.sendProgress(emitter, "generation", "正在生成回答");
+            }
             streamNext(emitter, data, 0, false, null, null);
         } catch (BusinessException e) {
             // 会话校验等业务失败：把可展示的中文提示原样推给客户端，不计入模型熔断
@@ -358,6 +370,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
             handlePiiStreamFailure(emitter, data, e);
             return;
         }
+        chatEventSender.sendProgress(emitter, "judgment", "正在核验回答依据");
         var reviewed = finalizer.review(attempt.callContext, data.maskedMessage(), attempt.rawAnswer.toString(),
                 answer, attempt.lastResponse, data.citationChunks(), data.ragGateAllowed());
         try {
