@@ -20,6 +20,7 @@ import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ChatToolFactoryTest {
 
@@ -32,7 +33,7 @@ class ChatToolFactoryTest {
                 mock(ProgramClient.class), mock(OrderClient.class), mock(UserClient.class),
                 mock(TicketClient.class), mock(OpsTools.class), mock(McpToolCatalog.class),
                 mock(OrderIdempotencyService.class), mock(ToolAuditRecorder.class),
-                properties, new ObjectMapper());
+                properties, new ObjectMapper(), mock(ToolHistoryService.class));
 
         ToolCallback[] callbacks = factory.callbacksFor(AssistantType.AGENT, 1L, "chat",
                 new PiiMaskingContext(), true);
@@ -40,6 +41,25 @@ class ChatToolFactoryTest {
         assertThat(find(callbacks, "getOrderDetail")).isInstanceOf(ReadToolMemoizingCallback.class);
         assertThat(find(callbacks, "createOrder")).isNotInstanceOf(ReadToolMemoizingCallback.class);
         assertThat(find(callbacks, "refundTicket")).isNotInstanceOf(ReadToolMemoizingCallback.class);
+    }
+
+    @Test
+    @DisplayName("启用工具历史时提供脱敏详情只读工具")
+    void includesToolHistoryDetailToolWhenEnabled() {
+        AgentAiProperties properties = new AgentAiProperties();
+        ToolHistoryService historyService = mock(ToolHistoryService.class);
+        when(historyService.enabled()).thenReturn(true);
+        ChatToolFactory factory = new ChatToolFactory(
+                mock(ProgramClient.class), mock(OrderClient.class), mock(UserClient.class),
+                mock(TicketClient.class), mock(OpsTools.class), mock(McpToolCatalog.class),
+                mock(OrderIdempotencyService.class), mock(ToolAuditRecorder.class),
+                properties, new ObjectMapper(), historyService);
+
+        ToolCallback[] callbacks = factory.callbacksFor(AssistantType.AGENT, 1L, "chat",
+                new PiiMaskingContext(), true);
+
+        assertThat(find(callbacks, "getToolResultDetail").getToolMetadata().requiresConfirmation())
+                .isFalse();
     }
 
     private ToolCallback find(ToolCallback[] callbacks, String name) {

@@ -58,6 +58,7 @@ import org.springframework.ai.tool.ToolCallback;
 import reactor.core.publisher.Flux;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
+import org.mockito.ArgumentCaptor;
 
 class ChatFlowTest {
 
@@ -89,6 +90,7 @@ class ChatFlowTest {
     private final KnowledgeVersionManager knowledgeVersionManager = mock(KnowledgeVersionManager.class);
     private final UserPreferenceService userPreferenceService = mock(UserPreferenceService.class);
     private final SessionSummaryService sessionSummaryService = mock(SessionSummaryService.class);
+    private final ToolHistoryService toolHistoryService = mock(ToolHistoryService.class);
     private final ChatClient client = mock(ChatClient.class);
     private final ChatClient.ChatClientRequestSpec prompt = mock(ChatClient.ChatClientRequestSpec.class, RETURNS_SELF);
     private final ModelCircuitBreaker breaker = mock(ModelCircuitBreaker.class);
@@ -106,7 +108,7 @@ class ChatFlowTest {
                 agentAiProperties, guardrailService, queryRewriter,
                 aiMetrics, chatToolFactory, evidenceGate,
                 aiBudgetService, knowledgeVersionManager, userPreferenceService,
-                sessionSummaryService);
+                sessionSummaryService, toolHistoryService);
         finalizer = new ChatAnswerFinalizer(
                 chatMessageRepository, agentAiProperties, aiTraceRecorder,
                 aiMetrics, answerJudgeService, evidenceConsistencyChecker,
@@ -143,7 +145,8 @@ class ChatFlowTest {
         when(aiModelRegistry.fallbackCandidates(any(), any())).thenReturn(List.of("local"));
         when(modelCircuitBreakerRegistry.breaker(any())).thenReturn(breaker);
         when(breaker.allowRequest()).thenReturn(true);
-        when(chatToolFactory.callbacksFor(any(), any(), any(), any(), anyBoolean())).thenReturn(new ToolCallback[0]);
+        when(chatToolFactory.callbacksFor(any(), any(), any(), any(), anyBoolean(), any()))
+                .thenReturn(new ToolCallback[0]);
         when(client.prompt()).thenReturn(prompt);
         when(prompt.call()).thenReturn(mock(ChatClient.CallResponseSpec.class));
         when(prompt.stream()).thenReturn(mock(ChatClient.StreamResponseSpec.class));
@@ -277,6 +280,19 @@ class ChatFlowTest {
         verify(chatEventSender).sendProgress(any(), eq("retrieval"), anyString());
         verify(chatEventSender).sendProgress(any(), eq("tool_generation"), anyString());
         verify(chatEventSender).sendProgress(any(), eq("judgment"), anyString());
+    }
+
+    @Test
+    void systemPromptIncludesHistoricalToolIndex() {
+        when(toolHistoryService.formatIndex(eq(1L), any(), any(), eq(AssistantType.AGENT)))
+                .thenReturn("- handle=h1 tool=getOrderDetail status=success summary=订单");
+
+        sync("agent");
+
+        ArgumentCaptor<String> promptCaptor = ArgumentCaptor.forClass(String.class);
+        verify(prompt).system(promptCaptor.capture());
+        assertTrue(promptCaptor.getValue().contains("【历史工具结果索引】"));
+        assertTrue(promptCaptor.getValue().contains("handle=h1"));
     }
 
     @Test
@@ -431,13 +447,14 @@ class ChatFlowTest {
         agentAiProperties.getToolCalling().setAgentWriteEnabled(true);
         when(userPreferenceService.list(1L)).thenReturn(List.of(new PreferenceResponse("id", "偏好", null)));
         when(chatMessageRepository.listRecent(any(), anyInt())).thenReturn(history());
-        when(chatToolFactory.callbacksFor(any(), any(), any(), any(), anyBoolean())).
+        when(chatToolFactory.callbacksFor(any(), any(), any(), any(), anyBoolean(), any())).
                 thenReturn(new ToolCallback[]{mock(ToolCallback.class)});
         var session = new ChatSession(1L, "owned", 1L, "agent", "标题", null, null);
         when(chatSessionRepository.findByChatId("owned")).thenReturn(Optional.of(session));
         var result = sync.syncChat(new ChatRequest("agent", "owned", message, null), 1L, "trace");
         assertEquals("owned", result.chatId());
-        verify(chatToolFactory).callbacksFor(any(), eq(1L), eq("owned"), any(), eq(!"咨询".equals(message)));
+        verify(chatToolFactory).callbacksFor(any(), eq(1L), eq("owned"), any(), eq(!"咨询".equals(message)),
+                any());
     }
 
     private List<ChatMessage> history() {

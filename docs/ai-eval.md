@@ -316,6 +316,15 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
   dense_vector kNN 检索成功；临时停掉 1 个节点（2/3 存活）后重跑仍通过。
 - 普通单元测试不依赖 ES/Redis，可用 `mvn -o ... test` 离线跑完。
 
+### 1.10 跨轮工具结果历史（Phase2，2026-12-22）
+
+工具结果按轮归档以支持跨轮引用：Redis 保存脱敏详情与最近索引（默认 24 小时），MySQL
+`ticket_agent.d_agent_tool_archive` 保存脱敏详情与 AES-256-GCM 加密的未脱敏原文（默认 30 天，迁移
+`sql/migrations/20261222-agent-tool-archive.sql`）。模型上下文只注入脱敏摘要/索引与脱敏详情，看不到未脱敏原文；
+MySQL/Redis 归档失败只记录日志与指标，不阻断工具调用和回答。管理员需要原文时仅在运维终端用
+`AGENT_TOOL_ARCHIVE_KEY` 和 `tools/agent/decrypt-tool-archive.ps1 <handle>` 解密，不提供 HTTP 接口。
+配置与部署步骤见 [deployment.md](deployment.md) 的“工具结果归档与管理员解密”。
+
 ## 二、评测数据、方法与口径
 
 ### 2.1 数据集与用途

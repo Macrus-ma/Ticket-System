@@ -31,7 +31,7 @@ $requiredKeys = @('MYSQL_PASSWORD', 'JWT_SECRET', 'DATA_KEY', 'TICKET_ID_HMAC_KE
 function ConvertTo-DisplayText([string]$Name, [string]$Value) {
     if ([string]::IsNullOrEmpty($Value)) { return '(空)' }
     # 只对密钥类打码；端口/账号/模型名要看清楚才好排查
-    if ($Name -notmatch '(?i)(PASSWORD|SECRET|TOKEN|DATA_KEY|API_KEY|HMAC|SIGNING_KEY)') { return $Value }
+    if ($Name -notmatch '(?i)(PASSWORD|SECRET|TOKEN|DATA_KEY|API_KEY|HMAC|SIGNING_KEY|ARCHIVE_KEY)') { return $Value }
     if ($Value.Length -le 6) { return ('*' * $Value.Length) }
     return $Value.Substring(0, 2) + ('*' * 3) + $Value.Substring($Value.Length - 2)
 }

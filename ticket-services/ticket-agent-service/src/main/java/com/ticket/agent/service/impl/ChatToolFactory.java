@@ -1,9 +1,11 @@
 package com.ticket.agent.service.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.ticket.agent.ai.AiCallContext;
 import com.ticket.agent.ai.PiiMaskingToolCallback;
 import com.ticket.agent.ai.ReadToolMemoizingCallback;
 import com.ticket.agent.ai.ToolContractCallback;
+import com.ticket.agent.ai.ToolResultObserver;
 import com.ticket.agent.config.AgentAiProperties;
 import com.ticket.agent.enums.AssistantType;
 import com.ticket.agent.mcp.McpToolCatalog;
@@ -13,6 +15,7 @@ import com.ticket.agent.tool.TicketActionTools;
 import com.ticket.agent.tool.TicketReadTools;
 import com.ticket.agent.tool.TicketTools;
 import com.ticket.agent.tool.ToolAuditRecorder;
+import com.ticket.agent.tool.ToolHistoryTools;
 import com.ticket.api.order.client.OrderClient;
 import com.ticket.api.program.client.ProgramClient;
 import com.ticket.api.ticket.client.TicketClient;
@@ -41,6 +44,7 @@ class ChatToolFactory {
     private final ToolAuditRecorder toolAuditRecorder;
     private final AgentAiProperties agentAiProperties;
     private final ObjectMapper objectMapper;
+    private final ToolHistoryService toolHistoryService;
 
     private static final Set<String> AGENT_READ_TOOL_NAMES = Set.of(
             "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder");
@@ -53,6 +57,11 @@ class ChatToolFactory {
 
     ToolCallback[] callbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii,
                                             boolean allowAgentWrites) {
+        return callbacksFor(type, userId, chatId, pii, allowAgentWrites, null);
+    }
+
+    ToolCallback[] callbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii,
+                                boolean allowAgentWrites, AiCallContext callContext) {
         List<ToolCallback> localCallbacks = new ArrayList<>();
         List<ToolCallback> externalCallbacks = new ArrayList<>();
         if (type == AssistantType.ASSISTANT) {
@@ -72,15 +81,21 @@ class ChatToolFactory {
             localCallbacks.addAll(List.of(ToolCallbacks.from(opsTools)));
             externalCallbacks.addAll(List.of(mcpToolCatalog.toolCallbacks()));
         }
+        if (toolHistoryService.enabled() && type != AssistantType.RULE) {
+            localCallbacks.addAll(List.of(ToolCallbacks.from(
+                    new ToolHistoryTools(toolHistoryService, userId, chatId))));
+        }
         List<ToolCallback> callbacks = new ArrayList<>();
         boolean fidelityEnabled = agentAiProperties.getGuard().isEvidenceFidelityEnabled();
+        ToolResultObserver observer = callContext == null ? null
+                : (tool, raw, masked) -> toolHistoryService.archive(callContext, tool, raw, masked);
         for (ToolCallback callback : localCallbacks) {
-            ToolCallback masked = new PiiMaskingToolCallback(callback, pii);
+            ToolCallback masked = new PiiMaskingToolCallback(callback, pii, observer);
             ToolCallback visible = fidelityEnabled ? new ToolContractCallback(masked, objectMapper) : masked;
             callbacks.add(memoizeIfReadOnly(visible));
         }
         for (ToolCallback callback : externalCallbacks) {
-            callbacks.add(memoizeIfReadOnly(new PiiMaskingToolCallback(callback, pii)));
+            callbacks.add(memoizeIfReadOnly(new PiiMaskingToolCallback(callback, pii, observer)));
         }
         return callbacks.toArray(ToolCallback[]::new);
     }

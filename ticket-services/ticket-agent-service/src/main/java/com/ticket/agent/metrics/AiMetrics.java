@@ -121,6 +121,17 @@ public class AiMetrics {
         }
     }
 
+    /** 工具结果归档/索引/加密操作结果；失败不影响主链路。 */
+    public void toolArchive(String target, String result) {
+        try {
+            meterRegistry.counter("ticket.ai.tool.archive",
+                    "target", target == null ? "unknown" : target,
+                    "result", result == null ? "unknown" : result).increment();
+        } catch (RuntimeException e) {
+            log.debug("上报工具归档指标失败 target={} result={}", target, result, e);
+        }
+    }
+
     private static double stateValue(ModelCircuitBreaker.State state) {
         return switch (state) {
             case CLOSED -> 0D;

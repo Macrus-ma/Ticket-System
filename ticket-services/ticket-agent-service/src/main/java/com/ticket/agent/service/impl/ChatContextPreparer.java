@@ -83,6 +83,8 @@ class ChatContextPreparer {
 
     private final SessionSummaryService sessionSummaryService;
 
+    private final ToolHistoryService toolHistoryService;
+
     record Turn(String chatId, List<ChatMessage> history) {
     }
 
@@ -165,7 +167,7 @@ class ChatContextPreparer {
     }
 
     String modelSystemPrompt(AssistantType type, String ruleContext, Long userId, String chatId,
-                                     PiiMaskingContext pii) {
+                             PiiMaskingContext pii, String traceId) {
         String prompt = AssistantPrompts.systemPrompt(type, ruleContext);
         if (type == AssistantType.RULE) {
             return prompt;
@@ -191,7 +193,14 @@ class ChatContextPreparer {
                 log.warn("读取会话摘要失败，本次忽略摘要 chatId={}", chatId, e);
             }
         }
-        return PromptMemoryEnricher.enrich(type, prompt, preferenceContents, summary, pii);
+        String enriched = PromptMemoryEnricher.enrich(type, prompt, preferenceContents, summary, pii);
+        String toolHistoryIndex = toolHistoryService.formatIndex(userId, chatId, traceId, type);
+        if (!StringUtils.hasText(toolHistoryIndex)) {
+            return enriched;
+        }
+        return enriched + "\n\n【历史工具结果索引】\n"
+                + "以下是此前轮次的脱敏工具结果索引；需要详情时调用 getToolResultDetail(handle)，不要猜测省略内容。\n"
+                + toolHistoryIndex;
     }
 
     ChatClient.ChatClientRequestSpec buildRequestSpec(ChatClient chatClient, AssistantType type,
@@ -199,12 +208,13 @@ class ChatContextPreparer {
                                                               String maskedMessage, Long userId, String chatId,
                                                               AiCallContext callContext, PiiMaskingContext pii) {
         ChatClient.ChatClientRequestSpec spec = chatClient.prompt().
-                system(modelSystemPrompt(type, ruleContext, userId, chatId, pii)).
+                system(modelSystemPrompt(type, ruleContext, userId, chatId, pii, callContext.traceId())).
                 messages(toSpringAiMessages(maskedHistory)).
                 user(maskedMessage).
                 toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext));
         ToolCallback[] callbacks = chatToolFactory.callbacksFor(type, userId, chatId, pii,
-                agentAiProperties.getToolCalling().isAgentWriteEnabled() && agentWriteIntent(maskedMessage));
+                agentAiProperties.getToolCalling().isAgentWriteEnabled() && agentWriteIntent(maskedMessage),
+                callContext);
         if (callbacks.length > 0) {
             spec = spec.toolCallbacks(callbacks);
         }

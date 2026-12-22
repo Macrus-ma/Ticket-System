@@ -472,7 +472,7 @@ public class ChatStreamServiceImpl implements ChatStreamService {
         ConfirmationRecord record = new ConfirmationRecord(
                 confirmationId, data.userId(), data.chatId(), data.traceId(), data.type().getCode(),
                 attempt.modelId, preparer.modelSystemPrompt(data.type(), data.ruleContext(), data.userId(), data.chatId(),
-                        data.pii()),
+                        data.pii(), data.traceId()),
                 data.maskedHistory().stream().
                         filter(message -> "user".equals(message.role()) || "assistant".equals(message.role())).
                         map(message -> new ConfirmationMessage(message.role(), message.content())).

@@ -198,7 +198,8 @@ public class ChatConfirmationServiceImpl implements ChatConfirmationService {
             AssistantMessage assistantMessage = rebuildAssistantMessage(record);
             ChatResponse pausedResponse = ChatResponse.builder().
                     generations(List.of(new Generation(assistantMessage))).build();
-            ToolCallback[] callbacks = chatToolFactory.callbacksFor(type, record.userId(), record.chatId(), pii, true);
+            ToolCallback[] callbacks = chatToolFactory.callbacksFor(type, record.userId(), record.chatId(),
+                    pii, true, callContext);
             ChatOptions options = DefaultToolCallingChatOptions.builder().
                     toolCallbacks(callbacks).
                     toolContext(Map.of(AiCallContext.TOOL_CONTEXT_KEY, callContext)).

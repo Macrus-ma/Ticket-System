@@ -100,6 +100,12 @@ docker compose -f docker/docker-compose.yml down          # 停止，保留数�
 >   以及 Micrometer `rag.reranker.active` gauge；`/actuator/health` 默认不因 CE 缺模型置 DOWN。
 > - 完整 checklist 见 [rag-reranker.md](rag-reranker.md) 第 9 节。
 
+> 工具结果跨轮历史（2026-12-22，Phase2）：
+> - 已有 `ticket_agent` 库执行 `sql/migrations/20261222-agent-tool-archive.sql`（幂等），新增长期归档表 `d_agent_tool_archive`；
+>   新库由 `sql/05_ticket_agent.sql` 直接建表。
+> - 设置环境变量 `AGENT_TOOL_ARCHIVE_KEY`（Base64 编码的 32 字节 AES-256-GCM 密钥）；未设置或非法时服务仍可启动，
+>   但只保留脱敏归档，不写未脱敏密文。管理员解密方式见 §4.4。
+
 ### 1. 数据库处理（演示/本地环境可直接重建）
 
 本仓库允许重建开发数据库，推荐直接重新初始化，避免旧表/旧库残留：
@@ -331,6 +337,34 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 
 在 Compose 的 `docker/.env` 中设置 `TRACING_EXPORT_ENABLED=true`，用 `docker compose --env-file docker/.env -f docker/docker-compose.yml --profile tracing up -d` 启动 Jaeger 及服务。UI 地址是 `http://127.0.0.1:16686`。默认采样率为 10%，联调时可设 `TRACING_SAMPLE_RATE=1`。已有 OTLP 收集器时，设置 `TRACING_OTLP_ENDPOINT` 指向其 HTTP traces 端点。
 
+### 4.4 工具结果归档与管理员解密
+
+跨轮工具结果历史分两层存储：Redis 保存脱敏详情与最近索引，默认保留 24 小时；MySQL `ticket_agent.d_agent_tool_archive`
+保存脱敏详情和 AES-256-GCM 加密的未脱敏原文，默认保留 30 天（每日清理过期记录）。两者可分别用
+`TICKET_AI_TOOL_HISTORY_REDIS_TTL_HOURS` / `TICKET_AI_TOOL_HISTORY_MYSQL_RETENTION_DAYS` 调整。MySQL/Redis 归档失败只记录告警和指标，不阻断当前工具调用和回答。
+
+- 迁移：已有 `ticket_agent` 库执行 `sql/migrations/20261222-agent-tool-archive.sql`（幂等）；新库由 `sql/05_ticket_agent.sql` 直接建表。
+- 密钥：`AGENT_TOOL_ARCHIVE_KEY` 为 Base64 编码的 32 字节密钥，只通过环境变量注入，必须与 agent-service 归档时一致。
+  未配置或格式非法时服务仍可启动，但只保留脱敏归档（`encrypted_raw_payload` 为空）；轮换密钥后旧密文无法解密，需要保留旧密钥或按运维流程处理。
+- 可见范围：模型和前端只读取脱敏内容，看不到未脱敏原文；管理员只在运维终端手工解密，不提供 HTTP 接口。
+
+管理员解密（普通用户无需使用）：
+
+```powershell
+# 在仓库根目录执行；密码和密钥只放环境变量，不要写进脚本或提交
+. .\tools\local-env.ps1                    # 从 docker\.env 注入，需先在其中填写 AGENT_TOOL_ARCHIVE_KEY
+$env:MYSQL_HOST = '127.0.0.1'
+$env:MYSQL_PORT = '13306'                  # Docker Compose 宿主机映射端口（默认 13306）；直连本机 MySQL 用 3306
+
+# 按 handle 输出未脱敏原文到标准输出；--help 查看环境变量与退出码
+.\tools\agent\decrypt-tool-archive.ps1 <handle>
+```
+
+脚本自动查找 `%USERPROFILE%\.m2\repository\com\mysql\mysql-connector-j\` 下最新版本的驱动 jar，用 JDK 21 运行
+`tools/agent/ToolArchiveAdmin.java`；缺少 `java`、驱动或环境变量时给出中文提示并返回非零退出码，不打印密码和密钥。
+也可在仓库根目录直接运行 `java --class-path <mysql-connector-j.jar> tools/agent/ToolArchiveAdmin.java <handle>`。
+退出码：0 成功、2 用法错误、3 配置缺失/非法、4 查无记录、5 记录无加密原文、6 解密失败、7 数据库访问失败。
+
 ## 5. 环境变量
 
 > 本地脚本（`start-local.ps1` / `local-env.ps1`）校验 `MYSQL_PASSWORD`、`JWT_SECRET`、`DATA_KEY`、`TICKET_ID_HMAC_KEY`、`TICKET_QR_SIGNING_KEY`、`RABBITMQ_PASSWORD` 六个必填项；
@@ -385,6 +419,8 @@ $env:TICKET_SERVICE_IDENTITY_PRIVATE_KEY = (Resolve-Path .service-identities/pri
 | EMBEDDING_TIMEOUT_MS / EMBEDDING_QUERY_CACHE_* / EMBEDDING_CIRCUIT_* | 否 | 查询 embedding 超时（默认 5000ms）、查询向量缓存（默认开启、60 分钟、10000 条，仅非 PII）、按模型熔断（默认 3 次/30s）；失败后退化关键词 |
 | RAG_KNOWLEDGE_VERSION_POLL_MS / RAG_ES_INDEX_PREFIX / RAG_SNAPSHOT_TTL_DAYS | 否 | 多实例 active 版本轮询（默认 2000ms）、ES 索引前缀 `ticket-knowledge`、Redis 快照保留天数 30 |
 | RAG_GUARD_* / ANSWER_JUDGE_* / EVIDENCE_CHECK_MODE / ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED | 否 | 检索门槛、生成后裁判与确定性证据检查（`off/shadow/enforce`，默认 `shadow`）。`ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED` 默认 `true`，开启本地工具 JSON 契约、证据无损去空白和裁判优先级裁剪。普通裁判支持 `judge-model`、`judge-fallback-models` 与独立熔断；`independent-judge-model` 必须配置且不同于回答模型，高风险（工具调用）在 `enforce` 下缺失/失败 fail-closed |
+| AGENT_TOOL_ARCHIVE_KEY | 否（启用未脱敏原文归档时需要） | 工具结果未脱敏原文的 AES-256-GCM 密钥，Base64 编码 32 字节，只走环境变量。未配置或非法时不写未脱敏密文、仅保留脱敏归档，不影响服务启动和工具调用；轮换后旧密文需用旧密钥解密 |
+| TICKET_AI_TOOL_HISTORY_* | 否 | 跨轮工具结果历史：启用开关、Redis 短期详情/索引 TTL（默认 24 小时）、MySQL 归档保留天数（默认 30 天）、索引上限、详情字符上限与清理 cron；默认值见 `ticket-agent-service` 的 `application.yml` 与 Nacos 配置 |
 | MCP_SERVER_URL | 否 | agent 连接的 MCP Server 地址，默认 `http://localhost:8086`（MCP 服务端已内置在 agent 同进程） |
 | EUREKA_URL | 否 | 默认 http://localhost:8761/eureka/ |
 | NACOS_SERVER_ADDR | 否 | 配置中心地址，默认 `127.0.0.1:8848`（容器内 `nacos:8848`）；不可用时服务降级用本地配置启动 |

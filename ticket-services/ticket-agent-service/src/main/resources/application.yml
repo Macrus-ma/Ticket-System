@@ -238,6 +238,14 @@ ticket:
       ops:
         model: ${AI_TASK_OPS_MODEL:}
         fallbacks: ${AI_TASK_OPS_FALLBACKS:}
+    # ---------- 跨轮工具结果历史：Redis 短期详情/索引 + MySQL 加密原文归档 ----------
+    tool-history:
+      enabled: ${TICKET_AI_TOOL_HISTORY_ENABLED:true}
+      redis-ttl-hours: ${TICKET_AI_TOOL_HISTORY_REDIS_TTL_HOURS:24}
+      mysql-retention-days: ${TICKET_AI_TOOL_HISTORY_MYSQL_RETENTION_DAYS:30}
+      max-index-entries: ${TICKET_AI_TOOL_HISTORY_MAX_INDEX_ENTRIES:10}
+      max-detail-chars: ${TICKET_AI_TOOL_HISTORY_MAX_DETAIL_CHARS:4000}
+      cleanup-cron: "${TICKET_AI_TOOL_HISTORY_CLEANUP_CRON:0 45 3 * * ?}"
 
 eureka:
   client:
