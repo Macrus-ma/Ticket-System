@@ -359,6 +359,10 @@ flowchart LR
 | `d_refund_bill` | 2 库 × 2 表 | `order_number`、`out_order_no` | 同上 |
 | `d_pay_order_notification` / `d_mock_refund` | 2 库 × 2 表 | `order_number` | 同上 |
 
+注册用户时通过 `SnowflakeIdGenerator.nextUserId()` 轮转低三位。普通发号和用户发号共用时间戳、序列与同步锁。用户序号跨毫秒按 0～7 轮转，在同毫秒内从下一可用值向前对齐，超过 4095 则等待下一毫秒。普通发号仍逐个递增。这样可避免低频注册时序列经常从 0 开始导致的路由集中。轮转只约束每个实例的发号顺序，重启会重置起点，失败注册也会消耗序号，实际订单分布还取决于用户活跃度。
+
+仅升级用户服务即可启用，所有实例仍须使用不同的 `TICKET_WORKER_ID`。不重写任何历史 ID，也无需改变查询或搬迁历史数据。旧用户的新订单沿用原路由。回滚用户服务会恢复原发号策略，回滚前已创建的账户与订单仍可按原规则访问。实测数据与复现方式见[用户分片分布对照](../performance/user-shard-distribution.md)。
+
 关键点：
 
 1. **订单号自带基因**：`SnowflakeIdGenerator.nextOrderNumber(userId)` 把 `userId % 10000` 拼在订单号末 4 位，

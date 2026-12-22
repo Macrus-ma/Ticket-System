@@ -72,6 +72,8 @@ final class SeatRace {
                     "SELECT COUNT(*) FROM performance_schema.events_statements_history_long"));
             report.put("historyCapacity", scalar(stack,
                     "SELECT @@performance_schema_events_statements_history_long_size"));
+            report.put("requestTables", SeatDiagnostics.physicalCounts(stack, category, true));
+            report.put("orderTables", SeatDiagnostics.physicalCounts(stack, category, false));
             report.put("userBuckets", scalar(stack, """
                     SELECT GROUP_CONCAT(CONCAT(bucket, ':', n) ORDER BY bucket)
                     FROM (SELECT MOD(user_id,8) bucket, COUNT(DISTINCT user_id) n

@@ -65,6 +65,25 @@ final class SeatDiagnostics {
         return results;
     }
 
+    static List<Integer> physicalCounts(TicketStack stack, int category, boolean requests) throws SQLException {
+        var counts = new ArrayList<Integer>();
+        try (var db = stack.database(); var stmt = db.createStatement()) {
+            for (int bucket = 0; bucket < 8; bucket++) {
+                String prefix = "ticket_order_" + bucket / 4 + ".d_order_";
+                String sql = requests
+                        ? "SELECT COUNT(*) FROM " + prefix + "request_" + bucket % 4
+                        + " WHERE JSON_UNQUOTE(JSON_EXTRACT(command_json,'$.categoryId'))='" + category + "'"
+                        : "SELECT COUNT(*) FROM " + prefix + bucket % 4 + " o JOIN " + prefix + "item_" + bucket % 4
+                        + " i ON o.order_number=i.order_number WHERE i.category_id=" + category;
+                try (var rows = stmt.executeQuery(sql)) {
+                    rows.next();
+                    counts.add(rows.getInt(1));
+                }
+            }
+        }
+        return counts;
+    }
+
     static void export(TicketStack stack, Path file, List<SeatRace.Outcome> results) throws Exception {
         // 等待各服务批量导出，查询开销不计入客户端延迟。只保留白名单字段。
         Thread.sleep(8000);
