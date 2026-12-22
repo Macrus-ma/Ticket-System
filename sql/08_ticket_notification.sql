@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================================
 -- Ticket-System 通知库（ticket-notification-service）
 -- 站内信消费、通道投递、死信重放都落在这个库；本文件不负责 RabbitMQ 拓扑。

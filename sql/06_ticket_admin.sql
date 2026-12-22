@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 -- ============================================================
 -- Ticket-System 运维库（ticket-admin-service）：网关限流规则
 -- 1. 规则真相在 MySQL，管理端 CRUD 写库后由 admin-service 全量重建 Redis；
