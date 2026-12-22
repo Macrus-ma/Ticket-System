@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SUITES = {
     "integration": [
         "ChangeSettlementIT", "CommerceIT", "ConcurrencyIT", "NotificationOutageIT",
-        "NotificationSmtpIT", "PayReconcileIT", "RedisLuaIT", "TicketIT", "SmtpNotificationIT",
+        "NotificationSmtpIT", "PayReconcileIT", "RedisLuaIT", "SeatRedisFailoverIT", "TicketIT", "SmtpNotificationIT",
     ],
     "browser": ["BrowserPurchaseIT"],
     "reranker": ["OnnxCrossEncoderRerankerRealModelTest"],

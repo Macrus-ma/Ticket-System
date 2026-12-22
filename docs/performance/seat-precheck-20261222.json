@@ -1,0 +1,1646 @@
+{
+  "61001-A-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 2.1647888,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 17.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.009516700000000003,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 119.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.6457138,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 9078.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.30563759999999995,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.6193164,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.33010380000000006,
+      "mysqlCpuUs": 816558.0,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.1396695,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 16.8488093,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 1.5325535,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 5.2871103
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 9.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1494.3877,
+      1870.5811,
+      1921.7514
+    ],
+    "successMs": [
+      1494.3877,
+      1870.5811,
+      1921.7514
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61002-A-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 12.3204903,
+    "delta": {
+      "COUNT_INSERT": 494.0,
+      "COUNT_UPDATE": 666.0,
+      "HikariPool-1.acquire.COUNT": 40.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.12267360000000001,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 2157.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1306.9413747,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 53892.0,
+      "Innodb_row_lock_waits": 106.0,
+      "buyer.rows.COUNT": 988.0,
+      "claim.COUNT": 494.0,
+      "claim.TOTAL_TIME": 5.3547554,
+      "ds_0.inserts": 493.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 494.0,
+      "history.TOTAL_TIME": 329.3463669,
+      "loadTicketUsers.COUNT": 494.0,
+      "loadTicketUsers.TOTAL_TIME": 9.1271948,
+      "mysqlCpuUs": 6044098.0,
+      "register.COUNT": 494.0,
+      "register.TOTAL_TIME": 295.0262306,
+      "reserve.COUNT": 136.0,
+      "reserve.TOTAL_TIME": 178.4030195,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 41.3244597,
+      "ticketAdmit.COUNT": 136.0,
+      "ticketAdmit.TOTAL_TIME": 242.3634626
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 168.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 220,
+      "200/40903": 36,
+      "ConnectException": 194
+    },
+    "final": {
+      "200/0": 50,
+      "503/50300": 6,
+      "200/40900": 361,
+      "200/40903": 83
+    },
+    "allMs": [
+      5554.0088,
+      11543.3157,
+      11776.6609
+    ],
+    "successMs": [
+      4473.1148,
+      7535.3315,
+      7685.0401
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61004-B-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.8130029,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 15.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.012491499999999996,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 117.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 2.3299587,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 7231.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.2660608,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.7237152000000001,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.32765690000000003,
+      "mysqlCpuUs": 834636.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.2792648,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.3392645,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 12.479492800000001,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 1.0020089,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 4.893220600000001
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 2.0,
+      "HikariPool-2.idle": 8.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1231.6412,
+      1527.3085,
+      1546.1228
+    ],
+    "successMs": [
+      1231.6412,
+      1527.3085,
+      1546.1228
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61005-B-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 8.971317,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 197.0,
+      "HikariPool-1.acquire.COUNT": 32.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.1723277,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1494.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 658.4699031,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 57043.0,
+      "Innodb_row_lock_waits": 86.0,
+      "busy.COUNT": 377.0,
+      "buyer.rows.COUNT": 246.0,
+      "claim.COUNT": 123.0,
+      "claim.TOTAL_TIME": 2.0504021000000003,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 277.87763209999997,
+      "loadTicketUsers.COUNT": 123.0,
+      "loadTicketUsers.TOTAL_TIME": 2.7518084,
+      "mysqlCpuUs": 3400173.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 7.0091343,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 290.8497506,
+      "reserve.COUNT": 87.0,
+      "reserve.TOTAL_TIME": 186.72109039999998,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 29.8601119,
+      "ticketAdmit.COUNT": 87.0,
+      "ticketAdmit.TOTAL_TIME": 92.29432759999999
+    },
+    "peak": {
+      "HikariPool-1.active": 1.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 170.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 265,
+      "200/40903": 23,
+      "ConnectException": 162
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 415,
+      "200/40903": 35
+    },
+    "allMs": [
+      4838.6422,
+      7995.4916,
+      8328.4111
+    ],
+    "successMs": [
+      5196.7698,
+      6828.5785,
+      6965.5421
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61007-C-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.5019168,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 11.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.011667799999999999,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 111.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.0945218,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 5737.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.1680156,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.35302,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.4908968,
+      "mysqlCpuUs": 662577.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.11539409999999999,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.0037329,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 9.9311176,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.9407048999999998,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 4.1539324
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 9.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      938.012,
+      1315.9444,
+      1328.4803
+    ],
+    "successMs": [
+      938.012,
+      1315.9444,
+      1328.4803
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61008-C-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 7.2287251,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 204.0,
+      "HikariPool-1.acquire.COUNT": 34.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.078012,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1488.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 546.4454364000001,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 48825.0,
+      "Innodb_row_lock_waits": 87.0,
+      "busy.COUNT": 372.0,
+      "buyer.rows.COUNT": 128.0,
+      "claim.COUNT": 128.0,
+      "claim.TOTAL_TIME": 1.4443595,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 236.189286,
+      "loadTicketUsers.COUNT": 128.0,
+      "loadTicketUsers.TOTAL_TIME": 3.1372005000000005,
+      "mysqlCpuUs": 4656707.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 4.6668598,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 235.4831099,
+      "reserve.COUNT": 88.0,
+      "reserve.TOTAL_TIME": 161.5165504,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 25.8541516,
+      "ticketAdmit.COUNT": 88.0,
+      "ticketAdmit.TOTAL_TIME": 79.0840611
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 167.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 245,
+      "200/40903": 17,
+      "ConnectException": 188
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 418,
+      "200/40903": 32
+    },
+    "allMs": [
+      3950.229,
+      6818.7126,
+      6890.5988
+    ],
+    "successMs": [
+      3649.804,
+      6001.7663,
+      6357.0198
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61010-D-20": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 1.3989191,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 12.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.011222900000000001,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 123.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 2.0293967,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 5022.0,
+      "Innodb_row_lock_waits": 19.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.1554027,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.5035854,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.48469670000000004,
+      "mysqlCpuUs": 861469.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.1358386,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 0.9337699999999999,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 9.0953763,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.7372911000000001,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 4.2305693
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 11.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 40.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      873.9837,
+      1158.7863,
+      1181.8991
+    ],
+    "successMs": [
+      873.9837,
+      1158.7863,
+      1181.8991
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61011-D-500": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 6.3077337,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 176.0,
+      "HikariPool-1.acquire.COUNT": 32.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.10411949999999999,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1430.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 386.2750688,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 39195.0,
+      "Innodb_row_lock_waits": 76.0,
+      "busy.COUNT": 378.0,
+      "buyer.rows.COUNT": 122.0,
+      "claim.COUNT": 122.0,
+      "claim.TOTAL_TIME": 1.4528478999999999,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 172.2906212,
+      "loadTicketUsers.COUNT": 122.0,
+      "loadTicketUsers.TOTAL_TIME": 3.4572968,
+      "mysqlCpuUs": 3447571.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 6.175407600000001,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 188.1299538,
+      "reserve.COUNT": 77.0,
+      "reserve.TOTAL_TIME": 130.3213987,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 16.2097592,
+      "ticketAdmit.COUNT": 77.0,
+      "ticketAdmit.TOTAL_TIME": 64.102255
+    },
+    "peak": {
+      "HikariPool-1.active": 2.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 20.0,
+      "HikariPool-2.idle": 14.0,
+      "HikariPool-2.pending": 149.0,
+      "mysqlConnections": 48.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 434,
+      "200/40903": 16
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 434,
+      "200/40903": 16
+    },
+    "allMs": [
+      3216.404,
+      5768.9844,
+      6000.9392
+    ],
+    "successMs": [
+      3915.7622,
+      5273.7125,
+      5561.0182
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61013-B-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.9652381,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 13.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.0150652,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 116.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.7810100999999998,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 6647.0,
+      "Innodb_row_lock_waits": 19.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.18175819999999998,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.6509867,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.2874996999999999,
+      "mysqlCpuUs": 847190.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.16476300000000002,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.3277913,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 12.7414851,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 1.0008232,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 5.3744519
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 9.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1204.6292,
+      1615.9364,
+      1641.8268
+    ],
+    "successMs": [
+      1204.6292,
+      1615.9364,
+      1641.8268
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61014-B-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 7.8646739,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 232.0,
+      "HikariPool-1.acquire.COUNT": 29.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.10671829999999999,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1572.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 751.9881956,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 47753.0,
+      "Innodb_row_lock_waits": 94.0,
+      "busy.COUNT": 360.0,
+      "buyer.rows.COUNT": 280.0,
+      "claim.COUNT": 140.0,
+      "claim.TOTAL_TIME": 2.2173189,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 295.30342260000003,
+      "loadTicketUsers.COUNT": 140.0,
+      "loadTicketUsers.TOTAL_TIME": 2.6920944,
+      "mysqlCpuUs": 3841092.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 9.3684022,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 302.30853390000004,
+      "reserve.COUNT": 96.0,
+      "reserve.TOTAL_TIME": 127.1383826,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 35.288621899999995,
+      "ticketAdmit.COUNT": 96.0,
+      "ticketAdmit.TOTAL_TIME": 113.9445443
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 166.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 338,
+      "200/40903": 30,
+      "ConnectException": 82
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 410,
+      "200/40903": 40
+    },
+    "allMs": [
+      4441.554,
+      7387.5304,
+      7518.3639
+    ],
+    "successMs": [
+      4174.6888,
+      6132.8897,
+      6417.7996
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61016-D-20": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 1.4387119,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 12.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.010911100000000007,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 113.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 3.1419901,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 3935.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.25306660000000003,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.7462639000000001,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.46951620000000005,
+      "mysqlCpuUs": 739184.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.2102026,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.3178667,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 7.6690544,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.772464,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 5.8666507
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 2.0,
+      "HikariPool-2.idle": 11.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 41.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      920.5463,
+      1174.73,
+      1202.977
+    ],
+    "successMs": [
+      920.5463,
+      1174.73,
+      1202.977
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61017-D-500": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 7.4287576,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 148.0,
+      "HikariPool-1.acquire.COUNT": 30.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.1430442,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1395.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 589.6517067000001,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 51414.0,
+      "Innodb_row_lock_waits": 69.0,
+      "busy.COUNT": 392.0,
+      "buyer.rows.COUNT": 108.0,
+      "claim.COUNT": 108.0,
+      "claim.TOTAL_TIME": 2.1921227,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 252.8270213,
+      "loadTicketUsers.COUNT": 108.0,
+      "loadTicketUsers.TOTAL_TIME": 4.1998633000000005,
+      "mysqlCpuUs": 3169374.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 10.5306174,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 310.5885459,
+      "reserve.COUNT": 70.0,
+      "reserve.TOTAL_TIME": 194.0770608,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 20.664275500000002,
+      "ticketAdmit.COUNT": 70.0,
+      "ticketAdmit.TOTAL_TIME": 76.46760950000001
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 20.0,
+      "HikariPool-2.idle": 20.0,
+      "HikariPool-2.pending": 140.0,
+      "mysqlConnections": 48.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 329,
+      "200/40903": 10,
+      "ConnectException": 111
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 433,
+      "200/40903": 17
+    },
+    "allMs": [
+      4441.1231,
+      6650.152,
+      7188.3793
+    ],
+    "successMs": [
+      5946.9348,
+      6758.0474,
+      6865.6326
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61019-A-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 2.3012372,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 17.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.028784499999999998,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 116.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 3.0290782999999997,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 7285.0,
+      "Innodb_row_lock_waits": 19.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.47896379999999994,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.7713471999999999,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.4048174,
+      "mysqlCpuUs": 966921.0,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.7438714000000002,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 12.5130568,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 1.672477,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 6.9903954
+    },
+    "peak": {
+      "HikariPool-1.active": 1.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1266.5069,
+      1995.2611,
+      2036.8816
+    ],
+    "successMs": [
+      1266.5069,
+      1995.2611,
+      2036.8816
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61020-A-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 9.3457889,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 668.0,
+      "HikariPool-1.acquire.COUNT": 37.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.10862159999999998,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 2153.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1014.3331099,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 49513.0,
+      "Innodb_row_lock_waits": 108.0,
+      "buyer.rows.COUNT": 1000.0,
+      "claim.COUNT": 500.0,
+      "claim.TOTAL_TIME": 5.6136808,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 286.4997107,
+      "loadTicketUsers.COUNT": 500.0,
+      "loadTicketUsers.TOTAL_TIME": 8.5857047,
+      "mysqlCpuUs": 5638738.0,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 261.7587695,
+      "reserve.COUNT": 134.0,
+      "reserve.TOTAL_TIME": 158.86543450000002,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 37.1093762,
+      "ticketAdmit.COUNT": 134.0,
+      "ticketAdmit.TOTAL_TIME": 166.08606079999998
+    },
+    "peak": {
+      "HikariPool-1.active": 1.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 157.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 255,
+      "200/40903": 38,
+      "ConnectException": 157
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 369,
+      "200/40903": 81
+    },
+    "allMs": [
+      5632.9265,
+      8975.3695,
+      9060.0558
+    ],
+    "successMs": [
+      4745.2728,
+      6818.9338,
+      6955.5473
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61022-C-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.1932449,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 10.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.007560800000000006,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 110.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.1757197000000001,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 3431.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.1254572,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.2660602999999999,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.44095359999999995,
+      "mysqlCpuUs": 627388.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.09009529999999999,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 0.6798054000000001,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 6.2435826,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.7484026,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 3.1304329
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 0.0,
+      "HikariPool-2.idle": 6.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      598.0874,
+      915.9481,
+      939.6601
+    ],
+    "successMs": [
+      598.0874,
+      915.9481,
+      939.6601
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61023-C-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 5.5871868,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 260.0,
+      "HikariPool-1.acquire.COUNT": 26.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.36857850000000003,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1553.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 443.4204156,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 31777.0,
+      "Innodb_row_lock_waits": 86.0,
+      "busy.COUNT": 332.0,
+      "buyer.rows.COUNT": 168.0,
+      "claim.COUNT": 168.0,
+      "claim.TOTAL_TIME": 1.5799236,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 162.8743277,
+      "loadTicketUsers.COUNT": 168.0,
+      "loadTicketUsers.TOTAL_TIME": 3.8312646000000004,
+      "mysqlCpuUs": 3774681.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 3.5448912,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 182.53435810000002,
+      "reserve.COUNT": 96.0,
+      "reserve.TOTAL_TIME": 99.9508933,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 23.083463300000002,
+      "ticketAdmit.COUNT": 96.0,
+      "ticketAdmit.TOTAL_TIME": 61.7342957
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 163.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 405,
+      "200/40903": 45
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 405,
+      "200/40903": 45
+    },
+    "allMs": [
+      3127.6967,
+      5188.3959,
+      5331.9917
+    ],
+    "successMs": [
+      2979.4047,
+      4402.0836,
+      4544.4692
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61025-D-20": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 1.6303615,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 12.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.011557999999999999,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 111.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 2.551036,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 4496.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.38094989999999995,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.6377213999999999,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.604306,
+      "mysqlCpuUs": 925965.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.24156879999999997,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.8297823999999998,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 8.151978600000001,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.8977743999999999,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 6.0495528
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 11.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 40.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1024.1022,
+      1336.0517,
+      1356.3174
+    ],
+    "successMs": [
+      1024.1022,
+      1336.0517,
+      1356.3174
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61026-D-500": {
+    "HikariPool-1.max": 20,
+    "HikariPool-2.max": 20,
+    "seconds": 5.5744469,
+    "delta": {
+      "COUNT_INSERT": 429.0,
+      "COUNT_UPDATE": 145.0,
+      "HikariPool-1.acquire.COUNT": 27.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.06673620000000001,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1219.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 147.7551775,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 34089.0,
+      "Innodb_row_lock_waits": 73.0,
+      "busy.COUNT": 332.0,
+      "buyer.rows.COUNT": 97.0,
+      "claim.COUNT": 97.0,
+      "claim.TOTAL_TIME": 1.6531088,
+      "ds_0.inserts": 428.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 429.0,
+      "history.TOTAL_TIME": 82.9847981,
+      "loadTicketUsers.COUNT": 97.0,
+      "loadTicketUsers.TOTAL_TIME": 2.4382725,
+      "mysqlCpuUs": 3143916.0,
+      "precheck.COUNT": 429.0,
+      "precheck.TOTAL_TIME": 7.021927700000001,
+      "register.COUNT": 429.0,
+      "register.TOTAL_TIME": 90.0916426,
+      "reserve.COUNT": 74.0,
+      "reserve.TOTAL_TIME": 154.5469546,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 9.4733843,
+      "ticketAdmit.COUNT": 74.0,
+      "ticketAdmit.TOTAL_TIME": 27.301945200000002
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 20.0,
+      "HikariPool-2.idle": 18.0,
+      "HikariPool-2.pending": 137.0,
+      "mysqlConnections": 48.0
+    },
+    "initial": {
+      "200/0": 50,
+      "503/50300": 71,
+      "200/40900": 357,
+      "200/40903": 22
+    },
+    "final": {
+      "200/0": 50,
+      "503/50300": 71,
+      "200/40900": 357,
+      "200/40903": 22
+    },
+    "allMs": [
+      3139.0065,
+      4718.3812,
+      5297.4857
+    ],
+    "successMs": [
+      3862.472,
+      4669.6323,
+      4791.1857
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61028-C-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.8386384,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 11.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.013806899999999955,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 116.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.9175993999999998,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 6921.0,
+      "Innodb_row_lock_waits": 20.0,
+      "buyer.rows.COUNT": 20.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.21055630000000003,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.49759320000000007,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.38542239999999994,
+      "mysqlCpuUs": 843008.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.1834792,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 0.9327874000000003,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 12.795306199999999,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 1.0330035,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 5.016948900000001
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 4.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 1.0,
+      "HikariPool-2.idle": 9.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 39.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      1131.4254,
+      1467.107,
+      1491.5115
+    ],
+    "successMs": [
+      1131.4254,
+      1467.107,
+      1491.5115
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61029-C-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 9.0505226,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 214.0,
+      "HikariPool-1.acquire.COUNT": 35.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.2692802,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1538.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1042.4348828999998,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 39608.0,
+      "Innodb_row_lock_waits": 76.0,
+      "busy.COUNT": 344.0,
+      "buyer.rows.COUNT": 156.0,
+      "claim.COUNT": 156.0,
+      "claim.TOTAL_TIME": 2.0259269,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 386.6932693,
+      "loadTicketUsers.COUNT": 156.0,
+      "loadTicketUsers.TOTAL_TIME": 5.1856688,
+      "mysqlCpuUs": 3361922.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 6.9363478,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 430.2175357,
+      "reserve.COUNT": 79.0,
+      "reserve.TOTAL_TIME": 96.633166,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 30.025220700000002,
+      "ticketAdmit.COUNT": 79.0,
+      "ticketAdmit.TOTAL_TIME": 189.7240241
+    },
+    "peak": {
+      "HikariPool-1.active": 1.0,
+      "HikariPool-1.idle": 4.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 170.0,
+      "mysqlConnections": 39.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 335,
+      "200/40903": 11,
+      "ConnectException": 104
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 431,
+      "200/40903": 19
+    },
+    "allMs": [
+      5285.0217,
+      8381.3192,
+      8612.0617
+    ],
+    "successMs": [
+      6527.9522,
+      7877.3701,
+      8134.0207
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61031-B-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.153064,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 10.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.002723400000000001,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 112.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 2.0221603,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 3295.0,
+      "Innodb_row_lock_waits": 19.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.15294950000000002,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.5866842000000001,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.27482779999999996,
+      "mysqlCpuUs": 751514.0,
+      "precheck.COUNT": 20.0,
+      "precheck.TOTAL_TIME": 0.157395,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 1.1816689,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 5.9682049,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.7049619,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 4.2021608
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 0.0,
+      "HikariPool-2.idle": 6.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      679.7907,
+      932.0163,
+      967.5171
+    ],
+    "successMs": [
+      679.7907,
+      932.0163,
+      967.5171
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61032-B-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 5.5411839,
+    "delta": {
+      "COUNT_INSERT": 500.0,
+      "COUNT_UPDATE": 258.0,
+      "HikariPool-1.acquire.COUNT": 27.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.07868130000000001,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1569.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 524.7057381,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 34488.0,
+      "Innodb_row_lock_waits": 96.0,
+      "busy.COUNT": 336.0,
+      "buyer.rows.COUNT": 328.0,
+      "claim.COUNT": 164.0,
+      "claim.TOTAL_TIME": 1.4555441,
+      "ds_0.inserts": 499.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 500.0,
+      "history.TOTAL_TIME": 203.4301232,
+      "loadTicketUsers.COUNT": 164.0,
+      "loadTicketUsers.TOTAL_TIME": 1.9081204999999999,
+      "mysqlCpuUs": 3780525.0,
+      "precheck.COUNT": 500.0,
+      "precheck.TOTAL_TIME": 4.4803836,
+      "register.COUNT": 500.0,
+      "register.TOTAL_TIME": 215.423862,
+      "reserve.COUNT": 97.0,
+      "reserve.TOTAL_TIME": 87.2402258,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 24.5316251,
+      "ticketAdmit.COUNT": 97.0,
+      "ticketAdmit.TOTAL_TIME": 81.59320319999999
+    },
+    "peak": {
+      "HikariPool-1.active": 1.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 169.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "200/40900": 358,
+      "200/40903": 14,
+      "ConnectException": 78
+    },
+    "final": {
+      "200/0": 50,
+      "200/40900": 425,
+      "200/40903": 25
+    },
+    "allMs": [
+      3176.9684,
+      5212.4927,
+      5295.352
+    ],
+    "successMs": [
+      2964.8046,
+      4287.7156,
+      4808.7238
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  },
+  "61034-A-20": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 1.1339111,
+    "delta": {
+      "COUNT_INSERT": 20.0,
+      "COUNT_UPDATE": 20.0,
+      "HikariPool-1.acquire.COUNT": 10.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.002831299999999995,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 111.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 1.7176402,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 3636.0,
+      "Innodb_row_lock_waits": 19.0,
+      "buyer.rows.COUNT": 40.0,
+      "claim.COUNT": 20.0,
+      "claim.TOTAL_TIME": 0.20506570000000002,
+      "ds_0.inserts": 19.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 20.0,
+      "history.TOTAL_TIME": 0.3848992,
+      "loadTicketUsers.COUNT": 20.0,
+      "loadTicketUsers.TOTAL_TIME": 0.31478589999999995,
+      "mysqlCpuUs": 688458.0,
+      "register.COUNT": 20.0,
+      "register.TOTAL_TIME": 0.7977276,
+      "reserve.COUNT": 20.0,
+      "reserve.TOTAL_TIME": 6.7905021,
+      "save.COUNT": 20.0,
+      "save.TOTAL_TIME": 0.6485098,
+      "ticketAdmit.COUNT": 20.0,
+      "ticketAdmit.TOTAL_TIME": 4.2722613
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 0.0,
+      "HikariPool-2.idle": 7.0,
+      "HikariPool-2.pending": 0.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 20
+    },
+    "final": {
+      "200/0": 20
+    },
+    "allMs": [
+      721.8859,
+      964.598,
+      973.682
+    ],
+    "successMs": [
+      721.8859,
+      964.598,
+      973.682
+    ],
+    "orders": 20,
+    "seats": 20,
+    "matched": true,
+    "deducted:released:remaining": "20:0:0"
+  },
+  "61035-A-500": {
+    "HikariPool-1.max": 10,
+    "HikariPool-2.max": 10,
+    "seconds": 7.8202926,
+    "delta": {
+      "COUNT_INSERT": 434.0,
+      "COUNT_UPDATE": 594.0,
+      "HikariPool-1.acquire.COUNT": 33.0,
+      "HikariPool-1.acquire.TOTAL_TIME": 0.1825601,
+      "HikariPool-1.timeout.COUNT": 0.0,
+      "HikariPool-2.acquire.COUNT": 1929.0,
+      "HikariPool-2.acquire.TOTAL_TIME": 906.663686,
+      "HikariPool-2.timeout.COUNT": 0.0,
+      "Innodb_row_lock_time": 39153.0,
+      "Innodb_row_lock_waits": 100.0,
+      "buyer.rows.COUNT": 868.0,
+      "claim.COUNT": 434.0,
+      "claim.TOTAL_TIME": 3.8112439999999994,
+      "ds_0.inserts": 433.0,
+      "ds_1.inserts": 1.0,
+      "history.COUNT": 434.0,
+      "history.TOTAL_TIME": 253.66299519999998,
+      "loadTicketUsers.COUNT": 434.0,
+      "loadTicketUsers.TOTAL_TIME": 5.7494692,
+      "mysqlCpuUs": 4983842.0,
+      "register.COUNT": 434.0,
+      "register.TOTAL_TIME": 225.82429349999998,
+      "reserve.COUNT": 130.0,
+      "reserve.TOTAL_TIME": 83.7661713,
+      "save.COUNT": 50.0,
+      "save.TOTAL_TIME": 36.7108373,
+      "ticketAdmit.COUNT": 130.0,
+      "ticketAdmit.TOTAL_TIME": 173.55580139999998
+    },
+    "peak": {
+      "HikariPool-1.active": 0.0,
+      "HikariPool-1.idle": 3.0,
+      "HikariPool-1.pending": 0.0,
+      "HikariPool-2.active": 10.0,
+      "HikariPool-2.idle": 10.0,
+      "HikariPool-2.pending": 173.0,
+      "mysqlConnections": 38.0
+    },
+    "initial": {
+      "200/0": 50,
+      "500/-1": 8,
+      "503/50300": 58,
+      "200/40900": 325,
+      "200/40903": 59
+    },
+    "final": {
+      "200/0": 50,
+      "500/-1": 8,
+      "503/50300": 58,
+      "200/40900": 325,
+      "200/40903": 59
+    },
+    "allMs": [
+      4535.9907,
+      7475.3492,
+      7542.3686
+    ],
+    "successMs": [
+      3890.4974,
+      5539.584,
+      5805.2135
+    ],
+    "orders": 50,
+    "seats": 50,
+    "matched": true,
+    "deducted:released:remaining": "50:0:0"
+  }
+}

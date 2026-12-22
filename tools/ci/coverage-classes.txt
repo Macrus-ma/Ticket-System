@@ -32,3 +32,8 @@ com.ticket.agent.controller.AgentChatController
 com.ticket.trade.service.impl.order.SeatHold
 com.ticket.trade.service.impl.order.OrderAdmissionService
 com.ticket.trade.service.impl.order.OrderReservationServiceImpl
+com.ticket.trade.metrics.order.ShardPoolMetrics
+com.ticket.trade.repository.impl.order.OrderRepositoryImpl
+com.ticket.trade.service.impl.order.OrderCreationServiceImpl
+com.ticket.trade.service.impl.order.OrderTicketUserService
+com.ticket.user.repository.impl.account.TicketUserRepositoryImpl
