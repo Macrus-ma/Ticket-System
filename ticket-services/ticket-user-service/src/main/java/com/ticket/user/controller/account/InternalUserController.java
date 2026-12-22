@@ -1,6 +1,7 @@
 package com.ticket.user.controller.account;
 
 import com.ticket.api.user.dto.CaptchaVerifyCommand;
+import com.ticket.api.user.dto.TicketUserBatchQuery;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.api.user.dto.UserContactDTO;
 import com.ticket.api.user.dto.UserDTO;
@@ -68,6 +69,16 @@ public class InternalUserController {
                 map(UserAssembler::toTicketUserDTO).
                 toList();
         return Result.ok(ticketUsers);
+    }
+
+    @Operation(summary = "按下单顺序查询指定购票人（内部）")
+    @PostMapping("/ticket-users/batch")
+    public Result<List<TicketUserDTO>> batchTicketUsers(
+            @Valid
+            @RequestBody TicketUserBatchQuery query) {
+        return Result.ok(ticketUserService.listSelected(query.userId(), query.ticketUserIds()).stream().
+                map(UserAssembler::toTicketUserDTO).
+                toList());
     }
 
     @Operation(summary = "校验并消费图形验证码（内部）", description = "供票务服务在下单风控挑战时使用，验证码一次性消费")

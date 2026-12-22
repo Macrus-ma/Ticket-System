@@ -14,6 +14,8 @@ public interface TicketUserRepository {
 
     List<TicketUser> listByUserId(Long userId);
 
+    List<TicketUser> listByUserIdAndIds(Long userId, List<Long> ids);
+
     int countByUserId(Long userId);
 
     void save(TicketUser ticketUser);

@@ -16,4 +16,6 @@ public interface TicketUserService {
     TicketUser getById(Long id);
 
     List<TicketUser> listByUserId(Long userId);
+
+    List<TicketUser> listSelected(Long userId, List<Long> ids);
 }

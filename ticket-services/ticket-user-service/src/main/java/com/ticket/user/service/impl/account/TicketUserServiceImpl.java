@@ -15,7 +15,11 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 购票人管理：列表只返回脱敏证件号；内部接口才返回解密后的明文。
@@ -71,7 +75,22 @@ public class TicketUserServiceImpl implements TicketUserService {
                 orElseThrow(() -> new NotFoundException(ResultCode.TICKET_USER_NOT_FOUND));
     }
 
-    /** 内部接口：按用户查询全部购票人（订单服务校验归属） */
+    @Override
+    public List<TicketUser> listSelected(Long userId, List<Long> ids) {
+        if (new HashSet<>(ids).size() != ids.size()) {
+            throw new BusinessException(ResultCode.PARAM_ERROR, "购票人不能重复");
+        }
+        Map<Long, TicketUser> selected = ticketUserRepository.listByUserIdAndIds(userId, ids).stream().
+                collect(Collectors.toMap(TicketUser::id, Function.identity()));
+        if (selected.size() != ids.size()) {
+            throw new BusinessException(ResultCode.TICKET_USER_NOT_FOUND, "购票人不存在或不属于当前用户");
+        }
+
+        // SQL IN 不保证返回顺序，出票时必须按下单顺序绑定座位。
+        return ids.stream().map(selected::get).toList();
+    }
+
+    /** 内部接口：供 Agent 展示可选购票人。 */
     @Override
     public List<TicketUser> listByUserId(Long userId) {
         return ticketUserRepository.listByUserId(userId);

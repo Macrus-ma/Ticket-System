@@ -5,6 +5,7 @@ import com.ticket.common.core.context.UserContext;
 import com.ticket.common.core.exception.BusinessException;
 import com.ticket.user.converter.account.TicketUserConverterImpl;
 import com.ticket.user.dto.command.account.CreateTicketUserCommand;
+import com.ticket.user.entity.account.TicketUser;
 import com.ticket.user.repository.account.TicketUserRepository;
 import com.ticket.user.security.account.AesGcmCipher;
 import org.junit.jupiter.api.AfterEach;
@@ -23,6 +24,19 @@ class TicketUserServiceImplTest {
     private final TicketUserRepository repository = mock(TicketUserRepository.class);
     private final TicketUserServiceImpl service = new TicketUserServiceImpl(repository);
     private final CreateTicketUserCommand buyer = new CreateTicketUserCommand(" 示例 ", 1, "ABC0000001234", null);
+
+    @Test
+    void selectsOnlyOwnedBuyersInSeatOrder() {
+        var first = new TicketUser(11L, 1L, "A", 2, "AA", "**", null);
+        var second = new TicketUser(12L, 1L, "B", 2, "BB", "**", null);
+        var ids = List.of(12L, 11L);
+        when(repository.listByUserIdAndIds(1L, ids)).thenReturn(List.of(first, second));
+        assertEquals(List.of(second, first), service.listSelected(1L, ids));
+        assertThrows(BusinessException.class, () -> service.listSelected(1L, List.of(12L, 12L)));
+        assertThrows(BusinessException.class, () -> service.listSelected(2L, ids));
+        assertThrows(BusinessException.class, () -> service.listSelected(1L, List.of(11L, 42L)));
+        verify(repository, never()).listByUserId(any());
+    }
 
     @AfterEach
     void cleanup() {

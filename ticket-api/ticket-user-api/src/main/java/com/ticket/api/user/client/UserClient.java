@@ -1,6 +1,7 @@
 package com.ticket.api.user.client;
 
 import com.ticket.api.user.dto.CaptchaVerifyCommand;
+import com.ticket.api.user.dto.TicketUserBatchQuery;
 import com.ticket.api.user.dto.TicketUserDTO;
 import com.ticket.api.user.dto.UserContactDTO;
 import com.ticket.api.user.dto.UserDTO;
@@ -39,6 +40,10 @@ public interface UserClient {
     /** 查询指定用户名下的全部购票人 */
     @GetMapping("/internal/ticket-users")
     Result<List<TicketUserDTO>> listTicketUsers(@RequestParam("userId") Long userId);
+
+    /** 仅查询本次订单指定且属于该用户的购票人。 */
+    @PostMapping("/internal/ticket-users/batch")
+    Result<List<TicketUserDTO>> batchTicketUsers(@RequestBody TicketUserBatchQuery query);
 
     /** 校验并消费图形验证码，供票务服务在下单风控挑战时使用 */
     @PostMapping("/internal/captcha/verify")

@@ -44,6 +44,16 @@ public class TicketUserRepositoryImpl implements TicketUserRepository {
     }
 
     @Override
+    public List<TicketUser> listByUserIdAndIds(Long userId, List<Long> ids) {
+        LambdaQueryWrapper<TicketUserPO> wrapper = new LambdaQueryWrapper<TicketUserPO>().
+                eq(TicketUserPO::getUserId, userId).
+                in(TicketUserPO::getId, ids);
+        return ticketUserMapper.selectList(wrapper).stream().
+                map(po -> ticketUserConverter.toDomain(po, cipher)).
+                toList();
+    }
+
+    @Override
     public int countByUserId(Long userId) {
         return ticketUserMapper.selectCount(new LambdaQueryWrapper<TicketUserPO>().
                 eq(TicketUserPO::getUserId, userId)).intValue();
