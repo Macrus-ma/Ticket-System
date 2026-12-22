@@ -1,5 +1,6 @@
 package com.ticket.agent.config;
 
+import com.ticket.agent.enums.EvidenceCheckMode;
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
@@ -316,6 +317,18 @@ public class AgentAiProperties {
         /** 独立裁判模型 id；留空表示复用当前回答模型 */
         private String judgeModel = "";
 
+        /** 回答证据校验生效模式：OFF 关闭，SHADOW 影子观察，ENFORCE 强制执行 */
+        private EvidenceCheckMode evidenceCheckMode = EvidenceCheckMode.SHADOW;
+
+        /** 高风险场景专用独立裁判模型 id；必须与回答模型不同，未配置时高风险裁判 fail-closed */
+        private String independentJudgeModel = "";
+
+        /** 普通裁判的备用模型列表，主裁判模型失败时按顺序尝试 */
+        private List<String> judgeFallbackModels = new ArrayList<>();
+
+        /** 裁判专用熔断配置，按裁判模型 id 独立计数 */
+        private JudgeCircuitBreakerSpec judgeCircuitBreaker = new JudgeCircuitBreakerSpec();
+
         /** 裁判超时毫秒；超时按 fail-closed 拒答 */
         private long judgeTimeoutMs = 15000L;
 
@@ -325,5 +338,19 @@ public class AgentAiProperties {
 
         /** 裁判判定 partial 时追加的降级提示 */
         private String partialNotice = "\n\n提示：以上回答的部分内容缺少检索证据的完全支持，请以官方规则原文为准。";
+
+        /**
+         * 裁判模型熔断参数。裁判与聊天模型分开计数，避免聊天模型故障影响裁判，
+         * 也避免裁判自身连续失败拖慢每次回答。
+         */
+        @Data
+        public static class JudgeCircuitBreakerSpec {
+
+            /** 同一裁判模型连续失败多少次打开熔断 */
+            private int failureThreshold = 3;
+
+            /** 熔断打开后的冷却时间（毫秒） */
+            private long cooldownMs = 30_000L;
+        }
     }
 }

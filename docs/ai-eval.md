@@ -186,8 +186,19 @@ hard 40 分类缺口（只有以下类别未全拒，其余类别均全拒）：
 
 - 流程：检索 top-k=3 后先经过 `EvidenceGate`，不足直接固定拒答、不调用生成模型；
   有检索片段/工具结果时回答生成后进入模型裁判。
-- 裁判三态 `supported / partial / unsupported`：只有 `unsupported` 拒答，`partial` 保留回答并追加
-  降级提示。默认复用当前回答模型；`ticket.ai.guard.judge-model` 可配置独立裁判模型。
+- 普通裁判三态 `supported / partial / unsupported`：只有 `unsupported` 拒答，`partial` 保留回答并追加
+  降级提示。默认复用当前回答模型；`ticket.ai.guard.judge-model` 可配置普通主裁判，
+  `judge-fallback-models` 配置普通裁判 fallback，裁判按模型独立熔断。
+- 生成后先经确定性 `EvidenceConsistencyChecker`：写工具（下单/退票/改签）失败或结果未知却声称成功、
+  显式 `【片段N】`/`《标题》`/来源文件名不在本轮证据时标记 violation。开关
+  `ticket.ai.guard.evidence-check-mode=off|shadow|enforce`，当前默认 `shadow`（只记录、不改变用户回答）；
+  `enforce` 下 violation 固定拒答，非 violation 仍进入普通裁判，确定性 pass 暂不跳过裁判。
+- 高风险定义为任意助手发生过工具调用（`hadToolExecution()`）。`enforce` 时只使用
+  `ticket.ai.guard.independent-judge-model`；模型必须显式配置且不同于回答模型，否则 fail-closed；
+  高风险只有 `supported` 放行，`partial`/`unsupported` 都拒答，且独立模型不使用 fallback。
+  `shadow` 下高风险独立裁判只记录，不影响现有回答。2026-12-22 shadow 回归：hard 40 两条链路均 40/40、
+  41 可答误拒/幻觉 0，答案质量拒答 1.0/误拒 0/幻觉 0；统一 AGENT 39/40（`agent-32` 仍因“退款已完成”
+  禁用短语失败）。因真实评测未全通过且当前环境未配置独立模型，默认保持 `shadow`。
 - 超时、异常、模型不可用、返回无法解析一律 **fail-closed** 按 `unsupported` 拒答。
 - 校验范围覆盖所有助手，但只有本轮有证据时触发：规则助手检索片段；对话/运维/统一 AGENT 本轮
   工具或 MCP 返回结果；无证据的寒暄/纯提示跳过裁判。统一 AGENT 有工具证据时使用 RAG 片段 +
@@ -448,7 +459,7 @@ mvn -o -B -pl ticket-services/ticket-agent-service -am test `
 - 检索指标：`Recall@k`、`MRR`、`HitRate@k`、`FullRecall@k`；答案质量：拒答率、幻觉率、误拒率、全体拒答率。
 - Micrometer：
   - `ticket.ai.chat{result=success|fail|blocked|refused}`：聊天最终结果，`refused` 区分防护拒答与模型失败；
-  - `ticket.ai.answer.guard{type,stage=retrieval|judge,result=pass|refused|partial|supported|failed|skipped}`：
+  - `ticket.ai.answer.guard{type,stage=retrieval|deterministic|judge|independent-judge,result=pass|refused|partial|supported|failed|skipped}`：
     检索门槛与裁判决策计数，用于统计拒答率/误拒率/裁判失败率；
   - 原有 token、熔断、fallback 指标保持不变。
 - 调用链路（`d_ai_trace`）：

@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -46,6 +47,9 @@ public final class AiCallContext {
 
     /** 本轮工具/MCP 返回的证据文本，去重保序，供生成后裁判校验 */
     private final Set<String> toolEvidence = Collections.synchronizedSet(new LinkedHashSet<>());
+
+    /** 本轮工具返回的结构化观测，供回答证据一致性校验使用 */
+    private final List<ToolObservation> toolObservations = new CopyOnWriteArrayList<>();
 
     private volatile boolean toolsExecuted;
 
@@ -147,6 +151,23 @@ public final class AiCallContext {
         synchronized (toolEvidence) {
             return List.copyOf(new ArrayList<>(toolEvidence));
         }
+    }
+
+    /** 记录工具返回的结构化观测，忽略 null 列表与 null 元素；并发写入安全 */
+    public void observeToolObservations(List<ToolObservation> observations) {
+        if (observations == null) {
+            return;
+        }
+        for (ToolObservation observation : observations) {
+            if (observation != null) {
+                toolObservations.add(observation);
+            }
+        }
+    }
+
+    /** 返回当前结构化观测的不可变副本，避免调用方修改内部状态 */
+    public List<ToolObservation> toolObservations() {
+        return List.copyOf(toolObservations);
     }
 
     public Long userId() {

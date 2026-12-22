@@ -185,6 +185,15 @@ ticket:
       # 留空复用当前回答模型；配置后使用独立裁判模型
       judge-model: ${ANSWER_JUDGE_MODEL:}
       judge-timeout-ms: ${ANSWER_JUDGE_TIMEOUT_MS:15000}
+      # off=关闭确定性检查；shadow=只记录；enforce=确定性 violation 固定拒答
+      evidence-check-mode: ${EVIDENCE_CHECK_MODE:shadow}
+      # 高风险（发生过工具调用）必须显式配置且不同于回答模型的独立裁判模型
+      independent-judge-model: ${ANSWER_JUDGE_INDEPENDENT_MODEL:}
+      # 普通裁判失败时按顺序尝试的 fallback 模型；高风险独立模型不使用 fallback
+      judge-fallback-models: ${ANSWER_JUDGE_FALLBACK_MODELS:}
+      judge-circuit-breaker:
+        failure-threshold: ${ANSWER_JUDGE_CIRCUIT_FAILURE_THRESHOLD:3}
+        cooldown-ms: ${ANSWER_JUDGE_CIRCUIT_COOLDOWN_MS:30000}
     # ---------- 成本治理、答案缓存与 AI 限流 ----------
     budget:
       enabled: ${AI_BUDGET_ENABLED:true}

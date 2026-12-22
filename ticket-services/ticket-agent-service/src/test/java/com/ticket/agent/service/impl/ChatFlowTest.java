@@ -2,6 +2,7 @@ package com.ticket.agent.service.impl;
 
 import com.ticket.agent.ai.AiModelRegistry;
 import com.ticket.agent.ai.AiModelStatus;
+import com.ticket.agent.ai.AiCallContext;
 import com.ticket.agent.ai.ModelCircuitBreaker;
 import com.ticket.agent.ai.ModelCircuitBreakerRegistry;
 import com.ticket.agent.config.AgentAiProperties;
@@ -15,7 +16,10 @@ import com.ticket.agent.dto.ChatRequest;
 import com.ticket.agent.entity.ChatMessage;
 import com.ticket.agent.entity.ChatSession;
 import com.ticket.agent.entity.KnowledgeChunk;
+import com.ticket.agent.enums.AssistantType;
+import com.ticket.agent.enums.EvidenceCheckMode;
 import com.ticket.agent.guard.AnswerJudgeService;
+import com.ticket.agent.guard.EvidenceConsistencyChecker;
 import com.ticket.agent.guard.EvidenceGate;
 import com.ticket.agent.guard.JudgeOutcome;
 import com.ticket.agent.guard.JudgeVerdict;
@@ -78,6 +82,7 @@ class ChatFlowTest {
     private final ConfirmationStore confirmationStore = mock(ConfirmationStore.class);
     private final EvidenceGate evidenceGate = mock(EvidenceGate.class);
     private final AnswerJudgeService answerJudgeService = mock(AnswerJudgeService.class);
+    private final EvidenceConsistencyChecker evidenceConsistencyChecker = mock(EvidenceConsistencyChecker.class);
     private final AiBudgetService aiBudgetService = mock(AiBudgetService.class);
     private final AiRateLimitService aiRateLimitService = mock(AiRateLimitService.class);
     private final AnswerCacheService answerCacheService = mock(AnswerCacheService.class);
@@ -91,6 +96,7 @@ class ChatFlowTest {
     private ChatSyncServiceImpl sync;
     private ChatStreamServiceImpl stream;
     private ChatConfirmationServiceImpl confirmation;
+    private ChatAnswerFinalizer finalizer;
 
     @BeforeEach
     void setup() {
@@ -101,10 +107,10 @@ class ChatFlowTest {
                 aiMetrics, chatToolFactory, evidenceGate,
                 aiBudgetService, knowledgeVersionManager, userPreferenceService,
                 sessionSummaryService);
-        var finalizer = new ChatAnswerFinalizer(
+        finalizer = new ChatAnswerFinalizer(
                 chatMessageRepository, agentAiProperties, aiTraceRecorder,
-                aiMetrics, answerJudgeService, aiBudgetService,
-                answerCacheService, sessionSummaryService, preparer);
+                aiMetrics, answerJudgeService, evidenceConsistencyChecker,
+                aiBudgetService, answerCacheService, sessionSummaryService, preparer);
         sync = new ChatSyncServiceImpl(
                 chatMessageRepository, knowledgeBase, aiModelStatus,
                 aiModelRegistry, agentAiProperties, aiTraceRecorder,
@@ -150,6 +156,9 @@ class ChatFlowTest {
         when(evidenceGate.evaluate(any())).thenReturn(new EvidenceGate.GateResult(true, "", 1, 1, 1, 0));
         when(knowledgeBase.formatOfflineAnswer(any(), any())).thenReturn("离线规则");
         when(answerJudgeService.judge(any(), any(), any(), any())).thenReturn(JudgeOutcome.skipped("offline"));
+        when(evidenceConsistencyChecker.check(any(), any(), any())).thenReturn(
+                new EvidenceConsistencyChecker.CheckResult(
+                        EvidenceConsistencyChecker.Status.NOT_APPLICABLE, ""));
     }
 
     private ChatResponse answer(String text) {
@@ -268,6 +277,47 @@ class ChatFlowTest {
         verify(chatEventSender).sendProgress(any(), eq("retrieval"), anyString());
         verify(chatEventSender).sendProgress(any(), eq("tool_generation"), anyString());
         verify(chatEventSender).sendProgress(any(), eq("judgment"), anyString());
+    }
+
+    @Test
+    void deterministicViolationRefusesBeforeJudgeInEnforceMode() {
+        agentAiProperties.getGuard().setEvidenceCheckMode(EvidenceCheckMode.ENFORCE);
+        when(evidenceConsistencyChecker.check(any(), any(), any())).thenReturn(
+                EvidenceConsistencyChecker.CheckResult.violation("EVIDENCE_TOOL_FAILURE:createOrder"));
+
+        assertEquals(agentAiProperties.getGuard().getRefusalReply(), sync("rule").answer());
+
+        verify(answerJudgeService, never()).judge(any(), any(), any(), any());
+    }
+
+    @Test
+    void deterministicViolationInShadowStillReturnsJudgeAnswer() {
+        agentAiProperties.getGuard().setEvidenceCheckMode(EvidenceCheckMode.SHADOW);
+        when(evidenceConsistencyChecker.check(any(), any(), any())).thenReturn(
+                EvidenceConsistencyChecker.CheckResult.violation("EVIDENCE_TOOL_FAILURE:createOrder"));
+
+        assertTrue(sync("rule").answer().contains("回复"));
+
+        verify(answerJudgeService).judge(any(), any(), any(), any());
+    }
+
+    @Test
+    void highRiskEnforceRequiresSupportedIndependentJudgeVerdict() {
+        agentAiProperties.getGuard().setEvidenceCheckMode(EvidenceCheckMode.ENFORCE);
+        when(evidenceConsistencyChecker.check(any(), any(), any())).thenReturn(
+                EvidenceConsistencyChecker.CheckResult.pass());
+        when(answerJudgeService.judge(any(), any(), any(), any(), eq(true))).thenReturn(
+                new JudgeOutcome(JudgeVerdict.PARTIAL, true, "independent", "JUDGE_PARTIAL"));
+        AiCallContext context = new AiCallContext(1L, "chat", "trace", AssistantType.AGENT, "local", 5);
+        context.observeToolsExecuted(List.of("createOrder"));
+        var chunk = new KnowledgeChunk("规则", "规则正文", "", "规则来源");
+
+        var reviewed = finalizer.review(context, "问题", "回复", "回复",
+                answer("回复"), List.of(chunk), true);
+
+        assertTrue(reviewed.refused());
+        assertEquals(agentAiProperties.getGuard().getRefusalReply(), reviewed.text());
+        verify(answerJudgeService, never()).judge(any(), any(), any(), any());
     }
 
     @Test

@@ -59,6 +59,7 @@ public class TracingToolCallingManager implements ToolCallingManager {
             if (context != null) {
                 context.observeToolsExecuted(tools);
                 context.observeToolEvidence(toolResponses(result));
+                context.observeToolObservations(toolObservations(result));
                 TokenUsage usage = usage(chatResponse);
                 context.observeUsage(usage);
                 recorder.recordToolRound(context, round, System.currentTimeMillis() - start,
@@ -117,6 +118,26 @@ public class TracingToolCallingManager implements ToolCallingManager {
             }
         }
         return evidence;
+    }
+
+    /**
+     * 基于每个工具返回的 name 与文本抽取结构化观测，供回答一致性校验使用；
+     * 不改变返回给模型的工具文本。
+     */
+    private List<ToolObservation> toolObservations(ToolExecutionResult result) {
+        if (result == null || result.conversationHistory() == null) {
+            return List.of();
+        }
+        List<ToolObservation> observations = new java.util.ArrayList<>();
+        for (Message message : result.conversationHistory()) {
+            if (!(message instanceof ToolResponseMessage responseMessage)) {
+                continue;
+            }
+            for (ToolResponseMessage.ToolResponse response : responseMessage.getResponses()) {
+                observations.add(ToolObservationExtractor.extract(response.name(), response.responseData()));
+            }
+        }
+        return observations;
     }
 
     private TokenUsage usage(ChatResponse response) {

@@ -5,7 +5,9 @@ import com.ticket.agent.config.AgentAiProperties;
 import com.ticket.agent.dto.TokenUsage;
 import com.ticket.agent.entity.KnowledgeChunk;
 import com.ticket.agent.enums.AssistantType;
+import com.ticket.agent.enums.EvidenceCheckMode;
 import com.ticket.agent.guard.AnswerJudgeService;
+import com.ticket.agent.guard.EvidenceConsistencyChecker;
 import com.ticket.agent.guard.JudgeOutcome;
 import com.ticket.agent.guard.JudgeVerdict;
 import com.ticket.agent.metrics.AiMetrics;
@@ -39,6 +41,8 @@ class ChatAnswerFinalizer {
 
     private final AnswerJudgeService answerJudgeService;
 
+    private final EvidenceConsistencyChecker evidenceConsistencyChecker;
+
     private final AiBudgetService aiBudgetService;
 
     private final AnswerCacheService answerCacheService;
@@ -62,24 +66,78 @@ class ChatAnswerFinalizer {
         boolean refused = false;
         String traceError = "";
         List<String> evidence = evidenceFor(callContext.type(), citationChunks, callContext);
+        boolean guardEnabled = agentAiProperties.getGuard().isEnabled();
+        EvidenceCheckMode checkMode = agentAiProperties.getGuard().getEvidenceCheckMode();
+        boolean highRisk = callContext.hadToolExecution();
         if (callContext.type() == AssistantType.AGENT && !ragGateAllowed && callContext.toolEvidence().isEmpty()) {
             // 纯规则问答仍未过检索门槛：没有工具证据可救援时按 fail-closed 拒答。
             answer = agentAiProperties.getGuard().getRefusalReply();
             sources = List.of();
             refused = true;
             traceError = "RAG_EVIDENCE_AGENT_NO_TOOL";
-        } else if (!evidence.isEmpty() && agentAiProperties.getGuard().isEnabled()) {
-            JudgeOutcome outcome = answerJudgeService.judge(maskedMessage,
-                    rawAnswer.isBlank() ? answer : rawAnswer, evidence, callContext.modelId());
-            usage = ChatResponseReader.mergeUsage(usage, outcome.usage());
-            aiMetrics.answerGuard(callContext.type(), "judge", judgeMetricResult(outcome));
-            if (outcome.judged() && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
-                answer = agentAiProperties.getGuard().getRefusalReply();
-                sources = List.of();
-                refused = true;
-                traceError = outcome.reason();
-            } else if (outcome.judged() && outcome.verdict() == JudgeVerdict.PARTIAL) {
-                answer = answer + agentAiProperties.getGuard().getPartialNotice();
+        } else if (!evidence.isEmpty() && guardEnabled) {
+            boolean deterministicViolation = false;
+            if (checkMode != null && checkMode != EvidenceCheckMode.OFF) {
+                EvidenceConsistencyChecker.CheckResult checkResult =
+                        evidenceConsistencyChecker.check(callContext, answer, citationChunks);
+                if (checkResult.status() == EvidenceConsistencyChecker.Status.VIOLATION) {
+                    if (checkMode == EvidenceCheckMode.ENFORCE) {
+                        deterministicViolation = true;
+                        answer = agentAiProperties.getGuard().getRefusalReply();
+                        sources = List.of();
+                        refused = true;
+                        traceError = checkResult.reason();
+                        aiMetrics.answerGuard(callContext.type(), "deterministic", "refused");
+                    } else {
+                        log.warn("确定性证据检查命中（shadow 仅记录）type={} chatId={} reason={}",
+                                callContext.type(), callContext.chatId(), checkResult.reason());
+                        aiMetrics.answerGuard(callContext.type(), "deterministic", "violation-shadow");
+                    }
+                } else {
+                    aiMetrics.answerGuard(callContext.type(), "deterministic",
+                            checkResult.status() == EvidenceConsistencyChecker.Status.PASS ? "pass" : "skipped");
+                }
+            }
+            if (!deterministicViolation) {
+                if (checkMode == EvidenceCheckMode.SHADOW && highRisk) {
+                    JudgeOutcome shadowOutcome = answerJudgeService.judge(maskedMessage,
+                            rawAnswer.isBlank() ? answer : rawAnswer, evidence, callContext.modelId(), true);
+                    usage = ChatResponseReader.mergeUsage(usage, shadowOutcome.usage());
+                    aiMetrics.answerGuard(callContext.type(), "independent-judge",
+                            "shadow-" + judgeMetricResult(shadowOutcome));
+                    if (!shadowOutcome.judged() || shadowOutcome.verdict() != JudgeVerdict.SUPPORTED) {
+                        log.info("高风险独立裁判影子结果 type={} chatId={} verdict={} reason={}",
+                                callContext.type(), callContext.chatId(), shadowOutcome.verdict(), shadowOutcome.reason());
+                    }
+                }
+                boolean useIndependent = checkMode == EvidenceCheckMode.ENFORCE && highRisk;
+                JudgeOutcome outcome = useIndependent
+                        ? answerJudgeService.judge(maskedMessage,
+                                rawAnswer.isBlank() ? answer : rawAnswer, evidence, callContext.modelId(), true)
+                        : answerJudgeService.judge(maskedMessage,
+                                rawAnswer.isBlank() ? answer : rawAnswer, evidence, callContext.modelId());
+                usage = ChatResponseReader.mergeUsage(usage, outcome.usage());
+                aiMetrics.answerGuard(callContext.type(), useIndependent ? "independent-judge" : "judge",
+                        judgeMetricResult(outcome));
+                if (useIndependent && (!outcome.judged() || outcome.verdict() != JudgeVerdict.SUPPORTED)) {
+                    answer = agentAiProperties.getGuard().getRefusalReply();
+                    sources = List.of();
+                    refused = true;
+                    if (!outcome.judged()) {
+                        traceError = outcome.reason();
+                    } else if (outcome.verdict() == JudgeVerdict.PARTIAL) {
+                        traceError = "JUDGE_HIGH_RISK_PARTIAL";
+                    } else {
+                        traceError = outcome.reason();
+                    }
+                } else if (outcome.judged() && !useIndependent && outcome.verdict() == JudgeVerdict.UNSUPPORTED) {
+                    answer = agentAiProperties.getGuard().getRefusalReply();
+                    sources = List.of();
+                    refused = true;
+                    traceError = outcome.reason();
+                } else if (outcome.judged() && !useIndependent && outcome.verdict() == JudgeVerdict.PARTIAL) {
+                    answer = answer + agentAiProperties.getGuard().getPartialNotice();
+                }
             }
         }
         answer = SensitiveOutputFilter.sanitize(answer, refused);
