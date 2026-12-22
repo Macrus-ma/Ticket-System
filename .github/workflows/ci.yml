@@ -69,6 +69,9 @@ jobs:
       - name: 核对必测集成用例
         run: python3 tools/ci/check_suites.py integration
 
+      - name: Redis 哨兵切换与 Spring 客户端重连
+        run: python3 tools/ci/check_redis_sentinel.py
+
       - name: 上传集成测试报告
         if: always()
         uses: actions/upload-artifact@v4

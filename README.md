@@ -216,6 +216,8 @@ notepad docker\.env    # 填写 MySQL/Redis/RabbitMQ 密码、JWT_SECRET、DATA_
 .\docker\build-and-run.ps1
 ```
 
+可选 [Redis 主从复制与哨兵](docs/redis-sentinel.md)。新环境将上面的启动命令改为 `.\docker\build-and-run.ps1 -RedisSentinel`。默认单机模式保持不变，两种模式使用独立数据卷，切换前请先阅读迁移说明。
+
 不用 Docker 时（本机已有 MySQL 8.4 + Redis 7.4 + RabbitMQ 4，不需要 Docker Desktop）：
 
 ```powershell

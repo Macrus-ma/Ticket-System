@@ -1,0 +1,124 @@
+# 与 docker-compose.yml 合并使用。HA 数据与单机卷分开，不发布 Redis 端口。
+x-runtime: &runtime
+  image: redis:7.4-alpine
+  user: redis
+  restart: unless-stopped
+  environment:
+    REDIS_HA_PREFIX: ${REDIS_HA_PREFIX:-172.29.86}
+    REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+  entrypoint: ["sh", "/opt/ha/start.sh"]
+
+x-data: &data
+  <<: *runtime
+  command: ["data"]
+  healthcheck:
+    test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --raw INFO replication | grep -Eq "^(role:master|master_link_status:up)"']
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-sentinel: &sentinel
+  <<: *runtime
+  command: ["sentinel"]
+  healthcheck:
+    test: ["CMD-SHELL", 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli -p 26379 SENTINEL CKQUORUM ticket-master | grep -q "^OK"']
+    interval: 3s
+    timeout: 3s
+    retries: 30
+
+x-client: &client
+  networks: [default, redis-ha]
+  environment:
+    SPRING_DATA_REDIS_SENTINEL_MASTER: ticket-master
+    SPRING_DATA_REDIS_SENTINEL_NODES: sentinel-1:26379,sentinel-2:26379,sentinel-3:26379
+    SPRING_DATA_REDIS_SENTINEL_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+  depends_on:
+    sentinel-1:
+      condition: service_healthy
+    sentinel-2:
+      condition: service_started
+    sentinel-3:
+      condition: service_started
+    redis-b:
+      condition: service_started
+    redis-c:
+      condition: service_started
+
+services:
+  redis: !override
+    <<: *data
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.11
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-redis:/data
+
+  redis-b:
+    <<: *data
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.12
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-redis-b:/data
+
+  redis-c:
+    <<: *data
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.13
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-redis-c:/data
+
+  sentinel-1:
+    <<: *sentinel
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.21
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-sentinel-1:/data
+
+  sentinel-2:
+    <<: *sentinel
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.22
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-sentinel-2:/data
+
+  sentinel-3:
+    <<: *sentinel
+    networks:
+      redis-ha:
+        ipv4_address: ${REDIS_HA_PREFIX:-172.29.86}.23
+    volumes:
+      - ./redis-ha:/opt/ha:ro
+      - ha-sentinel-3:/data
+
+  gateway: *client
+  user-service: *client
+  program-service: *client
+  trade-service: *client
+  notification-service: *client
+  pay-service: *client
+  agent-service: *client
+  admin-service: *client
+
+networks:
+  redis-ha:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${REDIS_HA_PREFIX:-172.29.86}.0/24
+
+volumes:
+  ha-redis:
+  ha-redis-b:
+  ha-redis-c:
+  ha-sentinel-1:
+  ha-sentinel-2:
+  ha-sentinel-3:

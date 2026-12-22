@@ -7,7 +7,14 @@
 # 中文变成乱码，全角标点（如 ）：）的尾字节还会吞掉后面紧跟的引号，
 # 导致字符串不闭合、后面的命令（docker compose build / up -d）被当成字符串内容而不执行。
 
+param([switch]$RedisSentinel)
+
 $ErrorActionPreference = 'Stop'
+$composeArgs = @('compose', '-f', 'docker/docker-compose.yml')
+if ($RedisSentinel) {
+    $composeArgs += @('-f', 'docker/docker-compose.sentinel.yml')
+    Write-Host '使用 Redis 哨兵模式（独立数据卷，不迁移单机数据）' -ForegroundColor Yellow
+}
 
 # 让 docker / mvn 等原生命令输出的 UTF-8 中文能正确显示（PS 5.1 默认按 GBK 解码）
 try {
@@ -37,14 +44,14 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 Write-Host '==> 2/3 构建镜像并启动容器' -ForegroundColor Cyan
-docker compose -f docker/docker-compose.yml build
+docker @composeArgs build
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error '镜像构建失败，请查看上面的构建日志'
     exit 1
 }
 
-docker compose -f docker/docker-compose.yml up -d
+docker @composeArgs up -d
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error '容器启动失败。宿主机端口冲突是最常见原因：docker-compose.yml 里 mysql/redis 的宿主机端口由 TICKET_MYSQL_HOST_PORT / TICKET_REDIS_HOST_PORT 控制'
@@ -69,7 +76,7 @@ if ($nacosReady) {
 Write-Host ''
 Write-Host '等待健康检查（约 60~120 秒）...' -ForegroundColor Yellow
 Start-Sleep -Seconds 30
-docker compose -f docker/docker-compose.yml ps
+docker @composeArgs ps
 
 Write-Host ''
 Write-Host '访问地址：' -ForegroundColor Green
@@ -77,7 +84,7 @@ Write-Host '  网关           http://localhost:8080'
 Write-Host '  Eureka 控制台  http://localhost:8761'
 Write-Host '  Swagger 示例   http://localhost:8080/swagger-ui.html（经网关访问各服务的 /v3/api-docs）'
 Write-Host ''
-Write-Host '查看日志：docker compose -f docker/docker-compose.yml logs -f gateway' -ForegroundColor DarkGray
+Write-Host "查看日志：docker $($composeArgs -join ' ') logs -f gateway" -ForegroundColor DarkGray
 
 # 显式成功退出，避免 PowerShell 把最后一条原生命令的退出码当作脚本退出码
 exit 0
