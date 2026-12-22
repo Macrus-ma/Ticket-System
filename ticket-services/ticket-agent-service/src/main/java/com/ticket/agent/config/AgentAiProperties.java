@@ -320,6 +320,9 @@ public class AgentAiProperties {
         /** 回答证据校验生效模式：OFF 关闭，SHADOW 影子观察，ENFORCE 强制执行 */
         private EvidenceCheckMode evidenceCheckMode = EvidenceCheckMode.SHADOW;
 
+        /** 工具结果 JSON 契约与裁判证据无损保真/优先裁剪开关 */
+        private boolean evidenceFidelityEnabled = true;
+
         /** 高风险场景专用独立裁判模型 id；必须与回答模型不同，未配置时高风险裁判 fail-closed */
         private String independentJudgeModel = "";
 

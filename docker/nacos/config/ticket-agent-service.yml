@@ -85,6 +85,7 @@ ticket:
       judge-model: ${ANSWER_JUDGE_MODEL:}
       judge-timeout-ms: ${ANSWER_JUDGE_TIMEOUT_MS:15000}
       evidence-check-mode: ${EVIDENCE_CHECK_MODE:shadow}
+      evidence-fidelity-enabled: ${ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED:true}
       independent-judge-model: ${ANSWER_JUDGE_INDEPENDENT_MODEL:}
       judge-fallback-models: ${ANSWER_JUDGE_FALLBACK_MODELS:}
       judge-circuit-breaker:

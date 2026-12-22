@@ -1,6 +1,8 @@
 package com.ticket.agent.service.impl;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.ticket.agent.ai.PiiMaskingToolCallback;
+import com.ticket.agent.ai.ToolContractCallback;
 import com.ticket.agent.config.AgentAiProperties;
 import com.ticket.agent.enums.AssistantType;
 import com.ticket.agent.mcp.McpToolCatalog;
@@ -37,33 +39,42 @@ class ChatToolFactory {
     private final OrderIdempotencyService orderIdempotencyService;
     private final ToolAuditRecorder toolAuditRecorder;
     private final AgentAiProperties agentAiProperties;
+    private final ObjectMapper objectMapper;
 
     private static final Set<String> AGENT_READ_TOOL_NAMES = Set.of(
             "searchPrograms", "getProgramDetail", "listTicketCategories", "getLatestOrder");
 
     ToolCallback[] callbacksFor(AssistantType type, Long userId, String chatId, PiiMaskingContext pii,
                                             boolean allowAgentWrites) {
-        List<ToolCallback> callbacks = new ArrayList<>();
+        List<ToolCallback> localCallbacks = new ArrayList<>();
+        List<ToolCallback> externalCallbacks = new ArrayList<>();
         if (type == AssistantType.ASSISTANT) {
             // 工具实例按请求创建，把 userId/chatId 固化进去，避免异步线程丢失 UserContext
-            callbacks.addAll(List.of(ToolCallbacks.from(ticketTools(userId, chatId))));
+            localCallbacks.addAll(List.of(ToolCallbacks.from(ticketTools(userId, chatId))));
         } else if (type == AssistantType.AGENT) {
             // 统一入口默认只挂只读工具；写工具由独立开关控制，后续在确认机制下接入。
             List<ToolCallback> ticketCallbacks = List.of(ToolCallbacks.from(ticketTools(userId, chatId)));
-            callbacks.addAll(filterToolCallbacks(ticketCallbacks, AGENT_READ_TOOL_NAMES));
-            callbacks.addAll(List.of(ToolCallbacks.from(new TicketReadTools(
+            localCallbacks.addAll(filterToolCallbacks(ticketCallbacks, AGENT_READ_TOOL_NAMES));
+            localCallbacks.addAll(List.of(ToolCallbacks.from(new TicketReadTools(
                     ticketClient, orderClient, userId, chatId, toolAuditRecorder))));
             if (agentAiProperties.getToolCalling().isAgentWriteEnabled() && allowAgentWrites) {
-                callbacks.addAll(filterToolCallbacks(ticketCallbacks, Set.of("createOrder")));
-                callbacks.addAll(List.of(ToolCallbacks.from(ticketActionTools(userId, chatId))));
+                localCallbacks.addAll(filterToolCallbacks(ticketCallbacks, Set.of("createOrder")));
+                localCallbacks.addAll(List.of(ToolCallbacks.from(ticketActionTools(userId, chatId))));
             }
         } else if (type == AssistantType.OPS) {
-            callbacks.addAll(List.of(ToolCallbacks.from(opsTools)));
-            callbacks.addAll(List.of(mcpToolCatalog.toolCallbacks()));
+            localCallbacks.addAll(List.of(ToolCallbacks.from(opsTools)));
+            externalCallbacks.addAll(List.of(mcpToolCatalog.toolCallbacks()));
         }
-        return callbacks.stream().
-                map(callback -> (ToolCallback) new PiiMaskingToolCallback(callback, pii)).
-                toArray(ToolCallback[]::new);
+        List<ToolCallback> callbacks = new ArrayList<>();
+        boolean fidelityEnabled = agentAiProperties.getGuard().isEvidenceFidelityEnabled();
+        for (ToolCallback callback : localCallbacks) {
+            ToolCallback masked = new PiiMaskingToolCallback(callback, pii);
+            callbacks.add(fidelityEnabled ? new ToolContractCallback(masked, objectMapper) : masked);
+        }
+        for (ToolCallback callback : externalCallbacks) {
+            callbacks.add(new PiiMaskingToolCallback(callback, pii));
+        }
+        return callbacks.toArray(ToolCallback[]::new);
     }
 
     TicketTools ticketTools(Long userId, String chatId) {

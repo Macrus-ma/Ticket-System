@@ -187,6 +187,7 @@ ticket:
       judge-timeout-ms: ${ANSWER_JUDGE_TIMEOUT_MS:15000}
       # off=关闭确定性检查；shadow=只记录；enforce=确定性 violation 固定拒答
       evidence-check-mode: ${EVIDENCE_CHECK_MODE:shadow}
+      evidence-fidelity-enabled: ${ANSWER_JUDGE_EVIDENCE_FIDELITY_ENABLED:true}
       # 高风险（发生过工具调用）必须显式配置且不同于回答模型的独立裁判模型
       independent-judge-model: ${ANSWER_JUDGE_INDEPENDENT_MODEL:}
       # 普通裁判失败时按顺序尝试的 fallback 模型；高风险独立模型不使用 fallback

@@ -310,7 +310,9 @@ public class AnswerJudgeService {
                 append("\n\nEvidence:\n");
         for (int i = 0; i < evidence.size(); i++) {
             String item = evidence.get(i);
-            if (item.length() > MAX_EVIDENCE_ITEM_LENGTH) {
+            if (properties.getGuard().isEvidenceFidelityEnabled()) {
+                item = EvidenceFidelity.truncate(item, MAX_EVIDENCE_ITEM_LENGTH);
+            } else if (item.length() > MAX_EVIDENCE_ITEM_LENGTH) {
                 item = item.substring(0, MAX_EVIDENCE_ITEM_LENGTH) + "…";
             }
             builder.append('[').append(i + 1).append("] ").append(item).append("\n");

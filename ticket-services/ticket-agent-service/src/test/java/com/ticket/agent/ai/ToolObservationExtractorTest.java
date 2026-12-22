@@ -106,6 +106,20 @@ class ToolObservationExtractorTest {
     }
 
     @Test
+    @DisplayName("JSON 工具契约可直接提取状态、订单号和金额")
+    void extractsFromJsonContract() {
+        ToolObservation observation = ToolObservationExtractor.extract("createOrder",
+                "{\"ok\":true,\"tool\":\"createOrder\",\"status\":\"success\","
+                        + "\"data\":{\"orderNumber\":\"ORD-9001-001\",\"amount\":\"680.00\"},"
+                        + "\"message\":\"下单成功\",\"error\":\"\",\"constraints\":[]}");
+
+        assertThat(observation.toolName()).isEqualTo("createOrder");
+        assertThat(observation.outcome()).isEqualTo(ToolObservation.Outcome.SUCCESS);
+        assertThat(observation.orderNumber()).isEqualTo("ORD-9001-001");
+        assertThat(observation.amount()).isEqualTo("680.00");
+    }
+
+    @Test
     @DisplayName("工具名优先使用传入名称，名称缺失时回退读取响应前缀")
     void usesPassedToolNameFirst() {
         ToolObservation passed = ToolObservationExtractor.extract("createOrder",

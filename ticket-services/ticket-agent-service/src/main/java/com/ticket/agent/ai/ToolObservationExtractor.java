@@ -1,6 +1,11 @@
 package com.ticket.agent.ai;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,6 +18,8 @@ import java.util.regex.Pattern;
  * </p>
  */
 public final class ToolObservationExtractor {
+
+    private static final ObjectMapper JSON = new ObjectMapper();
 
     private static final Pattern TOOL_NAME_PREFIX = Pattern.compile("^\\s*工具\\s+(\\S+)\\s+返回[：:]");
 
@@ -50,11 +57,59 @@ public final class ToolObservationExtractor {
             return new ToolObservation(resolveToolName(toolName, responseText), ToolObservation.Outcome.UNKNOWN,
                     "", "", "");
         }
+        ToolObservation contract = extractContract(toolName, responseText);
+        if (contract != null) {
+            return contract;
+        }
         ToolObservation.Outcome outcome = resolveOutcome(responseText);
         return new ToolObservation(resolveToolName(toolName, responseText), outcome,
                 extractOrderNumber(responseText),
                 extractAmount(responseText),
                 extractTicketCode(responseText));
+    }
+
+    private static ToolObservation extractContract(String toolName, String responseText) {
+        String trimmed = responseText.trim();
+        if (!trimmed.startsWith("{")) {
+            return null;
+        }
+        try {
+            JsonNode root = JSON.readTree(trimmed);
+            if (root == null || !root.isObject() || !root.has("tool") || !root.has("status")
+                    || !root.has("message")) {
+                return null;
+            }
+            String resolvedTool = toolName == null || toolName.isBlank()
+                    ? text(root.get("tool")) : toolName;
+            JsonNode data = root.get("data");
+            String message = text(root.get("message"));
+            String outcomeText = text(root.get("status")).toLowerCase(Locale.ROOT);
+            ToolObservation.Outcome outcome = switch (outcomeText) {
+                case "success" -> ToolObservation.Outcome.SUCCESS;
+                case "failure" -> ToolObservation.Outcome.FAILURE;
+                case "unknown" -> ToolObservation.Outcome.UNKNOWN;
+                default -> resolveOutcome(message);
+            };
+            String orderNumber = data == null || !data.isObject() ? "" : text(data.get("orderNumber"));
+            String amount = data == null || !data.isObject() ? "" : text(data.get("amount"));
+            String ticketCode = data == null || !data.isObject() ? "" : text(data.get("ticketCode"));
+            if (orderNumber.isEmpty()) {
+                orderNumber = extractOrderNumber(message);
+            }
+            if (amount.isEmpty()) {
+                amount = extractAmount(message);
+            }
+            if (ticketCode.isEmpty()) {
+                ticketCode = extractTicketCode(message);
+            }
+            return new ToolObservation(resolvedTool, outcome, orderNumber, amount, ticketCode);
+        } catch (JsonProcessingException e) {
+            return null;
+        }
+    }
+
+    private static String text(JsonNode node) {
+        return node == null || node.isNull() ? "" : node.asText("");
     }
 
     private static ToolObservation.Outcome resolveOutcome(String responseText) {
