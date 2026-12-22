@@ -32,6 +32,11 @@ public class SeatLayoutInitializer {
     @Transactional
     public List<Seat> ensure(Program program, TicketCategory category) {
         ticketCategoryMapper.lockById(category.id());
+        return ensureLocked(program, category);
+    }
+
+    /** 调用方须已在当前事务内锁定该票档，避免重复执行 SELECT FOR UPDATE。 */
+    List<Seat> ensureLocked(Program program, TicketCategory category) {
         List<Seat> existing = seatRepository.findByProgramAndCategory(program.id(), category.id());
         if (!existing.isEmpty()) {
             return existing;

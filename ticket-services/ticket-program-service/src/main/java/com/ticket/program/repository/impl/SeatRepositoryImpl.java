@@ -36,6 +36,16 @@ public class SeatRepositoryImpl implements SeatRepository {
     }
 
     @Override
+    public List<Seat> findSpecific(Long programId, Long categoryId, Long showTimeId, List<String> seatNos) {
+        var query = Wrappers.lambdaQuery(SeatPO.class).
+                eq(SeatPO::getProgramId, programId).
+                eq(SeatPO::getCategoryId, categoryId).
+                eq(SeatPO::getShowTimeId, showTimeId).
+                in(SeatPO::getSeatNo, seatNos);
+        return seatMapper.selectList(query).stream().map(seatConverter::toDomain).toList();
+    }
+
+    @Override
     public long countByProgramAndCategory(Long programId, Long categoryId) {
         LambdaQueryWrapper<SeatPO> wrapper = Wrappers.lambdaQuery();
         wrapper.eq(SeatPO::getProgramId, programId).
@@ -62,11 +72,11 @@ public class SeatRepositoryImpl implements SeatRepository {
     }
 
     @Override
-    public int lockSeats(Long categoryId, List<String> seatNos, String orderNumber) {
+    public int lockSeats(Long categoryId, Long showTimeId, List<String> seatNos, String orderNumber) {
         if (seatNos == null || seatNos.isEmpty()) {
             return 0;
         }
-        return seatMapper.lockSeats(categoryId, seatNos, orderNumber);
+        return seatMapper.lockSeats(categoryId, showTimeId, seatNos, orderNumber);
     }
 
     @Override

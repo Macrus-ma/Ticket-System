@@ -65,6 +65,32 @@ final class SeatDiagnostics {
         return results;
     }
 
+    // 服务端锁定读结束至同一连接下一次提交/回滚结束。排除取锁等待，包含提交耗时。
+    static List<Double> categoryLockWindows(TicketStack stack) throws SQLException {
+        String sql = """
+                WITH events AS (
+                    SELECT DIGEST_TEXT, TIMER_END,
+                           MIN(CASE WHEN EVENT_NAME IN ('statement/sql/commit','statement/sql/rollback')
+                                    THEN TIMER_END END)
+                               OVER (PARTITION BY THREAD_ID ORDER BY EVENT_ID
+                                     ROWS BETWEEN CURRENT ROW AND UNBOUNDED FOLLOWING) AS tx_end
+                    FROM performance_schema.events_statements_history_long
+                    WHERE CURRENT_SCHEMA = 'ticket_program'
+                )
+                SELECT (tx_end - TIMER_END)/1e9 AS elapsed_ms
+                FROM events
+                WHERE DIGEST_TEXT LIKE 'SELECT * FROM `d_ticket_category` %FOR UPDATE%'
+                ORDER BY elapsed_ms
+                """;
+        var windows = new ArrayList<Double>();
+        try (var db = stack.database(); var stmt = db.createStatement(); var rows = stmt.executeQuery(sql)) {
+            while (rows.next()) {
+                windows.add(rows.getObject(1, Double.class));
+            }
+        }
+        return windows;
+    }
+
     static List<Integer> physicalCounts(TicketStack stack, int category, boolean requests) throws SQLException {
         var counts = new ArrayList<Integer>();
         try (var db = stack.database(); var stmt = db.createStatement()) {

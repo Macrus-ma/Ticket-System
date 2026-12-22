@@ -82,6 +82,10 @@ public class StockDbService {
         // 节目/场次是不随库存变化的销售元数据，先在锁外读取，缩短票档行的锁持有时间。
         Program program = inventory.requireProgram(request.programId());
         ProgramShowTime show = showTimes.resolve(program.id(), request.showTimeId());
+        // 只预读指定座位的布局。排队期间状态可能改变，可售性由锁内的条件更新裁决。
+        List<Seat> requested = mode == SeatMode.SPECIFIC
+                ? seatRepository.findSpecific(program.id(), request.categoryId(), show.id(), request.seatNos())
+                : List.of();
         TicketCategory category = ticketCategoryRepository.findByIdForUpdate(request.categoryId()).
                 orElseThrow(() -> new BusinessException(ResultCode.PROGRAM_NOT_FOUND, "票档不存在"));
         inventory.verifySale(category, program, show);
@@ -89,8 +93,12 @@ public class StockDbService {
             throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
         }
 
-        List<Seat> selected = mode == SeatMode.NONE ? List.of()
-                : select(layout.ensure(program, category), request, mode);
+        List<Seat> selected = switch (mode) {
+            case NONE -> List.of();
+            case AUTO -> selectAutomatic(layout.ensureLocked(program, category), request.quantity());
+            case SPECIFIC -> inventory.selectSpecific(
+                    requested.isEmpty() ? layout.ensureLocked(program, category) : requested, request.seatNos());
+        };
         return recordDeduction(request, mode, number, category, show,
                 category.remainStock() - request.quantity(), selected);
     }
@@ -114,7 +122,7 @@ public class StockDbService {
                                               TicketCategory category, ProgramShowTime show, int remaining,
                                               List<Seat> selected) {
         List<String> seatNos = selected.stream().map(Seat::seatNo).toList();
-        if (!seatNos.isEmpty() && seatRepository.lockSeats(category.id(), seatNos, number) != seatNos.size()) {
+        if (!seatNos.isEmpty() && seatRepository.lockSeats(category.id(), show.id(), seatNos, number) != seatNos.size()) {
             throw new BusinessException(ResultCode.CONFLICT, "所选座位已被占用，请刷新后重新选座");
         }
         StockLog log = new StockLog(SnowflakeIdGenerator.getInstance().nextId(), number,
@@ -188,13 +196,9 @@ public class StockDbService {
                 });
     }
 
-    private List<Seat> select(List<Seat> layout, StockDeductRequest request, SeatMode mode) {
+    private List<Seat> selectAutomatic(List<Seat> layout, int quantity) {
         List<Seat> unsold = layout.stream().filter(seat -> seat.status() == Seat.UNSOLD).
                 sorted(Comparator.comparing(Seat::rowNo).thenComparing(Seat::colNo)).toList();
-        if (mode == SeatMode.SPECIFIC) {
-            return inventory.selectSpecific(unsold, request.seatNos());
-        }
-        int quantity = request.quantity();
         if (unsold.size() < quantity) {
             throw new BusinessException(ResultCode.STOCK_NOT_ENOUGH);
         }

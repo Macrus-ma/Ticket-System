@@ -47,6 +47,7 @@ class ConcurrencyIT {
             checkOrderValidation(stack, buyers.getFirst());
             checkStockContention(stack, buyers);
             checkSeatContention(stack, buyers.subList(0, 2));
+            checkPartialSeatConflict(stack, buyers.getLast());
             checkDependencyFailureAndRetry(stack);
         }
     }
@@ -119,6 +120,36 @@ class ConcurrencyIT {
                 INSERT INTO ticket_program.d_seat (id,program_id,category_id,show_time_id,seat_no,row_no,col_no,area,price)
                 VALUES (910201,1001,9102,3001,'A-01',1,1,'Test',680)
                 """);
+    }
+
+    private void checkPartialSeatConflict(TicketStack stack, CommerceIT.Buyer buyer) throws Exception {
+        update(stack, """
+                INSERT INTO ticket_program.d_ticket_category
+                    (id,program_id,show_time_id,name,price,total_stock,remain_stock)
+                VALUES (9104,1001,3001,'多座回滚',680,3,2)
+                """);
+        update(stack, """
+                INSERT INTO ticket_program.d_seat
+                    (id,program_id,category_id,show_time_id,seat_no,row_no,col_no,area,price,sell_status,order_number)
+                VALUES (910401,1001,9104,3001,'C-01',1,1,'Test',680,0,NULL),
+                       (910402,1001,9104,3001,'C-02',1,2,'Test',680,2,'previous'),
+                       (910403,1001,9104,3001,'C-03',1,3,'Test',680,0,NULL)
+                """);
+        String second = stack.post("gateway", "/api/user/ticket-users", buyer.token(), Map.of(
+                "name", "Second", "idType", 2, "idNumber", "EX91040002")).data().path("id").asText();
+        var failed = stack.post("gateway", ORDERS, buyer.token(), Map.of(
+                "programId", "1001", "showTimeId", "3001", "categoryId", "9104", "quantity", 2,
+                "ticketUserIds", List.of(buyer.ticketUserId(), second), "clientToken", UUID.randomUUID().toString(),
+                "seatMode", "SPECIFIC", "seatNos", List.of("C-01", "C-02")));
+        assertThat(failed.json().path("code").asInt()).isEqualTo(40900);
+        assertThat(scalar(stack, "SELECT remain_stock FROM ticket_program.d_ticket_category WHERE id=9104")).
+                isEqualTo("2");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_seat WHERE id=910401 " +
+                "AND sell_status=0 AND order_number IS NULL AND version=0")).isEqualTo("1");
+        assertThat(scalar(stack, "SELECT order_number FROM ticket_program.d_seat WHERE id=910402 AND sell_status=2")).
+                isEqualTo("previous");
+        assertThat(scalar(stack, "SELECT COUNT(*) FROM ticket_program.d_stock_log WHERE category_id=9104")).
+                isEqualTo("0");
     }
 
     private void checkStockContention(TicketStack stack, List<CommerceIT.Buyer> buyers) throws Exception {

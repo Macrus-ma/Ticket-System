@@ -67,6 +67,7 @@ final class SeatRace {
         report.put("successMs", times(success));
         if (TicketStack.TRACE_SEATS && file != null) {
             report.put("sql", SeatDiagnostics.statements(stack));
+            report.put("categoryLockWindowsMs", SeatDiagnostics.categoryLockWindows(stack));
             report.put("orderSql", SeatDiagnostics.orderSql(stack));
             report.put("historyRows", scalar(stack,
                     "SELECT COUNT(*) FROM performance_schema.events_statements_history_long"));

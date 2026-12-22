@@ -37,6 +37,7 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
                    version = version + 1,
                    update_time = NOW()
              WHERE category_id = #{categoryId}
+               AND show_time_id = #{showTimeId}
                AND deleted = 0
                AND sell_status = 0
                AND seat_no IN
@@ -44,6 +45,7 @@ public interface SeatMapper extends BaseMapper<SeatPO> {
             </script>
             """)
     int lockSeats(@Param("categoryId") Long categoryId,
+                  @Param("showTimeId") Long showTimeId,
                   @Param("seatNos") List<String> seatNos,
                   @Param("orderNumber") String orderNumber);
 
